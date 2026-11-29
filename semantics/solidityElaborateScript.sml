@@ -4738,7 +4738,15 @@ val () = cv_auto_trans_rec tuple_groups_def (
      INL (d, r) => cv_size d + cv_size r
    | INR (ds, rs) => cv_size ds + cv_size rs)’ >> cv_termination_tac
 );
-val () = cv_auto_trans spread_values_def;
+val spread_values_pre_def =
+  cv_auto_trans_pre "spread_values_pre" spread_values_def;
+
+Theorem spread_values_pre[cv_pre,local]:
+  ∀n dss vs. spread_values_pre n dss vs
+Proof
+  ho_match_mp_tac spread_values_ind >> rw[] >>
+  simp[Once spread_values_pre_def] >> rw[] >> gvs[AllCaseEqs()]
+QED
 val snapshot_values_pre_def =
   cv_auto_trans_pre "snapshot_values_pre" snapshot_values_def;
 
