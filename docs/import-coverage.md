@@ -50,7 +50,7 @@ and update the rows the test reports.
 - Solidity node kinds: 22 imported, 35 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
 - attribute values: 85 imported, 15 partial, 7 rejected
-- importer reasons: 188
+- importer reasons: 189
 
 ## Solidity node kinds
 
@@ -82,7 +82,7 @@ and update the rows the test reports.
 | `IdentifierPath` | imported | | |
 | `IfStatement` | imported | | |
 | `ImportDirective` | imported | | skipped: the compilation's other sources are read directly |
-| `IndexAccess` | partial | `array type expressions are not supported`, `try/catch through an external function value` | the last as the callee of a `try` |
+| `IndexAccess` | partial | `array type expressions are not supported`, `array type with a length that reads a constant variable`, `try/catch through an external function value` | the second in an expression statement, the last as the callee of a `try` |
 | `IndexRangeAccess` | imported | | |
 | `InheritanceSpecifier` | partial | `base constructor parameters` | |
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |

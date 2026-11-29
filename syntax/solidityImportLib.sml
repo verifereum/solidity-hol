@@ -1880,7 +1880,7 @@ fun statement_expr v =
         (require w (case optional_field w "indexExpression" of
                       NONE => true
                     | SOME i => String.isPrefix "t_rational_" (raw_type_id i))
-           "array type with a length that is not a constant";
+           "array type with a length that reads a constant variable";
          statement_expr (field w "baseExpression"))
     | "MemberAccess" =>
         let val base = statement_expr (field w "expression") in
