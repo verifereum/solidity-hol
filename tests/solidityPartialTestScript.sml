@@ -169,6 +169,17 @@ val () =
     end)
     ["creation_code", "runtime_code", "free_function", "unused_abstract", "library"];
 
+(* type(C).name embeds no code, so that unit keeps two deployable contracts
+ * and is refused with that reason (testdata/frontend/helper_name.sol). *)
+val () =
+  (ignore (solidityPrepareLib.prepare_artifact
+     {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
+      source = "testdata/frontend/helper_name.sol"});
+   raise Fail "helper_name: unexpectedly prepared")
+  handle solidityPrepareLib.PreparationError (_, message) =>
+    if String.isSubstring "more than one contract" message then ()
+    else raise Fail ("helper_name: wrong reason: " ^ message);
+
 Definition partial_program_def:
   partial_program = ^(#program prepared)
 End

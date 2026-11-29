@@ -144,4 +144,11 @@ contract AuditForms is FormsBase, Target {
     function makeFree(uint256 m) external returns (uint256) {
         return makeMade(m).n();
     }
+
+    // The parenthesized value receiver keeps solc's lowering: the code is
+    // copied into memory, which moves the free memory pointer.
+    function codeLengthThenPointer() external view returns (uint256 n, uint256 p) {
+        n = (address(this).code).length;
+        assembly { p := mload(0x40) }
+    }
 }

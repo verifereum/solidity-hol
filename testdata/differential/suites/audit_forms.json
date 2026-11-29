@@ -200,6 +200,17 @@
           4
         ]
       }
+    },
+    {
+      "name": "parenthesized_code_copies_to_memory",
+      "function": "codeLengthThenPointer",
+      "args": [],
+      "expect": {
+        "return": [
+          5656,
+          5824
+        ]
+      }
     }
   ]
 }
