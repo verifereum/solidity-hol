@@ -89,7 +89,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
 | `Literal` | partial | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | |
 | `Mapping` | imported | | |
-| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no creation bytecode`, `no runtime bytecode`, `creation bytecode has unresolved links`, `runtime bytecode has unresolved links`, `empty creation bytecode`, `empty runtime bytecode`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code` | `… of a non-address` is `balance` or `codehash` |
+| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no creation bytecode`, `no runtime bytecode`, `creation bytecode has unresolved links`, `runtime bytecode has unresolved links`, `empty creation bytecode`, `empty runtime bytecode`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `try/catch through an external function value`, `try on a library call is not supported` | `… of a non-address` is `balance` or `codehash`; the last four fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier parameter type` | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no creation bytecode`, `creation bytecode has unresolved links`, `empty creation bytecode`, `unsupported constructor mutability …` | read as a callee |
@@ -126,7 +126,7 @@ and update the rows the test reports.
 | `YulCase` | imported | | |
 | `YulCode` | imported | | IR objects only |
 | `YulContinue` | imported | | |
-| `YulData` | imported | | IR objects only |
+| `YulData` | imported | | IR objects only; its payload is not read, so code that refers to a data section fails as an unknown object |
 | `YulExpressionStatement` | imported | | |
 | `YulForLoop` | imported | | |
 | `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function the object defines` | |
