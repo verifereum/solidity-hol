@@ -19,6 +19,7 @@ contract StorageValueRoots {
     uint256[] first;
     uint256[] second;
     function() internal returns (uint256) hook;
+    uint256 public constant HALF = (1 / 2) * 2;
     uint256 public constant THIRD = (1 / 3) * 3;
 
     function folded() external pure returns (int256, uint256) {
@@ -60,5 +61,14 @@ contract StorageValueRoots {
         uint256[] storage r = first;
         (r = second).push(5);
         return (a[1] * 100 + a[2], b[2], second.length * 10 + first.length);
+    }
+
+    function reboundRoot() external returns (uint256, uint256) {
+        mapping(uint256 => uint256) storage m = b;
+        mapping(uint256 => uint256) storage r = a;
+        mapping(uint256 => uint256) storage s = b;
+        (m = r)[(r = s)[0] + 1] = 42;
+        r[2] = 7;
+        return (a[1] * 10 + a[2], b[1] * 10 + b[2]);
     }
 }

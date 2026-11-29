@@ -1533,11 +1533,16 @@ Definition bind_call_def:
     | INR bs => INR bs
 End
 
-(* The storage a value points to, as a location. *)
+(* The storage a value points to, as a location: a copy of the reference,
+ * so that an index or argument that rebinds a local the value read (as in
+ * (m = r)[(r = s)[0]]) leaves the location as it was. *)
 Definition call_location_def:
   call_location id r =
     case r of
-      INL ((ss, a, ElabType (LocatedT StorageLoc ty)), n1) => INL ((ss, a, ty), n1)
+      INL ((ss, a, ElabType (LocatedT StorageLoc ty)), n1) =>
+        let (copied, n2) = snapshot n1 a (ElabType (LocatedT StorageLoc ty)) in
+        let (cs, a') = copied in
+        INL ((ss ++ cs, a', ty), n2)
     | INL _ => INR [(id, "value used as a storage location")]
     | INR bs => INR bs
 End
