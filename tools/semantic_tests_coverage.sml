@@ -52,13 +52,37 @@ local
   datatype outcome = Prepared of solidityPrepareLib.prepared
                    | Rejected of solidityPrepareLib.failure * string list
 
+  (* Whether a source's unit declares a contract, or why we can't tell. *)
+  datatype source_kind = Contract | NoContract | Blocked
+
+  fun source_kind artifact source =
+    let
+      val unit = solidityPrepareLib.import_unit artifact source
+      val contracts = #2 (valOf (List.find (fn (n, _) => n = "unit_contracts")
+                                   (#2 (TypeBase.dest_record unit))))
+    in
+      if listSyntax.is_nil contracts then NoContract else Contract
+    end
+    handle solidityPrepareLib.PreparationError _ => Blocked
+
   fun run_test test path =
     let
       val artifact = solidityPrepareLib.read_artifact {root = ".", path = path}
-      val sources = case JSONUtil.lookupField
+      val all_sources = case JSONUtil.lookupField
         (JSONUtil.lookupField artifact "output") "sources" of
           JSON.OBJECT sources => map fst sources
         | _ => raise Fail (path ^ ": expected output sources object")
+      (* A source that imports cleanly with no contract has nothing to deploy:
+       * its declarations are imported and checked through the units that use
+       * them, since every unit reads every source of the compilation. When
+       * some source declares a contract, such sources are left out; otherwise
+       * all are judged, and the test rejects as having no contract. *)
+      val kinds = map (fn source => (source, source_kind artifact source)) all_sources
+      val sources =
+        if List.exists (fn (_, kind) => kind = Contract) kinds
+        then List.mapPartial (fn (source, kind) =>
+               if kind = NoContract then NONE else SOME source) kinds
+        else all_sources
       val outcomes = map (fn source =>
         Prepared (solidityPrepareLib.prepare_source artifact source)
         handle solidityPrepareLib.PreparationError (kind, message) =>
