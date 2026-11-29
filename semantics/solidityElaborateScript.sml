@@ -830,8 +830,8 @@ Proof
   simp[Once tuple_pairs_def, tuple_spread_def] >>
   rw[AllCaseEqs()] >> res_tac >> imp_res_tac hole_pairs_size >>
   imp_res_tac paren_operand_size >> imp_res_tac tuple_parts_size >>
-  fs[listTheory.list_size_def, basicSizeTheory.option_size_def,
-     listTheory.list_size_append]
+  fs ([listTheory.list_size_def, basicSizeTheory.option_size_def,
+       listTheory.list_size_append] @ tl (CONJUNCTS tuple_pairs_def))
 QED
 
 (* The values for matched destinations: a value filling one destination as
