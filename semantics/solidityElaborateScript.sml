@@ -700,14 +700,108 @@ Definition conditional_targets_def:
   (conditional_targets n _ _ _ = NONE)
 End
 
-(* A tuple of destinations, as against a parenthesised destination `(e)`,
- * which is the destination e itself. *)
+(* A tuple of destinations, possibly in parentheses, as against a
+ * parenthesised destination `(e)`, which is the destination e itself. *)
 Definition tuple_destination_def:
   tuple_destination e =
     case e of
-      SrcTupleExpression _ [SOME _] _ => F
+      SrcTupleExpression _ [SOME e'] _ => tuple_destination e'
     | SrcTupleExpression _ _ _ => T
     | _ => F
+End
+
+(* The destinations of a tuple, all receiving the values of one expression r
+ * (a call), which cannot fill a nested tuple. *)
+Definition tuple_spread_def:
+  tuple_spread ds r =
+    if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds
+    then SOME [(ds, r)] else NONE
+End
+
+(* A tuple assignment's destinations d matched against its right-hand side r
+ * level by level, as the compiler matches them: each right-hand expression
+ * with the destinations its values fill, in source order. A hole takes the
+ * values of a nested right-hand tuple's expressions, which are evaluated and
+ * discarded. NONE: the shapes differ. *)
+Definition tuple_pairs_def:
+  (tuple_pairs d r =
+    case d of
+      NONE => hole_pairs r
+    | SOME (SrcTupleExpression _ [SOME d'] _) =>
+        if tuple_destination d' then tuple_pairs (SOME d') r else SOME [([d], r)]
+    | SOME (SrcTupleExpression _ ds _) =>
+        (case r of
+           SrcTupleExpression _ [SOME r'] _ =>
+             if tuple_destination r' then tuple_pairs d r' else tuple_spread ds r
+         | SrcTupleExpression _ rs _ => component_pairs ds rs
+         | _ => tuple_spread ds r)
+    | SOME _ => SOME [([d], r)]) ∧
+  (component_pairs [] [] = SOME []) ∧
+  (component_pairs (d :: ds) (SOME r :: rs) =
+    case (tuple_pairs d r, component_pairs ds rs) of
+      (SOME ps, SOME qs) => SOME (ps ++ qs)
+    | _ => NONE) ∧
+  (component_pairs _ _ = NONE) ∧
+  (hole_pairs r =
+    case r of
+      SrcTupleExpression _ [SOME r'] _ =>
+        if tuple_destination r' then hole_pairs r' else SOME [([NONE], r)]
+    | SrcTupleExpression _ rs _ => hole_components rs
+    | _ => SOME [([NONE], r)]) ∧
+  (hole_components [] = SOME []) ∧
+  (hole_components (SOME r :: rs) =
+    case (hole_pairs r, hole_components rs) of
+      (SOME ps, SOME qs) => SOME (ps ++ qs)
+    | _ => NONE) ∧
+  (hole_components _ = NONE)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+     INL (d, r) => option_size src_expr_size d + src_expr_size r
+   | INR (INL (ds, rs)) =>
+       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs
+   | INR (INR (INL r)) => src_expr_size r
+   | INR (INR (INR rs)) => list_size (option_size src_expr_size) rs)’ >>
+  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
+End
+
+(* The matched right-hand expressions are disjoint parts of the right-hand
+ * side, so the elaborator's recursion on them terminates. *)
+Theorem tuple_pairs_size:
+  (∀d r ps. tuple_pairs d r = SOME ps ⇒
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2) ∧
+  (∀ds rs ps. component_pairs ds rs = SOME ps ⇒
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
+     list_size (option_size src_expr_size) rs) ∧
+  (∀r ps. hole_pairs r = SOME ps ⇒
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2) ∧
+  (∀rs ps. hole_components rs = SOME ps ⇒
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
+     list_size (option_size src_expr_size) rs)
+Proof
+  ho_match_mp_tac tuple_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  simp[Once tuple_pairs_def, tuple_spread_def] >>
+  rw[AllCaseEqs()] >> res_tac >>
+  fs[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
+     listTheory.list_size_append]
+QED
+
+(* The values for matched destinations: a value filling one destination as
+ * it is, one filling several split into its components. *)
+Definition spread_values_def:
+  (spread_values n [] [] = SOME ([], [], n)) ∧
+  (spread_values n (ds :: dss) ((a, vt) :: vs) =
+    case (if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
+          else case vt of
+                 ElabTuple tys =>
+                   if LENGTH tys = LENGTH ds then SOME (tuple_components n a 0 tys)
+                   else NONE
+               | _ => NONE) of
+      SOME (ss, vs1, n1) =>
+        (case spread_values n1 dss vs of
+           SOME (ss', vs2, n2) => SOME (ss ++ ss', vs1 ++ vs2, n2)
+         | NONE => NONE)
+    | NONE => NONE) ∧
+  (spread_values n _ _ = NONE)
 End
 
 (* Snapshots of the bound values of a tuple right-hand side. *)
@@ -2092,27 +2186,30 @@ Definition elab_expr_def:
          | _ => reject (info.node_id, "unsupported operator type") (elab_expr ctx n1 r))
     | SrcAssignment info op lhs rhs tid =>
         if tuple_destination lhs then
-        (case lhs of
-           SrcTupleExpression linfo cs ltid =>
-             ensure (IS_SOME (decode_type_identifier tid)) (info.node_id, "unsupported tuple type")
-             (case elab_values ctx n rhs of
-                INL ((sr, vs), n1) =>
-                  (* Each destination checks its own annotation; holes have
-                   * no type in the enclosing tuple identifier. *)
-                  if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-                  let (ss, vs', n2) = snapshot_values n1 vs in
-                  (case elab_destinations ctx n2 cs of
-                     INL ((ls, targets), n3) =>
-                       if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
-                       then INR [(info.node_id, "storage copy of this type")] else
-                       (case tuple_writes n3 linfo.node_id targets vs' of
-                          INL (ws, n4) =>
-                            INL ((sr ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
-                                  ElabTuple []), n4)
-                        | INR bs => INR bs)
-                   | INR bs => INR bs)
-              | INR bs => INR bs)
-         | _ => INR [(info.node_id, "unsupported tuple assignment")])
+        (* Each destination checks its own annotation and each value its
+         * own; holes have no type in the enclosing tuple identifier. *)
+        if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
+        (case tuple_pairs (SOME lhs) rhs of
+           NONE => INR [(info.node_id, "unsupported tuple assignment")]
+         | SOME ps =>
+             (case elab_components ctx n (MAP (SOME o SND) ps) of
+                INL ((sr, vs0), n1) =>
+                  (case spread_values n1 (MAP FST ps) vs0 of
+                     NONE => INR [(info.node_id, "value count mismatch")]
+                   | SOME (cs, vs, n1') =>
+                       let (ss, vs', n2) = snapshot_values n1' vs in
+                       let ds = FLAT (MAP FST ps) in
+                       (case elab_destinations ctx n2 ds of
+                          INL ((ls, targets), n3) =>
+                            if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
+                            then INR [(info.node_id, "storage copy of this type")] else
+                            (case tuple_writes n3 (expr_id lhs) targets vs' of
+                               INL (ws, n4) =>
+                                 INL ((sr ++ cs ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
+                                       ElabTuple []), n4)
+                             | INR bs => INR bs)
+                        | INR bs => INR bs))
+              | INR bs => INR bs))
         else
              (case elab_expr ctx n rhs of
                 INL ((sr, ar, vr), n1) =>
@@ -2780,7 +2877,8 @@ Definition elab_expr_def:
     case e of
       SrcTupleExpression info [SOME e'] tid => elab_values ctx n e'
     | SrcTupleExpression info cs tid =>
-        ensure (IS_SOME (decode_type_identifier tid)) (info.node_id, "unsupported tuple type")
+        (* each component checks its own annotation, and each consumer
+         * converts each value *)
         (case elab_components ctx n cs of
            INL r =>
              if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")]
@@ -3067,7 +3165,9 @@ Termination
   (* FIRST keeps substitution and simplification local to each call.
    * Only the equations naming the source nodes matter for the size proof. *)
   rpt conj_tac >>
-  FIRST [rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  FIRST [rpt strip_tac >> imp_res_tac tuple_pairs_size >>
+         fs[src_expr_size_def] >> NO_TAC,
+         rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
          rpt (pop_assum kall_tac) >>
          SIMP_TAC elab_size_ss [] >>
          rpt (BasicProvers.PURE_TOP_CASE_TAC >> ASM_SIMP_TAC elab_size_ss [])]
@@ -4601,7 +4701,18 @@ val () = cv_auto_trans tuple_components_def;
 val () = cv_auto_trans tuple_write_def;
 val () = cv_auto_trans tuple_writes_def;
 val () = cv_auto_trans conditional_targets_def;
-val () = cv_auto_trans tuple_destination_def;
+val () = cv_auto_trans_rec tuple_destination_def (
+  WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
+);
+val () = cv_auto_trans tuple_spread_def;
+val () = cv_auto_trans_rec tuple_pairs_def (
+  WF_REL_TAC ‘measure (λx. case x of
+     INL (d, r) => cv_size d + cv_size r
+   | INR (INL (ds, rs)) => cv_size ds + cv_size rs
+   | INR (INR (INL r)) => cv_size r
+   | INR (INR (INR rs)) => cv_size rs)’ >> cv_termination_tac
+);
+val () = cv_auto_trans spread_values_def;
 val snapshot_values_pre_def =
   cv_auto_trans_pre "snapshot_values_pre" snapshot_values_def;
 
