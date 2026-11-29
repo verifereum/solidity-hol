@@ -52,13 +52,30 @@ local
   datatype outcome = Prepared of solidityPrepareLib.prepared
                    | Rejected of solidityPrepareLib.failure * string list
 
+  (* A source whose unit imports cleanly with no contract has nothing to
+   * deploy: its declarations are imported and checked through the units
+   * that use them, since every unit reads every source of the compilation. *)
+  fun declares_contract artifact source =
+    case solidityImportLib.import_contract_artifact_unit_blockers artifact source NONE of
+      (unit, []) =>
+        not (listSyntax.is_nil (#2 (valOf (List.find (fn (n, _) => n = "unit_contracts")
+                                             (#2 (TypeBase.dest_record unit))))))
+    | _ => true
+    handle solidityImportLib.ImportError _ => true
+         | solidityImportLib.MalformedInput _ => true
+
   fun run_test test path =
     let
       val artifact = solidityPrepareLib.read_artifact {root = ".", path = path}
-      val sources = case JSONUtil.lookupField
+      val all_sources = case JSONUtil.lookupField
         (JSONUtil.lookupField artifact "output") "sources" of
           JSON.OBJECT sources => map fst sources
         | _ => raise Fail (path ^ ": expected output sources object")
+      (* A test is judged by its sources that declare a contract; with none,
+       * by all of them, which then reject as having no contract. *)
+      val sources = case List.filter (declares_contract artifact) all_sources of
+                      [] => all_sources
+                    | some => some
       val outcomes = map (fn source =>
         Prepared (solidityPrepareLib.prepare_source artifact source)
         handle solidityPrepareLib.PreparationError (kind, message) =>
