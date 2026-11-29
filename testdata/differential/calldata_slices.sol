@@ -91,4 +91,24 @@ contract CalldataSlices {
         return (value, beforePointer, afterPointer);
     }
 
+    function stringSlice(string calldata s, uint256 a, uint256 b) external pure returns (string memory) {
+        return s[a:b];
+    }
+
+    function stringSliceBounds(string calldata s, uint256 i) external pure returns (string memory, string memory, string memory) {
+        return (s[:i], s[i:], s[:]);
+    }
+
+    function stringSliceAsBytes(string calldata s, uint256 e) external pure returns (bytes memory, string memory) {
+        bytes calldata b = bytes(s[:e]);
+        return (b, string(b));
+    }
+
+    function stringSliceConcat(string calldata s, uint256 i) external pure returns (string memory) {
+        return string.concat(s[:i], s[i:]);
+    }
+
+    function stringSliceLength(string calldata s, uint256 a) external pure returns (uint256) {
+        return bytes(s[a:]).length;
+    }
 }

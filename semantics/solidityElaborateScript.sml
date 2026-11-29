@@ -2026,7 +2026,7 @@ Definition elab_expr_def:
         (case elab_expr ctx n base_expr of
            INL ((ss, ref, ElabType (LocatedT CalldataLoc ty)), n1) =>
              if ¬(source_type_matches (LocatedT CalldataLoc ty) tid ∧
-                  (ty = BytesT ∨ case ty of
+                  (byte_sequence_type ty ∨ case ty of
                      ArrayT element NONE =>
                        static_binding_ok ctx.enums ctx.structs element | _ => F))
              then INR [(info.node_id, "unsupported calldata slice type")] else
