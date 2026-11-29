@@ -52,16 +52,22 @@ local
   datatype outcome = Prepared of solidityPrepareLib.prepared
                    | Rejected of solidityPrepareLib.failure * string list
 
-  (* Whether a source's unit declares a contract, or why we can't tell. *)
-  datatype source_kind = Contract | NoContract | Blocked
+  (* A source's unit split into one unit per contract it lists, the unit the
+   * importer builds with that contract selected by name, or why we can't
+   * tell. *)
+  datatype source_kind = Units of term list | Blocked
 
   fun source_kind artifact source =
     let
-      val unit = solidityPrepareLib.import_unit artifact source
-      val contracts = #2 (valOf (List.find (fn (n, _) => n = "unit_contracts")
-                                   (#2 (TypeBase.dest_record unit))))
+      val (ty, fields) =
+        TypeBase.dest_record (solidityPrepareLib.import_unit artifact source)
+      val (contracts, contract_ty) = listSyntax.dest_list
+        (#2 (valOf (List.find (fn (n, _) => n = "unit_contracts") fields)))
+      fun with_contract c = TypeBase.mk_record (ty, map (fn (n, v) =>
+        (n, if n = "unit_contracts" then listSyntax.mk_list ([c], contract_ty) else v))
+        fields)
     in
-      if listSyntax.is_nil contracts then NoContract else Contract
+      Units (map with_contract contracts)
     end
     handle solidityPrepareLib.PreparationError _ => Blocked
 
@@ -76,17 +82,21 @@ local
        * its declarations are imported and checked through the units that use
        * them, since every unit reads every source of the compilation. When
        * some source declares a contract, such sources are left out; otherwise
-       * all are judged, and the test rejects as having no contract. *)
+       * all are judged, and the test rejects as having no contract. A unit
+       * is one contract, as a test deploys one: a source with several is
+       * judged contract by contract. *)
       val kinds = map (fn source => (source, source_kind artifact source)) all_sources
-      val sources =
-        if List.exists (fn (_, kind) => kind = Contract) kinds
-        then List.mapPartial (fn (source, kind) =>
-               if kind = NoContract then NONE else SOME source) kinds
-        else all_sources
-      val outcomes = map (fn source =>
-        Prepared (solidityPrepareLib.prepare_source artifact source)
+      val some_contract =
+        List.exists (fn (_, Units (_ :: _)) => true | _ => false) kinds
+      fun prepare f x =
+        Prepared (f x)
         handle solidityPrepareLib.PreparationError (kind, message) =>
-          Rejected (kind, String.fields (fn c => c = #"\n") message)) sources
+          Rejected (kind, String.fields (fn c => c = #"\n") message)
+      val prepare_source = prepare (solidityPrepareLib.prepare_source artifact)
+      val outcomes = List.concat (map (fn
+          (source, Units []) => if some_contract then [] else [prepare_source source]
+        | (_, Units units) => map (prepare solidityPrepareLib.prepare_unit) units
+        | (source, Blocked) => [prepare_source source]) kinds)
       val failures = List.mapPartial (fn Rejected f => SOME f | Prepared _ => NONE) outcomes
     in
       case List.find (fn kind => List.exists (fn (k, _) => k = kind) failures) severity of
