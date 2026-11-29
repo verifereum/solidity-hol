@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -155,6 +156,35 @@ class ManifestTests(unittest.TestCase):
                                    ("t.sol", [("a.sol", None), ("b\n.sol", "B")])):
             with self.subTest(name=name, unit_targets=unit_targets):
                 self.assertIsNotNone(coverage.manifest_skip_reason(name, unit_targets))
+
+    def test_main_runs_the_batch_without_a_test_whose_source_name_holds_a_tab(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tests = root / coverage.TESTS_DIR
+            tests.mkdir(parents=True)
+            (tests / "good.sol").write_text("contract C {}\n")
+            (tests / "tab.sol").write_text("==== Source: a\tb.sol ====\ncontract C {}\n")
+            artifact = {"output": {"sources": {}}}
+            seen: list[str] = []
+
+            def run_hol(holbuild: str, work: Path, units: list) -> dict:
+                seen.extend(name for name, _, _ in units)
+                return {name: {"status": coverage.ADMITTED} for name, _, _ in units}
+
+            with patch.object(coverage.exporter, "compiler_identity"), \
+                 patch.object(coverage, "compile_test", return_value=artifact), \
+                 patch.object(coverage, "targets",
+                              side_effect=lambda test, _a, _s: [(test.main_source, "C")]), \
+                 patch.object(coverage, "run_hol", side_effect=run_hol), \
+                 patch("sys.stderr"):
+                coverage.main([str(root), "--solc", "solc", "-j", "1",
+                               "--output", str(root / "report")])
+            results = {t["test"]: t for t in
+                       json.loads((root / "report.json").read_text())["tests"]}
+        self.assertEqual(seen, ["good.sol"])
+        self.assertEqual(results["good.sol"]["category"], coverage.ADMITTED)
+        self.assertEqual(results["tab.sol"]["category"], coverage.SKIPPED)
+        self.assertIn("tab or newline", results["tab.sol"]["reason"])
 
 
 class CompileTests(unittest.TestCase):
