@@ -64,10 +64,11 @@ contract NoValueStatements is Base {
         return calls * 100 + data.length;
     }
 
-    function moduleConditional(bool b) external returns (bool) {
-        bool flag;
-        ((flag = b) ? M : M).Unused[2][];
-        return flag;
+    function moduleConditional(bool b, bool c) external returns (uint256) {
+        bool p;
+        bool q;
+        ((p = b) ? ((q = c) ? M : M) : M).Unused[2][];
+        return (p ? 2 : 0) + (q ? 1 : 0);
     }
 
     function loop() external pure returns (uint256 i) {

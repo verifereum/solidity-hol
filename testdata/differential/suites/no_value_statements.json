@@ -40,26 +40,41 @@
       }
     },
     {
-      "name": "module_conditional_true",
+      "name": "module_conditional_both_conditions",
       "function": "moduleConditional",
       "args": [
+        true,
         true
       ],
       "expect": {
         "return": [
-          true
+          3
         ]
       }
     },
     {
-      "name": "module_conditional_false",
+      "name": "module_conditional_inner_false",
       "function": "moduleConditional",
       "args": [
+        true,
         false
       ],
       "expect": {
         "return": [
-          false
+          2
+        ]
+      }
+    },
+    {
+      "name": "module_conditional_outer_false_skips_inner",
+      "function": "moduleConditional",
+      "args": [
+        false,
+        true
+      ],
+      "expect": {
+        "return": [
+          0
         ]
       }
     },
