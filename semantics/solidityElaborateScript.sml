@@ -712,25 +712,20 @@ End
 
 (* The destinations of a tuple, all receiving the values of one expression r
  * (a call), which cannot fill a nested tuple. *)
-Definition tuple_spread_def:
-  tuple_spread ds r =
-    if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds
-    then SOME [(ds, r)] else NONE
-End
-
-(* The right-hand expressions a hole takes: each leaf of a nested right-hand
- * tuple, evaluated and its values discarded. NONE: an empty component. *)
-Definition hole_pairs_def:
-  (hole_pairs r =
+(* The destination groups of a hole: none for each value of the right-hand
+ * expression r, which a nested tuple's leaves each give one of, so the values
+ * are evaluated and discarded. NONE: an empty component. *)
+Definition hole_groups_def:
+  (hole_groups r =
     case r of
       SrcTupleExpression _ [SOME r'] _ =>
-        if tuple_destination r' then hole_pairs r' else SOME [([NONE], r)]
+        if tuple_destination r' then hole_groups r' else SOME [[]]
     | SrcTupleExpression _ rs _ => hole_components rs
-    | _ => SOME [([NONE], r)]) ∧
+    | _ => SOME [[]]) ∧
   (hole_components [] = SOME []) ∧
   (hole_components (SOME r :: rs) =
-    case (hole_pairs r, hole_components rs) of
-      (SOME ps, SOME qs) => SOME (ps ++ qs)
+    case (hole_groups r, hole_components rs) of
+      (SOME gs, SOME hs) => SOME (gs ++ hs)
     | _ => NONE) ∧
   (hole_components _ = NONE)
 Termination
@@ -740,29 +735,41 @@ Termination
   rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
 End
 
+(* A call's values fill a tuple of destinations, which cannot nest. *)
+Definition spread_group_def:
+  spread_group ds =
+    if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds
+    then SOME [ds] else NONE
+End
+
 (* A tuple assignment's destinations d matched against its right-hand side r
- * level by level, as the compiler matches them: each right-hand expression
- * with the destinations its values fill, in source order. NONE: the shapes
- * differ. *)
-Definition tuple_pairs_def:
-  (tuple_pairs d r =
+ * level by level, as the compiler matches them: for each value of the
+ * right-hand side, in source order, the destinations it fills. A nested
+ * right-hand tuple's leaves give one value each, a call several only to a
+ * tuple of destinations. A hole takes all the values of its right-hand
+ * subtree. NONE: the shapes differ. *)
+Definition tuple_groups_def:
+  (tuple_groups d r =
     case d of
-      NONE => hole_pairs r
+      NONE =>
+        (case hole_groups r of
+           SOME (_ :: gs) => SOME ([NONE] :: gs)
+         | _ => NONE)
     | SOME (SrcTupleExpression _ [SOME d'] _) =>
-        if tuple_destination d' then tuple_pairs (SOME d') r else SOME [([d], r)]
+        if tuple_destination d' then tuple_groups (SOME d') r else SOME [[d]]
     | SOME (SrcTupleExpression _ ds _) =>
         (case r of
            SrcTupleExpression _ [SOME r'] _ =>
-             if tuple_destination r' then tuple_pairs d r' else tuple_spread ds r
-         | SrcTupleExpression _ rs _ => component_pairs ds rs
-         | _ => tuple_spread ds r)
-    | SOME _ => SOME [([d], r)]) ∧
-  (component_pairs [] [] = SOME []) ∧
-  (component_pairs (d :: ds) (SOME r :: rs) =
-    case (tuple_pairs d r, component_pairs ds rs) of
-      (SOME ps, SOME qs) => SOME (ps ++ qs)
+             if tuple_destination r' then tuple_groups d r' else spread_group ds
+         | SrcTupleExpression _ rs _ => component_groups ds rs
+         | _ => spread_group ds)
+    | SOME _ => SOME [[d]]) ∧
+  (component_groups [] [] = SOME []) ∧
+  (component_groups (d :: ds) (SOME r :: rs) =
+    case (tuple_groups d r, component_groups ds rs) of
+      (SOME gs, SOME hs) => SOME (gs ++ hs)
     | _ => NONE) ∧
-  (component_pairs _ _ = NONE)
+  (component_groups _ _ = NONE)
 Termination
   WF_REL_TAC ‘measure (λx. case x of
      INL (d, r) => option_size src_expr_size d + src_expr_size r
@@ -771,12 +778,14 @@ Termination
   rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
 End
 
-(* The values for matched destinations: a value filling one destination as
- * it is, one filling several split into its components. *)
+(* The values for the destination groups: a value filling no destination
+ * dropped, one filling one as it is, one filling several split into its
+ * components. *)
 Definition spread_values_def:
   (spread_values n [] [] = SOME ([], [], n)) ∧
   (spread_values n (ds :: dss) ((a, vt) :: vs) =
-    case (if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
+    case (if ds = [] then SOME ([], [], n)
+          else if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
           else case vt of
                  ElabTuple tys =>
                    if LENGTH tys = LENGTH ds then SOME (tuple_components n a 0 tys)
@@ -2175,18 +2184,17 @@ Definition elab_expr_def:
         (* Each destination checks its own annotation and each value its
          * own; holes have no type in the enclosing tuple identifier. *)
         if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-        (case tuple_pairs (SOME lhs) rhs of
+        (case tuple_groups (SOME lhs) rhs of
            NONE => INR [(info.node_id, "unsupported tuple assignment")]
-         | SOME ps =>
-             (* one value per right-hand leaf, matching ps *)
+         | SOME gs =>
+             (* one value per right-hand leaf, as gs groups them *)
              (case elab_components ctx n [SOME rhs] of
                 INL ((sr, vs0), n1) =>
-                  (case spread_values n1 (MAP FST ps) vs0 of
+                  (case spread_values n1 gs vs0 of
                      NONE => INR [(info.node_id, "value count mismatch")]
                    | SOME (cs, vs, n1') =>
                        let (ss, vs', n2) = snapshot_values n1' vs in
-                       let ds = FLAT (MAP FST ps) in
-                       (case elab_destinations ctx n2 ds of
+                       (case elab_destinations ctx n2 [SOME lhs] of
                           INL ((ls, targets), n3) =>
                             if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
                             then INR [(info.node_id, "storage copy of this type")] else
@@ -3109,7 +3117,20 @@ Definition elab_expr_def:
     case elab_destinations ctx n cs of
       INL ((ss, targets), n1) => INL ((ss, NONE :: targets), n1)
     | INR bs => INR bs) ∧
+  (* A nested destination tuple gives its components' destinations. *)
   (elab_destinations ctx n (SOME e :: cs) =
+    if tuple_destination e then
+      (case e of
+         SrcTupleExpression _ [SOME e'] _ => elab_destinations ctx n (SOME e' :: cs)
+       | SrcTupleExpression _ ds _ =>
+           (case elab_destinations ctx n ds of
+              INL ((ss, targets), n1) =>
+                (case elab_destinations ctx n1 cs of
+                   INL ((ss', targets'), n2) => INL ((ss ++ ss', targets ++ targets'), n2)
+                 | INR bs => INR bs)
+            | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs)))
+       | _ => INR [(expr_id e, "unsupported tuple assignment")])
+    else
     case elab_destination ctx n e of
       INL ((ss, target), n1) =>
         let (saved, target', next) = case target of
@@ -4701,13 +4722,13 @@ val () = cv_auto_trans conditional_targets_def;
 val () = cv_auto_trans_rec tuple_destination_def (
   WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
 );
-val () = cv_auto_trans tuple_spread_def;
-val () = cv_auto_trans_rec hole_pairs_def (
+val () = cv_auto_trans_rec hole_groups_def (
   WF_REL_TAC ‘measure (λx. case x of
      INL r => cv_size r
    | INR rs => cv_size rs)’ >> cv_termination_tac
 );
-val () = cv_auto_trans_rec tuple_pairs_def (
+val () = cv_auto_trans spread_group_def;
+val () = cv_auto_trans_rec tuple_groups_def (
   WF_REL_TAC ‘measure (λx. case x of
      INL (d, r) => cv_size d + cv_size r
    | INR (ds, rs) => cv_size ds + cv_size rs)’ >> cv_termination_tac
