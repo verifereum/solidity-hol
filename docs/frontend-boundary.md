@@ -887,8 +887,9 @@ annotations, at the node whose type it computes:
 - every scalar result is annotated with its own type, and every other
   annotation decodes to an elementary, rational literal or tuple type, or,
   for a conditional over storage references (of a mapping, say), matches
-  their type; a tuple that is assigned, returned or declared from is checked
-  component by component instead, so it may hold storage pointers.
+  their type; a tuple written in the source that is assigned, returned or
+  declared from is checked component by component instead, so it may hold
+  storage pointers.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -1031,11 +1032,14 @@ the compiler matches them: a nested destination tuple takes the components of
 the right-hand tuple at the same position, a hole takes a value or a whole
 right-hand subtree (still evaluated, its values discarded), and a tuple of
 destinations takes the values of a call returning several. Parentheses around
-a single component are the component itself. A conditional whose branches are
-nested tuples is not admitted as the source of nested destinations. Each
-right-hand expression is evaluated once, left to right across all levels,
-before any destination, and each value checks its own type annotation, so a
-tuple may carry storage pointers such as mappings.
+a single component are the component itself. Each right-hand expression is
+evaluated once, left to right across all levels, before any destination, and
+each value checks its own type annotation, so a tuple written in the source
+may carry storage pointers such as mappings. Not admitted: a conditional whose
+branches are nested tuples as the source of nested destinations; a call whose
+several results include a mapping storage pointer (its whole return type must
+decode); a fractional constant anywhere on the right-hand side, a hole's
+subtree included.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
