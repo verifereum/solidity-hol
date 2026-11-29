@@ -13,6 +13,13 @@ and the reasons of the unsupported ones. The tests' call expectations are not
 run. In syntaxTests and smtCheckerTests only valid programs count: a test
 whose expectations list a compile error is skipped.
 
+A semanticTest is judged by the contract isoltest deploys, prepared by name:
+the last contract definition of its last `==== Source:` section, or of its own
+source if it has none; with no contract definition there, it is rejected as
+having no contract. The expectations runner prepares the same contract. The
+other suites deploy nothing: there every concrete contract of every source is
+prepared by name, or, if no source declares one, every source.
+
 Preparation reports every blocker it finds, one line each, so features are
 ranked by how many rejected tests they block, and by how many they alone
 block, from those lines: FEATURES names the feature of a line, and a line it
@@ -82,13 +89,15 @@ class TestFormatError(Exception):
 
 @dataclass
 class SemanticTest:
-    """A test file: its sources, by Standard JSON name, its settings and
-    the lines after `// ----`."""
+    """A test file: its sources, by Standard JSON name, its settings, the
+    lines after `// ----` and its main source, as isoltest's TestCaseReader
+    names it: the last `==== Source:` (or the test's own if it has none)."""
 
     name: str
     sources: dict[str, str]
     settings: dict[str, str]
     expectations: list[str] = field(default_factory=list)
+    main_source: str = ""
 
 
 def read_test(tests_root: Path, path: Path) -> SemanticTest:
@@ -132,7 +141,47 @@ def read_test(tests_root: Path, path: Path) -> SemanticTest:
         else:
             sources.setdefault(current, []).append(line)
     return SemanticTest(name, {k: "".join(v) for k, v in sources.items()}, settings,
-                        expectations)
+                        expectations, current)
+
+
+# A contract prepared by name, in a source of a test's artifact; with no
+# name, the source as the importer selects it, with no contract selected.
+Target = tuple[str, str | None]
+
+
+def contract_definitions(artifact: dict[str, Any], source: str) -> list[dict[str, Any]]:
+    return [n for n in artifact["output"]["sources"][source]["ast"]["nodes"]
+            if n["nodeType"] == "ContractDefinition"]
+
+
+def isoltest_target(test: SemanticTest, artifact: dict[str, Any]) -> Target:
+    """The contract isoltest deploys: the last ContractDefinition of the main
+    source, of any kind (solc's CompilerStack::lastContractName(mainSourceFile),
+    called by SolidityExecutionFramework::multiSourceCompileContract), or none."""
+    contracts = contract_definitions(artifact, test.main_source)
+    return test.main_source, contracts[-1]["name"] if contracts else None
+
+
+def targets(test: SemanticTest, artifact: dict[str, Any], suite: str) -> list[Target]:
+    """What a test is judged by: in semanticTests the contract isoltest deploys.
+    The other suites deploy nothing, so every concrete contract of every source
+    counts, or, if no source declares one, every source."""
+    if suite == "semanticTests":
+        return [isoltest_target(test, artifact)]
+    sources = artifact["output"]["sources"]
+    return ([(s, c["name"]) for s in sources for c in contract_definitions(artifact, s)
+             if c["contractKind"] == "contract" and not c["abstract"]]
+            or [(s, None) for s in sources])
+
+
+# A compiled test: its name, its artifact and its targets.
+Unit = tuple[str, Path, list[Target]]
+
+
+def manifest_line(name: str, path: str, unit_targets: list[Target]) -> str:
+    """name, artifact path, then each target's source and contract (empty for
+    none), tab-separated, as tools/semantic_tests_coverage.sml reads them."""
+    return "\t".join([name, path] + [f for s, c in unit_targets for f in (s, c or "")]) + "\n"
 
 
 def tests_dir(suite: str) -> Path:
@@ -226,7 +275,7 @@ def remote_configured() -> bool:
 
 
 def read_hol_results(result_file: Path, log: Path, status: int,
-                     units: list[tuple[str, Path]]) -> dict[str, dict[str, Any]]:
+                     units: list[Unit]) -> dict[str, dict[str, Any]]:
     results = {}
     for line in result_file.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith(RESULT_PREFIX):
@@ -235,7 +284,7 @@ def read_hol_results(result_file: Path, log: Path, status: int,
             except json.JSONDecodeError as error:
                 raise SystemExit(f"malformed HOL result: {line!r}: {error}") from error
             results[result["test"]] = result
-    missing = [name for name, _ in units if name not in results]
+    missing = [name for name, _, _ in units if name not in results]
     if status != 0 or missing:
         tail = "".join(log.read_text(encoding="utf-8", errors="replace").splitlines(True)[-30:])
         raise SystemExit(f"the HOL run failed (status {status}, {len(missing)} tests "
@@ -244,16 +293,17 @@ def read_hol_results(result_file: Path, log: Path, status: int,
 
 
 def run_fleet_shard(holbuild: str, work: Path,
-                    units: list[tuple[str, Path]]) -> dict[str, dict[str, Any]] | None:
+                    units: list[Unit]) -> dict[str, dict[str, Any]] | None:
     """Run one cached action; None means no coordinator was configured."""
     work.mkdir(parents=True, exist_ok=True)
     manifest = work / "manifest.txt"
     staged_units = []
-    for index, (name, source) in enumerate(units):
-        target = work / f"{index}.json"
-        shutil.copyfile(source, target)
-        staged_units.append((name, target))
-    manifest.write_text("".join(f"{name}\t{path.name}\n" for name, path in staged_units),
+    for index, (name, source, unit_targets) in enumerate(units):
+        staged = work / f"{index}.json"
+        shutil.copyfile(source, staged)
+        staged_units.append((name, staged, unit_targets))
+    manifest.write_text("".join(manifest_line(name, path.name, unit_targets)
+                                for name, path, unit_targets in staged_units),
                         encoding="utf-8")
     script = work / HOL_SCRIPT.name
     shutil.copyfile(HOL_SCRIPT, script)
@@ -263,7 +313,7 @@ def run_fleet_shard(holbuild: str, work: Path,
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
         supports.append(target)
-    supports.extend(path for _, path in staged_units)
+    supports.extend(path for _, path, _ in staged_units)
     command = [holbuild, "-j1", "run-action", "--remote-only", "--skip-checkpoints",
                "--skip-proof-steps", "--script", str(script),
                "--load", "solidityPrepareLib", "--output", "results.jsonl",
@@ -290,7 +340,7 @@ def run_fleet_shard(holbuild: str, work: Path,
     return read_hol_results(result_file, log, status, units)
 
 
-def run_hol(holbuild: str, work: Path, units: list[tuple[str, Path]]) -> dict[str, dict[str, Any]]:
+def run_hol(holbuild: str, work: Path, units: list[Unit]) -> dict[str, dict[str, Any]]:
     """Prepare bounded batches on the fleet, or locally without remote configuration."""
     work = work.resolve()
     # `holbuild run` loads built theories but does not build them.
@@ -325,7 +375,8 @@ def run_hol(holbuild: str, work: Path, units: list[tuple[str, Path]]) -> dict[st
                          "configured remote execution/cache instead of running coverage locally")
 
     local_manifest = work / "local-manifest.txt"
-    local_manifest.write_text("".join(f"{name}\t{path.resolve()}\n" for name, path in units),
+    local_manifest.write_text("".join(manifest_line(name, str(path.resolve()), unit_targets)
+                                      for name, path, unit_targets in units),
                               encoding="utf-8")
     command = [holbuild, "-j1", "run", str(HOL_SCRIPT)]
     print("+", " ".join(command), file=sys.stderr, flush=True)
@@ -634,10 +685,10 @@ def main(argv: list[str] | None = None) -> int:
                     continue
                 path = work / f"{index}.json"
                 path.write_text(json.dumps(outcome), encoding="utf-8")
-                units.append((test.name, path))
+                units.append((test.name, path, targets(test, outcome, args.suite)))
         print(f"{len(tests)} tests, {len(units)} compiled", file=sys.stderr, flush=True)
         hol = run_hol(args.holbuild, work, units)
-    for name, _ in units:
+    for name, _, _ in units:
         results[name] = classify(name, hol[name])
 
     report = Report(pin, exporter.DEFAULT_PROFILE.stem, [results[t.name] for t in tests],

@@ -49,6 +49,8 @@ sig
    * found, one per line: the importer's, source validation's and what
    * fails to elaborate, by node id. *)
   val prepare_source : JSON.value -> string -> prepared
+  (* The same with the unit's contract given by name, if one is. *)
+  val prepare_contract_source : JSON.value -> string -> string option -> prepared
 
   (* The normal consumer entry point; retain the checked artifact for bytecode. *)
   val prepare_artifact : {root : string, path : string, source : string} ->
