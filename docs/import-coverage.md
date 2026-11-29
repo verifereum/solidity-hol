@@ -49,7 +49,7 @@ and update the rows the test reports.
 
 - Solidity node kinds: 22 imported, 35 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
-- attribute values: 89 imported, 11 partial, 7 rejected
+- attribute values: 85 imported, 15 partial, 7 rejected
 - importer reasons: 188
 
 ## Solidity node kinds
@@ -58,27 +58,27 @@ and update the rows the test reports.
 |---|---|---|---|
 | `ArrayTypeName` | partial | `array length is not a positive integer constant`, `nonpositive array length` | |
 | `Assignment` | partial | `unsupported assignment operator …`, `try/catch through an external function value` | the last as the callee of a `try` |
-| `BinaryOperation` | partial | `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
+| `BinaryOperation` | partial | `calls only functions declared in the compilation`, `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
 | `Block` | imported | | |
 | `Break` | imported | | |
 | `Conditional` | partial | `try/catch through an external function value` | as the callee of a `try` |
 | `Continue` | imported | | |
-| `ContractDefinition` | partial | `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `state variable of a struct the core cannot hold`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `state variable type`, `constant`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility` | |
+| `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `state variable of a struct the core cannot hold`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `state variable type`, `constant`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility` | |
 | `DoWhileStatement` | imported | | |
 | `ElementaryTypeName` | partial | `unsupported address mutability …` | |
-| `ElementaryTypeNameExpression` | partial | `unsupported expression …` | read as the callee of a conversion or the argument of `type(…)` |
+| `ElementaryTypeNameExpression` | partial | `unsupported expression …` | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
 | `EmitStatement` | partial | `unsupported event name` | |
 | `EnumDefinition` | partial | `enum size` | |
 | `EnumValue` | imported | | |
-| `ErrorDefinition` | imported | | |
-| `EventDefinition` | partial | `event parameter` | |
+| `ErrorDefinition` | partial | `unsupported external declaration` | |
+| `EventDefinition` | partial | `unsupported external declaration`, `event parameter` | |
 | `ExpressionStatement` | imported | | |
 | `ForStatement` | imported | | |
-| `FunctionCall` | partial | `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer takes one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `abi.encodeCall through a computed receiver is not supported`, `abi.encodeCall through a constant receiver is not supported`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `abi.encodeCall of a getter is not supported`, `unsupported call options`, `… takes one argument`, `try/catch through an external function value`, `try on a library call is not supported`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `super outside a function body is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | |
+| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer takes one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `abi.encodeCall through a computed receiver is not supported`, `abi.encodeCall through a constant receiver is not supported`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `abi.encodeCall of a getter is not supported`, `unsupported call options`, `… takes one argument`, `try/catch through an external function value`, `try on a library call is not supported`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `super outside a function body is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | |
 | `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options`, `unsupported expression …` | read as a callee |
-| `FunctionDefinition` | partial | `function scope`, `parameter type`, `return type`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …` | |
+| `FunctionDefinition` | partial | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `parameter type`, `return type`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …` | |
 | `FunctionTypeName` | partial | `unsupported function type visibility` | |
-| `Identifier` | partial | `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `try/catch through an external function value` | the last as the callee of a `try` |
+| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `try/catch through an external function value` | the last as the callee of a `try` |
 | `IdentifierPath` | imported | | |
 | `IfStatement` | imported | | |
 | `ImportDirective` | imported | | skipped: the compilation's other sources are read directly |
@@ -88,7 +88,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
 | `Literal` | partial | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | |
 | `Mapping` | imported | | |
-| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `try/catch through an external function value`, `try on a library call is not supported` | `… of a non-address` is `balance` or `codehash`; the last four fire on the callee of an external call |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `try/catch through an external function value`, `try on a library call is not supported` | `… of a non-address` is `balance` or `codehash`; the last four fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier parameter type` | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | read as a callee |
@@ -99,19 +99,19 @@ and update the rows the test reports.
 | `Return` | partial | `return without return parameters outside a modifier` | |
 | `RevertStatement` | partial | `unsupported error name`, `reverts only with errors declared in the compilation` | |
 | `SourceUnit` | partial | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source` | |
-| `StorageLayoutSpecifier` | partial | `storage layout` | not read; solc's storage layout output, which follows it, is checked against the core's own layout |
-| `StructDefinition` | partial | `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct member`, `struct layout size`, `struct layout` | |
+| `StorageLayoutSpecifier` | imported | | not read: the slots come from solc's storage layout output, which follows it |
+| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct member`, `struct layout size`, `struct layout` | |
 | `StructuredDocumentation` | imported | | ignored |
 | `Throw` | rejected | `unsupported statement …` | not emitted by solc 0.8 |
 | `TryCatchClause` | partial | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | |
-| `TryStatement` | partial | `try supports only external function calls`, `try requires one to three catch clauses`, `duplicate catch clauses`, `try/catch through an external function value`, `try on a library call is not supported` | |
+| `TryStatement` | partial | `success clause has an error name`, `try supports only external function calls`, `try requires one to three catch clauses`, `duplicate catch clauses`, `try/catch through an external function value`, `try on a library call is not supported` | |
 | `TupleExpression` | imported | | |
-| `UnaryOperation` | partial | `unsupported unary operator …`, `an overloaded operator must name a pure free function` | |
+| `UnaryOperation` | partial | `calls only functions declared in the compilation`, `unsupported unary operator …`, `an overloaded operator must name a pure free function` | |
 | `UncheckedBlock` | imported | | |
 | `UserDefinedTypeName` | partial | `only struct user-defined types are supported`, `user-defined value type annotation mismatch` | |
 | `UserDefinedValueTypeDefinition` | imported | | |
 | `UsingForDirective` | partial | `using directive has no library or nonempty function list` | |
-| `VariableDeclaration` | partial | `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `state variable of a struct the core cannot hold`, `external getter must name a public state variable`, `state variable type`, `constant`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters` | |
+| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `state variable of a struct the core cannot hold`, `external getter must name a public state variable`, `state variable type`, `constant`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters` | |
 | `VariableDeclarationStatement` | imported | | |
 | `WhileStatement` | imported | | |
 
@@ -188,16 +188,16 @@ and update the rows the test reports.
 | `FunctionCallOptions.names` `gas` | imported | | |
 | `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | read on contract creation, the only call solc admits it on |
 | `FunctionCallOptions.names` `value` | imported | | |
-| `FunctionDefinition.kind` `constructor` | imported | | |
-| `FunctionDefinition.kind` `fallback` | imported | | |
+| `FunctionDefinition.kind` `constructor` | partial | `library function kind` | in a library |
+| `FunctionDefinition.kind` `fallback` | partial | `library function kind` | in a library |
 | `FunctionDefinition.kind` `freeFunction` | imported | | |
 | `FunctionDefinition.kind` `function` | imported | | |
-| `FunctionDefinition.kind` `receive` | imported | | |
+| `FunctionDefinition.kind` `receive` | partial | `library function kind` | in a library |
 | `FunctionDefinition.stateMutability` `nonpayable` | imported | | |
 | `FunctionDefinition.stateMutability` `payable` | imported | | |
 | `FunctionDefinition.stateMutability` `pure` | imported | | |
 | `FunctionDefinition.stateMutability` `view` | imported | | |
-| `FunctionDefinition.visibility` `external` | imported | | |
+| `FunctionDefinition.visibility` `external` | partial | `library function visibility` | in a library |
 | `FunctionDefinition.visibility` `internal` | imported | | |
 | `FunctionDefinition.visibility` `private` | imported | | |
 | `FunctionDefinition.visibility` `public` | imported | | |

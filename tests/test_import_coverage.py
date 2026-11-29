@@ -97,21 +97,54 @@ def operand_end(tokens: list[tuple[str, str]], i: int, step: int) -> int:
     return j - step
 
 
+def extend(tokens: list[tuple[str, str]], first: int, last: int) -> tuple[int, int]:
+    """The ^ chain whose operand spans tokens first..last."""
+    while first > 0 and tokens[first - 1] == ("sym", "^"):
+        first = operand_end(tokens, first - 2, -1)
+    while last + 1 < len(tokens) and tokens[last + 1] == ("sym", "^"):
+        last = operand_end(tokens, last + 2, 1)
+    return first, last
+
+
+def closing(tokens: list[tuple[str, str]], i: int) -> int:
+    """The index of the parenthesis that closes the one at i."""
+    depth = 0
+    for j in range(i, len(tokens)):
+        depth += {("punct", "("): 1, ("punct", ")"): -1}.get(tokens[j], 0)
+        if depth == 0:
+            return j
+    return len(tokens)
+
+
+def render(tokens: list[tuple[str, str]], first: int, last: int) -> str:
+    """The text of the ^ chain tokens first..last: strings as written, a
+    parenthesized chain rendered in place, any other operand written …."""
+    parts, start = [], first
+    for j in range(first, last + 2):
+        if j == last + 1 or (tokens[j] == ("sym", "^") and operand_end(tokens, j - 1, -1) == start):
+            a, b = start, j - 1
+            if a == b and tokens[a][0] == "str":
+                parts.append(tokens[a][1])
+            elif tokens[a] == ("punct", "(") and closing(tokens, a) == b:
+                parts.append(render(tokens, a + 1, b - 1))
+            else:
+                parts.append("…")
+            start = j + 1
+    return "".join(parts)
+
+
 def message(tokens: list[tuple[str, str]], i: int) -> str:
     """The message the string token i is part of: the ^ chain it is an
-    operand of, a computed operand written …, the node description that
-    starts most messages dropped."""
+    operand of, through parentheses, a computed operand written …, the node
+    description that starts most messages dropped."""
     if (operand_end(tokens, i, -1), operand_end(tokens, i, 1)) != (i, i):
         return tokens[i][1]  # an argument of an application
-    operands = [(i, i)]
-    while operands[0][0] > 0 and tokens[operands[0][0] - 1] == ("sym", "^"):
-        last = operands[0][0] - 2
-        operands.insert(0, (operand_end(tokens, last, -1), last))
-    while operands[-1][1] + 1 < len(tokens) and tokens[operands[-1][1] + 1] == ("sym", "^"):
-        first = operands[-1][1] + 2
-        operands.append((first, operand_end(tokens, first, 1)))
-    text = "".join(tokens[a][1] if a == b and tokens[a][0] == "str" else "…" for a, b in operands)
-    return re.sub(r"^…\s*:\s*", "", " ".join(text.split()))
+    first, last = extend(tokens, i, i)
+    while (0 < first and last + 1 < len(tokens) and tokens[first - 1] == ("punct", "(")
+           and tokens[last + 1] == ("punct", ")")
+           and extend(tokens, first - 1, last + 1) != (first - 1, last + 1)):
+        first, last = extend(tokens, first - 1, last + 1)
+    return re.sub(r"^…\s*:\s*", "", " ".join(render(tokens, first, last).split()))
 
 
 def templates(text: str) -> set[str]:
@@ -304,9 +337,11 @@ class ImportCoverageTests(unittest.TestCase):
             fail (describe v ^ ": no " ^ string_field v "name" ^ " in the source");
             decode v
               "storage location" t s;
-            raise Fail ("Error " ^ g "p q"))"""
+            raise Fail ("Error " ^ g "p q");
+            fail ((describe v ^ "invalid ") ^ "x in this context"))"""
         self.assertEqual(templates(source), {"a b c", "no … in the source",
-                                             "unsupported storage location …", "Error …", "p q"})
+                                             "unsupported storage location …", "Error …", "p q",
+                                             "…invalid x in this context"})
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")
