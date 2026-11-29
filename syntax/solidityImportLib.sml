@@ -244,6 +244,13 @@ fun info v =
 
 val compilation_max_id : IntInf.int ref = ref 0
 
+(* The info of a node the importer adds for the compiler node v: a fresh
+ * id, above every compiler node id, at v's location. *)
+fun fresh_info v =
+  record "node_info"
+    [("node_id", mk_num (!compilation_max_id + int_field v "id" + 1)),
+     ("node_location", location v)]
+
 fun greatest_node_id (JSON.OBJECT fields) =
       List.foldl (fn (("id", JSON.INT i), n) => IntInf.max (i, n)
                    | ((_, v), n) => IntInf.max (greatest_node_id v, n)) 0 fields
@@ -851,7 +858,7 @@ fun value_type_expression v =
   end
 
 (* The compiler resolves an overloaded operator to a pure free function.
- * Its synthetic callee has a fresh id, above every compiler node id. *)
+ * Its synthetic callee has a fresh id. *)
 fun operator_call v args =
   let
     val id = int_field v "function"
@@ -863,13 +870,10 @@ fun operator_call v args =
       (field (field f key) "parameters")
     val tid = "t_function_internal_pure$_" ^ String.concatWith "_$_" (types "parameters") ^
               "_$returns$_" ^ String.concatWith "_$_" (types "returnParameters") ^ "_$"
-    val callee_info = record "node_info"
-      [("node_id", mk_num (!compilation_max_id + int_field v "id" + 1)),
-       ("node_location", location v)]
   in
     con "SrcFunctionCall"
       [info v, F, con "SrcIdentifier"
-         [callee_info, mk_str (string_field f "name"), mk_num id,
+         [fresh_info v, mk_str (string_field f "name"), mk_num id,
           mk_str (normalize_type_id tid)],
        listSyntax.mk_list (args, expr_ty), listSyntax.mk_nil numSyntax.num, type_id v]
   end
@@ -1543,7 +1547,7 @@ and abi_encode_call v callee =
     val (selector, parameters) =
       if has_dynamic_selector f then
         (con "SrcFunctionMember"
-           [info f, prim_mk_const {Thy = "solidityCore", Name = "FunctionSelector"},
+           [fresh_info v, prim_mk_const {Thy = "solidityCore", Name = "FunctionSelector"},
             expr f, mk_str "t_bytes4"],
          case function_parameter_ids (normalize_type_id (raw_type_id f)) of
            SOME ids => ids
