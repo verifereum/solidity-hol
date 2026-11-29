@@ -51,13 +51,17 @@ contract Transfers {
     }
 
     function sendResult(address payable target, uint256 amount)
-        external payable returns (bool ok, uint256 size, uint256 counted, uint256 mine, uint256 theirs)
+        external payable
+        returns (bool ok, uint256 size, uint256 data, uint256 counted, uint256 mine, uint256 theirs)
     {
         count++;
         ok = target.send(amount);
-        assembly { size := returndatasize() }
+        assembly {
+            size := returndatasize()
+            if size { returndatacopy(0, 0, 32) data := mload(0) }
+        }
         count++;
-        return (ok, size, count, address(this).balance, target.balance);
+        return (ok, size, data, count, address(this).balance, target.balance);
     }
 
     function sendOrRevert(address payable target, uint256 amount) external payable returns (uint256) {
@@ -75,7 +79,7 @@ contract Transfers {
     function sendFailureKeepsMemory(address payable target) external payable
         returns (uint256 word, uint256 atFree)
     {
-        assembly { mstore(0, 0xabcd) mstore(mload(0x40), 0x1234) }
+        assembly { mstore(0, 0xabcd) mstore(mload(0x40), 0x9abc) }
         bool ok = target.send(msg.value);
         assembly {
             word := add(mload(0), ok)
