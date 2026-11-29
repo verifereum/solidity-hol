@@ -50,7 +50,7 @@ and update the rows the test reports.
 - Solidity node kinds: 22 imported, 35 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
 - attribute values: 85 imported, 15 partial, 7 rejected
-- importer reasons: 188
+- importer reasons: 187
 
 ## Solidity node kinds
 
