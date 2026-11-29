@@ -36,15 +36,16 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
  * elaborate through the shared fixed-byte indexed access;
  * pointer's assembly assigns a bytes local, which elaborates.
  * hookCount's local struct holds an internal function value.
- * nodeValue's local and nodeCount's new array hold a recursive struct in
- * memory, which the core does not hold, and copyTree copies one in storage.
+ * nodeValue's local and nodeCount's new array hold a struct that recurses
+ * through a dynamic array in memory, and copyTree copies one in storage;
+ * all elaborate.
  * encodePair, emitPair and putPair take a memory struct across an ABI
  * boundary, which elaborates. Roles.Grant has an enum-keyed mapping, which
  * storage holds, so grantParam's storage parameter elaborates, and so does
  * grantCount's storage local, declared without a value and pointed by
  * assembly.
- * nodeModified's modifier takes a recursive struct in memory, which fails at
- * elaboration rather than leaving the unit ill-formed; treeTuple's tuple holds
+ * nodeModified's modifier takes such a struct in memory, which elaborates
+ * too; treeTuple's tuple holds
  * a storage struct, as a reference, which elaborates. *)
 val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared);
 fun reasons name =
@@ -82,20 +83,15 @@ val () =
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
-     List.all elaboration_failure (reasons "nodeValue") andalso
-     length (reasons "nodeValue") = 1 andalso
-     List.all elaboration_failure (reasons "nodeCount") andalso
-     length (reasons "nodeCount") = 1 andalso
-     List.all elaboration_failure (reasons "copyTree") andalso
-     length (reasons "copyTree") = 1 andalso
+     reasons "nodeValue" = [NONE] andalso
+     reasons "nodeCount" = [NONE] andalso
+     reasons "copyTree" = [NONE] andalso
      reasons "encodePair" = [NONE] andalso
      reasons "emitPair" = [NONE] andalso
      reasons "putPair" = [NONE] andalso
      reasons "grantCount" = [NONE] andalso
      reasons "grantParam" = [NONE] andalso
-     List.all (elaboration_failure_with "unsupported modifier parameter type")
-       (reasons "nodeModified") andalso
-     length (reasons "nodeModified") = 1 andalso
+     reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
      length outcomes = 20
   then ()
