@@ -390,8 +390,9 @@ two functions per constant, and a public constant's getter is the checked
 one. So a value that overflows its type panics with `0x11` when it is
 referenced in checked code, and wraps inside `unchecked`. References through
 a contract name other than a library (`C.X`) are rejected. An operation over literals that the compiler types
-as an integer (`10 ** 27`, `-1`) elaborates to that integer, as the compiler
-folds it; one over other rational constants is still rejected. A number
+as a rational constant (`10 ** 27`, `-1`, `(1 / 3) * 3`) elaborates to that
+constant, as the compiler folds it, fractional intermediates included; a
+fractional result is admitted only as an operand of such a fold. A number
 literal the compiler takes as a fixed-size bytes (zero, or hex digits that
 fill it, as in `bytes32 constant ROLE = 0x00`) stands for its big-endian
 bytes, here and wherever a value is converted. String, hex and Unicode
@@ -883,7 +884,9 @@ annotations, at the node whose type it computes:
   to the previous object intact. Calldata, local storage pointers and direct
   mapping deletion are rejected;
 - every scalar result is annotated with its own type, and every other
-  annotation decodes to an elementary, rational literal or tuple type.
+  annotation decodes to an elementary, rational literal or tuple type, or,
+  for a conditional over storage references (of a mapping, say), matches
+  their type.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
