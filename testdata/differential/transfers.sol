@@ -70,9 +70,16 @@ contract Transfers {
         return (ok, count);
     }
 
-    function sendFailureKeepsMemory(address payable target) external payable returns (uint256 word) {
-        assembly { mstore(0, 0xabcd) }
+    // A failed send copies no return data: the scratch word and the word at
+    // the free memory pointer, where transfer would put the revert data, stay.
+    function sendFailureKeepsMemory(address payable target) external payable
+        returns (uint256 word, uint256 atFree)
+    {
+        assembly { mstore(0, 0xabcd) mstore(mload(0x40), 0x1234) }
         bool ok = target.send(msg.value);
-        assembly { word := add(mload(0), ok) }
+        assembly {
+            word := add(mload(0), ok)
+            atFree := mload(mload(0x40))
+        }
     }
 }
