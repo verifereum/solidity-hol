@@ -1140,10 +1140,9 @@ Proof
   EVAL_TAC
 QED
 
-(* A modifier argument reads the function's return variable (reads), unless an
- * argument assigns (assigns, node 40, whose argument r++ is node 30): then
- * the return variables are out of scope, and only that function fails, at
- * the assigning argument, naming the restriction. *)
+(* A modifier argument reads the function's return variable (reads), and one
+ * may write it (assigns): both elaborate, the write as the compiler's modifier
+ * frame keeps it (the differential suite modifier_return_arguments runs it). *)
 Definition modifier_return_assign_unit_def:
   modifier_return_assign_unit = ^(import_artifact
     "../testdata/frontend/expected/modifier_return_assign.json"
@@ -1151,9 +1150,8 @@ Definition modifier_return_assign_unit_def:
 End
 val () = cv_auto_trans modifier_return_assign_unit_def;
 
-Theorem modifier_argument_assigning_return_fails:
-  unit_elaboration_failures T modifier_return_assign_unit =
-    [(40, [(30, "modifier arguments that assign cannot use a return variable")])]
+Theorem modifier_argument_assigning_return_elaborates:
+  unit_elaboration_failures T modifier_return_assign_unit = []
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED

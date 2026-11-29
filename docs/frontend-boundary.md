@@ -876,7 +876,10 @@ annotations, at the node whose type it computes:
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
   modifier bodies make no super call, and modifier arguments see the
-  function's parameters, and its return variables when no argument assigns;
+  function's parameters and return variables; an argument may write either,
+  and as in the compiler's modifier frame the placeholder passes on what it
+  wrote, while the modifier returns the values from before its arguments if
+  the placeholder never runs;
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
@@ -1037,7 +1040,8 @@ a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
 may carry storage pointers such as mappings. Not admitted: a conditional whose
-branches are nested tuples as the source of nested destinations; a call or a
+branches are nested tuples as the source of nested destinations, or under a
+hole; a call or a
 conditional whose several results include a mapping storage pointer (its whole
 tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
 too (an operation that folds to an integer is admitted).

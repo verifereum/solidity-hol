@@ -3814,23 +3814,34 @@ Definition elab_modifier_args_def:
   (elab_modifier_args ctx n id _ _ = INR [(id, "modifier argument count")])
 End
 
-(* A modifier invocation's arguments, with the function's parameters in
- * scope, and its return variables unless an argument assigns: solc's modifier
- * frame copies the return values before the arguments run, which a write
- * would expose. Arguments that only the return variables would let elaborate
- * fail at the invocation, naming that restriction. *)
+(* Bindings of fresh ids n, n + 1, ... of the types of bindings rs. *)
+Definition fresh_bindings_def:
+  (fresh_bindings (n : num) [] = []) ∧
+  (fresh_bindings n ((_, ty : sol_type) :: rs) = (n, ty) :: fresh_bindings (n + 1) rs)
+End
+
+(* A modifier invocation's arguments, with the function's parameters ps and
+ * return variables rs in scope. The compiler's modifier frame copies the
+ * incoming return values rps to its own before the arguments run, the
+ * arguments write the incoming ones, and its placeholder passes those on:
+ * when an argument assigns, rs and rps swap after the arguments (through
+ * fresh copies), so rps holds what the arguments wrote and rs the values
+ * before them, which the frame returns if the placeholder never runs. *)
 Definition modifier_args_def:
-  modifier_args ctx n m mps ps rs args =
-    if exprs_assign args then
-      case elab_modifier_args (ctx with variables := ps) n m mps args of
-        INR bs =>
-          if rs ≠ [] ∧
-             ISL (elab_modifier_args (ctx with variables := ps ++ rs) n m mps args)
-          then INR [((case FILTER expr_assigns args of e :: _ => expr_id e | [] => m),
-                     "modifier arguments that assign cannot use a return variable")]
-          else INR bs
-      | r => r
-    else elab_modifier_args (ctx with variables := ps ++ rs) n m mps args
+  modifier_args ctx n m mps ps rs rps args =
+    case elab_modifier_args (ctx with variables := ps ++ rs) n m mps args of
+      INL (ss, n1) =>
+        if exprs_assign args then
+          let ts = fresh_bindings n1 rs in
+          let n2 = n1 + LENGTH rs in
+          INL (ss ++ define_parameters ts (return_atoms rps) ++
+               return_writes n2 rps
+                 (MAP (λ(r, ty). (BoundAtom (AstId r), ElabType ty)) rs) ++
+               return_writes (n2 + LENGTH rs) rs
+                 (MAP (λ(t, ty). (BoundAtom (AstId t), ElabType ty)) ts),
+               n2 + 2 * LENGTH rs)
+        else INL (ss, n1)
+    | INR bs => INR bs
 End
 
 (* A static memory array or memory struct return variable starts as a zeroed
@@ -3853,12 +3864,6 @@ Definition return_defaults_def:
     | NONE => return_defaults n rs)
 End
 
-(* Bindings of fresh ids n, n + 1, ... of the types of bindings rs. *)
-Definition fresh_bindings_def:
-  (fresh_bindings (n : num) [] = []) ∧
-  (fresh_bindings n ((_, ty : sol_type) :: rs) = (n, ty) :: fresh_bindings (n + 1) rs)
-End
-
 (* The procedures of a function with modifiers: one per modifier invocation,
  * the first with the function's id, then one for the body. The first takes
  * the function's parameters ps, the others also the incoming return values
@@ -3870,11 +3875,9 @@ End
  * the body, and a scalar return starts from its incoming value on each run).
  * Fresh ids name the procedures after the first.
  *
- * Modifier arguments see the parameters, and the return variables (their
- * current values, which entry has assigned) unless an argument assigns: the
- * compiler's modifier frame copies the return values before the arguments
- * run, which a write would expose. A modifier body has no super calls and
- * no return values (return list id 0).
+ * Modifier arguments see the parameters and the return variables (their
+ * current values, which entry has assigned), as modifier_args says. A
+ * modifier body has no super calls and no return values (return list id 0).
  *)
 Definition elab_levels_def:
   (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
@@ -3901,7 +3904,7 @@ Definition elab_levels_def:
                                    placeholder := SOME (n, ps ++ rps);
                                    scope := minfo.node_id;
                                    returns_id := 0 |> in
-            (case modifier_args ctx n0 m mps ps rs args of
+            (case modifier_args ctx n0 m mps ps rs rps args of
                INL (sa, n1) =>
                  (case elab_stmts mctx n1 mss of
                     INL ((code, _), n2) =>

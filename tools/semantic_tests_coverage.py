@@ -184,6 +184,15 @@ def manifest_line(name: str, path: str, unit_targets: list[Target]) -> str:
     return "\t".join([name, path] + [f for s, c in unit_targets for f in (s, c or "")]) + "\n"
 
 
+def manifest_skip_reason(name: str, unit_targets: list[Target]) -> str | None:
+    """Why a compiled test cannot be listed in the manifest, if a name in it
+    holds a tab or a newline, the manifest's separators."""
+    for field in [name] + [f for s, c in unit_targets for f in (s, c or "")]:
+        if "\t" in field or "\n" in field:
+            return f"tab or newline in a name ({field!r})"
+    return None
+
+
 def tests_dir(suite: str) -> Path:
     return TESTS_DIR.parent / suite
 
@@ -683,9 +692,14 @@ def main(argv: list[str] | None = None) -> int:
                 if isinstance(outcome, str):
                     results[test.name] = Classification(test.name, COMPILE_FAILURE, outcome)
                     continue
+                unit_targets = targets(test, outcome, args.suite)
+                reason = manifest_skip_reason(test.name, unit_targets)
+                if reason is not None:
+                    results[test.name] = Classification(test.name, SKIPPED, reason)
+                    continue
                 path = work / f"{index}.json"
                 path.write_text(json.dumps(outcome), encoding="utf-8")
-                units.append((test.name, path, targets(test, outcome, args.suite)))
+                units.append((test.name, path, unit_targets))
         print(f"{len(tests)} tests, {len(units)} compiled", file=sys.stderr, flush=True)
         hol = run_hol(args.holbuild, work, units)
     for name, _, _ in units:

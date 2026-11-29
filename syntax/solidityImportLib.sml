@@ -845,11 +845,11 @@ fun without_receiver_parentheses (JSON.OBJECT fields) =
       let
         fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
                                     | _ => false) fields
-        fun strip x =
+        fun strip x = within x (fn x =>
           if is "FunctionCallOptions" then unparenthesized x
           else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
           then unparenthesized x
-          else x
+          else x)
       in
         JSON.OBJECT (map (fn (k, x) =>
           let val x = without_receiver_parentheses x in
@@ -1870,17 +1870,14 @@ fun has_no_value v =
 (* The expression of an expression statement. One with no value evaluates
  * only the values it is made of, as solc lowers it: a member its base, an
  * array type its base (solc admits only a literal number as its length), ?:
- * its condition and branches. A name evaluates nothing: it becomes the
- * literal false at the name's own node, which is not imported otherwise. *)
+ * its condition and branches. A name, a `new` without its call and type(T)
+ * are made of no value and evaluate nothing: each becomes the literal false
+ * at its own node, which is not imported otherwise. *)
 fun statement_expr v =
   if not (has_no_value (unparenthesized v)) then expr v
   else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
     case node_type w of
-      "Identifier" =>
-        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-    | "ElementaryTypeNameExpression" =>
-        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-    | "IndexAccess" => statement_expr (field w "baseExpression")
+      "IndexAccess" => statement_expr (field w "baseExpression")
     | "MemberAccess" =>
         let val base = statement_expr (field w "expression") in
           require w (not (is_attached w andalso
@@ -1892,7 +1889,13 @@ fun statement_expr v =
         con "SrcConditional"
           [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
            statement_expr (field w "falseExpression"), mk_str "t_bool"]
-    | _ => expr w)) (unparenthesized v)
+    | k =>
+        if List.exists (fn n => n = k)
+             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
+           (k = "FunctionCall" andalso
+            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
+        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+        else expr w)) (unparenthesized v)
 
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of
