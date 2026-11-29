@@ -1710,8 +1710,6 @@ and external_call v callee args =
     val () = require member direct
                (if has_external_function_type member andalso bool_field v "tryCall"
                 then "try/catch through an external function value"
-                else if is_external_library_call member
-                then "try on a library call is not supported"
                 else "unsupported call options")
   in
     con "SrcExternalCall"
@@ -1957,6 +1955,8 @@ fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within 
             let val callee = unparenthesized (field call "expression") in
               if node_type (options_target callee) = "NewExpression"
               then creation_call call callee args
+              else if is_external_library_call callee
+              then library_call call callee args
               else external_call call callee args
             end)
           else (NONE, [])

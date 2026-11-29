@@ -415,6 +415,43 @@ Proof
   EVAL_TAC
 QED
 
+(* Only a library (delegate) call returns a storage reference, as its slot
+   word. *)
+Definition storage_return_call_def:
+  storage_return_call kind = [
+    DefineStmt (AstId 82) (SingleType (LocatedT StorageLoc (ArrayT u256 NONE)))
+      (ExternalCallOperation kind (ConstantAtom (BytesValue [1w; 2w; 3w; 4w])) [u256]
+         [LocatedT StorageLoc (ArrayT u256 NONE)]
+         (ConstantAtom (AddressValue 0x5000w)) (ConstantAtom (IntegerValue 0)) NONE
+         [BoundAtom (AstId 80)])]
+End
+
+Theorem storage_return_only_from_delegate_call:
+  wf_core_procedure test_env (with_body (storage_return_call ExternalDelegateCall)) ∧
+  EVERY (λkind. ¬wf_core_procedure test_env (with_body (storage_return_call kind)))
+    [ExternalCall; ExternalStaticCall]
+Proof
+  EVAL_TAC
+QED
+
+(* A library call may be caught, sending no value. *)
+Definition tried_call_def:
+  tried_call kind value = [
+    DefineStmt (AstId 82)
+      (ProductType [SingleType BoolT; SingleType u256; RevertDataType])
+      (TryExternalCallOperation kind [1w; 2w; 3w; 4w] [u256] [u256]
+         (ConstantAtom (AddressValue 0x5000w)) value NONE [BoundAtom (AstId 80)])]
+End
+
+Theorem tried_delegate_call_accepted:
+  wf_core_procedure test_env
+    (with_body (tried_call ExternalDelegateCall (ConstantAtom (IntegerValue 0)))) ∧
+  ¬wf_core_procedure test_env
+    (with_body (tried_call ExternalDelegateCall (ConstantAtom (IntegerValue 1))))
+Proof
+  EVAL_TAC
+QED
+
 Theorem unknown_procedure_rejected:
   ¬wf_core_procedure test_env (with_body [
      DefineStmt (AstId 82) (SingleType u256)

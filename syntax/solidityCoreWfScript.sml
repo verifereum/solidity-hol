@@ -450,6 +450,16 @@ Definition decoded_type_ok_def:
     abi_type_ok env ty ∧ case ty of LocatedT CalldataLoc _ => F | _ => T
 End
 
+(* What a high-level call returns: a decoded value, or, from a library
+ * (delegate) call, a storage reference, which crosses the ABI as its slot. *)
+Definition call_return_ok_def:
+  call_return_ok env kind ty ⇔
+    case ty of
+      LocatedT StorageLoc element =>
+        kind = ExternalDelegateCall ∧ located_type_ok env StorageLoc element
+    | _ => decoded_type_ok env ty
+End
+
 Definition core_binding_type_def:
   core_binding_type env ty ⇔
     core_scalar_type env ty ∨
@@ -1198,11 +1208,12 @@ Definition wf_core_operation_def:
     | ConstantAtom _ => F) ∧
   (* High-level calls pass ABI values; a view or pure callee is called
      statically, with no value. Returndata is decoded into the caller's
-     memory. *)
+     memory, and a library (delegate) call's storage return is its slot
+     word. *)
   (wf_core_operation env ctx annotation
      (ExternalCallOperation kind selector params rets target value gas args) ⇔
     wf_core_atom env ctx (SingleType (FixedBytesT 4)) selector ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (decoded_type_ok env) rets ∧
+    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
     wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
     wf_core_atom env ctx (SingleType (UintT 256)) value ∧
     (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
@@ -1211,11 +1222,11 @@ Definition wf_core_operation_def:
     annotation = call_result_type rets) ∧
   (wf_core_operation env ctx annotation
      (TryExternalCallOperation kind selector params rets target value gas args) ⇔
-    kind ≠ ExternalDelegateCall ∧ LENGTH selector = 4 ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (decoded_type_ok env) rets ∧
+    LENGTH selector = 4 ∧
+    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
     wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
     wf_core_atom env ctx (SingleType (UintT 256)) value ∧
-    (kind = ExternalStaticCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
+    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
     wf_gas_atom env ctx gas ∧
     LIST_REL (wf_abi_atom env ctx) params args ∧
     annotation = ProductType
