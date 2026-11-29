@@ -287,28 +287,38 @@ End
 (* The structs a memory or calldata object type reaches are declared, and each
  * field is a stored scalar or, as a pointer, an object in the same location
  * (memory and calldata objects share a shape): no mapping.
- * The fuel bounds the struct nesting, so a recursive struct fails. *)
+ * seen holds the structs on the path from the root, each with whether a
+ * dynamic array lies between it and here: a struct may reach itself only
+ * through a dynamic array, whose empty value ends the recursion. The fuel
+ * bounds the distinct structs on a path. *)
 Definition memory_type_ok_def:
-  (memory_type_ok env (n : num) (ArrayT element _) ⇔ memory_type_ok env n element) ∧
-  (memory_type_ok env n (StructT id) ⇔
-    if n = 0 then F else
-    case lookup_struct env id of
-      SOME fields => memory_fields_ok env (n - 1) (MAP SND fields)
-    | NONE => F) ∧
-  (memory_type_ok env n (EnumT id) ⇔ IS_SOME (lookup_enum env id)) ∧
-  (memory_type_ok env n (FunctionT k m ps rs) ⇔
+  (memory_type_ok env (n : num) seen (ArrayT element NONE) ⇔
+    memory_type_ok env n (MAP (λp. (FST p, T)) seen) element) ∧
+  (memory_type_ok env n seen (ArrayT element (SOME _)) ⇔
+    memory_type_ok env n seen element) ∧
+  (memory_type_ok env n seen (StructT id) ⇔
+    case ALOOKUP seen id of
+      SOME crossed => crossed
+    | NONE =>
+        if n = 0 then F else
+        case lookup_struct env id of
+          SOME fields =>
+            memory_fields_ok env (n - 1) ((id, F) :: seen) (MAP SND fields)
+        | NONE => F) ∧
+  (memory_type_ok env n seen (EnumT id) ⇔ IS_SOME (lookup_enum env id)) ∧
+  (memory_type_ok env n seen (FunctionT k m ps rs) ⇔
     function_type_ok (FunctionT k m ps rs) ∧
     valid_type_shape (FunctionT k m ps rs)) ∧
-  (memory_type_ok env n _ ⇔ T) ∧
-  (memory_fields_ok env n [] ⇔ T) ∧
-  (memory_fields_ok env n (ty :: tys) ⇔
+  (memory_type_ok env n seen _ ⇔ T) ∧
+  (memory_fields_ok env n seen [] ⇔ T) ∧
+  (memory_fields_ok env n seen (ty :: tys) ⇔
     ((is_stored_scalar_type ty ∨ located_object_shape MemoryLoc ty) ∧
-     memory_type_ok env n ty) ∧
-    memory_fields_ok env n tys)
+     memory_type_ok env n seen ty) ∧
+    memory_fields_ok env n seen tys)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
-    INL (env, n, ty) => (n, sol_type_size ty)
-  | INR (env, n, tys) => (n, list_size sol_type_size tys))’ >>
+    INL (env, n, seen, ty) => (n, sol_type_size ty)
+  | INR (env, n, seen, tys) => (n, list_size sol_type_size tys))’ >>
   rw[list_size_def]
 End
 
@@ -356,7 +366,7 @@ End
 Definition located_layout_ok_def:
   located_layout_ok env loc ty ⇔
     located_object_shape loc ty ∧ (loc = StorageLoc ⇒ storage_type_ok env ty) ∧
-    (loc ≠ StorageLoc ⇒ memory_type_ok env (LENGTH env.type_declarations) ty) ∧
+    (loc ≠ StorageLoc ⇒ memory_type_ok env (LENGTH env.type_declarations) [] ty) ∧
     (loc = CalldataLoc ⇒ abi_object_leaves_ok env (LENGTH env.type_declarations) ty)
 End
 
@@ -1578,7 +1588,7 @@ Definition check_core_stmts_def:
     if (case (src, dst) of
           (LocatedT src_loc ty, LocatedT StorageLoc ty') =>
             copy_convertible (src_loc, ty) (StorageLoc, ty') ∧
-            memory_type_ok env (LENGTH env.type_declarations) ty ∧
+            memory_type_ok env (LENGTH env.type_declarations) [] ty ∧
             (case a of
                ConstantAtom (BytesValue _) => byte_sequence_type ty
              | _ => wf_core_atom env ctx (SingleType src) a)
@@ -1877,8 +1887,8 @@ val () = cv_auto_trans_rec function_type_ok_def (
 );
 val () = cv_auto_trans_rec memory_type_ok_def (
   WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
-    INL (env, n, ty) => (cv$c2n n, cv_size ty)
-  | INR (env, n, tys) => (cv$c2n n, cv_size tys))’ >>
+    INL (env, n, seen, ty) => (cv$c2n n, cv_size ty)
+  | INR (env, n, seen, tys) => (cv$c2n n, cv_size tys))’ >>
   cv_termination_tac
 );
 val () = cv_auto_trans_rec abi_object_leaves_ok_def (
