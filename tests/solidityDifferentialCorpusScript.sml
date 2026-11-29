@@ -25,6 +25,8 @@ Ancestors
   solidityDifferentialCorpus_assembly_return_data
   solidityDifferentialCorpus_assembly_scratch
   solidityDifferentialCorpus_assembly_structs
+  solidityDifferentialCorpus_audit_elab
+  solidityDifferentialCorpus_audit_forms
   solidityDifferentialCorpus_base_argument_order
   solidityDifferentialCorpus_builtins
   solidityDifferentialCorpus_byte_mapping_keys
@@ -106,6 +108,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
   solidityDifferentialCorpus_partial_encodings

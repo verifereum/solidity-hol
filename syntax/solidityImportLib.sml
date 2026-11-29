@@ -244,6 +244,13 @@ fun info v =
 
 val compilation_max_id : IntInf.int ref = ref 0
 
+(* The info of a node the importer adds for the compiler node v: a fresh
+ * id, above every compiler node id, at v's location. *)
+fun fresh_info v =
+  record "node_info"
+    [("node_id", mk_num (!compilation_max_id + int_field v "id" + 1)),
+     ("node_location", location v)]
+
 fun greatest_node_id (JSON.OBJECT fields) =
       List.foldl (fn (("id", JSON.INT i), n) => IntInf.max (i, n)
                    | ((_, v), n) => IntInf.max (greatest_node_id v, n)) 0 fields
@@ -545,6 +552,22 @@ fun is_external_member callee =
 fun has_dynamic_selector base =
   has_external_function_type base andalso not (is_external_member base)
 
+(* The parameter type identifiers of a function type identifier, as the
+ * semantics splits it. *)
+fun function_parameter_ids tid =
+  let
+    val parts =
+      prim_mk_const {Thy = "solidityImport", Name = "function_identifier_parts"}
+    val r = rhs (concl (cv_transLib.cv_eval
+              (mk_comb (parts, stringSyntax.fromMLstring tid))))
+  in
+    if optionSyntax.is_some r then
+      case pairSyntax.strip_pair (optionSyntax.dest_some r) of
+        [_, _, ps, _] => SOME (map stringSyntax.fromHOLstring (#1 (listSyntax.dest_list ps)))
+      | _ => NONE
+    else NONE
+  end
+
 (* a.call, a.staticcall or a.delegatecall, as a callee: the address member,
  * not a function attached to addresses by using for. Its low_level_kind. *)
 fun low_level_kind callee =
@@ -734,6 +757,13 @@ fun selector_receiver base =
     SOME (field base "expression")
   else NONE
 
+(* What a .selector member v evaluates: a function value whose selector it
+ * reads, or a declared function's receiver when the compiler evaluates it. *)
+fun selector_operand v =
+  let val base = field v "expression" in
+    if has_dynamic_selector base then SOME base else selector_receiver base
+  end
+
 (* The selector the compiler records on the named declaration, including a
  * public state variable's getter through a contract receiver. *)
 fun selector_bytes v base =
@@ -795,6 +825,41 @@ fun unparenthesized v =
     | _ => v
   else v
 
+(* A receiver that denotes no value: a contract, library, super, type,
+ * module or magic name, whose members solc lowers by its type alone. *)
+fun denotes_no_value v =
+  case Option.mapPartial (fn d => optional_field d "typeIdentifier")
+         (optional_field v "typeDescriptions") of
+    SOME (JSON.STRING t) =>
+      List.exists (fn p => String.isPrefix p t) ["t_type$", "t_magic_", "t_module_"]
+  | _ => false
+
+(* solc lowers a member of a parenthesized receiver that denotes no value,
+ * and call options on a parenthesized target, exactly as without the
+ * parentheses. Around a value receiver they stay: solc picks some lowerings
+ * by the receiver's syntax ((a.code).length allocates the code, a.code.length
+ * does not). A parenthesized function name as a callee changes lowering (a
+ * value call), so the callee of a call is left as written. The units are
+ * read without the parentheses that change nothing. *)
+fun without_receiver_parentheses (JSON.OBJECT fields) =
+      let
+        fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
+                                    | _ => false) fields
+        fun strip x =
+          if is "FunctionCallOptions" then unparenthesized x
+          else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
+          then unparenthesized x
+          else x
+      in
+        JSON.OBJECT (map (fn (k, x) =>
+          let val x = without_receiver_parentheses x in
+            (k, if k = "expression" then strip x else x)
+          end) fields)
+      end
+  | without_receiver_parentheses (JSON.ARRAY xs) =
+      JSON.ARRAY (map without_receiver_parentheses xs)
+  | without_receiver_parentheses x = x
+
 (* A named UDVT used as a type-valued expression. *)
 fun value_type_expression v =
   let val tid = raw_type_id v in
@@ -814,7 +879,7 @@ fun value_type_expression v =
   end
 
 (* The compiler resolves an overloaded operator to a pure free function.
- * Its synthetic callee has a fresh id, above every compiler node id. *)
+ * Its synthetic callee has a fresh id. *)
 fun operator_call v args =
   let
     val id = int_field v "function"
@@ -826,13 +891,10 @@ fun operator_call v args =
       (field (field f key) "parameters")
     val tid = "t_function_internal_pure$_" ^ String.concatWith "_$_" (types "parameters") ^
               "_$returns$_" ^ String.concatWith "_$_" (types "returnParameters") ^ "_$"
-    val callee_info = record "node_info"
-      [("node_id", mk_num (!compilation_max_id + int_field v "id" + 1)),
-       ("node_location", location v)]
   in
     con "SrcFunctionCall"
       [info v, F, con "SrcIdentifier"
-         [callee_info, mk_str (string_field f "name"), mk_num id,
+         [fresh_info v, mk_str (string_field f "name"), mk_num id,
           mk_str (normalize_type_id tid)],
        listSyntax.mk_list (args, expr_ty), listSyntax.mk_nil numSyntax.num, type_id v]
   end
@@ -970,6 +1032,14 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 if is_external_member v then
                   con "SrcExternalFunction"
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
+                else if is_base_member v andalso not (isSome variable) then
+                  con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
+                else if is_super_member v andalso
+                        String.isPrefix "t_function_internal_" (raw_type_id v) then
+                  (require v (!in_function) "super outside a function body is not supported";
+                   if List.exists (fn x => x = id) (!super_calls) then ()
+                   else super_calls := !super_calls @ [id];
+                   con "SrcStaticFunction" [info v, mk_bool true, mk_num id, type_id v])
                 else if is_library_member v orelse isSome variable then
                   (if is_attached v then
                      (ignore (expr (field v "expression"));
@@ -1176,7 +1246,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
         val require_error =
           if node_type callee = "Identifier" andalso
              int_field callee "referencedDeclaration" = require_id then
-            (case JSONUtil.arrayMap I (field v "arguments") of
+            (case map unparenthesized (JSONUtil.arrayMap I (field v "arguments")) of
                [condition, call] =>
                  if node_type call = "FunctionCall" andalso
                     (node_type (field call "expression") = "Identifier" orelse
@@ -1486,9 +1556,10 @@ and abi_decode_call v callee args =
 
 (* abi.encodeCall(f, (a, b)): f's selector, then the arguments, which the
  * elaborator converts to the types of f's parameters, given by their type
- * identifiers. A single argument may stand without parentheses. f's receiver
- * is one the compiler does not evaluate, or a variable other than a
- * constant, whose read has no effect and is left out (a constant's
+ * identifiers. A single argument may stand without parentheses. A function
+ * value f is evaluated, before the arguments, for its selector. A declared
+ * f's receiver is one the compiler does not evaluate, or a variable other
+ * than a constant, whose read has no effect and is left out (a constant's
  * initializer is evaluated, and may fail). *)
 and abi_encode_call v callee =
   let
@@ -1501,6 +1572,29 @@ and abi_encode_call v callee =
       then JSONUtil.arrayMap I (field values "components")
       else [values]
     val imported = map expr arguments
+    val f = unparenthesized f
+    val (selector, parameters) =
+      if has_dynamic_selector f then
+        (con "SrcFunctionMember"
+           [fresh_info v, prim_mk_const {Thy = "solidityCore", Name = "FunctionSelector"},
+            expr f, mk_str "t_bytes4"],
+         case function_parameter_ids (normalize_type_id (raw_type_id f)) of
+           SOME ids => ids
+         | NONE => fail (describe v ^ ": abi.encodeCall of a function of this type"))
+      else declared_encode_call v f
+    val () = require v (length arguments = length parameters)
+               "abi.encodeCall takes one argument per parameter"
+  in
+    con "SrcAbiEncode"
+      [info v, info callee,
+       con "AbiCall" [listSyntax.mk_list (map mk_str parameters, stringSyntax.string_ty)],
+       listSyntax.mk_list (selector :: imported, expr_ty), type_id v]
+  end
+
+(* The selector and parameter type identifiers of a declared function f
+ * named in abi.encodeCall. *)
+and declared_encode_call v f =
+  let
     val () = require v (node_type f = "MemberAccess") "abi.encodeCall of an unnamed function"
     val receiver = field f "expression"
     val () =
@@ -1524,17 +1618,11 @@ and abi_encode_call v callee =
            | NONE => fail (describe v ^ ": encodeCall of a function outside the compilation"))
       | NONE => fail (describe v ^ ": unsupported encodeCall function")
     val () = require v (node_type d = "FunctionDefinition") "abi.encodeCall of a getter is not supported"
-    val selector =
-      con "SrcSelector" [info f, mk_bytes d (string_field d "functionSelector"),
-                         mk_opt expr_ty NONE, mk_str "t_bytes4"]
-    val parameters = JSONUtil.arrayMap I (field (field d "parameters") "parameters")
-    val () = require v (length arguments = length parameters)
-               "abi.encodeCall takes one argument per parameter"
   in
-    con "SrcAbiEncode"
-      [info v, info callee,
-       con "AbiCall" [listSyntax.mk_list (map type_id parameters, stringSyntax.string_ty)],
-       listSyntax.mk_list (selector :: imported, expr_ty), type_id v]
+    (con "SrcSelector" [info f, mk_bytes d (string_field d "functionSelector"),
+                        mk_opt expr_ty NONE, mk_str "t_bytes4"],
+     JSONUtil.arrayMap (normalize_type_id o raw_type_id)
+       (field (field d "parameters") "parameters"))
   end
 
 (* A callee's call options {value: v, gas: g}, in source order. Their
@@ -1763,13 +1851,52 @@ fun inline_assembly v =
     | _ => fail (String.concatWith "\n" failures)
   end
 
+(* An expression with no runtime value: a contract, library, module, magic,
+ * super or type name, or a function of a kind other than internal or
+ * external (a built-in member such as abi.encode, a.pop or U.wrap, or a
+ * library function called by delegatecall). *)
+fun has_no_value v =
+  let val t = raw_type_id v in
+    denotes_no_value v orelse
+    (String.isPrefix "t_function_" t andalso
+     not (String.isPrefix "t_function_internal_" t) andalso
+     not (String.isPrefix "t_function_external_" t))
+  end
+
+(* The expression of an expression statement. One with no value evaluates
+ * only the values it is made of, as solc lowers it: a member its base, an
+ * array type its base (solc admits only a literal number as its length), ?:
+ * its condition and branches. A name evaluates nothing: it becomes the
+ * literal false at the name's own node, which is not imported otherwise. *)
+fun statement_expr v =
+  if not (has_no_value (unparenthesized v)) then expr v
+  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
+    case node_type w of
+      "Identifier" =>
+        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+    | "ElementaryTypeNameExpression" =>
+        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+    | "IndexAccess" => statement_expr (field w "baseExpression")
+    | "MemberAccess" =>
+        let val base = statement_expr (field w "expression") in
+          require w (not (is_attached w andalso
+                          isSome (optional_field w "referencedDeclaration")))
+            "an attached function is supported only as a callee";
+          base
+        end
+    | "Conditional" =>
+        con "SrcConditional"
+          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
+           statement_expr (field w "falseExpression"), mk_str "t_bool"]
+    | _ => expr w)) (unparenthesized v)
+
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of
     "Block" => con "SrcBlock" [info v, stmts (field v "statements")]
   | "UncheckedBlock" =>
       con "SrcUncheckedBlock" [info v, stmts (field v "statements")]
   | "ExpressionStatement" =>
-      con "SrcExpressionStatement" [info v, expr (field v "expression")]
+      con "SrcExpressionStatement" [info v, statement_expr (field v "expression")]
   | "VariableDeclarationStatement" =>
       con "SrcVariableDeclarationStatement"
         [info v,
@@ -1820,7 +1947,7 @@ fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within 
         val (imported, call_failure) =
           if isSome try_call
           then attempt (fn () =>
-            let val callee = field call "expression" in
+            let val callee = unparenthesized (field call "expression") in
               if node_type (options_target callee) = "NewExpression"
               then creation_call call callee args
               else external_call call callee args
@@ -2121,15 +2248,20 @@ fun super_members (v as JSON.OBJECT fields) =
   | super_members (JSON.ARRAY vs) = List.concat (map super_members vs)
   | super_members _ = []
 
-(* Only a call executes a static member; f.selector does not. *)
+(* The base functions Base.f names, called or as a value. A declared
+ * selector (Base.f.selector) names none and evaluates only its receiver, as
+ * in declaration_references. *)
 fun static_references (v as JSON.OBJECT fields) =
-      (if JSONUtil.testField "nodeType"
-            (fn JSON.STRING s => s = "FunctionCall" | _ => false) v then
-         let val callee = unparenthesized (field v "expression") in
-           if is_base_member callee then [int_field callee "referencedDeclaration"] else []
-         end
-       else []) @
-      List.concat (map (static_references o #2) fields)
+      if is_selector v then
+        case selector_operand v of
+          SOME x => static_references x
+        | NONE => []
+      else
+        (if JSONUtil.testField "nodeType"
+              (fn JSON.STRING s => s = "MemberAccess" | _ => false) v andalso
+            is_base_member v
+         then [int_field v "referencedDeclaration"] else []) @
+        List.concat (map (static_references o #2) fields)
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
 
@@ -2147,12 +2279,9 @@ fun declaration_references internal (v as JSON.OBJECT fields) =
       (* A function value is evaluated to read its selector. A declared
        * selector comes from the declaration and only evaluates its receiver. *)
       if is_selector v then
-        let val base = field v "expression" in
-          if has_dynamic_selector base then declaration_references internal base
-          else case selector_receiver base of
-                 SOME receiver => declaration_references internal receiver
-               | NONE => []
-        end
+        case selector_operand v of
+          SOME x => declaration_references internal x
+        | NONE => []
       else if JSONUtil.testField "nodeType"
            (fn JSON.STRING s => s = "UsingForDirective" | _ => false) v
       then [] else
@@ -2683,16 +2812,6 @@ fun contract external_structs contracts declared v = within v (fn v =>
  * Interfaces, abstract contracts and the bases of other contracts of the unit
  * are imported only as bases, which may come from any unit.
  *)
-(* The ids of the contracts v creates with new. *)
-fun created_contracts (v as JSON.OBJECT fields) =
-      (if JSONUtil.testField "nodeType"
-            (fn JSON.STRING s => s = "NewExpression" | _ => false) v andalso
-          node_type (field v "typeName") = "UserDefinedTypeName"
-       then [int_field (field v "typeName") "referencedDeclaration"] else []) @
-      List.concat (map (created_contracts o #2) fields)
-  | created_contracts (JSON.ARRAY vs) = List.concat (map created_contracts vs)
-  | created_contracts _ = []
-
 fun import_unit units v contracts selected = within v (fn v =>
   let
     val units = v :: List.filter (fn u => int_field u "id" <> int_field v "id") units
@@ -2782,8 +2901,10 @@ fun import_unit units v contracts selected = within v (fn v =>
                        (JSONUtil.arrayMap I (field c "nodes")))
                 declared))
     (* Without a selected contract, the unit's contracts are those of the file
-     * no concrete contract of the file inherits and no other contract of it
-     * creates with new. *)
+     * no concrete contract of the file inherits and whose code no other
+     * concrete contract of it (not a library or interface) embeds (solc's
+     * contractDependencies: new, also in the free functions it calls,
+     * creationCode and runtimeCode, and those of its bases). *)
     val defined = List.filter (fn m => node_type m = "ContractDefinition") members
     val inherited =
       List.concat
@@ -2795,8 +2916,10 @@ fun import_unit units v contracts selected = within v (fn v =>
            (List.filter (fn c => not (bool_field c "abstract")) defined))
     val created =
       List.concat
-        (map (fn c => List.filter (fn i => i <> int_field c "id") (created_contracts c))
-           defined)
+        (map (fn c => List.filter (fn i => i <> int_field c "id")
+                        (JSONUtil.arrayMap JSONUtil.asIntInf (field c "contractDependencies")))
+           (List.filter (fn c => string_field c "contractKind" = "contract" andalso
+                                 not (bool_field c "abstract")) defined))
     val () =
       case selected of
         NONE => ()
@@ -2856,7 +2979,8 @@ fun import_with_creation units v contracts outputs selected =
   (blockers := [];
    children := [];
    creation_outputs := outputs;
-   (import_unit units v contracts selected, !blockers))
+   (import_unit (map without_receiver_parentheses units) (without_receiver_parentheses v)
+      contracts selected, !blockers))
 
 fun import_source_unit_blockers units v contracts =
   import_with_creation units v contracts

@@ -799,8 +799,8 @@ fun run_expectations {root, manifest} =
         val source = string_field test "source"
         val contract = string_field test "contract"
         val prefix = "expectation_" ^ Int.toString index
-        val checked = solidityPrepareLib.prepare_artifact
-          {root = root, path = artifact, source = source}
+        val checked = solidityPrepareLib.prepare_contract_artifact
+          {root = root, path = artifact, source = source, contract = SOME contract}
         val () = check_unit_contracts (#prepared checked) contract
         val (unit, program) = prepared_constants prefix (#prepared checked)
         val code = code_constant (prefix ^ "_code") "deployedBytecode"

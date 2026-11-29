@@ -120,8 +120,9 @@ class DriverTests(unittest.TestCase):
         with patch.object(programs.coverage, "run_hol", return_value=hol) as run_hol:
             admission = programs.admit("holbuild", self.output, self.programs, failures)
         # Only compiled programs go to HOL.
-        self.assertEqual([name for name, _ in run_hol.call_args.args[2]],
-                         ["gen_000000", "gen_000001"])
+        self.assertEqual(run_hol.call_args.args[2],
+                         [(p.name, p.artifact, [(p.source.name, "Gen")])
+                          for p in self.programs[:2]])
         self.assertEqual(admission.admitted, ["gen_000000"])
         self.assertEqual(admission.rejected["gen_000001"]["blockers"], ["f3: unsupported member"])
         self.assertEqual(admission.rejected["gen_000002"]["category"], "compile-failure")

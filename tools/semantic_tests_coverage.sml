@@ -1,7 +1,8 @@
 (* Run by tools/semantic_tests_coverage.py under `holbuild run-action`, or
- * `holbuild run` without a fleet. The manifest has one "name<TAB>path" line
- * per compiler artifact. Results go to the declared output on the fleet,
- * or stdout locally.
+ * `holbuild run` without a fleet. The manifest has one line per compiler
+ * artifact: its name, its path, then each target's source and contract name
+ * (empty for none), tab-separated. Results go to the declared output on the
+ * fleet, or stdout locally.
  *)
 load "wordsLib";
 load "solidityPrepareLib";
@@ -40,7 +41,7 @@ local
             String.concat (map (fn (k, v) => ",\"" ^ k ^ "\":" ^ v) fields) ^ "}\n");
      TextIO.flushOut output)
 
-  (* Of several rejected sources, the test is reported as its most severe
+  (* Of several rejected targets, the test is reported as its most severe
    * rejection, with the blockers of all of them. *)
   val severity = let open solidityPrepareLib in
     [MalformedInput, InvalidCore, UnsupportedImport, SourceRejected, UnsupportedLowering] end
@@ -52,23 +53,24 @@ local
   datatype outcome = Prepared of solidityPrepareLib.prepared
                    | Rejected of solidityPrepareLib.failure * string list
 
-  fun run_test test path =
+  (* A test is judged by the targets of its manifest line, each a contract
+   * prepared by name in its source or, with none, the source as the importer
+   * selects it (semantic_tests_coverage.py's targets: in semanticTests the
+   * contract isoltest deploys, elsewhere every concrete contract). *)
+  fun run_test test path targets =
     let
       val artifact = solidityPrepareLib.read_artifact {root = ".", path = path}
-      val sources = case JSONUtil.lookupField
-        (JSONUtil.lookupField artifact "output") "sources" of
-          JSON.OBJECT sources => map fst sources
-        | _ => raise Fail (path ^ ": expected output sources object")
-      val outcomes = map (fn source =>
-        Prepared (solidityPrepareLib.prepare_source artifact source)
+      fun prepare (source, contract) =
+        Prepared (solidityPrepareLib.prepare_contract_source artifact source contract)
         handle solidityPrepareLib.PreparationError (kind, message) =>
-          Rejected (kind, String.fields (fn c => c = #"\n") message)) sources
+          Rejected (kind, String.fields (fn c => c = #"\n") message)
+      val outcomes = map prepare targets
       val failures = List.mapPartial (fn Rejected f => SOME f | Prepared _ => NONE) outcomes
     in
       case List.find (fn kind => List.exists (fn (k, _) => k = kind) failures) severity of
         SOME kind =>
           let
-            (* The reasons of the unsupported functions of the sources that
+            (* The reasons of the unsupported functions of the targets that
              * did prepare block the test too. *)
             val reasons = List.concat (map (fn Prepared p =>
                 List.concat (map (String.fields (fn c => c = #"\n"))
@@ -108,12 +110,17 @@ local
     case TextIO.inputLine stream of
       NONE => []
     | SOME l => String.substring (l, 0, size l - 1) :: lines stream
+  (* A target's source and contract, empty for none. *)
+  fun pairs line (source :: contract :: rest) =
+        (source, if contract = "" then NONE else SOME contract) :: pairs line rest
+    | pairs _ [] = []
+    | pairs line _ = raise Fail ("malformed manifest line " ^ line)
 in
   val () =
     List.app
       (fn line =>
          case String.fields (fn c => c = #"\t") line of
-           [test, path] => run_test test path
+           test :: path :: targets => run_test test path (pairs line targets)
          | _ => raise Fail ("malformed manifest line " ^ line))
       (lines (TextIO.openIn manifest))
   val () = case output_dir of NONE => () | SOME _ => TextIO.closeOut output

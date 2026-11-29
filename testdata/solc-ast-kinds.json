@@ -1,0 +1,242 @@
+{
+  "solc": "f401782df49be312ea4ef52a2d467cf5183b5906",
+  "sources": [
+    "libsolidity/ast/ASTJsonExporter.cpp",
+    "libsolidity/ast/AST.h",
+    "libsolidity/ast/ASTEnums.h",
+    "liblangutil/Token.h",
+    "libyul/AsmJsonConverter.cpp",
+    "libyul/Object.cpp",
+    "libsolidity/analysis/TypeChecker.cpp"
+  ],
+  "node_kinds": [
+    "ArrayTypeName",
+    "Assignment",
+    "BinaryOperation",
+    "Block",
+    "Break",
+    "Conditional",
+    "Continue",
+    "ContractDefinition",
+    "DoWhileStatement",
+    "ElementaryTypeName",
+    "ElementaryTypeNameExpression",
+    "EmitStatement",
+    "EnumDefinition",
+    "EnumValue",
+    "ErrorDefinition",
+    "EventDefinition",
+    "ExpressionStatement",
+    "ForStatement",
+    "FunctionCall",
+    "FunctionCallOptions",
+    "FunctionDefinition",
+    "FunctionTypeName",
+    "Identifier",
+    "IdentifierPath",
+    "IfStatement",
+    "ImportDirective",
+    "IndexAccess",
+    "IndexRangeAccess",
+    "InheritanceSpecifier",
+    "InlineAssembly",
+    "Literal",
+    "Mapping",
+    "MemberAccess",
+    "ModifierDefinition",
+    "ModifierInvocation",
+    "NewExpression",
+    "OverrideSpecifier",
+    "ParameterList",
+    "PlaceholderStatement",
+    "PragmaDirective",
+    "Return",
+    "RevertStatement",
+    "SourceUnit",
+    "StorageLayoutSpecifier",
+    "StructDefinition",
+    "StructuredDocumentation",
+    "Throw",
+    "TryCatchClause",
+    "TryStatement",
+    "TupleExpression",
+    "UnaryOperation",
+    "UncheckedBlock",
+    "UserDefinedTypeName",
+    "UserDefinedValueTypeDefinition",
+    "UsingForDirective",
+    "VariableDeclaration",
+    "VariableDeclarationStatement",
+    "WhileStatement"
+  ],
+  "yul_node_kinds": [
+    "YulAssignment",
+    "YulBlock",
+    "YulBreak",
+    "YulCase",
+    "YulCode",
+    "YulContinue",
+    "YulData",
+    "YulExpressionStatement",
+    "YulForLoop",
+    "YulFunctionCall",
+    "YulFunctionDefinition",
+    "YulIdentifier",
+    "YulIf",
+    "YulLeave",
+    "YulLiteral",
+    "YulObject",
+    "YulSwitch",
+    "YulTypedName",
+    "YulVariableDeclaration"
+  ],
+  "attributes": {
+    "Assignment.operator": [
+      "%=",
+      "&=",
+      "*=",
+      "+=",
+      "-=",
+      "/=",
+      "<<=",
+      "=",
+      ">>=",
+      ">>>=",
+      "^=",
+      "|="
+    ],
+    "BinaryOperation.operator": [
+      "!=",
+      "%",
+      "&",
+      "&&",
+      "*",
+      "**",
+      "+",
+      "-",
+      "/",
+      "<",
+      "<<",
+      "<=",
+      "==",
+      ">",
+      ">=",
+      ">>",
+      ">>>",
+      "^",
+      "|",
+      "||"
+    ],
+    "ContractDefinition.contractKind": [
+      "contract",
+      "interface",
+      "library"
+    ],
+    "FunctionCall.kind": [
+      "functionCall",
+      "structConstructorCall",
+      "typeConversion"
+    ],
+    "FunctionCallOptions.names": [
+      "gas",
+      "salt",
+      "value"
+    ],
+    "FunctionDefinition.kind": [
+      "constructor",
+      "fallback",
+      "freeFunction",
+      "function",
+      "receive"
+    ],
+    "ElementaryTypeName.stateMutability": [
+      "nonpayable",
+      "payable",
+      "pure",
+      "view"
+    ],
+    "FunctionDefinition.stateMutability": [
+      "nonpayable",
+      "payable",
+      "pure",
+      "view"
+    ],
+    "FunctionDefinition.visibility": [
+      "external",
+      "internal",
+      "private",
+      "public"
+    ],
+    "FunctionTypeName.visibility": [
+      "external",
+      "internal",
+      "private",
+      "public"
+    ],
+    "InlineAssembly.externalReferences.suffix": [
+      "address",
+      "length",
+      "offset",
+      "selector",
+      "slot"
+    ],
+    "Literal.kind": [
+      "bool",
+      "hexString",
+      "number",
+      "string",
+      "unicodeString"
+    ],
+    "Literal.subdenomination": [
+      "days",
+      "ether",
+      "gwei",
+      "hours",
+      "minutes",
+      "seconds",
+      "weeks",
+      "wei",
+      "years"
+    ],
+    "ModifierInvocation.kind": [
+      "baseConstructorSpecifier",
+      "modifierInvocation"
+    ],
+    "TryCatchClause.errorName": [
+      "\"\"",
+      "Error",
+      "Panic"
+    ],
+    "UnaryOperation.operator": [
+      "!",
+      "++",
+      "-",
+      "--",
+      "delete",
+      "~"
+    ],
+    "VariableDeclaration.mutability": [
+      "constant",
+      "immutable",
+      "mutable"
+    ],
+    "VariableDeclaration.storageLocation": [
+      "calldata",
+      "default",
+      "memory",
+      "storage",
+      "transient"
+    ],
+    "VariableDeclaration.visibility": [
+      "external",
+      "internal",
+      "private",
+      "public"
+    ],
+    "YulLiteral.kind": [
+      "bool",
+      "number",
+      "string"
+    ]
+  }
+}
