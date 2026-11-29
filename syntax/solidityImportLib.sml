@@ -908,14 +908,6 @@ fun is_library_member v =
        List.exists (fn (i, _) => i = JSONUtil.asIntInf d) (!library_members)
    | NONE => false)
 
-(* Base.f names a declaration; its receiver has no runtime evaluation. *)
-fun is_base_member v =
-  node_type v = "MemberAccess" andalso
-  String.isPrefix "t_function_internal_" (raw_type_id v) andalso
-  String.isPrefix "t_type$_t_contract$_" (raw_type_id (field v "expression")) andalso
-  unevaluated_receiver (field v "expression") andalso
-  not (is_library_member v)
-
 (* C.v names the variable v through a contract name: it is v itself, as
  * variables are not virtual, and its receiver has no runtime evaluation. *)
 fun contract_variable_member v id =
@@ -926,6 +918,18 @@ fun contract_variable_member v id =
         i = id andalso node_type d = "VariableDeclaration") (!selector_declarations))
     else NONE
   end
+
+(* Base.f names a function declaration; its receiver has no runtime
+ * evaluation. C.v of a function-typed variable is the variable. *)
+fun is_base_member v =
+  node_type v = "MemberAccess" andalso
+  String.isPrefix "t_function_internal_" (raw_type_id v) andalso
+  String.isPrefix "t_type$_t_contract$_" (raw_type_id (field v "expression")) andalso
+  unevaluated_receiver (field v "expression") andalso
+  not (is_library_member v) andalso
+  (case optional_field v "referencedDeclaration" of
+     SOME d => not (isSome (contract_variable_member v (JSONUtil.asIntInf d)))
+   | NONE => true)
 
 fun is_attached v =
   String.isSubstring "_$attached_to$_"
@@ -1032,7 +1036,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 if is_external_member v then
                   con "SrcExternalFunction"
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
-                else if is_base_member v andalso not (isSome variable) then
+                else if is_base_member v then
                   con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
                 else if is_super_member v andalso
                         String.isPrefix "t_function_internal_" (raw_type_id v) then

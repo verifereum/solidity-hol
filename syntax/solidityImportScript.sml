@@ -960,20 +960,11 @@ Proof
                      function_type_identifier_valid]
 QED
 
-(* The elementary type, or the integer value of an integer literal type, of a
- * typeIdentifier.
- *)
+(* The elementary type of a typeIdentifier. *)
 Definition identifier_type_def:
   identifier_type s =
     case decode_type_identifier s of
       SOME (SrcType ty) => SOME ty
-    | _ => NONE
-End
-
-Definition identifier_integer_def:
-  identifier_integer s =
-    case decode_type_identifier s of
-      SOME (SrcRational i d) => if d = 1 then SOME i else NONE
     | _ => NONE
 End
 
@@ -1973,7 +1964,6 @@ QED
 
 val () = cv_auto_trans decode_type_identifier_def;
 val () = cv_auto_trans identifier_type_def;
-val () = cv_auto_trans identifier_integer_def;
 (* Keccak exports a partial HEX translation; decimal identifiers use the
  * existing total definition, including its out-of-range branch. HOL keeps
  * one translation per term, so Keccak's goes first. *)

@@ -103,52 +103,63 @@ val () =
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) outcomes));
 
-(* The getters of public constants whose initializers fail are unsupported,
- * each with the blockers at nodes of its own initializer, and the rest is
- * admitted (testdata/frontend/dropped_getters.sol). *)
+(* Public constants whose initializers fold through fractional intermediates
+ * elaborate, so no getter is dropped and the rest is admitted
+ * (testdata/frontend/dropped_getters.sol). *)
+val () =
+  let
+    val functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
+       source = "testdata/frontend/dropped_getters.sol"}))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+  in
+    if reasons "HALF" = [] andalso reasons "THIRD" = [] andalso reasons "add" = [NONE]
+    then ()
+    else raise Fail ("dropped getters: unexpected outcomes " ^
+      String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+        (case reason of SOME m => m | NONE => "supported")) functions))
+  end;
+
+(* A public constant whose initializer fails to elaborate loses its getter,
+ * with the blockers at nodes of its own initializer, and the rest is
+ * admitted. No initializer the compiler accepts is known to fail, so HALF's
+ * is replaced in the imported unit by the placeholder the importer leaves
+ * for a form it rejects, whose node and reason the getter's reason gives. *)
 val () =
   let
     val path = "../testdata/frontend/expected/dropped_getters.json"
     val source = "testdata/frontend/dropped_getters.sol"
-    val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
-      {root = "..", path = path, source = source}))
-    fun reasons name =
-      map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
-    (* the node ids of a constant's declaration in the artifact's AST *)
-    fun ids (JSON.OBJECT fields) =
-          List.concat (map (fn ("id", JSON.INT i) => [IntInf.toInt i]
-                             | (_, v) => ids v) fields)
-      | ids (JSON.ARRAY vs) = List.concat (map ids vs)
-      | ids _ = []
-    fun declaration name (v as JSON.OBJECT fields) =
-          if List.exists (fn ("nodeType", JSON.STRING "VariableDeclaration") => true
-                           | _ => false) fields
-             andalso List.exists (fn ("name", JSON.STRING n) => n = name | _ => false) fields
-          then SOME v
-          else List.foldl (fn ((_, w), NONE) => declaration name w | (_, found) => found)
-                 NONE fields
-      | declaration name (JSON.ARRAY vs) =
-          List.foldl (fn (w, NONE) => declaration name w | (_, found) => found) NONE vs
-      | declaration _ _ = NONE
-    val ast = JSONUtil.get (JSONParser.parseFile path,
-                [JSONUtil.SEL "output", JSONUtil.SEL "sources", JSONUtil.SEL source,
-                 JSONUtil.SEL "ast"])
-    fun own name m =
-      let val within = ids (valOf (declaration name ast)) in
-        elaboration_failure (SOME m) andalso
-        List.all (fn l => case Int.fromString l of
-                            SOME i => mem i within
-                          | NONE => false)
-          (String.tokens (fn c => c = #"\n") m)
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unit = solidityPrepareLib.import_unit artifact source
+    fun constant name t =
+      pairSyntax.is_pair t andalso
+      let val v = #1 (pairSyntax.dest_pair t) in
+        TypeBase.is_record v andalso
+        (case List.find (fn (f, _) => f = "var_name") (#2 (TypeBase.dest_record v)) of
+           SOME (_, n) => stringSyntax.is_string_literal n andalso
+                          stringSyntax.fromHOLstring n = name
+         | NONE => false)
       end
+    val e = #2 (pairSyntax.dest_pair (find_term (constant "HALF") unit))
+    val info = hd (#2 (strip_comb e))
+    val blocked = list_mk_comb
+      (prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"},
+       [info, stringSyntax.fromMLstring "rejected initializer",
+        listSyntax.mk_nil (type_of e)])
+    val functions = #functions (solidityPrepareLib.prepare_unit (subst [e |-> blocked] unit))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+    val node = numSyntax.int_of_term (#2 (valOf (List.find (fn (f, _) => f = "node_id")
+                 (#2 (TypeBase.dest_record info)))))
+    val expected = Int.toString node ^ ": rejected initializer"
   in
     case (reasons "HALF", reasons "THIRD", reasons "add") of
-      ([SOME h], [SOME t], [NONE]) =>
-        if own "HALF" h andalso own "THIRD" t then ()
-        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
-    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
+      ([SOME h], [], [NONE]) =>
+        if h = expected then () else raise Fail ("dropped getter: reason " ^ h)
+    | _ => raise Fail ("dropped getter: unexpected outcomes " ^
              String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
-               (case reason of SOME m => m | NONE => "supported")) dropped))
+               (case reason of SOME m => m | NONE => "supported")) functions))
   end;
 
 (* A unit whose helper contract a concrete contract embeds, selected without a
