@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.37;
 
+interface ElabTarget {
+    function poke() external;
+}
+
 abstract contract ElabBase {
+    function() internal pure returns (uint256) internal pointer;
+
     function g() internal pure virtual returns (uint256) {
         return 1;
     }
@@ -17,9 +23,19 @@ abstract contract ElabBase {
     function pick() internal view virtual returns (function (uint256) external pure returns (uint256)) {
         return this.ext;
     }
+
+    function target() internal view virtual returns (ElabTarget) {
+        revert("base receiver");
+    }
 }
 
-contract AuditElab is ElabBase {
+abstract contract ElabMid is ElabBase {
+    function g() internal pure virtual override returns (uint256) {
+        return 5;
+    }
+}
+
+contract AuditElab is ElabMid {
     struct S {
         mapping(uint256 => uint256) m;
     }
@@ -43,6 +59,10 @@ contract AuditElab is ElabBase {
 
     function g() internal pure override returns (uint256) {
         return 2;
+    }
+
+    function target() internal view override returns (ElabTarget) {
+        return ElabTarget(address(this));
     }
 
     function only() internal pure override returns (uint256) {
@@ -106,5 +126,14 @@ contract AuditElab is ElabBase {
 
     function baseSelector() external view returns (bytes4) {
         return ElabBase.pick().selector;
+    }
+
+    function qualifiedPointer() external view returns (uint256) {
+        function() internal pure returns (uint256) p = ElabBase.pointer;
+        return p();
+    }
+
+    function receiverSelector() external view returns (bytes4) {
+        return ElabBase.target().poke.selector;
     }
 }

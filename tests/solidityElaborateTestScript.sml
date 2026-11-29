@@ -12,7 +12,8 @@ Libs
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../testdata/differential/expected/constant_conversions.json",
-  "../testdata/differential/expected/pointer_only_structs.json"
+  "../testdata/differential/expected/pointer_only_structs.json",
+  "../testdata/frontend/expected/modifier_return_assign.json"
 ]
 
 val elaborated = cv_eval “elaborate_unit pure_core”;
@@ -1137,4 +1138,20 @@ Theorem delete_readonly_and_storage_pointer_fail_in_elaboration:
      MappingT (UintT 256) (UintT 256)]
 Proof
   EVAL_TAC
+QED
+
+(* A modifier argument reads the function's return variable (reads), unless an
+ * argument assigns (assigns, node 40): then the return variables are out of
+ * scope and only that function fails to elaborate. *)
+Definition modifier_return_assign_unit_def:
+  modifier_return_assign_unit = ^(import_artifact
+    "../testdata/frontend/expected/modifier_return_assign.json"
+    "testdata/frontend/modifier_return_assign.sol")
+End
+val () = cv_auto_trans modifier_return_assign_unit_def;
+
+Theorem modifier_argument_assigning_return_fails:
+  MAP FST (unit_elaboration_failures T modifier_return_assign_unit) = [40]
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED
