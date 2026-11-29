@@ -2184,27 +2184,29 @@ Definition elab_expr_def:
         (* Each destination checks its own annotation and each value its
          * own; holes have no type in the enclosing tuple identifier. *)
         if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-        (case tuple_groups (SOME lhs) rhs of
-           NONE => INR [(info.node_id, "unsupported tuple assignment")]
-         | SOME gs =>
-             (* one value per right-hand leaf, as gs groups them *)
-             (case elab_components ctx n [SOME rhs] of
+        (case (lhs, tuple_groups (SOME lhs) rhs) of
+           (SrcTupleExpression linfo cs ltid, SOME gs) =>
+             (* A right-hand tuple gives one value per leaf, as gs groups
+              * them; any other right-hand side, its values. *)
+             (case elab_values ctx n rhs of
                 INL ((sr, vs0), n1) =>
-                  (case spread_values n1 gs vs0 of
+                  (case (if tuple_destination rhs then spread_values n1 gs vs0
+                         else SOME ([], vs0, n1)) of
                      NONE => INR [(info.node_id, "value count mismatch")]
-                   | SOME (cs, vs, n1') =>
+                   | SOME (vcs, vs, n1') =>
                        let (ss, vs', n2) = snapshot_values n1' vs in
-                       (case elab_destinations ctx n2 [SOME lhs] of
+                       (case elab_destinations ctx n2 cs of
                           INL ((ls, targets), n3) =>
                             if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
                             then INR [(info.node_id, "storage copy of this type")] else
-                            (case tuple_writes n3 (expr_id lhs) targets vs' of
+                            (case tuple_writes n3 linfo.node_id targets vs' of
                                INL (ws, n4) =>
-                                 INL ((sr ++ cs ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
+                                 INL ((sr ++ vcs ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
                                        ElabTuple []), n4)
                              | INR bs => INR bs)
                         | INR bs => INR bs))
-              | INR bs => INR bs))
+              | INR bs => INR bs)
+         | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
              (case elab_expr ctx n rhs of
                 INL ((sr, ar, vr), n1) =>
