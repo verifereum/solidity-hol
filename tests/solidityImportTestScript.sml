@@ -915,6 +915,14 @@ QED
 val () = import_error_with Malformed struct_contracts "missing field identity"
   (edit_first "MemberAccess" (drop_field "referencedDeclaration") struct_ast)
 
+(* Receiver normalization reads the receiver before import does. *)
+val () = import_error_with Malformed struct_contracts "receiver tuple without components"
+  (edit_first "MemberAccess"
+     (set_field "expression"
+        (JSON.OBJECT [("nodeType", JSON.STRING "TupleExpression"),
+                      ("id", JSON.INT 100001), ("isInlineArray", JSON.BOOL false)]))
+     struct_ast)
+
 val () = import_error_with Malformed struct_contracts "missing struct type identity"
   (edit_first "UserDefinedTypeName" (drop_field "referencedDeclaration") struct_ast)
 

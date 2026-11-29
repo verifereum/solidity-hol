@@ -147,6 +147,16 @@ class TargetTests(unittest.TestCase):
                          [("a.sol", None), ("c.sol", None)])
 
 
+class ManifestTests(unittest.TestCase):
+    def test_names_holding_a_separator_skip_the_test_not_the_batch(self) -> None:
+        self.assertIsNone(coverage.manifest_skip_reason("t.sol", [("a.sol", "A"), ("b.sol", None)]))
+        for name, unit_targets in (("t\t.sol", [("a.sol", "A")]),
+                                   ("t.sol", [("a\tb.sol", "A")]),
+                                   ("t.sol", [("a.sol", None), ("b\n.sol", "B")])):
+            with self.subTest(name=name, unit_targets=unit_targets):
+                self.assertIsNotNone(coverage.manifest_skip_reason(name, unit_targets))
+
+
 class CompileTests(unittest.TestCase):
     def test_compilation_retains_artifact_contract_for_preparation(self) -> None:
         metadata = {"storageLayout": {"storage": [{"astId": 3, "slot": "0"}]},

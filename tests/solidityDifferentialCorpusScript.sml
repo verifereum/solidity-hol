@@ -104,6 +104,7 @@ Ancestors
   solidityDifferentialCorpus_memory_images
   solidityDifferentialCorpus_memory_structs
   solidityDifferentialCorpus_minor_builtins
+  solidityDifferentialCorpus_modifier_return_arguments
   solidityDifferentialCorpus_modifiers
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments

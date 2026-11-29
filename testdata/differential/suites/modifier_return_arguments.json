@@ -1,0 +1,104 @@
+{
+  "name": "modifier_return_arguments",
+  "source": "testdata/differential/modifier_return_arguments.sol",
+  "contract": "ModifierReturnArguments",
+  "artifact": "testdata/differential/expected/modifier_return_arguments.json",
+  "cases": [
+    {
+      "name": "parameter_write_return_read",
+      "function": "parameterWrite",
+      "args": [
+        5
+      ],
+      "expect": {
+        "return": [
+          6
+        ]
+      },
+      "final_storage": {
+        "0": 500
+      }
+    },
+    {
+      "name": "return_writes_two_levels",
+      "function": "returnWrites",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "return_write_placeholder_runs",
+      "function": "returnWriteGated",
+      "args": [
+        20
+      ],
+      "expect": {
+        "return": [
+          21
+        ]
+      }
+    },
+    {
+      "name": "return_write_placeholder_skipped",
+      "function": "returnWriteGated",
+      "args": [
+        5
+      ],
+      "expect": {
+        "return": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "outer_write_inner_gate",
+      "function": "outerWriteInnerGate",
+      "args": [],
+      "expect": {
+        "return": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "return_write_placeholder_twice",
+      "function": "returnWriteTwice",
+      "args": [],
+      "expect": {
+        "return": [
+          11
+        ]
+      }
+    },
+    {
+      "name": "memory_rebind_kept",
+      "function": "memoryRebind",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          11,
+          8
+        ]
+      }
+    },
+    {
+      "name": "memory_rebind_dropped",
+      "function": "memoryRebind",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

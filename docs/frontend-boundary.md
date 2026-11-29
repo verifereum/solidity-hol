@@ -876,7 +876,10 @@ annotations, at the node whose type it computes:
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
   modifier bodies make no super call, and modifier arguments see the
-  function's parameters, and its return variables when no argument assigns;
+  function's parameters and return variables; an argument may write either,
+  and as in the compiler's modifier frame the placeholder passes on what it
+  wrote, while the modifier returns the values from before its arguments if
+  the placeholder never runs;
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
