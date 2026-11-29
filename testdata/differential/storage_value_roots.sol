@@ -19,6 +19,7 @@ contract StorageValueRoots {
     uint256[] first;
     uint256[] second;
     function() internal returns (uint256) hook;
+    uint256 public constant THIRD = (1 / 3) * 3;
 
     function folded() external pure returns (int256, uint256) {
         return (int256((-(-5.2 % 3)) * 5), uint256(0.5 * 4 + 2.5 * 2));
@@ -30,7 +31,9 @@ contract StorageValueRoots {
 
     function viaContract() external returns (uint256) {
         StorageValueRoots.hook = two;
-        return StorageValueRoots.hook() + hook();
+        uint256 r = StorageValueRoots.hook() + hook();
+        delete hook;
+        return r;
     }
 
     function choose(bool c) internal view returns (mapping(uint256 => uint256) storage) {

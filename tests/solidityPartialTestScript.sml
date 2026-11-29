@@ -103,52 +103,22 @@ val () =
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) outcomes));
 
-(* The getters of public constants whose initializers fail are unsupported,
- * each with the blockers at nodes of its own initializer, and the rest is
- * admitted (testdata/frontend/dropped_getters.sol). *)
+(* Public constants whose initializers fold through fractional intermediates
+ * elaborate, so no getter is dropped and the rest is admitted
+ * (testdata/frontend/dropped_getters.sol). *)
 val () =
   let
-    val path = "../testdata/frontend/expected/dropped_getters.json"
-    val source = "testdata/frontend/dropped_getters.sol"
-    val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
-      {root = "..", path = path, source = source}))
+    val functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
+       source = "testdata/frontend/dropped_getters.sol"}))
     fun reasons name =
-      map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
-    (* the node ids of a constant's declaration in the artifact's AST *)
-    fun ids (JSON.OBJECT fields) =
-          List.concat (map (fn ("id", JSON.INT i) => [IntInf.toInt i]
-                             | (_, v) => ids v) fields)
-      | ids (JSON.ARRAY vs) = List.concat (map ids vs)
-      | ids _ = []
-    fun declaration name (v as JSON.OBJECT fields) =
-          if List.exists (fn ("nodeType", JSON.STRING "VariableDeclaration") => true
-                           | _ => false) fields
-             andalso List.exists (fn ("name", JSON.STRING n) => n = name | _ => false) fields
-          then SOME v
-          else List.foldl (fn ((_, w), NONE) => declaration name w | (_, found) => found)
-                 NONE fields
-      | declaration name (JSON.ARRAY vs) =
-          List.foldl (fn (w, NONE) => declaration name w | (_, found) => found) NONE vs
-      | declaration _ _ = NONE
-    val ast = JSONUtil.get (JSONParser.parseFile path,
-                [JSONUtil.SEL "output", JSONUtil.SEL "sources", JSONUtil.SEL source,
-                 JSONUtil.SEL "ast"])
-    fun own name m =
-      let val within = ids (valOf (declaration name ast)) in
-        elaboration_failure (SOME m) andalso
-        List.all (fn l => case Int.fromString l of
-                            SOME i => mem i within
-                          | NONE => false)
-          (String.tokens (fn c => c = #"\n") m)
-      end
+      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
   in
-    case (reasons "HALF", reasons "THIRD", reasons "add") of
-      ([SOME h], [SOME t], [NONE]) =>
-        if own "HALF" h andalso own "THIRD" t then ()
-        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
-    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
-             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
-               (case reason of SOME m => m | NONE => "supported")) dropped))
+    if reasons "HALF" = [] andalso reasons "THIRD" = [] andalso reasons "add" = [NONE]
+    then ()
+    else raise Fail ("dropped getters: unexpected outcomes " ^
+      String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+        (case reason of SOME m => m | NONE => "supported")) functions))
   end;
 
 (* A unit whose helper contract a concrete contract embeds, selected without a
