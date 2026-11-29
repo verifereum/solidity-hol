@@ -16,7 +16,8 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
-  "../testdata/frontend/expected/external_function_limits.json"
+  "../testdata/frontend/expected/external_function_limits.json",
+  "../testdata/frontend/expected/dropped_getters.json"
 ]
 
 val prepared = #prepared (solidityPrepareLib.prepare_artifact
@@ -100,6 +101,29 @@ val () =
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) outcomes));
+
+(* The getters of public constants whose initializers fail are unsupported,
+ * each with its own initializer's blockers, and the rest is admitted
+ * (testdata/frontend/dropped_getters.sol). *)
+val () =
+  let
+    val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
+       source = "testdata/frontend/dropped_getters.sol"}))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
+    fun lines m = String.tokens (fn c => c = #"\n") m
+  in
+    case (reasons "HALF", reasons "THIRD", reasons "add") of
+      ([SOME h], [SOME t], [NONE]) =>
+        if elaboration_failure (SOME h) andalso elaboration_failure (SOME t) andalso
+           not (List.exists (fn l => mem l (lines t)) (lines h))
+        then ()
+        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
+    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
+             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+               (case reason of SOME m => m | NONE => "supported")) dropped))
+  end;
 
 Definition partial_program_def:
   partial_program = ^(#program prepared)

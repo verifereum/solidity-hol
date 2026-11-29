@@ -818,21 +818,35 @@ fun unparenthesized v =
     | _ => v
   else v
 
-(* solc lowers a member access or call options through a parenthesized
- * receiver or target exactly as through the bare expression; only a
- * parenthesized function name as a callee changes lowering (a value call),
- * and the callee of a call is left as written. The units are read without
- * those parentheses. *)
+(* A receiver that denotes no value: a contract, library, super, type,
+ * module or magic name, whose members solc lowers by its type alone. *)
+fun denotes_no_value v =
+  case Option.mapPartial (fn d => optional_field d "typeIdentifier")
+         (optional_field v "typeDescriptions") of
+    SOME (JSON.STRING t) =>
+      List.exists (fn p => String.isPrefix p t) ["t_type$", "t_magic_", "t_module_"]
+  | _ => false
+
+(* solc lowers a member of a parenthesized receiver that denotes no value,
+ * and call options on a parenthesized target, exactly as without the
+ * parentheses. Around a value receiver they stay: solc picks some lowerings
+ * by the receiver's syntax ((a.code).length allocates the code, a.code.length
+ * does not). A parenthesized function name as a callee changes lowering (a
+ * value call), so the callee of a call is left as written. The units are
+ * read without the parentheses that change nothing. *)
 fun without_receiver_parentheses (JSON.OBJECT fields) =
       let
-        val strip =
-          List.exists (fn ("nodeType", JSON.STRING "MemberAccess") => true
-                        | ("nodeType", JSON.STRING "FunctionCallOptions") => true
-                        | _ => false) fields
+        fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
+                                    | _ => false) fields
+        fun strip x =
+          if is "FunctionCallOptions" then unparenthesized x
+          else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
+          then unparenthesized x
+          else x
       in
         JSON.OBJECT (map (fn (k, x) =>
           let val x = without_receiver_parentheses x in
-            (k, if strip andalso k = "expression" then unparenthesized x else x)
+            (k, if k = "expression" then strip x else x)
           end) fields)
       end
   | without_receiver_parentheses (JSON.ARRAY xs) =
@@ -2832,8 +2846,9 @@ fun import_unit units v contracts selected = within v (fn v =>
                 declared))
     (* Without a selected contract, the unit's contracts are those of the file
      * no concrete contract of the file inherits and whose code no other
-     * contract of it embeds (solc's contractDependencies: new, also in the
-     * free functions it calls, creationCode and runtimeCode). *)
+     * concrete contract of it embeds (solc's contractDependencies: new, also
+     * in the free functions it calls, creationCode and runtimeCode, and those
+     * of its bases). *)
     val defined = List.filter (fn m => node_type m = "ContractDefinition") members
     val inherited =
       List.concat
@@ -2847,7 +2862,7 @@ fun import_unit units v contracts selected = within v (fn v =>
       List.concat
         (map (fn c => List.filter (fn i => i <> int_field c "id")
                         (JSONUtil.arrayMap JSONUtil.asIntInf (field c "contractDependencies")))
-           defined)
+           (List.filter (fn c => not (bool_field c "abstract")) defined))
     val () =
       case selected of
         NONE => ()

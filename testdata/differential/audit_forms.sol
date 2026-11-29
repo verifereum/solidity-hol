@@ -5,6 +5,12 @@ interface Target {
     function g(uint256 x) external returns (uint256);
 }
 
+library PubMath {
+    function twice(uint256 x) public pure returns (uint256) {
+        return x * 2;
+    }
+}
+
 library Counter {
     function inc(uint256 x) internal pure returns (uint256) {
         return x + 1;
@@ -15,7 +21,7 @@ contract Made {
     uint256 public n;
 
     constructor(uint256 m) payable {
-        n = m;
+        n = m + msg.value;
     }
 }
 
@@ -30,7 +36,12 @@ abstract contract FormsBase {
 contract AuditForms is FormsBase, Target {
     error Bad(uint256 code);
 
+    struct Hook {
+        function (uint256) external returns (uint256) f;
+    }
+
     function (uint256) external returns (uint256) stored;
+    Hook hook;
 
     function g() internal pure override returns (uint256) {
         return 20;
@@ -50,6 +61,15 @@ contract AuditForms is FormsBase, Target {
 
     function libraryCall(uint256 x) external pure returns (uint256) {
         return (Counter).inc(x);
+    }
+
+    function externalLibraryCall(uint256 x) external pure returns (uint256) {
+        return (PubMath).twice(x);
+    }
+
+    function send(address payable a, bytes calldata data) external payable returns (bool) {
+        (bool ok, ) = (a.call){value: msg.value}(data);
+        return ok;
     }
 
     function bases() external view returns (uint256, uint256, uint256) {
@@ -81,5 +101,9 @@ contract AuditForms is FormsBase, Target {
 
     function encodeStored(uint256 x) external view returns (bytes memory) {
         return abi.encodeCall(stored, x);
+    }
+
+    function encodeField(uint256 x) external view returns (bytes memory) {
+        return abi.encodeCall(hook.f, (x));
     }
 }

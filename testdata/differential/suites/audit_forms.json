@@ -37,6 +37,18 @@
       }
     },
     {
+      "name": "parenthesized_external_library",
+      "function": "externalLibraryCall",
+      "args": [
+        21
+      ],
+      "expect": {
+        "return": [
+          42
+        ]
+      }
+    },
+    {
       "name": "parenthesized_base_and_super",
       "function": "bases",
       "args": [],
@@ -74,6 +86,20 @@
       }
     },
     {
+      "name": "parenthesized_call_with_value",
+      "function": "send",
+      "args": [
+        "0x0000000000000000000000000000000000001234",
+        "0x"
+      ],
+      "value": 2,
+      "expect": {
+        "return": [
+          true
+        ]
+      }
+    },
+    {
       "name": "parenthesized_new_with_value",
       "function": "make",
       "args": [
@@ -82,7 +108,7 @@
       "value": 3,
       "expect": {
         "return": [
-          5
+          8
         ]
       }
     },
@@ -116,6 +142,19 @@
       ],
       "storage": {
         "1": "0x1234deadbeef"
+      },
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024deadbeef000000000000000000000000000000000000000000000000000000000000000900000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "encode_call_struct_field",
+      "function": "encodeField",
+      "args": [
+        9
+      ],
+      "storage": {
+        "2": "0x1234deadbeef"
       },
       "expect": {
         "returned": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024deadbeef000000000000000000000000000000000000000000000000000000000000000900000000000000000000000000000000000000000000000000000000"

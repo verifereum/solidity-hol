@@ -529,8 +529,8 @@ fun creation_blockers unit program loose =
   end
 
 (* The public constants whose getters the program leaves unsupported, as
- * their initializers fail to elaborate, as function outcomes whose reasons
- * are their contracts' blockers. *)
+ * their initializers fail to elaborate, as function outcomes. A getter's
+ * reason is its contract's blocker lines at nodes of its declaration. *)
 fun dropped_getters unit program loose =
   let
     val unsupported = List.mapPartial (fn t =>
@@ -546,17 +546,32 @@ fun dropped_getters unit program loose =
         val cid = numSyntax.int_of_term (record_field (record_field c "contract_info") "node_id")
         val getters = map (numSyntax.int_of_term o #1 o pairSyntax.dest_pair)
           (#1 (listSyntax.dest_list (record_field c "contract_getters")))
-        val dropped = List.filter (fn v => mem (node_id v) getters andalso mem (node_id v) unsupported)
-          (map (#1 o pairSyntax.dest_pair)
+        val dropped = List.filter (fn (v, _) => mem (node_id v) getters andalso mem (node_id v) unsupported)
+          (map pairSyntax.dest_pair
              (#1 (listSyntax.dest_list (record_field c "contract_constants"))))
-        val reason =
-          case dedup (List.concat (map #2 (List.filter (fn (x, _) => x = cid) (loose ())))) of
-            [] => "unsupported constant"
-          | lines => String.concatWith "\n" lines
+        val lines = dedup (List.concat (map #2 (List.filter (fn (x, _) => x = cid) (loose ()))))
+        fun line_id l = Int.fromString (hd (String.fields (fn c => c = #":") l))
+        fun reason (v, e) =
+          let
+            val info_ty = type_of (record_field v "var_info")
+            val ids = List.mapPartial (fn t =>
+                case List.find (fn (n, _) => n = "node_id") (#2 (TypeBase.dest_record t)) of
+                  SOME (_, i) =>
+                    if numSyntax.is_numeral i then SOME (numSyntax.int_of_term i) else NONE
+                | NONE => NONE)
+              (find_terms (fn t => type_of t = info_ty andalso TypeBase.is_record t)
+                 (pairSyntax.mk_pair (v, e)))
+          in
+            case List.filter (fn l => case line_id l of
+                                        SOME i => mem i ids
+                                      | NONE => false) lines of
+              [] => "unsupported constant"
+            | own => String.concatWith "\n" own
+          end
       in
-        map (fn v => {id = node_id v,
-                      name = stringSyntax.fromHOLstring (record_field v "var_name"),
-                      reason = SOME reason}) dropped
+        map (fn (v, e) => {id = node_id v,
+                           name = stringSyntax.fromHOLstring (record_field v "var_name"),
+                           reason = SOME (reason (v, e))}) dropped
       end
   in
     List.concat (map contract_getters
