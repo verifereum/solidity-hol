@@ -25,7 +25,8 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
 
 (* add is supported; digest, the fallback and Mid.twice use abi.encodeCall
  * through a computed receiver. Partial.twice reaches Mid.twice by super,
- * so Partial.twice, digestTwice and callsTwice call unsupported functions.
+ * so Partial.twice, digestTwice and callsTwice call unsupported functions,
+ * which their reasons name.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its super calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -46,7 +47,6 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
 val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared);
 fun reasons name =
   map #2 (List.filter (fn (n, _) => n = name) outcomes);
-val calls_unsupported = SOME "calls an unsupported function";
 (* HOL's blocker lines are "<id>: <tag>"; the importer's name their node
  * type first ("<node type> <id>: <reason>"). *)
 fun hol_blocker line =
@@ -71,9 +71,12 @@ val () =
      length (reasons "") = 2 andalso
      List.exists computed_receiver_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
-     reasons "digestTwice" = [calls_unsupported] andalso
-     reasons "callsTwice" = [calls_unsupported] andalso
-     reasons "twice" = [calls_unsupported] andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
+     length (reasons "digestTwice") = 1 andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
+     length (reasons "callsTwice") = 1 andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "twice") andalso
+     length (reasons "twice") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso

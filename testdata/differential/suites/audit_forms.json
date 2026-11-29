@@ -1,0 +1,125 @@
+{
+  "name": "audit_forms",
+  "source": "testdata/differential/audit_forms.sol",
+  "contract": "AuditForms",
+  "artifact": "testdata/differential/expected/audit_forms.json",
+  "cases": [
+    {
+      "name": "parenthesized_type_member",
+      "function": "maxValue",
+      "args": [],
+      "expect": {
+        "return": [
+          255
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_interface_selector",
+      "function": "selector",
+      "args": [],
+      "expect": {
+        "return": [
+          "0xe420264a"
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_library",
+      "function": "libraryCall",
+      "args": [
+        41
+      ],
+      "expect": {
+        "return": [
+          42
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_base_and_super",
+      "function": "bases",
+      "args": [],
+      "storage": {
+        "0": 7
+      },
+      "expect": {
+        "return": [
+          10,
+          10,
+          7
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_error_passes",
+      "function": "check",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_error_reverts",
+      "function": "check",
+      "args": [
+        false
+      ],
+      "expect": {
+        "revert": "0xa2f431300000000000000000000000000000000000000000000000000000000000000003"
+      }
+    },
+    {
+      "name": "parenthesized_new_with_value",
+      "function": "make",
+      "args": [
+        5
+      ],
+      "value": 3,
+      "expect": {
+        "return": [
+          5
+        ]
+      }
+    },
+    {
+      "name": "parenthesized_try_new",
+      "function": "tryMake",
+      "args": [
+        6
+      ],
+      "expect": {
+        "return": [
+          6
+        ]
+      }
+    },
+    {
+      "name": "encode_call_local_function",
+      "function": "encodeLocal",
+      "args": [
+        9
+      ],
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024e420264a000000000000000000000000000000000000000000000000000000000000000900000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "encode_call_stored_function",
+      "function": "encodeStored",
+      "args": [
+        9
+      ],
+      "storage": {
+        "1": "0x1234deadbeef"
+      },
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000024deadbeef000000000000000000000000000000000000000000000000000000000000000900000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ]
+}
