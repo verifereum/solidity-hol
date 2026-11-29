@@ -216,6 +216,256 @@
           0
         ]
       }
+    },
+    {
+      "name": "send_value_to_eoa",
+      "function": "sendResult",
+      "args": [
+        12288,
+        40
+      ],
+      "expect": {
+        "return": [
+          1,
+          0,
+          2,
+          60,
+          40
+        ]
+      },
+      "value": 100,
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_value_to_peer",
+      "function": "sendResult",
+      "args": [
+        20480,
+        40
+      ],
+      "expect": {
+        "return": [
+          1,
+          32,
+          2,
+          60,
+          40
+        ]
+      },
+      "value": 100,
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_peer_revert_gives_false",
+      "function": "sendResult",
+      "args": [
+        20480,
+        40
+      ],
+      "expect": {
+        "return": [
+          0,
+          32,
+          2,
+          100,
+          0
+        ]
+      },
+      "value": 100,
+      "peer_storage": {
+        "0": 1
+      },
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_stipend_exhausted_gives_false",
+      "function": "sendResult",
+      "args": [
+        20480,
+        40
+      ],
+      "expect": {
+        "return": [
+          0,
+          0,
+          2,
+          100,
+          0
+        ]
+      },
+      "value": 100,
+      "peer_storage": {
+        "0": 2
+      },
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_insufficient_balance_gives_false",
+      "function": "sendResult",
+      "args": [
+        12288,
+        1
+      ],
+      "expect": {
+        "return": [
+          0,
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_zero_still_gets_2300",
+      "function": "sendResult",
+      "args": [
+        20480,
+        0
+      ],
+      "expect": {
+        "return": [
+          1,
+          32,
+          2,
+          0,
+          0
+        ]
+      },
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_zero_stipend_exhausted",
+      "function": "sendResult",
+      "args": [
+        20480,
+        0
+      ],
+      "expect": {
+        "return": [
+          0,
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "peer_storage": {
+        "0": 2
+      },
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_to_self",
+      "function": "sendResult",
+      "args": [
+        4096,
+        40
+      ],
+      "expect": {
+        "return": [
+          1,
+          0,
+          2,
+          100,
+          100
+        ]
+      },
+      "value": 100,
+      "final_storage": {
+        "0": 2
+      }
+    },
+    {
+      "name": "send_or_revert_success",
+      "function": "sendOrRevert",
+      "args": [
+        20480,
+        30
+      ],
+      "expect": {
+        "return": [
+          20
+        ]
+      },
+      "value": 50
+    },
+    {
+      "name": "send_or_revert_failure",
+      "function": "sendOrRevert",
+      "args": [
+        20480,
+        30
+      ],
+      "expect": {
+        "revert": "0x08c379a000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000006726566756e640000000000000000000000000000000000000000000000000000"
+      },
+      "value": 50,
+      "peer_storage": {
+        "0": 1
+      }
+    },
+    {
+      "name": "send_receiver_before_amount_once",
+      "function": "sendOrdered",
+      "args": [
+        12288,
+        7
+      ],
+      "expect": {
+        "return": [
+          1,
+          12
+        ]
+      },
+      "value": 7,
+      "final_storage": {
+        "0": 12
+      }
+    },
+    {
+      "name": "send_failure_keeps_memory",
+      "function": "sendFailureKeepsMemory",
+      "args": [
+        20480
+      ],
+      "expect": {
+        "return": [
+          43981
+        ]
+      },
+      "value": 5,
+      "peer_storage": {
+        "0": 1
+      }
+    },
+    {
+      "name": "send_success_memory",
+      "function": "sendFailureKeepsMemory",
+      "args": [
+        20480
+      ],
+      "expect": {
+        "return": [
+          43982
+        ]
+      },
+      "value": 5
     }
   ]
 }

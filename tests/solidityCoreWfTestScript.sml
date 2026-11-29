@@ -452,6 +452,23 @@ Proof
   EVAL_TAC
 QED
 
+(* transfer gives nothing; send gives its success flag. *)
+Definition value_send_def:
+  value_send revert_on_failure ty = [
+    DefineStmt (AstId 82) ty
+      (TransferOperation revert_on_failure (ConstantAtom (AddressValue 0x5000w))
+         (ConstantAtom (IntegerValue 1)))]
+End
+
+Theorem transfer_unit_send_bool:
+  wf_core_procedure test_env (with_body (value_send T (ProductType []))) ∧
+  wf_core_procedure test_env (with_body (value_send F (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send T (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send F (ProductType [])))
+Proof
+  EVAL_TAC
+QED
+
 Theorem unknown_procedure_rejected:
   ¬wf_core_procedure test_env (with_body [
      DefineStmt (AstId 82) (SingleType u256)

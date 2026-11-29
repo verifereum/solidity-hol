@@ -605,11 +605,13 @@ object is allocated. Standalone `address.code` remains unsupported.
 `address.balance` reads the account's current balance from the source world,
 after evaluating its receiver once. Payable and nonpayable addresses use the
 same lookup. `bytesN.length` evaluates its receiver and gives N as a `uint8`.
-`address payable.transfer(value)` evaluates the receiver before the amount
-and runs an empty-data value call with exactly the 2300 gas stipend. Failure
-forwards the callee's revert bytes; success records its return bytes in the
-frame's return-data buffer without allocating memory. Subsequent assembly
-can read that buffer. A failed call or enclosing revert rolls back the transfer.
+`address payable.transfer(value)` and `address payable.send(value)` evaluate
+the receiver before the amount and run an empty-data value call with exactly
+the 2300 gas stipend. Either records the callee's return bytes in the frame's
+return-data buffer without allocating memory; subsequent assembly can read
+that buffer. A failed transfer forwards the callee's revert bytes. A failed
+send gives `false` and execution goes on; success gives `true`. A failed call
+or enclosing revert rolls back the value moved.
 
 External calls admit `try ... returns (...) { ... }`
 with `catch Error(string memory reason)`, `catch Panic(uint256 code)`, and a

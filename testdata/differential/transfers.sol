@@ -49,4 +49,30 @@ contract Transfers {
         target.transfer(msg.value);
         revert("later");
     }
+
+    function sendResult(address payable target, uint256 amount)
+        external payable returns (bool ok, uint256 size, uint256 counted, uint256 mine, uint256 theirs)
+    {
+        count++;
+        ok = target.send(amount);
+        assembly { size := returndatasize() }
+        count++;
+        return (ok, size, count, address(this).balance, target.balance);
+    }
+
+    function sendOrRevert(address payable target, uint256 amount) external payable returns (uint256) {
+        if (!target.send(amount)) revert("refund");
+        return address(this).balance;
+    }
+
+    function sendOrdered(address payable target, uint256 amount) external payable returns (bool, uint256) {
+        bool ok = receiver(target).send(value(amount));
+        return (ok, count);
+    }
+
+    function sendFailureKeepsMemory(address payable target) external payable returns (uint256 word) {
+        assembly { mstore(0, 0xabcd) }
+        bool ok = target.send(msg.value);
+        assembly { word := add(mload(0), ok) }
+    }
 }
