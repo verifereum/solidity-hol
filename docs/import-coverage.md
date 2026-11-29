@@ -34,9 +34,8 @@ the type checker), extracted into
 [`testdata/solc-ast-kinds.json`](../testdata/solc-ast-kinds.json) by
 `tools/solc_ast_kinds.py`. `tests/test_import_coverage.py` fails when a node
 kind or value has no row, a row names none, a row's status disagrees with its
-quotes, a reason the importer sources can raise is quoted nowhere on its
-own, a quote is not made of reasons from those sources, or the summary is
-stale. After a repin, regenerate the
+quotes, a message the importer sources build is quoted nowhere, a quote is
+not one of those messages, or the summary is stale. After a repin, regenerate the
 list with
 
 ```sh
@@ -48,7 +47,7 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 23 imported, 34 partial, 1 rejected
+- Solidity node kinds: 22 imported, 35 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
 - attribute values: 89 imported, 11 partial, 7 rejected
 - importer reasons: 188
@@ -58,11 +57,11 @@ and update the rows the test reports.
 | Kind | Status | Importer reasons | Notes |
 |---|---|---|---|
 | `ArrayTypeName` | partial | `array length is not a positive integer constant`, `nonpositive array length` | |
-| `Assignment` | partial | `unsupported assignment operator …` | |
+| `Assignment` | partial | `unsupported assignment operator …`, `try/catch through an external function value` | the last as the callee of a `try` |
 | `BinaryOperation` | partial | `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
 | `Block` | imported | | |
 | `Break` | imported | | |
-| `Conditional` | imported | | |
+| `Conditional` | partial | `try/catch through an external function value` | as the callee of a `try` |
 | `Continue` | imported | | |
 | `ContractDefinition` | partial | `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `state variable of a struct the core cannot hold`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `state variable type`, `constant`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility` | |
 | `DoWhileStatement` | imported | | |
@@ -79,20 +78,20 @@ and update the rows the test reports.
 | `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options`, `unsupported expression …` | read as a callee |
 | `FunctionDefinition` | partial | `function scope`, `parameter type`, `return type`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …` | |
 | `FunctionTypeName` | partial | `unsupported function type visibility` | |
-| `Identifier` | partial | `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch` | |
+| `Identifier` | partial | `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `try/catch through an external function value` | the last as the callee of a `try` |
 | `IdentifierPath` | imported | | |
 | `IfStatement` | imported | | |
 | `ImportDirective` | imported | | skipped: the compilation's other sources are read directly |
-| `IndexAccess` | partial | `array type expressions are not supported` | |
+| `IndexAccess` | partial | `array type expressions are not supported`, `try/catch through an external function value` | the last as the callee of a `try` |
 | `IndexRangeAccess` | imported | | |
 | `InheritanceSpecifier` | partial | `base constructor parameters` | |
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
 | `Literal` | partial | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | |
 | `Mapping` | imported | | |
-| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no creation bytecode`, `no runtime bytecode`, `creation bytecode has unresolved links`, `runtime bytecode has unresolved links`, `empty creation bytecode`, `empty runtime bytecode`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `try/catch through an external function value`, `try on a library call is not supported` | `… of a non-address` is `balance` or `codehash`; the last four fire on the callee of an external call |
+| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `try/catch through an external function value`, `try on a library call is not supported` | `… of a non-address` is `balance` or `codehash`; the last four fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier parameter type` | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | |
-| `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no creation bytecode`, `creation bytecode has unresolved links`, `empty creation bytecode`, `unsupported constructor mutability …` | read as a callee |
+| `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | read as a callee |
 | `OverrideSpecifier` | partial | `only public state variables can override functions` | |
 | `ParameterList` | imported | | |
 | `PlaceholderStatement` | imported | | |
@@ -254,7 +253,7 @@ and update the rows the test reports.
 
 ## Reasons tied to no node kind
 
-Malformed or missing compiler output, and the artifact readers:
+Malformed or missing compiler output, the artifact readers, and the parts of the reasons above that the rows leave general:
 
 - `malformed src`
 - `negative number …`
@@ -268,6 +267,8 @@ Malformed or missing compiler output, and the artifact readers:
 - `internalFunctionIDs key …`
 - `a struct record without members`
 - `unsupported artifact format …`
-- `no deployed bytecode for …`
-- `no … for …`
+- `no deployed bytecode for …: …`
+- `no … for …: …`
 - `the dialect does not know the builtin …`
+- `unsupported … …`, the general form of the decode reasons on the rows above
+- `creation bytecode`, `runtime bytecode`: what the elided part of the bytecode reasons on the MemberAccess and NewExpression rows names

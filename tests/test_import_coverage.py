@@ -3,8 +3,10 @@
 
 The table has a row for every node kind and attribute value that
 testdata/solc-ast-kinds.json lists (tools/solc_ast_kinds.py extracts it from
-the solc sources at SOLIDITY_PIN) and quotes every reason the importer
-sources can raise, so it can claim no form the importer rejects.
+the solc sources at SOLIDITY_PIN) and quotes, exactly, every message the
+importer sources build: each chain of strings joined by ^ that holds one with
+a space and a letter, a computed part written …, and each rejected_unless tag
+of the source check.
 """
 
 import json
@@ -25,12 +27,20 @@ VALIDATOR = ROOT / "syntax" / "solidityImportScript.sml"
 STATUSES = ("imported", "partial", "rejected")
 GROUPS = ("Solidity node kinds", "Yul node kinds", "attribute values")
 UNTIED = "## Reasons tied to no node kind"
+SUMMARY = "## Summary"
 
 
-def sml_strings(text: str) -> list[str]:
-    """The contents of the string literals of SML source, comments skipped."""
-    strings, i = [], 0
+KEYWORDS = {"abstype", "and", "andalso", "as", "case", "datatype", "do", "else", "end",
+            "exception", "fn", "fun", "handle", "if", "in", "let", "local", "of", "op",
+            "open", "orelse", "raise", "rec", "then", "type", "val", "while", "with"}
+
+
+def sml_tokens(text: str) -> list[tuple[str, str]]:
+    """The tokens of SML source as (kind, text), comments skipped; a string
+    token's text is its contents, gaps joined."""
+    tokens, i = [], 0
     while i < len(text):
+        c = text[i]
         if text.startswith("(*", i):
             depth, i = 1, i + 2
             while depth:
@@ -40,44 +50,91 @@ def sml_strings(text: str) -> list[str]:
                     depth, i = depth - 1, i + 2
                 else:
                     i += 1
-        elif text[i] == '"':
-            i, chars = i + 1, []
+        elif c.isspace():
+            i += 1
+        elif c == '"' or text.startswith('#"', i):
+            char = c == "#"
+            i, chars = i + 1 + char, []
             while text[i] != '"':
                 if text[i] == "\\" and text[i + 1].isspace():
                     i = text.index("\\", i + 1) + 1  # a gap: \ whitespace \
                 elif text[i] == "\\":
-                    chars.append(text[i:i + 2])
+                    chars.append(text[i + 1] if text[i + 1] in '"\\' else text[i:i + 2])
                     i += 2
                 else:
                     chars.append(text[i])
                     i += 1
-            strings.append("".join(chars))
+            tokens.append(("word" if char else "str", "".join(chars)))
             i += 1
+        elif c in "()[]{},;":
+            tokens.append(("punct", c))
+            i += 1
+        elif m := re.match(r"[\w'.]+", text[i:]):
+            tokens.append(("word", m.group()))
+            i += m.end()
         else:
-            i += 1
-    return strings
+            m = re.match(r"[!%&$#+\-/:<=>?@\\~`^|*]+", text[i:])
+            tokens.append(("sym", m.group() if m else c))
+            i += m.end() if m else 1
+    return tokens
 
 
-def normal(s: str) -> str:
-    return s.strip(" :,")
+def operand_end(tokens: list[tuple[str, str]], i: int, step: int) -> int:
+    """The last token, going by step from i, of the operand of ^ around i."""
+    opening, closing = ("(", ")") if step > 0 else (")", "(")
+    depth, j = 0, i
+    while 0 <= j < len(tokens):
+        kind, t = tokens[j]
+        if (kind, t) == ("punct", opening):
+            depth += 1
+        elif (kind, t) == ("punct", closing):
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and (kind in ("sym", "punct") or t in KEYWORDS):
+            break
+        j += step
+    return j - step
+
+
+def message(tokens: list[tuple[str, str]], i: int) -> str:
+    """The message the string token i is part of: the ^ chain it is an
+    operand of, a computed operand written …, the node description that
+    starts most messages dropped."""
+    if (operand_end(tokens, i, -1), operand_end(tokens, i, 1)) != (i, i):
+        return tokens[i][1]  # an argument of an application
+    operands = [(i, i)]
+    while operands[0][0] > 0 and tokens[operands[0][0] - 1] == ("sym", "^"):
+        last = operands[0][0] - 2
+        operands.insert(0, (operand_end(tokens, last, -1), last))
+    while operands[-1][1] + 1 < len(tokens) and tokens[operands[-1][1] + 1] == ("sym", "^"):
+        first = operands[-1][1] + 2
+        operands.append((first, operand_end(tokens, first, 1)))
+    text = "".join(tokens[a][1] if a == b and tokens[a][0] == "str" else "…" for a, b in operands)
+    return re.sub(r"^…\s*:\s*", "", " ".join(text.split()))
+
+
+def templates(text: str) -> set[str]:
+    """The messages SML source builds: those with a string that has a space
+    and a letter (field names, node kinds and type identifiers have no
+    space), and "unsupported <what> …" for each decode v "<what>"."""
+    tokens = sml_tokens(text)
+    whats = {i + 2 for i in range(len(tokens) - 2)
+             if tokens[i] == ("word", "decode") and tokens[i + 2][0] == "str"}
+    return {message(tokens, i) for i, (kind, t) in enumerate(tokens)
+            if kind == "str" and " " in t and re.search(r"[^\W\d_]", t) and i not in whats} | {
+        f"unsupported {tokens[i][1]} …" for i in whats}
 
 
 @dataclass
 class Importer:
-    reasons: set[str]  # the reasons the importer raises, and their parts
+    reasons: set[str]  # the messages the importer sources build
 
 
 def importer_sources() -> Importer:
     reasons = set()
     for path in READERS:
-        text = path.read_text(encoding="utf-8")
-        # A message part has a word and a space; field names, node kinds
-        # and type identifiers have no space.
-        reasons.update(normal(s) for s in sml_strings(text) if " " in s and re.search("[a-z]", s))
-        # decode v what table s raises "unsupported <what> <s>", for a what
-        # that may be one word.
-        for what in re.findall(r'\bdecode \w+ "([^"]*)"', text):
-            reasons.add(f"unsupported {what}")
+        reasons |= templates(path.read_text(encoding="utf-8"))
     # The tags are the last arguments of rejected_unless in the definitions
     # that call it; its own definition and the theorems about it name none.
     definitions = re.findall(r"^Definition (\w+):\n(.*?)^End$",
@@ -114,11 +171,12 @@ def code_spans(text: str) -> list[str]:
 class Table:
     rows: list[Row]
     untied: list[str]  # the quoted reasons tied to no node kind
-    summary: dict[str, str]  # "- <name>: <value>" lines, by name
+    summary: dict[str, str]  # the Summary's "- <name>: <value>" lines, by name
+    repeated: list[str]  # the names of Summary lines given more than once
 
 
 def parse(doc: str) -> Table:
-    table, section = Table([], [], {}), ""
+    table, section = Table([], [], {}, []), ""
     for line in doc.splitlines():
         if line.startswith("#"):
             section = line.strip()
@@ -130,37 +188,11 @@ def parse(doc: str) -> Table:
                 table.rows.append(Row(key, c[1], code_spans(c[2])))
         elif line.startswith("- ") and section == UNTIED:
             table.untied += code_spans(line)
-        elif m := re.fullmatch(r"- ([^:`]+): (.+)", line):
+        elif section == SUMMARY and (m := re.fullmatch(r"- ([^:`]+): (.+)", line)):
+            if m.group(1) in table.summary:
+                table.repeated.append(m.group(1))
             table.summary[m.group(1)] = m.group(2)
     return table
-
-
-def split_uses(piece: str, reasons: set[str]) -> set[str]:
-    """The reasons used by some split of piece into reasons, spaces between
-    them optional; empty when piece has no such split."""
-    def steps(i: int) -> list[tuple[int, str | None]]:
-        return ([(i + 1, None)] if piece[i] == " " else []) + [
-            (i + len(r), r) for r in reasons if piece.startswith(r, i)]
-    n = len(piece)
-    reached = {0}
-    for i in range(n):
-        if i in reached:
-            reached.update(j for j, _ in steps(i))
-    finishing = {n}
-    for i in reversed(range(n)):
-        if any(j in finishing for j, _ in steps(i)):
-            finishing.add(i)
-    if 0 not in finishing:
-        return set()
-    return {r for i in reached if i < n for j, r in steps(i) if r and j in finishing}
-
-
-def quote_uses(quote: str, importer: Importer) -> set[str]:
-    """The reasons quote is built from, each piece between …s split into
-    reasons; empty when a piece can't be split or there is no piece."""
-    pieces = [p for p in map(normal, quote.split("…")) if p]
-    uses = [split_uses(p, importer.reasons) for p in pieces]
-    return set().union(*uses) if uses and all(uses) else set()
 
 
 def group(key: str | tuple[str, str], kinds: dict) -> str:
@@ -188,12 +220,11 @@ def problems(doc: str, kinds: dict, pin: str, importer: Importer) -> list[str]:
             found.append(f"{row.key}: imported, but quotes a reason")
         elif row.status != "imported" and not row.quotes:
             found.append(f"{row.key}: {row.status}, but quotes no reason")
-    quotes = [q for row in table.rows for q in row.quotes] + table.untied
-    uses = {q: quote_uses(q, importer) for q in set(quotes)}
-    listed = set().union(*uses.values())
-    found += [f"importer reason not listed: {r!r}" for r in sorted(importer.reasons - listed)]
+    quotes = [" ".join(q.split()) for q in [q for row in table.rows for q in row.quotes] + table.untied]
+    found += [f"importer reason not listed: {r!r}" for r in sorted(importer.reasons - set(quotes))]
     found += [f"quoted reason not in the importer sources: {q!r}"
-              for q in sorted(uses) if not uses[q]]
+              for q in sorted(set(quotes) - importer.reasons)]
+    found += [f"summary: more than one '- {name}' line" for name in table.repeated]
     counts = {g: {status: 0 for status in STATUSES} for g in GROUPS}
     for row in table.rows:
         if row.status in STATUSES:
@@ -246,14 +277,15 @@ class ImportCoverageTests(unittest.TestCase):
 
     def test_dropped_decode_reason_fails(self) -> None:
         doc = self.doc.replace("`unsupported visibility …`, ", "")
-        self.assertIn("importer reason not listed: 'unsupported visibility'", self.check(doc))
+        self.assertIn("importer reason not listed: 'unsupported visibility …'", self.check(doc))
 
     def test_reason_quoted_only_inside_a_longer_one_fails(self) -> None:
         doc = self.doc.replace("`constant`", "`constants are not supported`")
         self.assertIn("importer reason not listed: 'constant'", self.check(doc))
 
     def test_quote_not_made_of_importer_reasons_fails(self) -> None:
-        for quote in ["ArrayTypeName", "…", "unsupported statement ForStatement"]:
+        for quote in ["ArrayTypeName", "…", "unsupported statement ForStatement",
+                      "unsupported statement … constant"]:
             doc = self.doc.replace("| `Throw` | rejected | `", f"| `Throw` | rejected | `{quote}`, `")
             self.assertIn(f"quoted reason not in the importer sources: {quote!r}", self.check(doc))
 
@@ -265,9 +297,20 @@ class ImportCoverageTests(unittest.TestCase):
         kinds = dict(self.kinds, solc="0" * 40)
         self.assertTrue(any("SOLIDITY_PIN" in p for p in self.check(kinds=kinds)))
 
-    def test_sml_strings_skip_comments_and_join_gaps(self) -> None:
-        self.assertEqual(sml_strings('(* "no" (* "nested" *) *) f "a \\\n   \\b" "c\\"d"'),
-                         ["a b", 'c\\"d'])
+    def test_templates_join_concatenations(self) -> None:
+        source = """(* "no reason" (* "nested reason" *) *)
+          fun f v = (require v (c = #"x") "a \\
+              \\b c";
+            fail (describe v ^ ": no " ^ string_field v "name" ^ " in the source");
+            decode v
+              "storage location" t s;
+            raise Fail ("Error " ^ g "p q"))"""
+        self.assertEqual(templates(source), {"a b c", "no … in the source",
+                                             "unsupported storage location …", "Error …", "p q"})
+
+    def test_repeated_summary_line_fails(self) -> None:
+        doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")
+        self.assertIn("summary: more than one '- importer reasons' line", self.check(doc))
 
 
 if __name__ == "__main__":
