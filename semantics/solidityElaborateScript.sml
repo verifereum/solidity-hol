@@ -733,7 +733,8 @@ Termination
   rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
 End
 
-(* A call's values fill a tuple of destinations, which cannot nest. *)
+(* The components of a tuple-typed value that is not a tuple expression (a
+ * call, a conditional) fill a tuple of destinations, which cannot nest. *)
 Definition spread_group_def:
   spread_group ds =
     if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds

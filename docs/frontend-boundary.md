@@ -1031,7 +1031,8 @@ The destinations are matched against the right-hand side level by level, as
 the compiler matches them: a nested destination tuple takes the components of
 the right-hand tuple at the same position, a hole takes a value or a whole
 right-hand subtree (still evaluated, its values discarded), and a tuple of
-destinations takes the values of a call returning several. Parentheses around
+destinations takes the components of any other expression of a tuple type of
+its arity (a call returning several values, a conditional over flat tuples). Parentheses around
 a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
