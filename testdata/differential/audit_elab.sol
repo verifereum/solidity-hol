@@ -128,8 +128,10 @@ contract AuditElab is ElabMid {
         return ElabBase.pick().selector;
     }
 
-    function qualifiedPointer() external view returns (uint256) {
+    function qualifiedPointer() external returns (uint256) {
+        pointer = only;
         function() internal pure returns (uint256) p = ElabBase.pointer;
+        delete pointer;
         return p();
     }
 

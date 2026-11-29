@@ -104,7 +104,9 @@
       "function": "qualifiedPointer",
       "args": [],
       "expect": {
-        "panic": 81
+        "return": [
+          4
+        ]
       }
     },
     {

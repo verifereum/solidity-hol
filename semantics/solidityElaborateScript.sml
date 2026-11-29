@@ -3686,6 +3686,25 @@ Definition elab_modifier_args_def:
   (elab_modifier_args ctx n id _ _ = INR [(id, "modifier argument count")])
 End
 
+(* A modifier invocation's arguments, with the function's parameters in
+ * scope, and its return variables unless an argument assigns: solc's modifier
+ * frame copies the return values before the arguments run, which a write
+ * would expose. Arguments that only the return variables would let elaborate
+ * fail at the invocation, naming that restriction. *)
+Definition modifier_args_def:
+  modifier_args ctx n m mps ps rs args =
+    if exprs_assign args then
+      case elab_modifier_args (ctx with variables := ps) n m mps args of
+        INR bs =>
+          if rs ≠ [] ∧
+             ISL (elab_modifier_args (ctx with variables := ps ++ rs) n m mps args)
+          then INR [((case FILTER expr_assigns args of e :: _ => expr_id e | [] => m),
+                     "modifier arguments that assign cannot use a return variable")]
+          else INR bs
+      | r => r
+    else elab_modifier_args (ctx with variables := ps ++ rs) n m mps args
+End
+
 (* A static memory array or memory struct return variable starts as a zeroed
  * one, allocated on entry. *)
 Definition allocated_return_def:
@@ -3754,8 +3773,7 @@ Definition elab_levels_def:
                                    placeholder := SOME (n, ps ++ rps);
                                    scope := minfo.node_id;
                                    returns_id := 0 |> in
-            let avs = if exprs_assign args then ps else ps ++ rs in
-            (case elab_modifier_args (ctx with variables := avs) n0 m mps args of
+            (case modifier_args ctx n0 m mps ps rs args of
                INL (sa, n1) =>
                  (case elab_stmts mctx n1 mss of
                     INL ((code, _), n2) =>
@@ -4954,6 +4972,7 @@ Proof
   ho_match_mp_tac elab_modifier_args_ind >> rpt strip_tac >>
   simp[Once elab_modifier_args_pre_def, elab_expr_pre]
 QED
+val () = cv_auto_trans modifier_args_def;
 val elab_levels_pre_def = cv_auto_trans_pre "elab_levels_pre" elab_levels_def;
 
 Theorem elab_levels_pre[cv_pre,local]:
