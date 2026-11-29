@@ -1,25 +1,20 @@
 {
   "counts": {
-    "admitted": 1465,
+    "admitted": 1546,
     "compile-failure": 0,
-    "elaboration-rejected": 54,
+    "elaboration-rejected": 2,
     "import-rejected": 0,
     "invalid-core": 0,
     "malformed-input": 0,
-    "partially-admitted": 51,
+    "partially-admitted": 22,
     "skipped": 100,
     "source-rejected": 0
   },
   "features": [
     {
       "feature": "no contract",
-      "only_blocker": 36,
-      "tests": 36
-    },
-    {
-      "feature": "more than one contract",
-      "only_blocker": 17,
-      "tests": 17
+      "only_blocker": 1,
+      "tests": 1
     },
     {
       "feature": "storage copy of this type",
@@ -39,28 +34,24 @@
   ],
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
-    "total": 3832,
-    "unsupported": 68
+    "total": 4017,
+    "unsupported": 33
   },
   "greedy_order": [
     {
-      "admitted": 36,
+      "admitted": 1,
       "feature": "no contract"
     },
     {
-      "admitted": 53,
-      "feature": "more than one contract"
-    },
-    {
-      "admitted": 53,
+      "admitted": 1,
       "feature": "storage copy of this type"
     },
     {
-      "admitted": 53,
+      "admitted": 1,
       "feature": "unsupported declaration"
     },
     {
-      "admitted": 54,
+      "admitted": 2,
       "feature": "unsupported parameter or return type"
     }
   ],
@@ -229,46 +220,34 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "14: more than one contract",
-        "267: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "14: more than one contract\n267: more than one contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "abicoder/abi_encode_call_declaration_v2.sol",
       "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 11,
       "reason": null,
       "test": "abicoder/abi_encode_call_is_consistent_v2.sol",
-      "unsupported": [
-        "FunctionCall 134: abi.encodeCall of an unnamed function",
-        "FunctionCall 159: abi.encodeCall of an unnamed function",
-        "FunctionCall 174: abi.encodeCall of an unnamed function",
-        "calls an unsupported function"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "abicoder/abi_encode_call_memory_v2.sol",
-      "unsupported": [
-        "FunctionCall 56: abi.encodeCall of an unnamed function\nFunctionCall 66: abi.encodeCall of an unnamed function\nFunctionCall 74: abi.encodeCall of an unnamed function"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -381,17 +360,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "29: more than one contract",
-        "46: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "29: more than one contract\n46: more than one contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "abicoder/abi_encode_v2_in_function_inherited_in_v1_contract.sol",
       "unsupported": []
     },
@@ -3443,15 +3417,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "array/pop/array_pop_isolated.sol",
-      "unsupported": [
-        "14: array member as a value"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -3515,15 +3487,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "array/pop/byte_array_pop_isolated.sol",
-      "unsupported": [
-        "13: array member as a value"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -4458,17 +4428,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "1: more than one contract",
-        "30: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "1: more than one contract\n30: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "constants/assign_type_info.sol",
       "unsupported": []
     },
@@ -4573,16 +4538,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "15: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "15: no contract",
+      "features": [],
+      "functions": 5,
+      "reason": null,
       "test": "constants/constants_at_file_level_referencing.sol",
       "unsupported": []
     },
@@ -4607,16 +4568,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "12: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "12: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "constants/same_constants_different_files.sol",
       "unsupported": []
     },
@@ -4671,20 +4628,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "8: more than one contract",
-        "16: more than one contract",
-        "17: more than one contract",
-        "22: more than one contract",
-        "106: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "8: more than one contract\n16: more than one contract\n17: more than one contract\n22: more than one contract\n106: more than one contract",
+      "features": [],
+      "functions": 5,
+      "reason": null,
       "test": "constructor/callvalue_check.sol",
       "unsupported": []
     },
@@ -4949,30 +4898,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "39: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "39: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "deployedCodeExclusion/module_function.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "50: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "50: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "deployedCodeExclusion/module_function_deployed.sol",
       "unsupported": []
     },
@@ -4988,15 +4929,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "deployedCodeExclusion/static_base_function_deployed.sol",
-      "unsupported": [
-        "29: identifier is not a state variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -5020,15 +4959,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "deployedCodeExclusion/super_function_deployed.sol",
-      "unsupported": [
-        "Identifier 29: built-in super is not supported"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -5042,15 +4979,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "deployedCodeExclusion/virtual_function_deployed.sol",
-      "unsupported": [
-        "Identifier 38: built-in super is not supported"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -5243,16 +5178,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "5: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "5: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "errors/error_throw_from_module_via_member_access.sol",
       "unsupported": []
     },
@@ -5277,16 +5208,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "5: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "5: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "errors/panic_via_import.sol",
       "unsupported": []
     },
@@ -5302,15 +5229,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "errors/require_custom_error_can_be_parenthesized.sol",
-      "unsupported": [
-        "11: call of an unsupported function\n11: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -5643,32 +5568,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "10: more than one contract",
-        "41: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "10: more than one contract\n41: more than one contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "errors/via_contract_type.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "5: no contract",
-        "7: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "5: no contract\n7: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "errors/via_import.sol",
       "unsupported": []
     },
@@ -5853,46 +5768,32 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "3: more than one contract",
-        "13: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "3: more than one contract\n13: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "events/event_emit_from_a_foreign_contract.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "5: more than one contract",
-        "24: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "5: more than one contract\n24: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "events/event_emit_from_a_foreign_contract_same_name.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "9: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "9: no contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "events/event_emit_from_module_via_member_access.sol",
       "unsupported": []
     },
@@ -6029,17 +5930,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "17: more than one contract",
-        "185: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "17: more than one contract\n185: more than one contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "events/event_selector.sol",
       "unsupported": []
     },
@@ -6335,15 +6231,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "expressions/module_from_ternary_expression.sol",
-      "unsupported": [
-        "15: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -6367,15 +6261,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "expressions/uncalled_address_transfer_send.sol",
-      "unsupported": [
-        "MemberAccess 7: unsupported built-in member transfer"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -6390,17 +6282,12 @@
       ]
     },
     {
-      "blockers": [
-        "51: no contract",
-        "280: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "51: no contract\n280: no contract",
+      "features": [],
+      "functions": 6,
+      "reason": null,
       "test": "externalContracts/base64.sol",
       "unsupported": []
     },
@@ -6415,47 +6302,32 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "1510: no contract",
-        "2454: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "1510: no contract\n2454: no contract",
+      "features": [],
+      "functions": 26,
+      "reason": null,
       "test": "externalContracts/prbmath_signed.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "1510: no contract",
-        "2013: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "1510: no contract\n2013: no contract",
+      "features": [],
+      "functions": 25,
+      "reason": null,
       "test": "externalContracts/prbmath_unsigned.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "1510: no contract",
-        "2454: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "1510: no contract\n2454: no contract",
+      "features": [],
+      "functions": 11,
+      "reason": null,
       "test": "externalContracts/ramanujan_pi.sol",
       "unsupported": []
     },
@@ -6470,16 +6342,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "1794: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "1794: no contract",
+      "features": [],
+      "functions": 16,
+      "reason": null,
       "test": "externalContracts/strings.sol",
       "unsupported": []
     },
@@ -6554,31 +6422,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "2: no contract",
-        "10: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
+      "features": [],
       "functions": 0,
-      "reason": "2: no contract\n10: no contract",
+      "reason": null,
       "test": "externalSource/source_import_subdir.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "13: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
+      "features": [],
       "functions": 0,
-      "reason": "13: no contract",
+      "reason": null,
       "test": "externalSource/source_name_starting_with_dots.sol",
       "unsupported": []
     },
@@ -6723,31 +6582,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "4: more than one contract",
-        "28: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "4: more than one contract\n28: more than one contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "freeFunctions/free_runtimecode.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "19: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "19: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "freeFunctions/import.sol",
       "unsupported": []
     },
@@ -6762,17 +6612,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "4: more than one contract",
-        "28: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "4: more than one contract\n28: more than one contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "freeFunctions/new_operator.sol",
       "unsupported": []
     },
@@ -7218,28 +7063,21 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "functionCall/failed_create.sol",
-      "unsupported": [
-        "NewExpression 21: unsupported expression NewExpression\nFunctionCallOptions 28: unsupported call options",
-        "calls an unsupported function"
-      ]
+      "unsupported": []
     },
     {
-      "blockers": [
-        "22: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "22: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "functionCall/file_level_call_via_module.sol",
       "unsupported": []
     },
@@ -7496,18 +7334,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "11: more than one contract",
-        "26: more than one contract",
-        "87: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "11: more than one contract\n26: more than one contract\n87: more than one contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "functionSelector/function_selector_via_contract_name.sol",
       "unsupported": []
     },
@@ -7702,17 +7534,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "9: more than one contract",
-        "26: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "9: more than one contract\n26: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "functionTypes/selector_2.sol",
       "unsupported": []
     },
@@ -7800,39 +7627,33 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "functionTypes/ternary_contract_internal_function.sol",
-      "unsupported": [
-        "30: unsupported callee\n24: identifier is not a state variable\n26: identifier is not a state variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "functionTypes/ternary_contract_library_internal_function.sol",
-      "unsupported": [
-        "31: unsupported callee\n27: identifier is not a state variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "functionTypes/ternary_contract_public_function.sol",
-      "unsupported": [
-        "30: unsupported callee\n24: identifier is not a state variable\n26: identifier is not a state variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -8418,15 +8239,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 2,
+      "functions": 3,
       "reason": null,
       "test": "inheritance/inherited_function_through_dispatch.sol",
-      "unsupported": [
-        "31: identifier is not a state variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -8443,7 +8262,7 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 3,
+      "functions": 1,
       "reason": null,
       "test": "inheritance/member_notation_ctor.sol",
       "unsupported": []
@@ -8550,15 +8369,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 2,
+      "functions": 5,
       "reason": null,
       "test": "inheritance/super_in_constructor_assignment.sol",
-      "unsupported": [
-        "Identifier 72: built-in super is not supported"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -8592,15 +8409,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 4,
       "reason": null,
       "test": "inheritance/value_for_constructor.sol",
-      "unsupported": [
-        "NewExpression 46: unsupported expression NewExpression\nNewExpression 46: unsupported call options"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10106,15 +9921,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "libraries/library_enum_as_an_expression.sol",
-      "unsupported": [
-        "11: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10180,27 +9993,23 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "libraries/library_stray_values.sol",
-      "unsupported": [
-        "26: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "libraries/library_struct_as_an_expression.sol",
-      "unsupported": [
-        "13: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10221,8 +10030,8 @@
       "reason": null,
       "test": "libraries/mapping_returns_in_library.sol",
       "unsupported": [
-        "calls an unsupported function",
-        "calls an unsupported function",
+        "48: call of an unsupported function\n48: unsupported identifier",
+        "79: call of an unsupported function\n79: unsupported identifier",
         "20: unsupported conditional type"
       ]
     },
@@ -10727,34 +10536,28 @@
       "reason": null,
       "test": "modifiers/function_modifier_return_reference.sol",
       "unsupported": [
-        "15: assignment to this target\n20: assignment to this target"
+        "17: modifier arguments that assign cannot use a return variable\n22: modifier arguments that assign cannot use a return variable"
       ]
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "modifiers/function_return_parameter.sol",
-      "unsupported": [
-        "9: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "modifiers/function_return_parameter_complex.sol",
-      "unsupported": [
-        "31: unsupported identifier\n32: unsupported identifier",
-        "60: unsupported identifier",
-        "75: unsupported identifier\n76: unsupported identifier\n79: unsupported identifier\n80: unsupported identifier\n83: unsupported identifier\n84: unsupported identifier\n86: unsupported identifier\n87: unsupported identifier\n91: unsupported identifier\n92: unsupported identifier\n94: unsupported identifier\n95: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10837,85 +10640,13 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "11: no contract"
-      ],
-      "category": "elaboration-rejected",
-      "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "11: no contract",
-      "test": "multiSource/circular_import.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [
-        "18: no contract"
-      ],
-      "category": "elaboration-rejected",
-      "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "18: no contract",
-      "test": "multiSource/circular_import_2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [
-        "18: no contract",
-        "37: no contract"
-      ],
-      "category": "elaboration-rejected",
-      "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "18: no contract\n37: no contract",
-      "test": "multiSource/circular_reimport.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [
-        "18: no contract",
-        "37: no contract"
-      ],
-      "category": "elaboration-rejected",
-      "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "18: no contract\n37: no contract",
-      "test": "multiSource/circular_reimport_2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [
-        "21: no contract"
-      ],
-      "category": "elaboration-rejected",
-      "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "21: no contract",
-      "test": "multiSource/free_different_interger_types.sol",
-      "unsupported": []
-    },
-    {
       "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 5,
+      "functions": 3,
       "reason": null,
-      "test": "multiSource/free_function_resolution_base_contract.sol",
+      "test": "multiSource/circular_import.sol",
       "unsupported": []
     },
     {
@@ -10925,7 +10656,7 @@
       "features": [],
       "functions": 4,
       "reason": null,
-      "test": "multiSource/free_function_resolution_override_virtual.sol",
+      "test": "multiSource/circular_import_2.sol",
       "unsupported": []
     },
     {
@@ -10933,9 +10664,9 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 5,
+      "functions": 4,
       "reason": null,
-      "test": "multiSource/free_function_resolution_override_virtual_super.sol",
+      "test": "multiSource/circular_reimport.sol",
       "unsupported": []
     },
     {
@@ -10943,19 +10674,9 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 9,
+      "functions": 4,
       "reason": null,
-      "test": "multiSource/free_function_resolution_override_virtual_transitive.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 9,
-      "reason": null,
-      "test": "multiSource/free_function_transitive_import.sol",
+      "test": "multiSource/circular_reimport_2.sol",
       "unsupported": []
     },
     {
@@ -10965,20 +10686,76 @@
       "features": [],
       "functions": 3,
       "reason": null,
+      "test": "multiSource/free_different_interger_types.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 3,
+      "reason": null,
+      "test": "multiSource/free_function_resolution_base_contract.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "multiSource/free_function_resolution_override_virtual.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 3,
+      "reason": null,
+      "test": "multiSource/free_function_resolution_override_virtual_super.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 4,
+      "reason": null,
+      "test": "multiSource/free_function_resolution_override_virtual_transitive.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 4,
+      "reason": null,
+      "test": "multiSource/free_function_transitive_import.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "multiSource/import.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "23: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "23: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "multiSource/import_overloaded_function.sol",
       "unsupported": []
     },
@@ -10987,37 +10764,28 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 6,
+      "functions": 4,
       "reason": null,
       "test": "multiSource/imported_free_function_via_alias.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "9: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "9: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "multiSource/imported_free_function_via_alias_direct_call.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "9: no contract",
-        "12: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "9: no contract\n12: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "multiSource/reimport_imported_function.sol",
       "unsupported": []
     },
@@ -12223,15 +11991,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "specialFunctions/abi_functions_member_access.sol",
-      "unsupported": [
-        "MemberAccess 5: unsupported built-in member encode\nMemberAccess 9: unsupported built-in member encodePacked\nMemberAccess 13: unsupported built-in member encodeWithSelector\nMemberAccess 17: unsupported built-in member encodeWithSignature\nMemberAccess 21: unsupported built-in member decode"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -13692,15 +13458,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "structs/lone_struct_array_type.sol",
-      "unsupported": [
-        "IndexAccess 13: array type expressions are not supported\n10: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -14907,15 +14671,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "userDefinedValueType/in_parenthesis.sol",
-      "unsupported": [
-        "MemberAccess 12: unsupported built-in member wrap\nMemberAccess 24: unsupported built-in member unwrap\n10: unsupported identifier\n22: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -14938,30 +14700,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "5: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "5: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "userDefinedValueType/multisource.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "3: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "3: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "userDefinedValueType/multisource_module.sol",
       "unsupported": []
     },
@@ -15027,28 +14781,21 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "userDefinedValueType/wrap_unwrap.sol",
-      "unsupported": [
-        "MemberAccess 7: unsupported built-in member wrap\nMemberAccess 11: unsupported built-in member unwrap\n5: unsupported identifier\n9: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
-      "blockers": [
-        "3: more than one contract",
-        "64: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "3: more than one contract\n64: more than one contract",
+      "features": [],
+      "functions": 4,
+      "reason": null,
       "test": "userDefinedValueType/wrap_unwrap_via_contract_name.sol",
       "unsupported": []
     },
@@ -15113,16 +14860,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "13: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "13: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "using/imported_functions.sol",
       "unsupported": []
     },
@@ -15147,31 +14890,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "26: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "26: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "using/library_through_module.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "25: no contract",
-        "29: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "25: no contract\n29: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "using/module_renamed.sol",
       "unsupported": []
     },
@@ -15190,72 +14924,52 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "57: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "57: no contract",
+      "features": [],
+      "functions": 4,
+      "reason": null,
       "test": "using/recursive_import.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "62: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "62: no contract",
+      "features": [],
+      "functions": 4,
+      "reason": null,
       "test": "using/using_global_all_the_types.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "27: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "27: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "using/using_global_for_global.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "66: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "66: no contract",
+      "features": [],
+      "functions": 3,
+      "reason": null,
       "test": "using/using_global_invisible.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "48: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "48: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "using/using_global_library.sol",
       "unsupported": []
     },
@@ -15534,32 +15248,22 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "19: more than one contract",
-        "42: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "19: more than one contract\n42: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "various/code_access_create.sol",
       "unsupported": []
     },
     {
-      "blockers": [
-        "9: more than one contract",
-        "31: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "9: more than one contract\n31: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "various/code_access_padding.sol",
       "unsupported": []
     },
@@ -15624,31 +15328,24 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "10: more than one contract",
-        "25: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "10: more than one contract\n25: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "various/contract_binary_dependencies.sol",
       "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "various/crazy_elementary_typenames_on_stack.sol",
-      "unsupported": [
-        "ElementaryTypeNameExpression 6: unsupported expression ElementaryTypeNameExpression\nElementaryTypeNameExpression 9: unsupported expression ElementaryTypeNameExpression\nElementaryTypeNameExpression 12: unsupported expression ElementaryTypeNameExpression\nElementaryTypeNameExpression 15: unsupported expression ElementaryTypeNameExpression"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -15671,17 +15368,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "6: more than one contract",
-        "29: more than one contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "more than one contract"
-      ],
-      "functions": 0,
-      "reason": "6: more than one contract\n29: more than one contract",
+      "features": [],
+      "functions": 1,
+      "reason": null,
       "test": "various/cross_contract_types.sol",
       "unsupported": []
     },
@@ -16077,27 +15769,23 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "various/super_alone.sol",
-      "unsupported": [
-        "Identifier 3: built-in super is not supported"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 1,
+      "functions": 4,
       "reason": null,
       "test": "various/super_parentheses.sol",
-      "unsupported": [
-        "Identifier 57: built-in super is not supported\n61: unsupported callee"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
