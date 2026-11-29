@@ -158,6 +158,30 @@
       }
     },
     {
+      "name": "try_bound_order_success",
+      "function": "tryBoundOrder",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          7007
+        ]
+      }
+    },
+    {
+      "name": "try_bound_order_caught",
+      "function": "tryBoundOrder",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          210
+        ]
+      }
+    },
+    {
       "name": "try_storage_return_success",
       "function": "tryStorageReturn",
       "args": [

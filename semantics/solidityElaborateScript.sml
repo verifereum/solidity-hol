@@ -1673,13 +1673,14 @@ Definition external_call_def:
               (callee.ext_bound ⇒ callee.ext_kind = ExternalDelegateCall ∧ params ≠ []) ∧
               LENGTH operands = LENGTH params + 1 + LENGTH opts ∧
               argument_order_ok order (LENGTH params) ∧
-              call_type_ok rets tid ∧
               EVERY (λty. external_abi_type ty = ty ∨
                           callee.ext_kind = ExternalDelegateCall ∧
                           memory_binding_ok ctx.enums ctx.structs ty) (params ++ rets) ∧
               EVERY (abi_binding_ok ctx.enums ctx.structs)
                 (MAP external_abi_type (params ++ rets))
-           then INL (MAP external_abi_type params, rets)
+           then
+             if call_type_ok rets tid then INL (MAP external_abi_type params, rets)
+             else INR (info.node_id, "unsupported call result type")
            else INR (info.node_id, "unsupported external call")
        | _ => INR (info.node_id, "unsupported external call")) in
     case (shape, r) of

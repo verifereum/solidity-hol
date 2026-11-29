@@ -41,6 +41,11 @@ library StorageReturns {
         revert("failure");
     }
 
+    function plus(uint256 a, uint256 b) public pure returns (uint256) {
+        if (b > 100) revert("big");
+        return a * 1000 + b;
+    }
+
     function field(Pair storage p, bool ok) public view returns (uint256) {
         if (ok) return p.a;
         revert("no");
@@ -50,6 +55,7 @@ library StorageReturns {
 contract LibraryStorageReturns {
     using StorageReturns for StorageReturns.Pair;
     using StorageReturns for uint256[];
+    using StorageReturns for uint256;
 
     StorageReturns.Pair p;
     StorageReturns.Pair q;
@@ -107,6 +113,16 @@ contract LibraryStorageReturns {
             return x;
         } catch Error(string memory m) {
             return 200 + bytes(m).length;
+        }
+    }
+
+    // The bound receiver is read before the argument that writes it.
+    function tryBoundOrder(bool ok) public returns (uint256) {
+        uint256 x = 7;
+        try x.plus(ok ? x++ : (x += 200)) returns (uint256 r) {
+            return r;
+        } catch Error(string memory m) {
+            return x + bytes(m).length;
         }
     }
 

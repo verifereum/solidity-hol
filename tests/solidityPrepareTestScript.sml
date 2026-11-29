@@ -13,6 +13,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/pure_core.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
   "../testdata/frontend/expected/external_library.json",
+  "../testdata/frontend/expected/library_mapping_results.json",
   "../testdata/differential/expected/contract_creation.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
@@ -117,6 +118,24 @@ val () =
       String.concatWith "; "
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
+(* A library call's lone storage return is admitted; several results that
+ * include a mapping are not, with their own reason. *)
+val mapping_results = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
+   source = "testdata/frontend/library_mapping_results.sol"});
+val mapping_results_reasons =
+  map (fn {name, reason, ...} => (name, reason)) (#functions mapping_results);
+val () =
+  case (Lib.assoc1 "loneMapping" mapping_results_reasons,
+        Lib.assoc1 "mappingAmongResults" mapping_results_reasons) of
+    (SOME (_, NONE), SOME (_, SOME reason)) =>
+      if String.isSubstring "unsupported call result type" reason then ()
+      else raise Fail ("mapping among library results: " ^ reason)
+  | _ =>
+    raise Fail ("library mapping results differ: " ^
+      String.concatWith "; "
+        (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
+           mapping_results_reasons));
 val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit (edited_unit "wrong_scope")));
 val () = rejects solidityPrepareLib.SourceRejected
