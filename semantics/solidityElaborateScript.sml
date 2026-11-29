@@ -806,10 +806,9 @@ End
 Theorem src_expr_size_two[local]:
   2 ≤ src_expr_size e
 Proof
-  ‘∀i. 0 < node_info_size i’
-    by (Cases >> simp[solidityImportTheory.node_info_size_def]) >>
   Cases_on ‘e’ >> simp[src_expr_size_def] >>
-  first_x_assum (qspec_then ‘n’ mp_tac) >> simp[]
+  rename1 ‘node_info_size i’ >> Cases_on ‘i’ >>
+  simp[solidityImportTheory.node_info_size_def]
 QED
 
 (* The matched expressions and destinations are disjoint parts of the
