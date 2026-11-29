@@ -2780,8 +2780,14 @@ Definition elab_expr_def:
            INL ((ss, a, vt), n1) =>
              (case (normalize_type_name tn, identifier_type tid) of
                 (SOME target, SOME ty) =>
-                  if ¬(ty = target ∨ (byte_sequence_type target ∧
-                         case ty of LocatedT _ element => target = element | _ => F))
+                  (* A conversion to a reference type keeps the operand's
+                     location; apart from bytes and string it is the identity. *)
+                  if ¬(ty = target ∨
+                       case ty of
+                         LocatedT _ element =>
+                           target = element ∧
+                           (byte_sequence_type target ∨ vt = ElabType ty)
+                       | _ => F)
                   then INR [(info.node_id, "unsupported type conversion")] else
                   (case (vt, ty, a) of
                      (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]

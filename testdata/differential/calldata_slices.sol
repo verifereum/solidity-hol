@@ -111,4 +111,24 @@ contract CalldataSlices {
     function stringSliceLength(string calldata s, uint256 a) external pure returns (uint256) {
         return bytes(s[a:]).length;
     }
+
+    function arraySliceLength(uint256[] calldata x, uint256 s, uint256 e) external pure returns (uint256) {
+        return uint256[](x[s:e]).length;
+    }
+
+    function arraySliceOfSlice(uint256[] calldata x, uint256 s, uint256 e, uint256 ss, uint256 ee) external pure returns (uint256) {
+        return uint256[](x[s:e][ss:ee]).length;
+    }
+
+    function arraySliceOpen(uint256[] calldata x, uint256 s, uint256 e) external pure returns (uint256, uint256) {
+        return (uint256[](x[s:]).length, uint256[](x[:e]).length);
+    }
+
+    function arraySliceElement(uint256[] calldata x, uint256 s, uint256 e, uint256 i) external pure returns (uint256) {
+        return uint256[](x[s:e])[i];
+    }
+
+    function arraySliceReturned(uint256[] calldata x, uint256 s) external pure returns (uint256[] memory) {
+        return uint256[](x[s:]);
+    }
 }
