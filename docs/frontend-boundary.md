@@ -544,12 +544,15 @@ the compiler rejects too) are rejected.
 `abi.encodeCall(f, (a, b))` gives `f`'s selector followed by the standard ABI
 encoding of the arguments, each converted to its parameter's type as an
 internal call's argument is; a single argument may stand without parentheses.
-`f` is a member access naming a function whose receiver is one the compiler
-does not evaluate (as for `x.f.selector`), or a variable other than a
-constant, which is not read (reading it has no effect). Parameters use the
-same ABI types as unpacked encoding, including nested arrays and structs.
-Other receivers (a constant, whose initializer the compiler evaluates and
-which may fail, included) are rejected.
+`f` is either a member access naming a declared function of a contract or
+interface, whose receiver is one the compiler does not evaluate (as for
+`x.f.selector`) or a variable other than a constant, which is not read
+(reading it has no effect); or an external function value (a local, a state
+variable, a struct field), which is evaluated for its selector before the
+arguments, as the compiler does, with the parameters of its function type.
+Parameters use the same ABI types as unpacked encoding, including nested
+arrays and structs. Other receivers of a declared function (a constant, whose
+initializer the compiler evaluates and which may fail, included) are rejected.
 
 `abi.decode(data, (T1, ..., Tk))` decodes memory or calldata `bytes`, or
 storage `bytes` copied to memory first as the compiler does, into values of
