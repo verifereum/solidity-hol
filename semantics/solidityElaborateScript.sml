@@ -782,7 +782,7 @@ End
  * components. *)
 Definition spread_values_def:
   (spread_values n [] [] = SOME ([], [], n)) ∧
-  (spread_values n (ds :: dss) ((a, vt) :: vs) =
+  (spread_values n ((ds : src_expr option list) :: dss) ((a, vt) :: vs) =
     case (if ds = [] then SOME ([], [], n)
           else if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
           else case vt of
