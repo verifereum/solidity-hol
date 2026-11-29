@@ -740,54 +740,23 @@ Termination
   rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
 End
 
-(* The operand of a parenthesis `(e)`, and the components of a tuple. *)
-Definition paren_operand_def:
-  paren_operand e =
-    case e of
-      SrcTupleExpression _ [SOME e'] _ => SOME e'
-    | _ => NONE
-End
-
-Definition tuple_parts_def:
-  tuple_parts e =
-    case e of
-      SrcTupleExpression _ cs _ => SOME cs
-    | _ => NONE
-End
-
-Theorem paren_operand_size:
-  paren_operand e = SOME e' ⇒ src_expr_size e' < src_expr_size e
-Proof
-  rw[paren_operand_def, AllCaseEqs()] >>
-  simp[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
-QED
-
-Theorem tuple_parts_size:
-  tuple_parts e = SOME cs ⇒
-  list_size (option_size src_expr_size) cs < src_expr_size e
-Proof
-  rw[tuple_parts_def, AllCaseEqs()] >> simp[src_expr_size_def]
-QED
-
 (* A tuple assignment's destinations d matched against its right-hand side r
  * level by level, as the compiler matches them: each right-hand expression
- * with the destinations its values fill, in source order. Parentheses around
- * one component are that component. NONE: the shapes differ. *)
+ * with the destinations its values fill, in source order. NONE: the shapes
+ * differ. *)
 Definition tuple_pairs_def:
   (tuple_pairs d r =
     case d of
       NONE => hole_pairs r
-    | SOME e =>
-      case paren_operand e of
-        SOME e' => tuple_pairs (SOME e') r
-      | NONE =>
-      case paren_operand r of
-        SOME r' => tuple_pairs d r'
-      | NONE =>
-      case (tuple_parts e, tuple_parts r) of
-        (NONE, _) => SOME [([d], r)]
-      | (SOME ds, NONE) => tuple_spread ds r
-      | (SOME ds, SOME rs) => component_pairs ds rs) ∧
+    | SOME (SrcTupleExpression _ [SOME d'] _) =>
+        if tuple_destination d' then tuple_pairs (SOME d') r else SOME [([d], r)]
+    | SOME (SrcTupleExpression _ ds _) =>
+        (case r of
+           SrcTupleExpression _ [SOME r'] _ =>
+             if tuple_destination r' then tuple_pairs d r' else tuple_spread ds r
+         | SrcTupleExpression _ rs _ => component_pairs ds rs
+         | _ => tuple_spread ds r)
+    | SOME _ => SOME [([d], r)]) ∧
   (component_pairs [] [] = SOME []) ∧
   (component_pairs (d :: ds) (SOME r :: rs) =
     case (tuple_pairs d r, component_pairs ds rs) of
@@ -799,60 +768,8 @@ Termination
      INL (d, r) => option_size src_expr_size d + src_expr_size r
    | INR (ds, rs) =>
        list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs)’ >>
-  rw[] >> imp_res_tac paren_operand_size >> imp_res_tac tuple_parts_size >>
-  fs[basicSizeTheory.option_size_def, listTheory.list_size_def]
+  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
 End
-
-Theorem src_expr_size_two[local]:
-  2 ≤ src_expr_size e
-Proof
-  Cases_on ‘e’ >> simp[src_expr_size_def] >>
-  rename1 ‘node_info_size i’ >> Cases_on ‘i’ >>
-  simp[solidityImportTheory.node_info_size_def]
-QED
-
-(* The matched expressions and destinations are disjoint parts of the
- * assignment, so the elaborator's recursion on them terminates. *)
-Theorem hole_pairs_size:
-  (∀r (ps : (src_expr option list # src_expr) list). hole_pairs r = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2 ∧
-     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤ src_expr_size r) ∧
-  (∀rs (ps : (src_expr option list # src_expr) list). hole_components rs = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
-     list_size (option_size src_expr_size) rs ∧
-     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
-     list_size (option_size src_expr_size) rs)
-Proof
-  ho_match_mp_tac hole_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  simp[Once hole_pairs_def] >>
-  rw[AllCaseEqs()] >> res_tac >>
-  assume_tac (Q.INST [‘e’ |-> ‘r’] src_expr_size_two) >>
-  fs ([src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
-       listTheory.list_size_append] @ tl (CONJUNCTS hole_pairs_def))
-QED
-
-Theorem tuple_pairs_size:
-  (∀d r ps. tuple_pairs d r = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
-       (case d of NONE => src_expr_size r + 2 | SOME e => src_expr_size e + src_expr_size r) ∧
-     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
-       (case d of NONE => src_expr_size r | SOME e => src_expr_size e + src_expr_size r)) ∧
-  (∀ds rs ps. component_pairs ds rs = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
-       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs ∧
-     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
-       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs)
-Proof
-  ho_match_mp_tac tuple_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  simp[Once tuple_pairs_def, tuple_spread_def] >>
-  rw[AllCaseEqs()] >> res_tac >> imp_res_tac hole_pairs_size >>
-  imp_res_tac paren_operand_size >> imp_res_tac tuple_parts_size >>
-  assume_tac (Q.INST [‘e’ |-> ‘r’] src_expr_size_two) >>
-  assume_tac src_expr_size_two >>
-  TRY (Cases_on ‘d’) >>
-  fs ([listTheory.list_size_def, basicSizeTheory.option_size_def,
-       listTheory.list_size_append] @ tl (CONJUNCTS tuple_pairs_def))
-QED
 
 (* The values for matched destinations: a value filling one destination as
  * it is, one filling several split into its components. *)
@@ -2261,7 +2178,8 @@ Definition elab_expr_def:
         (case tuple_pairs (SOME lhs) rhs of
            NONE => INR [(info.node_id, "unsupported tuple assignment")]
          | SOME ps =>
-             (case elab_components ctx n (MAP (SOME o SND) ps) of
+             (* one value per right-hand leaf, matching ps *)
+             (case elab_components ctx n [SOME rhs] of
                 INL ((sr, vs0), n1) =>
                   (case spread_values n1 (MAP FST ps) vs0 of
                      NONE => INR [(info.node_id, "value count mismatch")]
@@ -2964,7 +2882,19 @@ Definition elab_expr_def:
       | INR bs => INR bs) ∧
   (* The components of a tuple, its holes (which it rejects) left out. *)
   (elab_components ctx n [] = INL (([], []), n)) ∧
+  (* A nested tuple, a right-hand side matched against nested destinations,
+   * gives its components' values. *)
   (elab_components ctx n (SOME e :: cs) =
+    if tuple_destination e then
+      (case elab_values ctx n e of
+         INL ((ss, vs), n1) =>
+           let (ss1, vs1, n2) =
+             if components_assign cs then snapshot_values n1 vs else ([], vs, n1) in
+           (case elab_components ctx n2 cs of
+              INL ((ss', vs'), n3) => INL ((ss ++ ss1 ++ ss', vs1 ++ vs'), n3)
+            | INR bs => INR bs)
+       | INR bs => INR (bs ++ blockers (elab_components ctx n cs)))
+    else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
         if vt = ElabRational then
@@ -3234,9 +3164,7 @@ Termination
   (* FIRST keeps substitution and simplification local to each call.
    * Only the equations naming the source nodes matter for the size proof. *)
   rpt conj_tac >>
-  FIRST [rpt strip_tac >> imp_res_tac tuple_pairs_size >>
-         FULL_SIMP_TAC elab_size_ss [] >> NO_TAC,
-         rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  FIRST [rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
          rpt (pop_assum kall_tac) >>
          SIMP_TAC elab_size_ss [] >>
          rpt (BasicProvers.PURE_TOP_CASE_TAC >> ASM_SIMP_TAC elab_size_ss [])]
@@ -4779,8 +4707,6 @@ val () = cv_auto_trans_rec hole_pairs_def (
      INL r => cv_size r
    | INR rs => cv_size rs)’ >> cv_termination_tac
 );
-val () = cv_auto_trans paren_operand_def;
-val () = cv_auto_trans tuple_parts_def;
 val () = cv_auto_trans_rec tuple_pairs_def (
   WF_REL_TAC ‘measure (λx. case x of
      INL (d, r) => cv_size d + cv_size r
