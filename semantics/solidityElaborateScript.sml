@@ -774,17 +774,17 @@ End
 (* The matched right-hand expressions are disjoint parts of the right-hand
  * side, so the elaborator's recursion on them terminates. *)
 Theorem hole_pairs_size:
-  (∀r ps. hole_pairs r = SOME ps ⇒
+  (∀r (ps : (src_expr option list # src_expr) list). hole_pairs r = SOME ps ⇒
      list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2) ∧
-  (∀rs ps. hole_components rs = SOME ps ⇒
+  (∀rs (ps : (src_expr option list # src_expr) list). hole_components rs = SOME ps ⇒
      list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
      list_size (option_size src_expr_size) rs)
 Proof
   ho_match_mp_tac hole_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   simp[Once hole_pairs_def] >>
   rw[AllCaseEqs()] >> res_tac >>
-  fs[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
-     listTheory.list_size_append]
+  fs ([src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
+       listTheory.list_size_append] @ tl (CONJUNCTS hole_pairs_def))
 QED
 
 Theorem tuple_pairs_size:
@@ -797,8 +797,8 @@ Proof
   ho_match_mp_tac tuple_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   simp[Once tuple_pairs_def, tuple_spread_def] >>
   rw[AllCaseEqs()] >> res_tac >> imp_res_tac hole_pairs_size >>
-  fs[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
-     listTheory.list_size_append]
+  fs ([src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
+       listTheory.list_size_append] @ tl (CONJUNCTS tuple_pairs_def))
 QED
 
 (* The values for matched destinations: a value filling one destination as
