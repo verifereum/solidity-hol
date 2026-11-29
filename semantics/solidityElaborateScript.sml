@@ -803,33 +803,54 @@ Termination
   fs[basicSizeTheory.option_size_def, listTheory.list_size_def]
 End
 
-(* The matched right-hand expressions are disjoint parts of the right-hand
- * side, so the elaborator's recursion on them terminates. *)
+Theorem src_expr_size_two[local]:
+  2 ≤ src_expr_size e
+Proof
+  ‘∀i. 0 < node_info_size i’
+    by (Cases >> simp[solidityImportTheory.node_info_size_def]) >>
+  Cases_on ‘e’ >> simp[src_expr_size_def] >>
+  first_x_assum (qspec_then ‘n’ mp_tac) >> simp[]
+QED
+
+(* The matched expressions and destinations are disjoint parts of the
+ * assignment, so the elaborator's recursion on them terminates. *)
 Theorem hole_pairs_size:
   (∀r (ps : (src_expr option list # src_expr) list). hole_pairs r = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2) ∧
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2 ∧
+     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤ src_expr_size r) ∧
   (∀rs (ps : (src_expr option list # src_expr) list). hole_components rs = SOME ps ⇒
      list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
+     list_size (option_size src_expr_size) rs ∧
+     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
      list_size (option_size src_expr_size) rs)
 Proof
   ho_match_mp_tac hole_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   simp[Once hole_pairs_def] >>
   rw[AllCaseEqs()] >> res_tac >>
+  assume_tac (Q.INST [‘e’ |-> ‘r’] src_expr_size_two) >>
   fs ([src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def,
        listTheory.list_size_append] @ tl (CONJUNCTS hole_pairs_def))
 QED
 
 Theorem tuple_pairs_size:
   (∀d r ps. tuple_pairs d r = SOME ps ⇒
-     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤ src_expr_size r + 2) ∧
+     list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
+       (case d of NONE => src_expr_size r + 2 | SOME e => src_expr_size e + src_expr_size r) ∧
+     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
+       (case d of NONE => src_expr_size r | SOME e => src_expr_size e + src_expr_size r)) ∧
   (∀ds rs ps. component_pairs ds rs = SOME ps ⇒
      list_size (option_size src_expr_size) (MAP (SOME o SND) ps) ≤
-     list_size (option_size src_expr_size) rs)
+       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs ∧
+     list_size (option_size src_expr_size) (FLAT (MAP FST ps)) ≤
+       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs)
 Proof
   ho_match_mp_tac tuple_pairs_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   simp[Once tuple_pairs_def, tuple_spread_def] >>
   rw[AllCaseEqs()] >> res_tac >> imp_res_tac hole_pairs_size >>
   imp_res_tac paren_operand_size >> imp_res_tac tuple_parts_size >>
+  assume_tac (Q.INST [‘e’ |-> ‘r’] src_expr_size_two) >>
+  assume_tac src_expr_size_two >>
+  TRY (Cases_on ‘d’) >>
   fs ([listTheory.list_size_def, basicSizeTheory.option_size_def,
        listTheory.list_size_append] @ tl (CONJUNCTS tuple_pairs_def))
 QED
@@ -3215,7 +3236,7 @@ Termination
    * Only the equations naming the source nodes matter for the size proof. *)
   rpt conj_tac >>
   FIRST [rpt strip_tac >> imp_res_tac tuple_pairs_size >>
-         fs[src_expr_size_def] >> NO_TAC,
+         FULL_SIMP_TAC elab_size_ss [] >> NO_TAC,
          rpt strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
          rpt (pop_assum kall_tac) >>
          SIMP_TAC elab_size_ss [] >>
