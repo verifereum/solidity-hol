@@ -226,7 +226,7 @@
       ],
       "expect": {
         "return": [
-          1,
+          true,
           0,
           2,
           60,
@@ -247,7 +247,7 @@
       ],
       "expect": {
         "return": [
-          1,
+          true,
           32,
           2,
           60,
@@ -268,7 +268,7 @@
       ],
       "expect": {
         "return": [
-          0,
+          false,
           32,
           2,
           100,
@@ -292,7 +292,7 @@
       ],
       "expect": {
         "return": [
-          0,
+          false,
           0,
           2,
           100,
@@ -316,7 +316,7 @@
       ],
       "expect": {
         "return": [
-          0,
+          false,
           0,
           2,
           0,
@@ -336,7 +336,7 @@
       ],
       "expect": {
         "return": [
-          1,
+          true,
           32,
           2,
           0,
@@ -356,7 +356,7 @@
       ],
       "expect": {
         "return": [
-          0,
+          false,
           0,
           2,
           0,
@@ -379,7 +379,7 @@
       ],
       "expect": {
         "return": [
-          1,
+          true,
           0,
           2,
           100,
@@ -429,7 +429,7 @@
       ],
       "expect": {
         "return": [
-          1,
+          true,
           12
         ]
       },
