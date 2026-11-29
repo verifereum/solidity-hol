@@ -33,8 +33,9 @@ directory. The JSON report records the source fingerprint.
 The runner selects tests marked admitted by the committed coverage JSON. It
 reuses `semantic_tests_coverage.read_test` and `compile_test`, then, before
 execution, rechecks `solidityPrepareLib.prepare_contract_artifact` with the
-contract isoltest deploys (the last contract of the last source) selected by
-name, so a source with several contracts is prepared as that one. Preparation
+contract isoltest deploys (`semantic_tests_coverage.isoltest_target`: the last
+contract of the last source) selected by name, the contract the coverage census
+prepares. Preparation
 changes are reported as not runnable; this runner does not recompute or
 replace the blocker scan. The compiler identity, corpus revision and profile must match the pin.
 
