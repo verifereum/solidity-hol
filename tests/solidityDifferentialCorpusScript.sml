@@ -108,6 +108,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
   solidityDifferentialCorpus_partial_encodings
