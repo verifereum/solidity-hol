@@ -1,0 +1,204 @@
+{
+  "name": "tuple_destructuring",
+  "source": "testdata/differential/tuple_destructuring.sol",
+  "contract": "TupleDestructuring",
+  "artifact": "testdata/differential/expected/tuple_destructuring.json",
+  "cases": [
+    {
+      "name": "parenthesized_tuple",
+      "function": "parenthesizedTuple",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          true
+        ]
+      }
+    },
+    {
+      "name": "nested_holes",
+      "function": "nestedHoles",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          5
+        ]
+      }
+    },
+    {
+      "name": "holes_over_values",
+      "function": "holesOverValues",
+      "args": [],
+      "expect": {
+        "return": [
+          4,
+          4
+        ]
+      },
+      "final_storage": {
+        "6": 4
+      }
+    },
+    {
+      "name": "mapping_pointer_right",
+      "function": "mappingPointer",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          0,
+          21
+        ]
+      },
+      "final_storage": {
+        "92458281274488595289803937127152923398167637295201432141969818930235769911599": 21
+      }
+    },
+    {
+      "name": "mapping_pointer_left",
+      "function": "mappingPointer",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          12,
+          0
+        ]
+      },
+      "final_storage": {
+        "78541660797044910968829902406342334108369226379826116161446442989268089806461": 12
+      }
+    },
+    {
+      "name": "nested_bytes",
+      "function": "nestedBytes",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x30",
+          "0x31",
+          "0x32"
+        ]
+      }
+    },
+    {
+      "name": "call_in_tuple",
+      "function": "callInTuple",
+      "args": [],
+      "expect": {
+        "return": [
+          5,
+          6,
+          3,
+          1
+        ]
+      },
+      "final_storage": {
+        "6": 1
+      }
+    },
+    {
+      "name": "hole_over_middle",
+      "function": "holeOverMiddle",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          4
+        ]
+      }
+    },
+    {
+      "name": "destination_order",
+      "function": "destinationOrder",
+      "args": [],
+      "expect": {
+        "return": [
+          0,
+          10,
+          20,
+          30
+        ]
+      },
+      "final_storage": {
+        "3": 10,
+        "4": 20,
+        "5": 30,
+        "6": 3
+      }
+    },
+    {
+      "name": "values_before_destinations",
+      "function": "valuesBeforeDestinations",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2,
+          1,
+          3
+        ]
+      },
+      "final_storage": {
+        "5": 1,
+        "6": 3
+      }
+    },
+    {
+      "name": "value_order",
+      "function": "valueOrder",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          7,
+          7
+        ]
+      }
+    },
+    {
+      "name": "nested_snapshot",
+      "function": "nestedSnapshot",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2,
+          7
+        ]
+      }
+    },
+    {
+      "name": "discarded_order",
+      "function": "discardedOrder",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          123
+        ]
+      },
+      "final_storage": {
+        "6": 123
+      }
+    },
+    {
+      "name": "hole_over_call",
+      "function": "holeOverCall",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          4,
+          1
+        ]
+      },
+      "final_storage": {
+        "6": 1
+      }
+    }
+  ]
+}

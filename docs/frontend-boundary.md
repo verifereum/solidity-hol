@@ -824,9 +824,10 @@ Admitted: one contract, flattened along its bases, with
 - literals (no subdenominations), explicit elementary conversions and
   `bytesN(b)` of dynamic bytes in memory, calldata or storage,
   `type(T).max` and `.min` of integer and enum types, unary, binary, comparison and
-  short-circuit operators, conditional expressions over value types; an
-  operation over literals that the compiler types as an integer is that
-  integer, as the compiler folds it;
+  short-circuit operators, conditional expressions over value types,
+  references and tuples; an operation over rational constants that the
+  compiler types as an integer is that integer, as the compiler folds it,
+  fractional intermediates included;
 - `if`, `while`, `do`-`while`, `for`, `break`, `continue`, `return`,
   unchecked blocks, inline assembly over value-type locals, state-variable
   slots, storage pointer slots and offsets, calldata offsets and lengths,
@@ -886,7 +887,9 @@ annotations, at the node whose type it computes:
 - every scalar result is annotated with its own type, and every other
   annotation decodes to an elementary, rational literal or tuple type, or,
   for a conditional over storage references (of a mapping, say), matches
-  their type.
+  their type; a tuple written in the source that is assigned, returned or
+  declared from is checked component by component instead, so it may hold
+  storage pointers.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -1023,6 +1026,21 @@ Storage navigation checks bounds during operand evaluation; memory indices are
 saved and bounds-checked at each write. Holes consume a value without
 capturing a location. Repeated destinations therefore retain the leftmost
 assigned component.
+
+The destinations are matched against the right-hand side level by level, as
+the compiler matches them: a nested destination tuple takes the components of
+the right-hand tuple at the same position, a hole takes a value or a whole
+right-hand subtree (still evaluated, its values discarded), and a tuple of
+destinations takes the components of any other expression of a tuple type of
+its arity (a call returning several values, a conditional over flat tuples). Parentheses around
+a single component are the component itself. Each right-hand expression is
+evaluated once, left to right across all levels, before any destination, and
+each value checks its own type annotation, so a tuple written in the source
+may carry storage pointers such as mappings. Not admitted: a conditional whose
+branches are nested tuples as the source of nested destinations; a call or a
+conditional whose several results include a mapping storage pointer (its whole
+tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
+too (an operation that folds to an integer is admitted).
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
