@@ -970,6 +970,14 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 if is_external_member v then
                   con "SrcExternalFunction"
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
+                else if is_base_member v then
+                  con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
+                else if is_super_member v andalso
+                        String.isPrefix "t_function_internal_" (raw_type_id v) then
+                  (require v (!in_function) "super outside a function body is not supported";
+                   if List.exists (fn x => x = id) (!super_calls) then ()
+                   else super_calls := !super_calls @ [id];
+                   con "SrcStaticFunction" [info v, mk_bool true, mk_num id, type_id v])
                 else if is_library_member v orelse isSome variable then
                   (if is_attached v then
                      (ignore (expr (field v "expression"));
@@ -2121,15 +2129,16 @@ fun super_members (v as JSON.OBJECT fields) =
   | super_members (JSON.ARRAY vs) = List.concat (map super_members vs)
   | super_members _ = []
 
-(* Only a call executes a static member; f.selector does not. *)
+(* The base functions Base.f names, called or as a value; Base.f.selector
+ * names none. *)
 fun static_references (v as JSON.OBJECT fields) =
-      (if JSONUtil.testField "nodeType"
-            (fn JSON.STRING s => s = "FunctionCall" | _ => false) v then
-         let val callee = unparenthesized (field v "expression") in
-           if is_base_member callee then [int_field callee "referencedDeclaration"] else []
-         end
-       else []) @
-      List.concat (map (static_references o #2) fields)
+      if not (JSONUtil.testField "nodeType"
+                (fn JSON.STRING s => s = "MemberAccess" | _ => false) v)
+      then List.concat (map (static_references o #2) fields)
+      else if string_field v "memberName" = "selector" then []
+      else
+        (if is_base_member v then [int_field v "referencedDeclaration"] else []) @
+        List.concat (map (static_references o #2) fields)
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
 

@@ -159,6 +159,7 @@ Definition expr_id_def:
   (expr_id (SrcFunctionCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcSuperCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcBaseCall info _ _ _ _ _) = info.node_id) ∧
+  (expr_id (SrcStaticFunction info _ _ _) = info.node_id) ∧
   (expr_id (SrcBuiltinCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcRequireError info _ _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcTypeConversion info _ _ _) = info.node_id) ∧
@@ -1018,6 +1019,21 @@ Definition function_value_type_def:
     | _ => NONE
 End
 
+(* The function callee as an internal function value, annotated with tid,
+ * naming the procedure a call of it would run; bound where it is written, so
+ * a discarded one still counts as named (creation_dispatch). *)
+Definition function_value_def:
+  function_value n id (callee : src_function) tid =
+    case function_value_type callee tid of
+      SOME ty =>
+        let (ss, a) = bind_value n ty
+              (ConvertOperation ty
+                 (ConstantAtom (InternalFunctionValue
+                    (INL (AstId callee.fn_info.node_id))))) in
+        INL ((ss, a, ElabType ty), n + 1)
+    | NONE => INR [(id, "unsupported function value")]
+End
+
 (* A value of internal function type: the type, its parameters and returns. *)
 Definition function_signature_def:
   function_signature vt =
@@ -1773,6 +1789,17 @@ Definition prepend_elab_arg_def:
     ((ss ++ saved ++ ss', outcome :: os), n)
 End
 
+(* A call whose value a storage location may root on: any but an array
+ * member's, which elab_location takes as a location itself. *)
+Definition storage_call_def:
+  storage_call e =
+    case e of
+      SrcFunctionCall _ _ callee _ _ _ => ¬is_array_member callee
+    | SrcSuperCall _ _ _ _ _ _ => T
+    | SrcBaseCall _ _ _ _ _ _ => T
+    | _ => F
+End
+
 (* Index the size equations once for the recursive calls and preconditions. *)
 val elab_size_ss = boss_ss () &&
   [prim_recTheory.measure_thm, solidityImportTheory.src_expr_size_def,
@@ -1802,26 +1829,18 @@ Definition elab_expr_def:
                  INL ((ss, a, ElabType ty), n + 1)
              | NONE =>
                  case ALOOKUP ctx.functions x of
-                   SOME callee =>
-                     (* a function as an internal function value, naming the
-                        procedure a call of it would run; bound where it is
-                        written, so a discarded one still counts as named
-                        (creation_dispatch) *)
-                     (case function_value_type callee tid of
-                        SOME ty =>
-                          let (ss, a) = bind_value n ty
-                                (ConvertOperation ty
-                                   (ConstantAtom (InternalFunctionValue
-                                      (INL (AstId callee.fn_info.node_id))))) in
-                          INL ((ss, a, ElabType ty), n + 1)
-                      | NONE => INR [(info.node_id, "unsupported function value")])
+                   SOME callee => function_value n info.node_id callee tid
                  | NONE => unknown_reference ctx info.node_id "unsupported identifier" x)
+    | SrcStaticFunction info is_super r tid =>
+        (case ALOOKUP (if is_super then ctx.supers else ctx.static_functions) r of
+           SOME callee => function_value n info.node_id callee tid
+         | NONE => INR [(info.node_id, "unsupported function value")])
     | SrcArrayLength info root_expr tid =>
         let r = elab_expr ctx n root_expr in
         (case finish_array_length info.node_id tid r of
            SOME result => result
          | NONE => finish_array_location_length info.node_id r
-                     (elab_location ctx n root_expr))
+                     (elab_root ctx n root_expr))
     | SrcLiteral info kind value tid =>
         (if kind = BoolLiteral then
            if (value = "true" ∨ value = "false") ∧ tid = "t_bool" then
@@ -2132,7 +2151,7 @@ Definition elab_expr_def:
         if is_array_member callee then
         (case callee of
            SrcArrayMember _ member root_expr _ =>
-             (case elab_location ctx n root_expr of
+             (case elab_root ctx n root_expr of
                 INL ((ss, ref, rty), n1) =>
                   (case pushed_element rty of
                      NONE =>
@@ -2727,19 +2746,18 @@ Definition elab_expr_def:
                          blockers (elab_args ctx n id (early - 1) remaining ts rest)))
            | INR bs =>
                INR (bs ++ blockers (elab_args ctx n id (early - 1) remaining ts rest)))) ∧
-  (* Multiple values: tuple expressions, and calls with several returns. *)
+  (* Multiple values: tuple expressions, and calls with several returns. A
+   * parenthesized value is its operand, which checks its own annotation. *)
   (elab_values ctx n e =
     case e of
-      SrcTupleExpression info cs tid =>
+      SrcTupleExpression info [SOME e'] tid => elab_values ctx n e'
+    | SrcTupleExpression info cs tid =>
         ensure (IS_SOME (decode_type_identifier tid)) (info.node_id, "unsupported tuple type")
-        (case cs of
-           [SOME e'] => elab_values ctx n e'
-         | _ =>
-           case elab_components ctx n cs of
-             INL r =>
-               if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")]
-               else INL r
-           | INR bs => INR bs)
+        (case elab_components ctx n cs of
+           INL r =>
+             if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")]
+             else INL r
+         | INR bs => INR bs)
     | _ =>
       case elab_expr ctx n e of
         INL ((ss, a, ElabTuple tys), n1) =>
@@ -2794,7 +2812,7 @@ Definition elab_expr_def:
                      BoundAtom (AstId n), ty), n + 1)
            | NONE => unknown_reference ctx info.node_id "identifier is not a state variable" x)
     | SrcMemberAccess info root_expr member_id tid =>
-        (case elab_location ctx n root_expr of
+        (case elab_root ctx n root_expr of
            INL ((ss, ref, StructT (AstId id)), n1) =>
              (case source_struct_field ctx.structs id member_id of
                 SOME ty =>
@@ -2829,7 +2847,7 @@ Definition elab_expr_def:
          | NONE =>
            (* a storage root is a location: when that fails too, the reason
               is the value's, unless the value was elaborated *)
-           case elab_location ctx n root_expr of
+           case elab_root ctx n root_expr of
            INL ((ss, ref, MappingT key value), n1) =>
              ensure (source_type_matches value tid) (info.node_id, "type annotation mismatch")
              (case elab_expr ctx n1 index of
@@ -2862,7 +2880,7 @@ Definition elab_expr_def:
                    | INR bs => bs) ++
                   blockers (elab_expr ctx n index)))
     | SrcFunctionCall info _ (SrcArrayMember _ member root_expr _) [] [] tid =>
-        (case elab_location ctx n root_expr of
+        (case elab_root ctx n root_expr of
            INL ((ss, ref, rty), n1) =>
              (case pushed_element rty of
                 SOME element =>
@@ -2874,27 +2892,8 @@ Definition elab_expr_def:
                         BoundAtom (AstId n1), element), n1 + 1)
               | NONE => INR [(info.node_id, "unsupported array member call")])
          | INR bs => INR bs)
-    | SrcFunctionCall info through_value (SrcIdentifier _ _ _ _) args order _ =>
-        (case call_target ctx e of
-           INL (callee, params, rets) =>
-             call_location info.node_id
-               (bind_call through_value callee params rets
-                 (elab_args ctx n info.node_id (early_call_arguments e) order (values_of params) args))
-         | INR b => reject b (operand_values (elab_arg_values ctx n args)))
-    | SrcSuperCall info through_value _ args order _ =>
-        (case call_target ctx e of
-           INL (callee, params, rets) =>
-             call_location info.node_id
-               (bind_call through_value callee params rets (elab_args ctx n info.node_id 0 order (values_of params) args))
-         | INR b => reject b (operand_values (elab_arg_values ctx n args)))
-    | SrcBaseCall info through_value _ args order _ =>
-        (case call_target ctx e of
-           INL (callee, params, rets) =>
-             call_location info.node_id
-               (bind_call through_value callee params rets (elab_args ctx n info.node_id 0 order (values_of params) args))
-         | INR b => reject b (operand_values (elab_arg_values ctx n args)))
     | SrcTupleExpression info [SOME e'] tid =>
-        (case elab_location ctx n e' of
+        (case elab_root ctx n e' of
            INL ((ss, ref, ty), n1) =>
              if annotation_matches tid (ElabType (LocatedT StorageLoc ty))
              then INL ((ss, ref, ty), n1)
@@ -3035,7 +3034,13 @@ Definition elab_expr_def:
         (case elab_inline_elements ctx n2 a element (i + 1) es of
            INL (ss', n3) => INL (ss ++ ws ++ ss', n3)
          | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es)))
+    | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es))) ∧
+  (* A storage location's root: a call, other than an array member's, is its
+   * value, which must be a storage reference, so a call through a function
+   * value is one too; any other root is a location. *)
+  (elab_root ctx n e =
+    if storage_call e then call_location (expr_id e) (elab_expr ctx n e)
+    else elab_location ctx n e)
 Termination
   qexists_tac ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * src_expr_size e + 2
@@ -3048,8 +3053,10 @@ Termination
    | INR (INR (INR (INR (INR (INR (INL (ctx, n, es))))))) => 4 * list_size src_expr_size es
    | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, cs)))))))) =>
        4 * list_size (option_size src_expr_size) cs + 3
-   | INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, a, element, i, es)))))))) =>
-       4 * list_size src_expr_size es + 2)’ >>
+   | INR (INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es))))))))) =>
+       4 * list_size src_expr_size es + 2
+   | INR (INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, e))))))))) =>
+       4 * src_expr_size e + 3)’ >>
   conj_tac >- simp[prim_recTheory.WF_measure] >>
   (* FIRST keeps substitution and simplification local to each call.
    * Only the equations naming the source nodes matter for the size proof. *)
@@ -3716,8 +3723,11 @@ End
  * the body, and a scalar return starts from its incoming value on each run).
  * Fresh ids name the procedures after the first.
  *
- * Modifier arguments see the parameters but not the return variables. A
- * modifier body has no super calls and no return values (return list id 0).
+ * Modifier arguments see the parameters, and the return variables (their
+ * current values, which entry has assigned) unless an argument assigns: the
+ * compiler's modifier frame copies the return values before the arguments
+ * run, which a write would expose. A modifier body has no super calls and
+ * no return values (return list id 0).
  *)
 Definition elab_levels_def:
   (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
@@ -3744,7 +3754,8 @@ Definition elab_levels_def:
                                    placeholder := SOME (n, ps ++ rps);
                                    scope := minfo.node_id;
                                    returns_id := 0 |> in
-            (case elab_modifier_args (ctx with variables := ps) n0 m mps args of
+            let avs = if exprs_assign args then ps else ps ++ rs in
+            (case elab_modifier_args (ctx with variables := avs) n0 m mps args of
                INL (sa, n1) =>
                  (case elab_stmts mctx n1 mss of
                     INL ((code, _), n2) =>
@@ -4688,7 +4699,9 @@ val () = cv_auto_trans prepend_elab_arg_def;
 
 (* A missing dependency restarts the expression mutual translation. *)
 val () = cv_auto_trans function_value_type_def;
+val () = cv_auto_trans function_value_def;
 val () = cv_auto_trans is_array_member_def;
+val () = cv_auto_trans storage_call_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
 val () = cv_auto_trans callee_failure_def;
@@ -4717,7 +4730,7 @@ fun cv_projection_cases_tac (goal as (_, conclusion)) context =
   end;
 
 val elab_expr_pre_def = cv_auto_trans_pre_rec
-  "elab_expr_pre elab_args_pre elab_values_pre elab_components_pre elab_location_pre elab_destination_pre elab_arg_values_pre elab_destinations_pre elab_inline_elements_pre"
+  "elab_expr_pre elab_args_pre elab_values_pre elab_components_pre elab_location_pre elab_destination_pre elab_arg_values_pre elab_destinations_pre elab_inline_elements_pre elab_root_pre"
   elab_expr_def (
   WF_REL_TAC ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * cv_size e + 2
@@ -4728,8 +4741,10 @@ val elab_expr_pre_def = cv_auto_trans_pre_rec
    | INR (INR (INR (INR (INR (INL (ctx, n, e)))))) => 4 * cv_size e + 2
    | INR (INR (INR (INR (INR (INR (INL (ctx, n, es))))))) => 4 * cv_size es
    | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, cs)))))))) => 4 * cv_size cs + 3
-   | INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, a, element, i, es)))))))) =>
-       4 * cv_size es + 2)’ >>
+   | INR (INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es))))))))) =>
+       4 * cv_size es + 2
+   | INR (INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, e))))))))) =>
+       4 * cv_size e + 3)’ >>
   rpt conj_tac >>
   (cv_termination_tac >>
    rpt IF_CASES_TAC >> gvs[] >>
@@ -4753,7 +4768,8 @@ Theorem elab_pre_bounded[local]:
   (!ctx n cs. 4 * list_size (option_size src_expr_size) cs + 3 < b ==>
      elab_destinations_pre ctx n cs) /\
   (!ctx n a element i es. 4 * list_size src_expr_size es + 2 < b ==>
-     elab_inline_elements_pre ctx n a element i es)
+     elab_inline_elements_pre ctx n a element i es) /\
+  (!ctx n e. 4 * src_expr_size e + 3 < b ==> elab_root_pre ctx n e)
 Proof
   completeInduct_on ‘b’ >> rpt conj_tac >> rpt gen_tac >> disch_tac >>
   qpat_x_assum ‘!m. m < b ==> _’ (drule_then strip_assume_tac) >>
@@ -4805,6 +4821,13 @@ Theorem elab_destinations_pre[cv_pre,local]:
 Proof
   rpt gen_tac >> irule (cj 8 elab_pre_bounded) >>
   qexists_tac ‘4 * list_size (option_size src_expr_size) cs + 4’ >> simp[]
+QED
+
+Theorem elab_root_pre[cv_pre,local]:
+  ∀ctx n e. elab_root_pre ctx n e
+Proof
+  rpt gen_tac >> irule (cj 10 elab_pre_bounded) >>
+  qexists_tac ‘4 * src_expr_size e + 4’ >> simp[]
 QED
 
 val () = cv_auto_trans elab_condition_def;

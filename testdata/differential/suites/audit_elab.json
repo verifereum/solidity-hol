@@ -1,0 +1,83 @@
+{
+  "name": "audit_elab",
+  "source": "testdata/differential/audit_elab.sol",
+  "contract": "AuditElab",
+  "artifact": "testdata/differential/expected/audit_elab.json",
+  "cases": [
+    {
+      "name": "push_and_index_through_function_value",
+      "function": "pushThrough",
+      "args": [],
+      "expect": {
+        "return": [
+          10
+        ]
+      },
+      "final_storage": {
+        "0": "1",
+        "18569430475105882587588266137607568536673111973893317399460219858819262702947": "9"
+      }
+    },
+    {
+      "name": "struct_mapping_through_function_value",
+      "function": "mappingThrough",
+      "args": [
+        4
+      ],
+      "expect": {
+        "return": [
+          5
+        ]
+      },
+      "final_storage": {
+        "107821513206200585392426575313805028948795513055703644743081881714272112120207": "5"
+      }
+    },
+    {
+      "name": "parenthesized_mapping_pointer",
+      "function": "parenMapping",
+      "args": [],
+      "expect": {
+        "return": [
+          5
+        ]
+      },
+      "final_storage": {
+        "92458281274488595289803937127152923398167637295201432141969818930235769911599": "5"
+      }
+    },
+    {
+      "name": "constant_getters_as_external_calls",
+      "function": "constantGetters",
+      "args": [],
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000003616263000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020102000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "modifier_argument_reads_return_variable",
+      "function": "modifierSeesReturn",
+      "args": [],
+      "expect": {
+        "return": [
+          1
+        ]
+      },
+      "final_storage": {
+        "3": "11"
+      }
+    },
+    {
+      "name": "base_and_super_function_values",
+      "function": "staticValues",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          1,
+          2
+        ]
+      }
+    }
+  ]
+}
