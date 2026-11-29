@@ -16,7 +16,9 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
-  "../testdata/frontend/expected/external_function_limits.json"
+  "../testdata/frontend/expected/external_function_limits.json",
+  "../testdata/frontend/expected/dropped_getters.json",
+  "../testdata/frontend/expected/helper_contracts.json"
 ]
 
 val prepared = #prepared (solidityPrepareLib.prepare_artifact
@@ -25,7 +27,8 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
 
 (* add is supported; digest, the fallback and Mid.twice use abi.encodeCall
  * through a computed receiver. Partial.twice reaches Mid.twice by super,
- * so Partial.twice, digestTwice and callsTwice call unsupported functions.
+ * so Partial.twice, digestTwice and callsTwice call unsupported functions,
+ * which their reasons name.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its super calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -46,7 +49,6 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
 val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared);
 fun reasons name =
   map #2 (List.filter (fn (n, _) => n = name) outcomes);
-val calls_unsupported = SOME "calls an unsupported function";
 (* HOL's blocker lines are "<id>: <tag>"; the importer's name their node
  * type first ("<node type> <id>: <reason>"). *)
 fun hol_blocker line =
@@ -71,9 +73,12 @@ val () =
      length (reasons "") = 2 andalso
      List.exists computed_receiver_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
-     reasons "digestTwice" = [calls_unsupported] andalso
-     reasons "callsTwice" = [calls_unsupported] andalso
-     reasons "twice" = [calls_unsupported] andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
+     length (reasons "digestTwice") = 1 andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
+     length (reasons "callsTwice") = 1 andalso
+     List.all (elaboration_failure_with "of an unsupported function") (reasons "twice") andalso
+     length (reasons "twice") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -97,6 +102,83 @@ val () =
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) outcomes));
+
+(* The getters of public constants whose initializers fail are unsupported,
+ * each with the blockers at nodes of its own initializer, and the rest is
+ * admitted (testdata/frontend/dropped_getters.sol). *)
+val () =
+  let
+    val path = "../testdata/frontend/expected/dropped_getters.json"
+    val source = "testdata/frontend/dropped_getters.sol"
+    val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = path, source = source}))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
+    (* the node ids of a constant's declaration in the artifact's AST *)
+    fun ids (JSON.OBJECT fields) =
+          List.concat (map (fn ("id", JSON.INT i) => [IntInf.toInt i]
+                             | (_, v) => ids v) fields)
+      | ids (JSON.ARRAY vs) = List.concat (map ids vs)
+      | ids _ = []
+    fun declaration name (v as JSON.OBJECT fields) =
+          if List.exists (fn ("nodeType", JSON.STRING "VariableDeclaration") => true
+                           | _ => false) fields
+             andalso List.exists (fn ("name", JSON.STRING n) => n = name | _ => false) fields
+          then SOME v
+          else List.foldl (fn ((_, w), NONE) => declaration name w | (_, found) => found)
+                 NONE fields
+      | declaration name (JSON.ARRAY vs) =
+          List.foldl (fn (w, NONE) => declaration name w | (_, found) => found) NONE vs
+      | declaration _ _ = NONE
+    val ast = JSONUtil.get (JSONParser.parseFile path,
+                [JSONUtil.SEL "output", JSONUtil.SEL "sources", JSONUtil.SEL source,
+                 JSONUtil.SEL "ast"])
+    fun own name m =
+      let val within = ids (valOf (declaration name ast)) in
+        elaboration_failure (SOME m) andalso
+        List.all (fn l => case Int.fromString l of
+                            SOME i => mem i within
+                          | NONE => false)
+          (String.tokens (fn c => c = #"\n") m)
+      end
+  in
+    case (reasons "HALF", reasons "THIRD", reasons "add") of
+      ([SOME h], [SOME t], [NONE]) =>
+        if own "HALF" h andalso own "THIRD" t then ()
+        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
+    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
+             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+               (case reason of SOME m => m | NONE => "supported")) dropped))
+  end;
+
+(* A unit whose helper contract a concrete contract embeds, selected without a
+ * contract name, prepares with every function and its creation supported
+ * (testdata/frontend/helper_*.sol). *)
+val () =
+  List.app (fn name =>
+    let
+      val {functions, creation, ...} = #prepared (solidityPrepareLib.prepare_artifact
+        {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
+         source = "testdata/frontend/helper_" ^ name ^ ".sol"})
+    in
+      if List.all (fn {reason, ...} => reason = NONE) functions andalso null creation
+      then ()
+      else raise Fail ("helper_" ^ name ^ ": not admitted: " ^
+             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+               (case reason of SOME m => m | NONE => "supported")) functions @ creation))
+    end)
+    ["creation_code", "runtime_code", "free_function", "unused_abstract", "library"];
+
+(* type(C).name embeds no code, so that unit keeps two deployable contracts
+ * and is refused with that reason (testdata/frontend/helper_name.sol). *)
+val () =
+  (ignore (solidityPrepareLib.prepare_artifact
+     {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
+      source = "testdata/frontend/helper_name.sol"});
+   raise Fail "helper_name: unexpectedly prepared")
+  handle solidityPrepareLib.PreparationError (_, message) =>
+    if String.isSubstring "more than one contract" message then ()
+    else raise Fail ("helper_name: wrong reason: " ^ message);
 
 Definition partial_program_def:
   partial_program = ^(#program prepared)

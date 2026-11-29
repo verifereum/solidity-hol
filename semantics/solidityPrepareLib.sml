@@ -345,8 +345,8 @@ fun elaboration_failures strict unit =
          [if strict then T else F, unit])))))
 
 (* Mark unsupported the supported functions that fail to elaborate, with
- * their blockers, also because they call an unsupported function, until
- * none does. Each round marks at least one function or ends. The unit comes
+ * their blockers, also because they call an unsupported function (the
+ * strict blockers, which name that call), until none does. Each round marks at least one function or ends. The unit comes
  * with the definition of its embedded constant, and so does the result.
  * loose is what fails to elaborate non-strictly in the imported unit: a
  * function's non-strict blockers don't depend on what is marked. *)
@@ -361,12 +361,12 @@ fun mark_failures embed_unit loose (unit, def) =
       [] => (unit, def)
     | failing =>
         let
-          fun reason x =
+          fun reason (x, strict) =
             case List.find (fn (y, _) => x = y) (loose ()) of
-              NONE => "calls an unsupported function"
-            | SOME (_, []) => "uses an unsupported declaration"
-            | SOME (_, blockers) => String.concatWith "\n" blockers
-          val marked = mark_unsupported (map (fn (x, _) => (x, reason x)) failing) unit
+              SOME (_, blockers as _ :: _) => String.concatWith "\n" blockers
+            | _ => if null strict then "uses an unsupported declaration"
+                   else String.concatWith "\n" strict
+          val marked = mark_unsupported (map (fn f => (#1 f, reason f)) failing) unit
         in
           mark_failures embed_unit loose (marked, embed_unit marked)
         end
@@ -494,12 +494,15 @@ fun once f =
  * would say why: the contracts' own blockers in loose, which include the
  * creation's. A creation that fails only strictly, by calling an unsupported
  * function, has none there and gets its contract's id alone. *)
+(* A field of an elaborated program. The program is a constructor
+ * application, which TypeBase.dest_record does not take: its accessors read
+ * it. *)
+fun program_field program tm =
+  rhs (concl (PURE_REWRITE_CONV (TypeBase.accessors_of (type_of program)) tm))
+
 fun creation_blockers unit program loose =
   let
-    (* The elaborated program is a constructor application, which
-     * TypeBase.dest_record does not take: its accessors read it. *)
-    fun program_field tm =
-      rhs (concl (PURE_REWRITE_CONV (TypeBase.accessors_of (type_of program)) tm))
+    val program_field = program_field program
     val creation = program_field “(^program).creation_procedure”
     val unsupported =
       #1 (listSyntax.dest_list (program_field “(^program).unsupported_procedures”))
@@ -523,6 +526,56 @@ fun creation_blockers unit program loose =
       case List.concat (map #2 (List.filter (fn (x, _) => mem x ids) (loose ()))) of
         [] => map (fn x => Int.toString x ^ ": creation calls an unsupported function") ids
       | lines => dedup lines
+  end
+
+(* The public constants whose getters the program leaves unsupported, as
+ * their initializers fail to elaborate, as function outcomes. A getter's
+ * reason is its contract's blocker lines at nodes of its declaration. *)
+fun dropped_getters unit program loose =
+  let
+    val unsupported = List.mapPartial (fn t =>
+        case strip_comb t of
+          (c, [x]) => if c ~~ prim_mk_const {Thy = "solidityAST", Name = "AstId"}
+                      then SOME (numSyntax.int_of_term x) else NONE
+        | _ => NONE)
+      (#1 (listSyntax.dest_list
+        (program_field program “(^program).unsupported_procedures”)))
+    fun node_id r = numSyntax.int_of_term (record_field (record_field r "var_info") "node_id")
+    fun contract_getters c =
+      let
+        val cid = numSyntax.int_of_term (record_field (record_field c "contract_info") "node_id")
+        val getters = map (numSyntax.int_of_term o #1 o pairSyntax.dest_pair)
+          (#1 (listSyntax.dest_list (record_field c "contract_getters")))
+        val dropped = List.filter (fn (v, _) => mem (node_id v) getters andalso mem (node_id v) unsupported)
+          (map pairSyntax.dest_pair
+             (#1 (listSyntax.dest_list (record_field c "contract_constants"))))
+        val lines = dedup (List.concat (map #2 (List.filter (fn (x, _) => x = cid) (loose ()))))
+        fun line_id l = Int.fromString (hd (String.fields (fn c => c = #":") l))
+        fun reason (v, e) =
+          let
+            val info_ty = type_of (record_field v "var_info")
+            val ids = List.mapPartial (fn t =>
+                case List.find (fn (n, _) => n = "node_id") (#2 (TypeBase.dest_record t)) of
+                  SOME (_, i) =>
+                    if numSyntax.is_numeral i then SOME (numSyntax.int_of_term i) else NONE
+                | NONE => NONE)
+              (find_terms (fn t => type_of t = info_ty andalso TypeBase.is_record t)
+                 (pairSyntax.mk_pair (v, e)))
+          in
+            case List.filter (fn l => case line_id l of
+                                        SOME i => mem i ids
+                                      | NONE => false) lines of
+              [] => "unsupported constant"
+            | own => String.concatWith "\n" own
+          end
+      in
+        map (fn (v, e) => {id = node_id v,
+                           name = stringSyntax.fromHOLstring (record_field v "var_name"),
+                           reason = SOME (reason (v, e))}) dropped
+      end
+  in
+    List.concat (map contract_getters
+      (#1 (listSyntax.dest_list (record_field (unit_record unit) "unit_contracts"))))
   end
 
 fun prepare_unit imported =
@@ -567,7 +620,7 @@ fun prepare_unit imported =
      core_wf = unembed (fn c => RAND_CONV c THENC LAND_CONV (RAND_CONV c))
                  program_def core_wf,
      unit_def = unit_def, program_def = program_def,
-     functions = function_outcomes constant,
+     functions = function_outcomes constant @ dropped_getters unit program loose,
      creation = creation_blockers unit program loose}
   end
 

@@ -13,6 +13,7 @@ fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../testdata/frontend/expected/pure_core.json",
   "../testdata/frontend/expected/struct_state.json",
+  "../testdata/frontend/expected/helper_contracts.json",
   "../testdata/differential/expected/storage.json",
   "../testdata/differential/expected/mappings.json",
   "../testdata/differential/expected/storage_arrays.json",
@@ -1593,7 +1594,7 @@ val () =
   in () end
 
 (* The unit's contracts: the one named, or else those no concrete contract of
- * the source inherits and no other one creates with new. *)
+ * the source inherits and whose code no other concrete contract embeds. *)
 val () =
   let
     fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
@@ -1618,6 +1619,36 @@ val () =
     ((check "contract_selection" (SOME "Missing") [];
       raise Fail "contract_selection: a missing contract selected")
      handle ImportError _ => ())
+  end
+
+(* Without a selected contract, a contract whose code a concrete contract
+ * embeds (creationCode, also through a base; runtimeCode; new in a free
+ * function) is not one of the unit's. type(..).name embeds no code, so its
+ * unit keeps both contracts, which elaboration rejects as more than one
+ * contract; an abstract contract nothing inherits, or a library, embeds none
+ * (testdata/frontend/helper_*.sol). Each imports without blockers. *)
+val () =
+  let
+    fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+    val artifact = JSONParser.parseFile "../testdata/frontend/expected/helper_contracts.json"
+    fun check name expected =
+      let
+        val (unit, blockers) = import_artifact_unit_blockers artifact
+                                 ("testdata/frontend/helper_" ^ name ^ ".sol")
+        val names = map (stringSyntax.fromHOLstring o field "contract_name")
+                      (fst (listSyntax.dest_list (field "unit_contracts" unit)))
+      in
+        if names = expected andalso null blockers then ()
+        else raise Fail ("helper_" ^ name ^ ": unit contracts " ^ String.concatWith ", " names ^
+                         "; blockers " ^ String.concatWith "; " blockers)
+      end
+  in
+    check "creation_code" ["CreationCodeMain"];
+    check "runtime_code" ["RuntimeCodeMain"];
+    check "free_function" ["FreeFunctionMain"];
+    check "name" ["NameHelper", "NameMain"];
+    check "unused_abstract" ["UnusedAbstractMain"];
+    check "library" ["LibraryMain"]
   end
 
 (* An abstract contract selected by name is rejected: it has no bytecode. *)
