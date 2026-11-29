@@ -41,7 +41,19 @@ class ReadTestTests(unittest.TestCase):
         self.assertEqual(test.sources["a.sol"], "contract A {}\n")
         self.assertEqual(test.sources["b.sol"], 'import "a.sol";\n')
         self.assertEqual(test.settings, {"EVMVersion": ">=cancun", "compileViaYul": "true"})
+        self.assertEqual(test.main_source, "b.sol")
         self.assertIsNone(coverage.skip_reason(test, PROFILE))
+
+    def test_main_source_is_the_last_source_marker_or_the_test(self) -> None:
+        self.assertEqual(self.read("contract C {}\n// ----\n").main_source, "dir/t.sol")
+        # An external source is never the main one (solc's TestCaseReader).
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "e.sol").write_text("contract E {}\n", encoding="utf-8")
+            (root / "t.sol").write_text("==== Source: a.sol ====\ncontract A {}\n"
+                                        "==== ExternalSource: e.sol ====\n// ----\n",
+                                        encoding="utf-8")
+            self.assertEqual(coverage.read_test(root, root / "t.sol").main_source, "a.sol")
 
     def test_skips_by_own_settings(self) -> None:
         def reason(settings: str) -> str | None:
@@ -98,6 +110,41 @@ class ReadTestTests(unittest.TestCase):
             test = coverage.read_test(Path(temporary), path)
         self.assertEqual(coverage.skip_reason(test, PROFILE, "syntaxTests"),
                          "expected compile error (SyntaxError)")
+
+
+def contract(name: str, kind: str = "contract", abstract: bool = False) -> dict:
+    return {"nodeType": "ContractDefinition", "name": name, "contractKind": kind,
+            "abstract": abstract}
+
+
+class TargetTests(unittest.TestCase):
+    ARTIFACT = {"output": {"sources": {
+        "a.sol": {"ast": {"nodes": [contract("A"), contract("B", abstract=True),
+                                    {"nodeType": "FunctionDefinition"}]}},
+        "b.sol": {"ast": {"nodes": [contract("H"), contract("I", "interface"),
+                                    contract("L", "library")]}},
+        "c.sol": {"ast": {"nodes": [{"nodeType": "FunctionDefinition"}]}}}}}
+
+    def semantic_test(self, main: str) -> coverage.SemanticTest:
+        return coverage.SemanticTest("t.sol", {}, {}, [], main)
+
+    def test_semantic_tests_judge_the_contract_isoltest_deploys(self) -> None:
+        # The last contract definition of the main source, of any kind.
+        for main, expected in (("a.sol", "B"), ("b.sol", "L"), ("c.sol", None)):
+            with self.subTest(main=main):
+                self.assertEqual(coverage.isoltest_target(self.semantic_test(main), self.ARTIFACT),
+                                 (main, expected))
+                self.assertEqual(coverage.targets(self.semantic_test(main), self.ARTIFACT,
+                                                  "semanticTests"), [(main, expected)])
+
+    def test_other_suites_judge_every_concrete_contract(self) -> None:
+        self.assertEqual(coverage.targets(self.semantic_test("c.sol"), self.ARTIFACT, "syntaxTests"),
+                         [("a.sol", "A"), ("b.sol", "H")])
+        no_contract = {"output": {"sources": {
+            "a.sol": {"ast": {"nodes": [contract("L", "library")]}},
+            "c.sol": {"ast": {"nodes": []}}}}}
+        self.assertEqual(coverage.targets(self.semantic_test("c.sol"), no_contract, "smtCheckerTests"),
+                         [("a.sol", None), ("c.sol", None)])
 
 
 class CompileTests(unittest.TestCase):

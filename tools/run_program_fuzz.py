@@ -36,6 +36,9 @@ import semantic_tests_coverage as coverage
 # Preparation errors in solidity-hol itself, not in the generator: they fail
 # the run, as they fail the semantic tests' census.
 CORE_ERRORS = (coverage.INVALID_CORE, coverage.MALFORMED_INPUT)
+# The generator's one deployable contract, which admission prepares and the
+# fuzzer runs.
+CONTRACT = "Gen"
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,7 @@ class Program:
     def target(self) -> dict[str, Any]:
         """The program as a run_differential_fuzz target; the artifact path is
         from the repository root, as HOL reads it from there."""
-        return {"name": self.name, "source": self.source.name, "contract": "Gen",
+        return {"name": self.name, "source": self.source.name, "contract": CONTRACT,
                 "artifact": os.path.relpath(self.artifact, fuzz.ROOT)}
 
 
@@ -127,7 +130,8 @@ def admit(holbuild: str, output: Path, programs: list[Program],
         return Admission(**saved)
     compiled = [p for p in programs if p.name not in failures]
     hol = coverage.run_hol(holbuild, output / "admission",
-                           [(p.name, p.artifact) for p in compiled]) if compiled else {}
+                           [(p.name, p.artifact, [(p.source.name, CONTRACT)])
+                            for p in compiled]) if compiled else {}
     admission = Admission()
     for name, message in failures.items():
         admission.rejected[name] = {"category": coverage.COMPILE_FAILURE, "blockers": [message]}

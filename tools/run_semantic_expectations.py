@@ -570,20 +570,15 @@ def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
 
 def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile a test into work: its entry (test, artifact, source, contract),
-    the contract being the last one of its last source, and the artifact."""
+    the contract being the one isoltest deploys, as the coverage census
+    judges it, and the artifact."""
     test = coverage.read_test(tests_root, tests_root / name)
     artifact = coverage.compile_test(solc, test, exporter.DEFAULT_PROFILE)
     path = work / (hashlib.sha256(name.encode()).hexdigest()[:16] + ".json")
     exporter.write_json_atomic(path, artifact)
-    sources = artifact["output"]["sources"]
-    source_names = [m[2] for line in (tests_root / name).read_text().splitlines()
-                    if (m := coverage.SOURCE_MARKER.match(line)) and m[1] == "Source"]
-    source = source_names[-1] if source_names else name
-    candidates = [(source, n["name"]) for n in sources[source]["ast"]["nodes"]
-                  if n["nodeType"] == "ContractDefinition"]
-    if not candidates:
+    source, contract = coverage.isoltest_target(test, artifact)
+    if contract is None:
         raise SystemExit(f"{name}: no deployable contract")
-    source, contract = candidates[-1]
     return {"test": name, "artifact": str(path), "source": source, "contract": contract}, artifact
 
 

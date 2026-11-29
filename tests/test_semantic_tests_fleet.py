@@ -33,7 +33,8 @@ class FleetCoverageTests(unittest.TestCase):
                 if "run" in command:
                     self.assertIn(mode, {"old", "unconfigured"})
                     manifest = Path(kwargs["env"]["SEMANTIC_TESTS_MANIFEST"])
-                    self.assertEqual(manifest.read_text(), f"test.sol\t{artifact}\n")
+                    self.assertEqual(manifest.read_text(),
+                                     f"test.sol\t{artifact}\ta.sol\tC\tb.sol\t\n")
                     kwargs["stdout"].write(line)
                     return subprocess.CompletedProcess(command, 0)
 
@@ -45,8 +46,10 @@ class FleetCoverageTests(unittest.TestCase):
                 self.assertEqual(staged, {"manifest.txt", "0.json", "SOLIDITY_PIN",
                                          "profiles/solc-0.8.37-via-ir-osaka.json",
                                          "profiles/solc-0.8.37-via-ir-osaka-optimized.json"})
-                name, path = (script.parent / "manifest.txt").read_text().strip().split("\t")
+                name, path, *targets = (script.parent / "manifest.txt").read_text() \
+                    .rstrip("\n").split("\t")
                 self.assertEqual(name, "test.sol")
+                self.assertEqual(targets, ["a.sol", "C", "b.sol", ""])
                 self.assertFalse(Path(path).is_absolute())
                 self.assertEqual(json.loads((script.parent / path).read_text()), {"artifact": True})
                 if mode in {"unconfigured", "configured-no-coordinator"}:
@@ -70,7 +73,8 @@ class FleetCoverageTests(unittest.TestCase):
                            if mode in {"old-configured", "configured-no-coordinator"} else {})
             with patch.dict(coverage.os.environ, environment, clear=True), \
                     patch.object(coverage.subprocess, "run", side_effect=run):
-                return coverage.run_hol("holbuild", work, [("test.sol", artifact)])
+                return coverage.run_hol("holbuild", work, [
+                    ("test.sol", artifact, [("a.sol", "C"), ("b.sol", None)])])
 
     def test_remote_results_are_fetched_from_portable_inputs(self) -> None:
         for state in ("done", "cached"):
@@ -110,7 +114,8 @@ class FleetCoverageTests(unittest.TestCase):
                 work = Path(temporary)
                 artifact = work / "compiled.json"
                 artifact.write_text("{}")
-                units = [(f"test-{i}.sol", artifact) for i in range(128 * 6 + 1)]
+                units = [(f"test-{i}.sol", artifact, [(f"test-{i}.sol", "C")])
+                         for i in range(128 * 6 + 1)]
                 batches = []
                 lock = threading.Lock()
 
@@ -154,6 +159,6 @@ class FleetCoverageTests(unittest.TestCase):
                             coverage.run_hol("holbuild", work, units)
                     else:
                         results = coverage.run_hol("holbuild", work, units)
-                        self.assertEqual(list(results), [name for name, _ in units])
+                        self.assertEqual(list(results), [name for name, _, _ in units])
                         self.assertEqual(len(batches), 7)
                         self.assertTrue(all(len(batch) <= 128 for batch in batches))

@@ -134,6 +134,8 @@ The differential corpus compares source evaluation with pinned compiler
 bytecode in Verifereum, including complete committed contract storage. Slot
 lists select diagnostics; they do not limit comparison. The upstream `semanticTests` coverage tool checks
 preparation acceptance; it does not execute the tests' call expectations.
+It prepares the contract isoltest deploys (the last contract of the last
+source) by name, the one the expectations runner executes.
 Each rejected test lists every blocker preparation reports, with its node
 id; the tool only groups those lines under feature labels.
 The coverage tool stages its compiler artifacts and pin/profile files for a
