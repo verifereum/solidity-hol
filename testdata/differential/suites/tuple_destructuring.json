@@ -199,6 +199,34 @@
       "final_storage": {
         "6": 1
       }
+    },
+    {
+      "name": "conditional_spread_true",
+      "function": "conditionalSpread",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "conditional_spread_false",
+      "function": "conditionalSpread",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          1,
+          4,
+          5
+        ]
+      }
     }
   ]
 }

@@ -116,6 +116,14 @@ contract TupleDestructuring {
         return (a, b, counter);
     }
 
+    function conditionalSpread(bool flag) external pure returns (uint256, uint256, uint256) {
+        uint256 a;
+        uint256 b;
+        uint256 c;
+        (a, (b, c)) = (1, flag ? (uint256(2), uint256(3)) : (uint256(4), uint256(5)));
+        return (a, b, c);
+    }
+
     function discardedOrder() external returns (uint256, uint256) {
         uint256 a;
         ((, a), ) = ((_digit(1), _digit(2)), _digit(3));

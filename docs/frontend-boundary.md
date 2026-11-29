@@ -1040,7 +1040,8 @@ a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
 may carry storage pointers such as mappings. Not admitted: a conditional whose
-branches are nested tuples as the source of nested destinations; a call or a
+branches are nested tuples as the source of nested destinations, or under a
+hole; a call or a
 conditional whose several results include a mapping storage pointer (its whole
 tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
 too (an operation that folds to an integer is admitted).
