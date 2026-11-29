@@ -1,0 +1,121 @@
+{
+  "name": "audit_elab",
+  "source": "testdata/differential/audit_elab.sol",
+  "contract": "AuditElab",
+  "artifact": "testdata/differential/expected/audit_elab.json",
+  "cases": [
+    {
+      "name": "push_and_index_through_function_value",
+      "function": "pushThrough",
+      "args": [],
+      "expect": {
+        "return": [
+          10
+        ]
+      },
+      "final_storage": {
+        "1": "1",
+        "80084422859880547211683076133703299733277748156566366325829078699459944778998": "9"
+      }
+    },
+    {
+      "name": "struct_mapping_through_function_value",
+      "function": "mappingThrough",
+      "args": [
+        4
+      ],
+      "expect": {
+        "return": [
+          5
+        ]
+      },
+      "final_storage": {
+        "59670691492813412349937872828124781989167507423457698398086376806566229124197": "5"
+      }
+    },
+    {
+      "name": "parenthesized_mapping_pointer",
+      "function": "parenMapping",
+      "args": [],
+      "expect": {
+        "return": [
+          5
+        ]
+      },
+      "final_storage": {
+        "105409183525425523237923285454331214386340807945685310246717412709691342439136": "5"
+      }
+    },
+    {
+      "name": "constant_getters_as_external_calls",
+      "function": "constantGetters",
+      "args": [],
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000003616263000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020102000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "modifier_argument_reads_return_variable",
+      "function": "modifierSeesReturn",
+      "args": [],
+      "expect": {
+        "return": [
+          1
+        ]
+      },
+      "final_storage": {
+        "4": "11"
+      }
+    },
+    {
+      "name": "base_and_super_function_values",
+      "function": "staticValues",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "name": "base_function_value_alone",
+      "function": "baseValueOnly",
+      "args": [],
+      "expect": {
+        "return": [
+          3
+        ]
+      }
+    },
+    {
+      "name": "selector_of_base_call_result",
+      "function": "baseSelector",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x0be5edb6"
+        ]
+      }
+    },
+    {
+      "name": "base_qualified_function_pointer_variable",
+      "function": "qualifiedPointer",
+      "args": [],
+      "expect": {
+        "return": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "declared_selector_evaluates_base_receiver",
+      "function": "receiverSelector",
+      "args": [],
+      "expect": {
+        "revert": "0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000d6261736520726563656976657200000000000000000000000000000000000000"
+      }
+    }
+  ]
+}

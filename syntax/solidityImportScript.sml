@@ -212,6 +212,9 @@ Datatype:
   | SrcFunctionCall node_info bool src_expr (src_expr list) (num list) string
   | SrcSuperCall node_info bool num (src_expr list) (num list) string
   | SrcBaseCall node_info bool num (src_expr list) (num list) string
+  (* Base.f, or super.f when the flag is set, named as a value: the function
+   * declaration (Base's, or the one a super call of it would call) *)
+  | SrcStaticFunction node_info bool num string
   | SrcBuiltinCall node_info node_info src_builtin (src_expr option)
       (src_expr option) string
   | SrcRequireError node_info node_info src_expr src_error (src_expr list)
@@ -1200,6 +1203,7 @@ Definition expr_ids_def:
     info.node_id :: expr_ids f ++ exprs_ids args) ∧
   (expr_ids (SrcSuperCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
   (expr_ids (SrcBaseCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
+  (expr_ids (SrcStaticFunction info _ _ _) = [info.node_id]) ∧
   (expr_ids (SrcBuiltinCall info callee _ condition message _) =
     [info.node_id; callee.node_id] ++
     (case condition of NONE => [] | SOME c => expr_ids c) ++
@@ -1660,7 +1664,9 @@ Definition getter_result_def:
     if located_object_shape MemoryLoc ty then LocatedT MemoryLoc ty else ty
 End
 
-(* Both kinds of external declaration use the same normalized ABI types. *)
+(* Both kinds of external declaration use the same normalized ABI types. A
+ * getter of a constant takes nothing and returns the constant at the type
+ * its references have, as the constant's own getter does. *)
 Definition external_types_def:
   external_types structs signature =
     case signature of
@@ -1671,7 +1677,7 @@ Definition external_types_def:
          | _ => NONE)
     | GetterSignature v =>
         case state_variable [v.var_scope] v of
-          NONE => NONE
+          NONE => OPTION_MAP (λ(_, ty). ([], [ty])) (constant_variable [v.var_scope] v)
         | SOME (_, ty) =>
             OPTION_MAP (λ(ps, rs). (ps, MAP (getter_result o SND) rs))
               (getter_shape structs ty)
