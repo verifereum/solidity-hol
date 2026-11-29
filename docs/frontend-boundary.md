@@ -490,9 +490,9 @@ the blob base fee. `erc7201(s)` computes the ERC-7201 namespace slot as a
 
 `c ? a : b` evaluates `c`, then only the operand it chooses, converted to the
 type the compiler gives the whole expression, which must be a value type,
-a memory or storage reference or a tuple of supported component types (a
-reference operand is the same reference, not a copy). Conditionals of
-calldata type are rejected.
+a memory, storage or calldata reference or a tuple of supported component
+types. An operand in the result's own data location is the same reference,
+not a copy; a storage operand of a memory result is copied to memory.
 
 An internal function value names a function by its declaration: a private,
 internal or public function, a library's internal function (`L.f`) or a
