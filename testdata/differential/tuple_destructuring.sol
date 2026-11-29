@@ -79,6 +79,13 @@ contract TupleDestructuring {
         return (slots[0], slots[1], slots[2], slots[3]);
     }
 
+    function valuesBeforeDestinations() external returns (uint256, uint256, uint256, uint256) {
+        uint256 a;
+        uint256 b;
+        (slots[_next()], (a, b)) = (_next(), (_next(), 1));
+        return (slots[3], a, b, counter);
+    }
+
     function valueOrder() external pure returns (uint256, uint256, uint256) {
         uint256 x = 1;
         uint256 p;
