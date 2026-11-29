@@ -71,12 +71,17 @@ class Importer:
 def importer_sources() -> Importer:
     literals, reasons = set(), set()
     for path in READERS:
-        for s in sml_strings(path.read_text(encoding="utf-8")):
+        text = path.read_text(encoding="utf-8")
+        for s in sml_strings(text):
             literals.add(normal(s))
             # A message part has a word and a space; field names, node
             # kinds and type identifiers have no space.
             if " " in s and re.search("[a-z]", s):
                 reasons.add(normal(s))
+        # decode v what table s raises "unsupported <what> <s>", for a what
+        # that may be one word.
+        for what in re.findall(r'\bdecode \w+ "([^"]*)"', text):
+            reasons.add(f"unsupported {what}")
     # The tags are the last arguments of rejected_unless in the definitions
     # that call it; its own definition and the theorems about it name none.
     definitions = re.findall(r"^Definition (\w+):\n(.*?)^End$",
@@ -158,6 +163,14 @@ def quoted(reason: str, quotes: list[str]) -> bool:
     return any(pattern.search(q) for q in quotes)
 
 
+def from_importer(quote: str, importer: Importer) -> bool:
+    """Whether quote is built from importer literals and holds a reason."""
+    pieces = [p for p in map(normal, quote.split("…")) if p]
+    return bool(pieces) and all(built_from(p, importer.literals) for p in pieces) and any(
+        p in importer.reasons or any(" " in r and quoted(r, [p]) for r in importer.reasons)
+        for p in pieces)
+
+
 def group(key: str | tuple[str, str], kinds: dict) -> str:
     if isinstance(key, tuple):
         return "attribute values"
@@ -187,8 +200,7 @@ def problems(doc: str, kinds: dict, pin: str, importer: Importer) -> list[str]:
     found += [f"importer reason not listed: {r!r}"
               for r in sorted(importer.reasons) if not quoted(r, quotes)]
     found += [f"quoted reason not in the importer sources: {q!r}"
-              for q in sorted(set(quotes))
-              if not all(built_from(p, importer.literals) for p in map(normal, q.split("…")) if p)]
+              for q in sorted(set(quotes)) if not from_importer(q, importer)]
     counts = {g: {status: 0 for status in STATUSES} for g in GROUPS}
     for row in table.rows:
         if row.status in STATUSES:
@@ -238,6 +250,15 @@ class ImportCoverageTests(unittest.TestCase):
         importer = Importer(self.importer.literals - {reason}, self.importer.reasons - {reason})
         self.assertIn(f"quoted reason not in the importer sources: {reason!r}",
                       self.check(importer=importer))
+
+    def test_dropped_decode_reason_fails(self) -> None:
+        doc = self.doc.replace("`unsupported visibility …`, ", "")
+        self.assertIn("importer reason not listed: 'unsupported visibility'", self.check(doc))
+
+    def test_quote_without_an_importer_reason_fails(self) -> None:
+        for quote in ["ArrayTypeName", "…"]:
+            doc = self.doc.replace("| `Throw` | rejected | `", f"| `Throw` | rejected | `{quote}`, `")
+            self.assertIn(f"quoted reason not in the importer sources: {quote!r}", self.check(doc))
 
     def test_imported_row_quoting_a_reason_fails(self) -> None:
         doc = self.doc.replace("| `IndexAccess` | partial |", "| `IndexAccess` | imported |")

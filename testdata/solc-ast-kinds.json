@@ -143,6 +143,12 @@
       "function",
       "receive"
     ],
+    "ElementaryTypeName.stateMutability": [
+      "nonpayable",
+      "payable",
+      "pure",
+      "view"
+    ],
     "FunctionDefinition.stateMutability": [
       "nonpayable",
       "payable",
@@ -150,6 +156,12 @@
       "view"
     ],
     "FunctionDefinition.visibility": [
+      "external",
+      "internal",
+      "private",
+      "public"
+    ],
+    "FunctionTypeName.visibility": [
       "external",
       "internal",
       "private",
@@ -196,6 +208,12 @@
       "memory",
       "storage",
       "transient"
+    ],
+    "VariableDeclaration.visibility": [
+      "external",
+      "internal",
+      "private",
+      "public"
     ],
     "YulLiteral.kind": [
       "bool",

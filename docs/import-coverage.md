@@ -45,8 +45,8 @@ and update the rows the test reports.
 ## Summary
 
 - Solidity node kinds: 23 imported, 34 partial, 1 rejected
-- Yul node kinds: 14 imported, 5 partial, 0 rejected
-- attribute values: 77 imported, 4 partial, 3 rejected
+- Yul node kinds: 13 imported, 6 partial, 0 rejected
+- attribute values: 82 imported, 7 partial, 7 rejected
 - importer reasons: 189
 
 ## Solidity node kinds
@@ -117,7 +117,7 @@ and update the rows the test reports.
 | Kind | Status | Importer reasons | Notes |
 |---|---|---|---|
 | `YulAssignment` | imported | | |
-| `YulBlock` | imported | | |
+| `YulBlock` | partial | `the runtime object's code block is empty` | as an IR object's runtime code |
 | `YulBreak` | imported | | |
 | `YulCase` | imported | | |
 | `YulCode` | imported | | IR objects only |
@@ -175,6 +175,10 @@ and update the rows the test reports.
 | `ContractDefinition.contractKind` `contract` | imported | | |
 | `ContractDefinition.contractKind` `interface` | imported | | |
 | `ContractDefinition.contractKind` `library` | partial | `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `library function kind`, `library function visibility` | read for the functions the compilation uses |
+| `ElementaryTypeName.stateMutability` `nonpayable` | imported | | |
+| `ElementaryTypeName.stateMutability` `payable` | imported | | |
+| `ElementaryTypeName.stateMutability` `pure` | rejected | `unsupported address mutability …` | not in the language: only `address` and `address payable` |
+| `ElementaryTypeName.stateMutability` `view` | rejected | `unsupported address mutability …` | not in the language: only `address` and `address payable` |
 | `FunctionCall.kind` `functionCall` | imported | | |
 | `FunctionCall.kind` `structConstructorCall` | imported | | |
 | `FunctionCall.kind` `typeConversion` | imported | | |
@@ -191,6 +195,10 @@ and update the rows the test reports.
 | `FunctionDefinition.visibility` `internal` | imported | | |
 | `FunctionDefinition.visibility` `private` | imported | | |
 | `FunctionDefinition.visibility` `public` | imported | | |
+| `FunctionTypeName.visibility` `external` | imported | | |
+| `FunctionTypeName.visibility` `internal` | imported | | |
+| `FunctionTypeName.visibility` `private` | rejected | `unsupported function type visibility` | not in the language |
+| `FunctionTypeName.visibility` `public` | rejected | `unsupported function type visibility` | not in the language |
 | `Literal.kind` `bool` | imported | | |
 | `Literal.kind` `hexString` | imported | | |
 | `Literal.kind` `number` | imported | | |
@@ -221,6 +229,10 @@ and update the rows the test reports.
 | `VariableDeclaration.storageLocation` `memory` | imported | | |
 | `VariableDeclaration.storageLocation` `storage` | imported | | |
 | `VariableDeclaration.storageLocation` `transient` | partial | `transient location on a non-state variable` | |
+| `VariableDeclaration.visibility` `external` | partial | `only public state variables can override functions` | |
+| `VariableDeclaration.visibility` `internal` | partial | `only public state variables can override functions` | |
+| `VariableDeclaration.visibility` `private` | partial | `only public state variables can override functions` | |
+| `VariableDeclaration.visibility` `public` | imported | | |
 | `YulLiteral.kind` `bool` | imported | | |
 | `YulLiteral.kind` `number` | imported | | |
 | `YulLiteral.kind` `string` | imported | | |

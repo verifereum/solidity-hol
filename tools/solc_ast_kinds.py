@@ -103,6 +103,8 @@ def extract(read):
         r"_kind == Token::(\w+)", body(ast, r"class FunctionDefinition\b[^;{]*\{"))]
     function_kinds += re.findall(r'"(freeFunction)"', body(exporter, r"visit\(FunctionDefinition const& _node\)"))
 
+    visibilities = returns(ast, "visibilityToString")
+    state_mutabilities = returns(enums, "stateMutabilityToString")
     attributes = {
         "Assignment.operator": token_set(tokens, "isAssignmentOp"),
         "BinaryOperation.operator": [t for t in token_set(tokens, "isBinaryOp") if t != ","]
@@ -110,8 +112,10 @@ def extract(read):
         "ContractDefinition.contractKind": returns(exporter, "contractKind"),
         "FunctionCall.kind": returns(exporter, "functionCallKind"),
         "FunctionDefinition.kind": function_kinds,
-        "FunctionDefinition.stateMutability": returns(enums, "stateMutabilityToString"),
-        "FunctionDefinition.visibility": returns(ast, "visibilityToString"),
+        "ElementaryTypeName.stateMutability": state_mutabilities,
+        "FunctionDefinition.stateMutability": state_mutabilities,
+        "FunctionDefinition.visibility": visibilities,
+        "FunctionTypeName.visibility": visibilities,
         "Literal.kind": returns(exporter, "literalTokenKind"),
         "Literal.subdenomination": token_set(tokens, "isEtherSubdenomination")
         + token_set(tokens, "isTimeSubdenomination"),
@@ -119,6 +123,7 @@ def extract(read):
         "UnaryOperation.operator": token_set(tokens, "isUnaryOp"),
         "VariableDeclaration.mutability": returns(ast, "mutabilityToString"),
         "VariableDeclaration.storageLocation": returns(exporter, "location"),
+        "VariableDeclaration.visibility": visibilities,
         "YulLiteral.kind": assigned(yul, r"operator\(\)\(Literal const& _node\)", "kind"),
     }
     for name, values in [("node kinds", node_kinds), ("Yul node kinds", yul_kinds), *attributes.items()]:
