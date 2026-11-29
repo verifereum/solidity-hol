@@ -1533,12 +1533,12 @@ Definition bind_call_def:
     | INR bs => INR bs
 End
 
-(* The storage a call's result points to, as a location. *)
+(* The storage a value points to, as a location. *)
 Definition call_location_def:
   call_location id r =
     case r of
       INL ((ss, a, ElabType (LocatedT StorageLoc ty)), n1) => INL ((ss, a, ty), n1)
-    | INL _ => INR [(id, "call result used as a storage location")]
+    | INL _ => INR [(id, "value used as a storage location")]
     | INR bs => INR bs
 End
 
@@ -1712,8 +1712,32 @@ End
 
 (* Keep higher-order list and option operations outside the expression mutual
  * translation. *)
+(* The value of an expression of rational number type, which the compiler
+ * folds: an integer literal, or a placeholder for a fraction, which no value
+ * consumer accepts. *)
+Definition rational_constant_def:
+  rational_constant tid =
+    case decode_type_identifier tid of
+      SOME (SrcRational i d) =>
+        SOME (if d = 1 then (ConstantAtom (IntegerValue i), ElabLiteral)
+              else (ConstantAtom (BoolValue F), ElabRational))
+    | _ => NONE
+End
+
+(* A conditional's type: its annotation's, or, for a storage reference type
+ * the annotation cannot name (one holding a mapping), the true arm's. *)
 Definition conditional_value_type_def:
-  conditional_value_type tid = OPTION_MAP read_value_type (identifier_type tid)
+  conditional_value_type tid vt =
+    case identifier_type tid of
+      SOME ty => SOME (read_value_type ty)
+    | NONE =>
+        case vt of
+          ElabType (LocatedT StorageLoc ty) =>
+            if source_type_matches (LocatedT StorageLoc ty) tid ∨
+               source_type_matches ty tid
+            then SOME (LocatedT StorageLoc ty)
+            else NONE
+        | _ => NONE
 End
 
 Definition tuple_copy_targets_ok_def:
@@ -1789,14 +1813,17 @@ Definition prepend_elab_arg_def:
     ((ss ++ saved ++ ss', outcome :: os), n)
 End
 
-(* A call whose value a storage location may root on: any but an array
- * member's, which elab_location takes as a location itself. *)
-Definition storage_call_def:
-  storage_call e =
+(* The expressions elab_location takes as locations; a storage root of any
+ * other form is a value, which must be a storage reference. *)
+Definition location_form_def:
+  location_form e =
     case e of
-      SrcFunctionCall _ _ callee _ _ _ => ¬is_array_member callee
-    | SrcSuperCall _ _ _ _ _ _ => T
-    | SrcBaseCall _ _ _ _ _ _ => T
+      SrcIdentifier _ _ _ _ => T
+    | SrcMemberAccess _ _ _ _ => T
+    | SrcIndexAccess _ _ _ _ => T
+    | SrcFunctionCall _ _ (SrcArrayMember _ _ _ _) [] [] _ => T
+    | SrcTupleExpression _ [SOME _] _ => T
+    | SrcUnsupportedExpr _ _ _ => T
     | _ => F
 End
 
@@ -1859,11 +1886,9 @@ Definition elab_expr_def:
                 else INR [(info.node_id, "unsupported literal")]
             | NONE => INR [(info.node_id, "unsupported literal")])
          else
-           case decode_type_identifier tid of
-             SOME (SrcRational i d) =>
-               if d = 1 then INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
-               else INL (([], ConstantAtom (BoolValue F), ElabRational), n)
-           | _ => INR [(info.node_id, "unsupported literal")])
+           case rational_constant tid of
+             SOME (a, k) => INL (([], a, k), n)
+           | NONE => INR [(info.node_id, "unsupported literal")])
     | SrcMemberAccess info root_expr member_id tid =>
         (case struct_root (elab_expr ctx n root_expr) of
            SOME ((ss, ref, loc, id), n1) =>
@@ -1944,12 +1969,11 @@ Definition elab_expr_def:
            (case elab_destination ctx n e of
               INL ((ss, target), n1) => finish_delete ctx info.node_id ss target n1
             | INR bs => INR bs)
-         else case identifier_integer tid of
-           SOME i =>
+         else case rational_constant tid of
+           SOME (a, k) =>
              (* folded by the compiler: the operand is a literal operation *)
              (case elab_expr ctx n e of
-                INL (([], _, _), _) =>
-                  INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
+                INL (([], _, _), _) => INL (([], a, k), n)
               | INL _ => INR [(info.node_id, "folded operand not a literal")]
               | INR bs => INR bs)
          | NONE =>
@@ -1987,12 +2011,11 @@ Definition elab_expr_def:
                 | _ => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs)
     | SrcBinaryOperation info op l r common tid =>
-        (case identifier_integer tid of
-           SOME i =>
+        (case rational_constant tid of
+           SOME (a, k) =>
              (* folded by the compiler: the operands are literal operations *)
              (case (elab_expr ctx n l, elab_expr ctx n r) of
-                (INL (([], _, _), _), INL (([], _, _), _)) =>
-                  INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
+                (INL (([], _, _), _), INL (([], _, _), _)) => INL (([], a, k), n)
               | (INL _, INL _) => INR [(info.node_id, "folded operand not a literal")]
               | (rl, rr) => INR (blockers rl ++ blockers rr))
          | NONE =>
@@ -2457,7 +2480,7 @@ Definition elab_expr_def:
              else
              (case elab_expr ctx (n2 + 2) t of
                 INL ((st, at, vt), n3) =>
-                  (case conditional_value_type tid of
+                  (case conditional_value_type tid vt of
                      SOME ty =>
                        if ¬(located_value_type ty ∨ is_stored_scalar_type ty) ∨
                           ¬memory_binding_ok ctx.enums ctx.structs ty
@@ -2899,28 +2922,6 @@ Definition elab_expr_def:
              then INL ((ss, ref, ty), n1)
              else INR [(info.node_id, "type annotation mismatch")]
          | INR bs => INR bs)
-    | SrcConditional info c t f tid =>
-        (* a storage reference on each arm, joined as elab_expr joins one *)
-        (case elab_expr ctx n c of
-           INL ((sc, cond, ElabType BoolT), n1) =>
-             (case elab_expr ctx (n1 + 2) t of
-                INL ((st, at, ElabType (LocatedT StorageLoc ty)), n2) =>
-                  (case elab_expr ctx (n2 + 1) f of
-                     INL ((sf, af, vf), n3) =>
-                       let lty = LocatedT StorageLoc ty in
-                       if vf ≠ ElabType lty then INR [(expr_id f, "type mismatch")] else
-                       if ¬annotation_matches tid (ElabType lty)
-                       then INR [(info.node_id, "type annotation mismatch")] else
-                       let (rs, res) = bind_value n1 lty (DefaultReferenceOperation StorageLoc ty) in
-                       INL ((sc ++ rs ++
-                             [IfStmt cond (st ++ assign_local (n1 + 1) n1 lty at)
-                                          (sf ++ assign_local n2 n1 lty af)],
-                             res, ty), n3)
-                   | INR bs => INR bs)
-              | INL _ => INR [(expr_id t, "conditional of non-storage references")]
-              | INR bs => INR bs)
-         | INL _ => INR [(expr_id c, "condition not a bool")]
-         | INR bs => INR bs)
     | SrcUnsupportedExpr info msg es =>
         INR ((info.node_id, msg) :: blockers (operand_values (elab_arg_values ctx n es)))
     | _ => INR [(expr_id e, "unsupported expression as a storage location")]) ∧
@@ -3035,12 +3036,12 @@ Definition elab_expr_def:
            INL (ss', n3) => INL (ss ++ ws ++ ss', n3)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es))) ∧
-  (* A storage location's root: a call, other than an array member's, is its
-   * value, which must be a storage reference, so a call through a function
-   * value is one too; any other root is a location. *)
+  (* A storage location's root: a location form is a location; any other
+   * expression (a call, a conditional, an assignment, a conversion) is its
+   * value, which must be a storage reference. *)
   (elab_root ctx n e =
-    if storage_call e then call_location (expr_id e) (elab_expr ctx n e)
-    else elab_location ctx n e)
+    if location_form e then elab_location ctx n e
+    else call_location (expr_id e) (elab_expr ctx n e))
 Termination
   qexists_tac ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * src_expr_size e + 2
@@ -4705,6 +4706,7 @@ val () = cv_auto_trans finish_array_location_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
 val () = cv_auto_trans conditional_tuple_types_def;
+val () = cv_auto_trans rational_constant_def;
 val () = cv_auto_trans conditional_value_type_def;
 val () = cv_auto_trans tuple_copy_targets_ok_def;
 val () = cv_auto_trans slice_bounds_ok_def;
@@ -4719,7 +4721,7 @@ val () = cv_auto_trans prepend_elab_arg_def;
 val () = cv_auto_trans function_value_type_def;
 val () = cv_auto_trans function_value_def;
 val () = cv_auto_trans is_array_member_def;
-val () = cv_auto_trans storage_call_def;
+val () = cv_auto_trans location_form_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
 val () = cv_auto_trans callee_failure_def;

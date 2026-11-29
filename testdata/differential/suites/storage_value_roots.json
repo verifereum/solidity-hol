@@ -1,0 +1,83 @@
+{
+  "name": "storage_value_roots",
+  "source": "testdata/differential/storage_value_roots.sol",
+  "contract": "StorageValueRoots",
+  "artifact": "testdata/differential/expected/storage_value_roots.json",
+  "cases": [
+    {
+      "name": "fractional_constant_folds",
+      "function": "folded",
+      "args": [],
+      "expect": {
+        "return": [
+          11,
+          7
+        ]
+      }
+    },
+    {
+      "name": "function_variable_through_contract",
+      "function": "viaContract",
+      "args": [],
+      "expect": {
+        "return": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "mapping_conditional_true",
+      "function": "mappingConditional",
+      "args": [
+        true,
+        7
+      ],
+      "expect": {
+        "return": [
+          7,
+          8
+        ]
+      }
+    },
+    {
+      "name": "mapping_conditional_false",
+      "function": "mappingConditional",
+      "args": [
+        false,
+        7
+      ],
+      "expect": {
+        "return": [
+          8,
+          7
+        ]
+      }
+    },
+    {
+      "name": "conversion_root",
+      "function": "conversionRoot",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          "0x43"
+        ]
+      },
+      "final_storage": {
+        "2": 30421572761354221386765216367791571005517617736404407220937815573856327303172
+      }
+    },
+    {
+      "name": "assignment_root",
+      "function": "assignmentRoot",
+      "args": [],
+      "expect": {
+        "return": [
+          4200,
+          21,
+          10
+        ]
+      }
+    }
+  ]
+}
