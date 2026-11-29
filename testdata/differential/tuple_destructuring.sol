@@ -86,6 +86,15 @@ contract TupleDestructuring {
         return (slots[3], a, b, counter);
     }
 
+    function nestedSnapshot() external pure returns (uint256, uint256, uint256) {
+        uint256 x = 1;
+        uint256 p;
+        uint256 q;
+        uint256 r;
+        ((p, q), r) = ((x, 2), (x = 7));
+        return (p, q, r);
+    }
+
     function valueOrder() external pure returns (uint256, uint256, uint256) {
         uint256 x = 1;
         uint256 p;

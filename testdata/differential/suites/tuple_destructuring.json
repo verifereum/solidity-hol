@@ -158,6 +158,18 @@
           7
         ]
       }
+    },
+    {
+      "name": "nested_snapshot",
+      "function": "nestedSnapshot",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2,
+          7
+        ]
+      }
     }
   ]
 }
