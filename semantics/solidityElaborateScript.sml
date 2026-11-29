@@ -2184,8 +2184,11 @@ Definition elab_expr_def:
         (* Each destination checks its own annotation and each value its
          * own; holes have no type in the enclosing tuple identifier. *)
         if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-        (case (lhs, tuple_groups (SOME lhs) rhs) of
-           (SrcTupleExpression linfo cs ltid, SOME gs) =>
+        (case lhs of
+           SrcTupleExpression linfo cs ltid =>
+           (case tuple_groups (SOME lhs) rhs of
+              NONE => INR [(info.node_id, "unsupported tuple assignment")]
+            | SOME gs =>
              (* A right-hand tuple gives one value per leaf, as gs groups
               * them; any other right-hand side, its values. *)
              (case elab_values ctx n rhs of
@@ -2205,7 +2208,7 @@ Definition elab_expr_def:
                                        ElabTuple []), n4)
                              | INR bs => INR bs)
                         | INR bs => INR bs))
-              | INR bs => INR bs)
+              | INR bs => INR bs))
          | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
              (case elab_expr ctx n rhs of
