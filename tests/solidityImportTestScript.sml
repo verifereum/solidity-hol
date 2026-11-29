@@ -1625,28 +1625,30 @@ val () =
  * embeds (creationCode, also through a base; runtimeCode; new in a free
  * function) is not one of the unit's. type(..).name embeds no code, so its
  * unit keeps both contracts, which elaboration rejects as more than one
- * contract; an abstract contract nothing inherits embeds none
- * (testdata/frontend/helper_*.sol). *)
+ * contract; an abstract contract nothing inherits, or a library, embeds none
+ * (testdata/frontend/helper_*.sol). Each imports without blockers. *)
 val () =
   let
     fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
     val artifact = JSONParser.parseFile "../testdata/frontend/expected/helper_contracts.json"
     fun check name expected =
       let
-        val (unit, _) = import_artifact_unit_blockers artifact
-                          ("testdata/frontend/helper_" ^ name ^ ".sol")
+        val (unit, blockers) = import_artifact_unit_blockers artifact
+                                 ("testdata/frontend/helper_" ^ name ^ ".sol")
         val names = map (stringSyntax.fromHOLstring o field "contract_name")
                       (fst (listSyntax.dest_list (field "unit_contracts" unit)))
       in
-        if names = expected then ()
-        else raise Fail ("helper_" ^ name ^ ": unit contracts " ^ String.concatWith ", " names)
+        if names = expected andalso null blockers then ()
+        else raise Fail ("helper_" ^ name ^ ": unit contracts " ^ String.concatWith ", " names ^
+                         "; blockers " ^ String.concatWith "; " blockers)
       end
   in
     check "creation_code" ["CreationCodeMain"];
     check "runtime_code" ["RuntimeCodeMain"];
     check "free_function" ["FreeFunctionMain"];
     check "name" ["NameHelper", "NameMain"];
-    check "unused_abstract" ["UnusedAbstractMain"]
+    check "unused_abstract" ["UnusedAbstractMain"];
+    check "library" ["LibraryMain"]
   end
 
 (* An abstract contract selected by name is rejected: it has no bytecode. *)

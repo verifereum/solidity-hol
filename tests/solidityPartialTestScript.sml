@@ -17,7 +17,8 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/external_function_limits.json",
-  "../testdata/frontend/expected/dropped_getters.json"
+  "../testdata/frontend/expected/dropped_getters.json",
+  "../testdata/frontend/expected/helper_contracts.json"
 ]
 
 val prepared = #prepared (solidityPrepareLib.prepare_artifact
@@ -103,27 +104,70 @@ val () =
       (case r of SOME m => m | NONE => "supported")) outcomes));
 
 (* The getters of public constants whose initializers fail are unsupported,
- * each with its own initializer's blockers, and the rest is admitted
- * (testdata/frontend/dropped_getters.sol). *)
+ * each with the blockers at nodes of its own initializer, and the rest is
+ * admitted (testdata/frontend/dropped_getters.sol). *)
 val () =
   let
+    val path = "../testdata/frontend/expected/dropped_getters.json"
+    val source = "testdata/frontend/dropped_getters.sol"
     val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
-      {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
-       source = "testdata/frontend/dropped_getters.sol"}))
+      {root = "..", path = path, source = source}))
     fun reasons name =
       map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
-    fun lines m = String.tokens (fn c => c = #"\n") m
+    (* the node ids of a constant's declaration in the artifact's AST *)
+    fun ids (JSON.OBJECT fields) =
+          List.concat (map (fn ("id", JSON.INT i) => [IntInf.toInt i]
+                             | (_, v) => ids v) fields)
+      | ids (JSON.ARRAY vs) = List.concat (map ids vs)
+      | ids _ = []
+    fun declaration name (v as JSON.OBJECT fields) =
+          if List.exists (fn ("nodeType", JSON.STRING "VariableDeclaration") => true
+                           | _ => false) fields
+             andalso List.exists (fn ("name", JSON.STRING n) => n = name | _ => false) fields
+          then SOME v
+          else List.foldl (fn ((_, w), NONE) => declaration name w | (_, found) => found)
+                 NONE fields
+      | declaration name (JSON.ARRAY vs) =
+          List.foldl (fn (w, NONE) => declaration name w | (_, found) => found) NONE vs
+      | declaration _ _ = NONE
+    val ast = JSONUtil.get (JSONParser.parseFile path,
+                [JSONUtil.SEL "output", JSONUtil.SEL "sources", JSONUtil.SEL source,
+                 JSONUtil.SEL "ast"])
+    fun own name m =
+      let val within = ids (valOf (declaration name ast)) in
+        elaboration_failure (SOME m) andalso
+        List.all (fn l => case Int.fromString l of
+                            SOME i => mem i within
+                          | NONE => false)
+          (String.tokens (fn c => c = #"\n") m)
+      end
   in
     case (reasons "HALF", reasons "THIRD", reasons "add") of
       ([SOME h], [SOME t], [NONE]) =>
-        if elaboration_failure (SOME h) andalso elaboration_failure (SOME t) andalso
-           not (List.exists (fn l => mem l (lines t)) (lines h))
-        then ()
+        if own "HALF" h andalso own "THIRD" t then ()
         else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
     | _ => raise Fail ("dropped getters: unexpected outcomes " ^
              String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
                (case reason of SOME m => m | NONE => "supported")) dropped))
   end;
+
+(* A unit whose helper contract a concrete contract embeds, selected without a
+ * contract name, prepares with every function and its creation supported
+ * (testdata/frontend/helper_*.sol). *)
+val () =
+  List.app (fn name =>
+    let
+      val {functions, creation, ...} = #prepared (solidityPrepareLib.prepare_artifact
+        {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
+         source = "testdata/frontend/helper_" ^ name ^ ".sol"})
+    in
+      if List.all (fn {reason, ...} => reason = NONE) functions andalso null creation
+      then ()
+      else raise Fail ("helper_" ^ name ^ ": not admitted: " ^
+             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+               (case reason of SOME m => m | NONE => "supported")) functions @ creation))
+    end)
+    ["creation_code", "runtime_code", "free_function", "unused_abstract", "library"];
 
 Definition partial_program_def:
   partial_program = ^(#program prepared)

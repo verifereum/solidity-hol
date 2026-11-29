@@ -2846,9 +2846,9 @@ fun import_unit units v contracts selected = within v (fn v =>
                 declared))
     (* Without a selected contract, the unit's contracts are those of the file
      * no concrete contract of the file inherits and whose code no other
-     * concrete contract of it embeds (solc's contractDependencies: new, also
-     * in the free functions it calls, creationCode and runtimeCode, and those
-     * of its bases). *)
+     * concrete contract of it (not a library or interface) embeds (solc's
+     * contractDependencies: new, also in the free functions it calls,
+     * creationCode and runtimeCode, and those of its bases). *)
     val defined = List.filter (fn m => node_type m = "ContractDefinition") members
     val inherited =
       List.concat
@@ -2862,7 +2862,8 @@ fun import_unit units v contracts selected = within v (fn v =>
       List.concat
         (map (fn c => List.filter (fn i => i <> int_field c "id")
                         (JSONUtil.arrayMap JSONUtil.asIntInf (field c "contractDependencies")))
-           (List.filter (fn c => not (bool_field c "abstract")) defined))
+           (List.filter (fn c => string_field c "contractKind" = "contract" andalso
+                                 not (bool_field c "abstract")) defined))
     val () =
       case selected of
         NONE => ()

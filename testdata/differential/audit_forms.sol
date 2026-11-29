@@ -25,8 +25,16 @@ contract Made {
     }
 }
 
+function makeMade(uint256 m) returns (Made) {
+    return new Made(m);
+}
+
 abstract contract FormsBase {
     uint256 public baseValue = 7;
+
+    function madeCode() internal pure returns (bytes memory) {
+        return type(Made).creationCode;
+    }
 
     function g() internal pure virtual returns (uint256) {
         return 10;
@@ -51,6 +59,14 @@ contract AuditForms is FormsBase, Target {
         return x * 2;
     }
 
+    function h(uint256 x) external pure returns (uint256) {
+        return x;
+    }
+
+    function first(uint256 a, function (uint256) external returns (uint256)) internal pure returns (uint256) {
+        return a;
+    }
+
     function maxValue() external pure returns (uint256) {
         return (type(uint8)).max;
     }
@@ -67,9 +83,14 @@ contract AuditForms is FormsBase, Target {
         return (PubMath).twice(x);
     }
 
-    function send(address payable a, bytes calldata data) external payable returns (bool) {
-        (bool ok, ) = (a.call){value: msg.value}(data);
-        return ok;
+    function echoValue(uint256 x) external payable returns (uint256) {
+        return x * 1000 + msg.value;
+    }
+
+    function send(uint256 x) external payable returns (uint256) {
+        (bool ok, bytes memory ret) = (address(this).call){value: msg.value}(abi.encodeCall(this.echoValue, (x)));
+        require(ok);
+        return abi.decode(ret, (uint256));
     }
 
     function bases() external view returns (uint256, uint256, uint256) {
@@ -105,5 +126,22 @@ contract AuditForms is FormsBase, Target {
 
     function encodeField(uint256 x) external view returns (bytes memory) {
         return abi.encodeCall(hook.f, (x));
+    }
+
+    function encodeOrder(uint256 x) external view returns (bytes memory) {
+        function (uint256) external returns (uint256) f = this.g;
+        return abi.encodeCall(f, (first(x, f = this.h)));
+    }
+
+    function creationCodeHash() external pure returns (bytes32) {
+        return keccak256(madeCode());
+    }
+
+    function runtimeCodeLength() external pure returns (uint256) {
+        return type(Made).runtimeCode.length;
+    }
+
+    function makeFree(uint256 m) external returns (uint256) {
+        return makeMade(m).n();
     }
 }
