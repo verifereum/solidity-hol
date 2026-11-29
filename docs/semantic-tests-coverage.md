@@ -17,9 +17,9 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 | outcome | tests |
 | --- | ---: |
-| admitted | 1465 |
-| partially-admitted | 51 |
-| elaboration-rejected | 54 |
+| admitted | 1546 |
+| partially-admitted | 22 |
+| elaboration-rejected | 2 |
 | import-rejected | 0 |
 | compile-failure | 0 |
 | malformed-input | 0 |
@@ -30,53 +30,35 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 ## Functions of admitted units
 
-The 1516 admitted and partially admitted tests have 3832 functions that calls reach, library functions included; 3764 are supported and 68 unsupported, for these reasons (a function can have several):
+The 1568 admitted and partially admitted tests have 4017 functions that calls reach, library functions included; 3984 are supported and 33 unsupported, for these reasons (a function can have several):
 
 | reason | functions |
 | --- | ---: |
-| unsupported identifier | 14 |
-| unsupported callee | 6 |
 | unsupported tuple type | 6 |
 | IndexAccess: expected ElementaryTypeNameExpression | 5 |
-| identifier is not a state variable | 5 |
-| Identifier: built-in super is not supported | 5 |
-| FunctionCall: abi.encodeCall of an unnamed function | 4 |
-| calls an unsupported function | 4 |
 | .length of this expression | 4 |
 | unsupported expression as a storage location | 4 |
-| array member as a value | 2 |
+| unsupported identifier | 4 |
+| unsupported callee | 2 |
 | MemberAccess: unsupported built-in member send | 2 |
-| NewExpression: unsupported expression NewExpression | 2 |
 | unsupported external call | 2 |
+| call of an unsupported function | 2 |
 | unsupported calldata slice type | 2 |
 | unsupported new expression | 2 |
 | unsupported declaration | 2 |
 | MemberAccess: try on a library call is not supported | 2 |
-| MemberAccess: unsupported built-in member wrap | 2 |
-| MemberAccess: unsupported built-in member unwrap | 2 |
 | unsupported operator type | 1 |
-| call of an unsupported function | 1 |
-| MemberAccess: unsupported built-in member transfer | 1 |
-| FunctionCallOptions: unsupported call options | 1 |
 | FunctionCallOptions: unsupported expression FunctionCallOptions | 1 |
 | static call of an unsupported function | 1 |
-| NewExpression: unsupported call options | 1 |
 | InlineAssembly: YulFunctionDefinition: unsupported statement YulFunctionDefinition | 1 |
 | unsupported conditional type | 1 |
-| assignment to this target | 1 |
-| MemberAccess: unsupported built-in member encodeWithSignature | 1 |
-| MemberAccess: unsupported built-in member encode | 1 |
-| MemberAccess: unsupported built-in member encodePacked | 1 |
-| MemberAccess: unsupported built-in member decode | 1 |
-| MemberAccess: unsupported built-in member encodeWithSelector | 1 |
-| unsupported struct constructor | 1 |
+| modifier arguments that assign cannot use a return variable | 1 |
 | unsupported inline array | 1 |
-| IndexAccess: array type expressions are not supported | 1 |
+| unsupported struct constructor | 1 |
 | delete of this type or location | 1 |
 | MemberAccess: an attached function is supported only as a callee | 1 |
 | string literal conversion | 1 |
 | index access on this type | 1 |
-| ElementaryTypeNameExpression: unsupported expression ElementaryTypeNameExpression | 1 |
 
 ## Features blocking rejected tests
 
@@ -84,8 +66,7 @@ The 1516 admitted and partially admitted tests have 3832 functions that calls re
 
 | feature | tests | only blocker |
 | --- | ---: | ---: |
-| no contract | 36 | 36 |
-| more than one contract | 17 | 17 |
+| no contract | 1 | 1 |
 | storage copy of this type | 1 | 0 |
 | unsupported declaration | 1 | 0 |
 | unsupported parameter or return type | 1 | 0 |
@@ -96,11 +77,10 @@ Supporting the features in this order admits the most rejected tests at each ste
 
 | step | feature | admitted |
 | ---: | --- | ---: |
-| 1 | no contract | 36 |
-| 2 | more than one contract | 53 |
-| 3 | storage copy of this type | 53 |
-| 4 | unsupported declaration | 53 |
-| 5 | unsupported parameter or return type | 54 |
+| 1 | no contract | 1 |
+| 2 | storage copy of this type | 1 |
+| 3 | unsupported declaration | 1 |
+| 4 | unsupported parameter or return type | 2 |
 
 ## Skipped and compile failures
 
@@ -136,6 +116,9 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `abicoder/abi_decode_trivial.sol`
 - `abicoder/abi_encode.sol`
 - `abicoder/abi_encode_call.sol`
+- `abicoder/abi_encode_call_declaration_v2.sol`
+- `abicoder/abi_encode_call_is_consistent_v2.sol`
+- `abicoder/abi_encode_call_memory_v2.sol`
 - `abicoder/abi_encode_call_special_args_v2.sol`
 - `abicoder/abi_encode_call_uint_bytes.sol`
 - `abicoder/abi_encode_call_v2.sol`
@@ -146,6 +129,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `abicoder/abi_encode_rational.sol`
 - `abicoder/abi_encode_storage_array_v2.sol`
 - `abicoder/abi_encode_v2.sol`
+- `abicoder/abi_encode_v2_in_function_inherited_in_v1_contract.sol`
 - `abicoder/abi_encode_v2_in_modifier_used_in_v1_contract.sol`
 - `abicoder/abi_encode_with_selector_v1.sol`
 - `abicoder/abi_encode_with_selector_v2.sol`
@@ -430,12 +414,14 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `array/pop/array_pop.sol`
 - `array/pop/array_pop_array_transition.sol`
 - `array/pop/array_pop_empty_exception.sol`
+- `array/pop/array_pop_isolated.sol`
 - `array/pop/array_pop_storage_empty.sol`
 - `array/pop/array_pop_uint16_transition.sol`
 - `array/pop/array_pop_uint24_transition.sol`
 - `array/pop/byte_array_pop.sol`
 - `array/pop/byte_array_pop_copy_long.sol`
 - `array/pop/byte_array_pop_empty_exception.sol`
+- `array/pop/byte_array_pop_isolated.sol`
 - `array/pop/byte_array_pop_long_storage_empty.sol`
 - `array/pop/byte_array_pop_long_storage_empty_garbage_ref.sol`
 - `array/pop/byte_array_pop_masking_long.sol`
@@ -524,6 +510,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `constantEvaluator/rounding.sol`
 - `constants/asm_address_constant_regression.sol`
 - `constants/asm_constant_file_level.sol`
+- `constants/assign_type_info.sol`
 - `constants/constant_exponentiation_checked_unchecked.sol`
 - `constants/constant_public_getter_checked_unchecked.sol`
 - `constants/constant_read_checked_then_unchecked.sol`
@@ -534,13 +521,16 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `constants/constant_string_at_file_level.sol`
 - `constants/constant_unary_minus_checked_unchecked.sol`
 - `constants/constant_variables.sol`
+- `constants/constants_at_file_level_referencing.sol`
 - `constants/consteval_array_length.sol`
 - `constants/function_unreferenced.sol`
+- `constants/same_constants_different_files.sol`
 - `constants/simple_constant_variables_test.sol`
 - `constructor/arrays_in_constructors.sol`
 - `constructor/base_constructor_arguments.sol`
 - `constructor/bytes_in_constructors_packer.sol`
 - `constructor/bytes_in_constructors_unpacker.sol`
+- `constructor/callvalue_check.sol`
 - `constructor/constructor_arguments_external.sol`
 - `constructor/constructor_arguments_internal.sol`
 - `constructor/constructor_function_argument.sol`
@@ -567,10 +557,15 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `deployedCodeExclusion/bound_function.sol`
 - `deployedCodeExclusion/library_function.sol`
 - `deployedCodeExclusion/library_function_deployed.sol`
+- `deployedCodeExclusion/module_function.sol`
+- `deployedCodeExclusion/module_function_deployed.sol`
 - `deployedCodeExclusion/static_base_function.sol`
+- `deployedCodeExclusion/static_base_function_deployed.sol`
 - `deployedCodeExclusion/subassembly_deduplication.sol`
 - `deployedCodeExclusion/super_function.sol`
+- `deployedCodeExclusion/super_function_deployed.sol`
 - `deployedCodeExclusion/virtual_function.sol`
+- `deployedCodeExclusion/virtual_function_deployed.sol`
 - `ecrecover/ecrecover.sol`
 - `ecrecover/ecrecover_abiV2.sol`
 - `ecrecover/failing_ecrecover_invalid_input.sol`
@@ -589,8 +584,11 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `errors/error_in_library_and_interface.sol`
 - `errors/error_selector.sol`
 - `errors/error_static_calldata_uint_array_and_dynamic_array.sol`
+- `errors/error_throw_from_module_via_member_access.sol`
 - `errors/errors_by_parameter_type.sol`
 - `errors/named_parameters_shadowing_types.sol`
+- `errors/panic_via_import.sol`
+- `errors/require_custom_error_can_be_parenthesized.sol`
 - `errors/require_custom_error_constructor_side_effect.sol`
 - `errors/require_different_errors_same_parameters.sol`
 - `errors/require_error_condition_evaluated_only_once.sol`
@@ -616,6 +614,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `errors/simple.sol`
 - `errors/small_error_optimization.sol`
 - `errors/using_structs.sol`
+- `errors/via_contract_type.sol`
+- `errors/via_import.sol`
 - `errors/weird_name.sol`
 - `events/emit_three_identical_events.sol`
 - `events/emit_two_identical_events.sol`
@@ -634,6 +634,9 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `events/event_dynamic_nested_array_storage_v2.sol`
 - `events/event_emit.sol`
 - `events/event_emit_file_level.sol`
+- `events/event_emit_from_a_foreign_contract.sol`
+- `events/event_emit_from_a_foreign_contract_same_name.sol`
+- `events/event_emit_from_module_via_member_access.sol`
 - `events/event_emit_from_other_contract.sol`
 - `events/event_emit_interface_event_via_library.sol`
 - `events/event_emit_via_interface.sol`
@@ -646,6 +649,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `events/event_really_lots_of_data.sol`
 - `events/event_really_lots_of_data_from_storage.sol`
 - `events/event_really_really_lots_of_data_from_storage.sol`
+- `events/event_selector.sol`
 - `events/event_selector_file_level.sol`
 - `events/event_shadowing_file_level.sol`
 - `events/event_signature_in_library.sol`
@@ -675,10 +679,17 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `expressions/exp_operator_const_signed.sol`
 - `expressions/exp_zero_literal.sol`
 - `expressions/inc_dec_operators.sol`
+- `expressions/module_from_ternary_expression.sol`
 - `expressions/tuple_from_ternary_expression.sol`
 - `expressions/unary_too_long_literal.sol`
+- `expressions/uncalled_address_transfer_send.sol`
+- `externalContracts/base64.sol`
 - `externalContracts/deposit_contract.sol`
+- `externalContracts/prbmath_signed.sol`
+- `externalContracts/prbmath_unsigned.sol`
+- `externalContracts/ramanujan_pi.sol`
 - `externalContracts/snark.sol`
+- `externalContracts/strings.sol`
 - `externalSource/multiple_equals_signs.sol`
 - `externalSource/multiple_external_source.sol`
 - `externalSource/multisource.sol`
@@ -686,6 +697,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `externalSource/relative_imports.sol`
 - `externalSource/source.sol`
 - `externalSource/source_import.sol`
+- `externalSource/source_import_subdir.sol`
+- `externalSource/source_name_starting_with_dots.sol`
 - `externalSource/source_remapping.sol`
 - `fallback/call_forward_bytes.sol`
 - `fallback/falback_return.sol`
@@ -700,7 +713,10 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `fallback/short_data_calls_fallback.sol`
 - `freeFunctions/easy.sol`
 - `freeFunctions/free_namesake_contract_function.sol`
+- `freeFunctions/free_runtimecode.sol`
+- `freeFunctions/import.sol`
 - `freeFunctions/libraries_from_free.sol`
+- `freeFunctions/new_operator.sol`
 - `freeFunctions/overloads.sol`
 - `freeFunctions/recursion.sol`
 - `freeFunctions/storage_calldata_refs.sol`
@@ -743,6 +759,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionCall/external_call_value.sol`
 - `functionCall/external_function.sol`
 - `functionCall/external_public_override.sol`
+- `functionCall/failed_create.sol`
+- `functionCall/file_level_call_via_module.sol`
 - `functionCall/gas_and_value_basic.sol`
 - `functionCall/inheritance/base_base_overload.sol`
 - `functionCall/inheritance/base_overload.sol`
@@ -766,6 +784,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionCall/return_size_shorter_than_expected_evm_version_after_homestead.sol`
 - `functionCall/transaction_status.sol`
 - `functionCall/value_test.sol`
+- `functionSelector/function_selector_via_contract_name.sol`
 - `functionTypes/address_member.sol`
 - `functionTypes/call_to_zero_initialized_function_type_ir.sol`
 - `functionTypes/comparison_operator_for_external_function_cleans_dirty_bits.sol`
@@ -784,6 +803,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionTypes/same_function_in_construction_and_runtime.sol`
 - `functionTypes/same_function_in_construction_and_runtime_equality_check.sol`
 - `functionTypes/selector_1.sol`
+- `functionTypes/selector_2.sol`
 - `functionTypes/selector_assignment_expression.sol`
 - `functionTypes/selector_expression_side_effect.sol`
 - `functionTypes/selector_ternary.sol`
@@ -791,6 +811,9 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionTypes/store_function.sol`
 - `functionTypes/struct_with_external_function.sol`
 - `functionTypes/struct_with_functions.sol`
+- `functionTypes/ternary_contract_internal_function.sol`
+- `functionTypes/ternary_contract_library_internal_function.sol`
+- `functionTypes/ternary_contract_public_function.sol`
 - `functionTypes/uninitialized_internal_storage_function_call.sol`
 - `functionTypes/uninitialized_internal_storage_function_pointer_comparison.sol`
 - `functionTypes/uninitialized_internal_storage_function_pointer_slot_edges.sol`
@@ -847,6 +870,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `inheritance/inherited_function_calldata_memory_interface.sol`
 - `inheritance/inherited_function_from_a_library.sol`
 - `inheritance/inherited_function_named_parameters.sol`
+- `inheritance/inherited_function_through_dispatch.sol`
 - `inheritance/interface_inheritance_conversions.sol`
 - `inheritance/member_notation_ctor.sol`
 - `inheritance/overloaded_function_call_resolve_to_first.sol`
@@ -859,9 +883,11 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `inheritance/state_variables_init_order_2.sol`
 - `inheritance/state_variables_init_order_3.sol`
 - `inheritance/super_in_constructor.sol`
+- `inheritance/super_in_constructor_assignment.sol`
 - `inheritance/super_overload.sol`
 - `inheritance/transient_storage_state_variable.sol`
 - `inheritance/transient_storage_state_variable_abstract_contract.sol`
+- `inheritance/value_for_constructor.sol`
 - `inlineAssembly/blobhash.sol`
 - `inlineAssembly/blobhash_index_exceeding_blob_count.sol`
 - `inlineAssembly/calldata_array_assign_dynamic.sol`
@@ -1003,11 +1029,14 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `libraries/library_delegatecall_guard_view_needed.sol`
 - `libraries/library_delegatecall_guard_view_not_needed.sol`
 - `libraries/library_delegatecall_guard_view_staticcall.sol`
+- `libraries/library_enum_as_an_expression.sol`
 - `libraries/library_function_named_parameters.sol`
 - `libraries/library_function_selectors.sol`
 - `libraries/library_function_selectors_struct.sol`
 - `libraries/library_references_preserve.sol`
 - `libraries/library_staticcall_delegatecall.sol`
+- `libraries/library_stray_values.sol`
+- `libraries/library_struct_as_an_expression.sol`
 - `libraries/mapping_arguments_in_library.sol`
 - `libraries/mapping_returns_in_library_named.sol`
 - `libraries/payable_function_calls_library.sol`
@@ -1054,6 +1083,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `modifiers/function_modifier_multiple_times.sol`
 - `modifiers/function_modifier_multiple_times_local_vars.sol`
 - `modifiers/function_modifier_overriding.sol`
+- `modifiers/function_return_parameter.sol`
+- `modifiers/function_return_parameter_complex.sol`
 - `modifiers/modifer_recursive.sol`
 - `modifiers/modifier_in_constructor_ice.sol`
 - `modifiers/modifier_init_return.sol`
@@ -1062,13 +1093,21 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `modifiers/return_in_modifier.sol`
 - `modifiers/stacked_return_with_modifiers.sol`
 - `modifiers/transient_state_variable_value_type.sol`
+- `multiSource/circular_import.sol`
+- `multiSource/circular_import_2.sol`
+- `multiSource/circular_reimport.sol`
+- `multiSource/circular_reimport_2.sol`
+- `multiSource/free_different_interger_types.sol`
 - `multiSource/free_function_resolution_base_contract.sol`
 - `multiSource/free_function_resolution_override_virtual.sol`
 - `multiSource/free_function_resolution_override_virtual_super.sol`
 - `multiSource/free_function_resolution_override_virtual_transitive.sol`
 - `multiSource/free_function_transitive_import.sol`
 - `multiSource/import.sol`
+- `multiSource/import_overloaded_function.sol`
 - `multiSource/imported_free_function_via_alias.sol`
+- `multiSource/imported_free_function_via_alias_direct_call.sol`
+- `multiSource/reimport_imported_function.sol`
 - `operators/compound_assign.sol`
 - `operators/compound_assign_transient_storage.sol`
 - `operators/shifts/bitwise_shifting_constantinople.sol`
@@ -1159,6 +1198,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `smoke/multiline_comments.sol`
 - `smoke/structs.sol`
 - `specialFunctions/abi_encode_with_signature_from_string.sol`
+- `specialFunctions/abi_functions_member_access.sol`
 - `specialFunctions/keccak256_optimized.sol`
 - `state/blobhash.sol`
 - `state/block_basefee.sol`
@@ -1296,6 +1336,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `structs/event.sol`
 - `structs/function_type_copy.sol`
 - `structs/global.sol`
+- `structs/lone_struct_array_type.sol`
 - `structs/memory_struct_named_constructor.sol`
 - `structs/memory_structs_as_function_args.sol`
 - `structs/memory_structs_nested.sol`
@@ -1402,22 +1443,35 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `userDefinedValueType/erc20.sol`
 - `userDefinedValueType/fixedpoint.sol`
 - `userDefinedValueType/immutable_signed.sol`
+- `userDefinedValueType/in_parenthesis.sol`
 - `userDefinedValueType/mapping_key.sol`
 - `userDefinedValueType/memory_to_storage.sol`
+- `userDefinedValueType/multisource.sol`
+- `userDefinedValueType/multisource_module.sol`
 - `userDefinedValueType/ownable.sol`
 - `userDefinedValueType/parameter.sol`
 - `userDefinedValueType/simple.sol`
 - `userDefinedValueType/storage_layout.sol`
 - `userDefinedValueType/storage_layout_struct.sol`
 - `userDefinedValueType/storage_signed.sol`
+- `userDefinedValueType/wrap_unwrap.sol`
+- `userDefinedValueType/wrap_unwrap_via_contract_name.sol`
 - `userDefinedValueType/zero_cost_abstraction_comparison_elementary.sol`
 - `userDefinedValueType/zero_cost_abstraction_comparison_userdefined.sol`
 - `using/calldata_memory_copy.sol`
 - `using/free_function_braces.sol`
 - `using/free_function_multi.sol`
 - `using/free_functions_individual.sol`
+- `using/imported_functions.sol`
 - `using/library_functions_inside_contract.sol`
 - `using/library_on_interface.sol`
+- `using/library_through_module.sol`
+- `using/module_renamed.sol`
+- `using/recursive_import.sol`
+- `using/using_global_all_the_types.sol`
+- `using/using_global_for_global.sol`
+- `using/using_global_invisible.sol`
+- `using/using_global_library.sol`
 - `variables/delete_local.sol`
 - `variables/delete_locals.sol`
 - `variables/delete_transient_state_variable.sol`
@@ -1443,14 +1497,19 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `various/balance.sol`
 - `various/byte_optimization_bug.sol`
 - `various/code_access_content.sol`
+- `various/code_access_create.sol`
+- `various/code_access_padding.sol`
 - `various/code_access_runtime.sol`
 - `various/code_length.sol`
 - `various/code_length_contract_member.sol`
 - `various/codebalance_assembly.sol`
 - `various/codehash.sol`
 - `various/codehash_assembly.sol`
+- `various/contract_binary_dependencies.sol`
+- `various/crazy_elementary_typenames_on_stack.sol`
 - `various/create_calldata.sol`
 - `various/create_random.sol`
+- `various/cross_contract_types.sol`
 - `various/decayed_tuple.sol`
 - `various/destructuring_assignment.sol`
 - `various/different_call_type_transient.sol`
@@ -1485,6 +1544,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `various/store_bytes.sol`
 - `various/string_tuples.sol`
 - `various/super.sol`
+- `various/super_alone.sol`
+- `various/super_parentheses.sol`
 - `various/swap_in_storage_overwrite.sol`
 - `various/test_underscore_in_hex.sol`
 - `various/transient_storage_reentrancy_lock.sol`
@@ -1591,56 +1652,27 @@ Supporting the features in this order admits the most rejected tests at each ste
 
 ## Partially admitted
 
-- `abicoder/abi_encode_call_is_consistent_v2.sol`
-- `abicoder/abi_encode_call_memory_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_slicing_v2.sol`
-- `array/pop/array_pop_isolated.sol`
-- `array/pop/byte_array_pop_isolated.sol`
 - `constantEvaluator/negative_fractional_mod.sol`
-- `deployedCodeExclusion/static_base_function_deployed.sol`
-- `deployedCodeExclusion/super_function_deployed.sol`
-- `deployedCodeExclusion/virtual_function_deployed.sol`
-- `errors/require_custom_error_can_be_parenthesized.sol`
 - `events/event_indexed_string.sol`
-- `expressions/module_from_ternary_expression.sol`
-- `expressions/uncalled_address_transfer_send.sol`
 - `externalContracts/FixedFeeRegistrar.sol`
-- `functionCall/failed_create.sol`
 - `functionCall/send_zero_ether.sol`
 - `functionTypes/stack_height_check_on_adding_gas_variable_to_function.sol`
-- `functionTypes/ternary_contract_internal_function.sol`
-- `functionTypes/ternary_contract_library_internal_function.sol`
-- `functionTypes/ternary_contract_public_function.sol`
 - `inheritance/base_access_to_function_type_variables.sol`
-- `inheritance/inherited_function_through_dispatch.sol`
-- `inheritance/super_in_constructor_assignment.sol`
-- `inheritance/value_for_constructor.sol`
 - `inlineAssembly/inline_assembly_embedded_function_call.sol`
-- `libraries/library_enum_as_an_expression.sol`
 - `libraries/library_return_struct_with_mapping.sol`
-- `libraries/library_stray_values.sol`
-- `libraries/library_struct_as_an_expression.sol`
 - `libraries/mapping_returns_in_library.sol`
 - `libraries/using_library_mappings_return.sol`
 - `modifiers/function_modifier_return_reference.sol`
-- `modifiers/function_return_parameter.sol`
-- `modifiers/function_return_parameter_complex.sol`
-- `specialFunctions/abi_functions_member_access.sol`
 - `strings/concat/string_concat_different_types.sol`
 - `structs/array_of_recursive_struct.sol`
 - `structs/conversion/recursive_storage_memory.sol`
-- `structs/lone_struct_array_type.sol`
 - `structs/recursive_structs.sol`
 - `tryCatch/try_catch_library_call.sol`
 - `types/nested_tuples.sol`
 - `types/tuple_assign_multi_slot_grow.sol`
-- `userDefinedValueType/in_parenthesis.sol`
-- `userDefinedValueType/wrap_unwrap.sol`
 - `variables/mapping_local_compound_assignment.sol`
 - `variables/mapping_local_tuple_assignment.sol`
-- `various/crazy_elementary_typenames_on_stack.sol`
-- `various/super_alone.sol`
-- `various/super_parentheses.sol`
 - `viaYul/conversion/explicit_string_bytes_calldata_cast.sol`
 
 ## Source validation rejections
@@ -1649,105 +1681,6 @@ None.
 
 ## Elaborator rejections
 
-- `abicoder/abi_encode_call_declaration_v2.sol`
-  - 14: more than one contract
-  - 267: more than one contract
-- `abicoder/abi_encode_v2_in_function_inherited_in_v1_contract.sol`
-  - 29: more than one contract
-  - 46: more than one contract
-- `constants/assign_type_info.sol`
-  - 1: more than one contract
-  - 30: more than one contract
-- `constants/constants_at_file_level_referencing.sol`
-  - 15: no contract
-- `constants/same_constants_different_files.sol`
-  - 12: no contract
-- `constructor/callvalue_check.sol`
-  - 8: more than one contract
-  - 16: more than one contract
-  - 17: more than one contract
-  - 22: more than one contract
-  - 106: more than one contract
-- `deployedCodeExclusion/module_function.sol`
-  - 39: no contract
-- `deployedCodeExclusion/module_function_deployed.sol`
-  - 50: no contract
-- `errors/error_throw_from_module_via_member_access.sol`
-  - 5: no contract
-- `errors/panic_via_import.sol`
-  - 5: no contract
-- `errors/via_contract_type.sol`
-  - 10: more than one contract
-  - 41: more than one contract
-- `errors/via_import.sol`
-  - 5: no contract
-  - 7: no contract
-- `events/event_emit_from_a_foreign_contract.sol`
-  - 3: more than one contract
-  - 13: more than one contract
-- `events/event_emit_from_a_foreign_contract_same_name.sol`
-  - 5: more than one contract
-  - 24: more than one contract
-- `events/event_emit_from_module_via_member_access.sol`
-  - 9: no contract
-- `events/event_selector.sol`
-  - 17: more than one contract
-  - 185: more than one contract
-- `externalContracts/base64.sol`
-  - 51: no contract
-  - 280: no contract
-- `externalContracts/prbmath_signed.sol`
-  - 1510: no contract
-  - 2454: no contract
-- `externalContracts/prbmath_unsigned.sol`
-  - 1510: no contract
-  - 2013: no contract
-- `externalContracts/ramanujan_pi.sol`
-  - 1510: no contract
-  - 2454: no contract
-- `externalContracts/strings.sol`
-  - 1794: no contract
-- `externalSource/source_import_subdir.sol`
-  - 2: no contract
-  - 10: no contract
-- `externalSource/source_name_starting_with_dots.sol`
-  - 13: no contract
-- `freeFunctions/free_runtimecode.sol`
-  - 4: more than one contract
-  - 28: more than one contract
-- `freeFunctions/import.sol`
-  - 19: no contract
-- `freeFunctions/new_operator.sol`
-  - 4: more than one contract
-  - 28: more than one contract
-- `functionCall/file_level_call_via_module.sol`
-  - 22: no contract
-- `functionSelector/function_selector_via_contract_name.sol`
-  - 11: more than one contract
-  - 26: more than one contract
-  - 87: more than one contract
-- `functionTypes/selector_2.sol`
-  - 9: more than one contract
-  - 26: more than one contract
-- `multiSource/circular_import.sol`
-  - 11: no contract
-- `multiSource/circular_import_2.sol`
-  - 18: no contract
-- `multiSource/circular_reimport.sol`
-  - 18: no contract
-  - 37: no contract
-- `multiSource/circular_reimport_2.sol`
-  - 18: no contract
-  - 37: no contract
-- `multiSource/free_different_interger_types.sol`
-  - 21: no contract
-- `multiSource/import_overloaded_function.sol`
-  - 23: no contract
-- `multiSource/imported_free_function_via_alias_direct_call.sol`
-  - 9: no contract
-- `multiSource/reimport_imported_function.sol`
-  - 9: no contract
-  - 12: no contract
 - `structs/conversion/recursive_storage_memory_complex.sol`
   - 38: storage copy of this type
   - 77: storage copy of this type
@@ -1755,41 +1688,5 @@ None.
   - 188: unsupported parameter or return type
   - 237: unsupported parameter or return type
   - 246: unsupported declaration
-- `userDefinedValueType/multisource.sol`
-  - 5: no contract
-- `userDefinedValueType/multisource_module.sol`
-  - 3: no contract
-- `userDefinedValueType/wrap_unwrap_via_contract_name.sol`
-  - 3: more than one contract
-  - 64: more than one contract
-- `using/imported_functions.sol`
-  - 13: no contract
-- `using/library_through_module.sol`
-  - 26: no contract
-- `using/module_renamed.sol`
-  - 25: no contract
-  - 29: no contract
 - `using/private_library_function.sol`
   - 31: no contract
-- `using/recursive_import.sol`
-  - 57: no contract
-- `using/using_global_all_the_types.sol`
-  - 62: no contract
-- `using/using_global_for_global.sol`
-  - 27: no contract
-- `using/using_global_invisible.sol`
-  - 66: no contract
-- `using/using_global_library.sol`
-  - 48: no contract
-- `various/code_access_create.sol`
-  - 19: more than one contract
-  - 42: more than one contract
-- `various/code_access_padding.sol`
-  - 9: more than one contract
-  - 31: more than one contract
-- `various/contract_binary_dependencies.sol`
-  - 10: more than one contract
-  - 25: more than one contract
-- `various/cross_contract_types.sol`
-  - 6: more than one contract
-  - 29: more than one contract
