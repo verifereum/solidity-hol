@@ -52,17 +52,18 @@ local
   datatype outcome = Prepared of solidityPrepareLib.prepared
                    | Rejected of solidityPrepareLib.failure * string list
 
-  (* A source whose unit imports cleanly with no contract has nothing to
-   * deploy: its declarations are imported and checked through the units
-   * that use them, since every unit reads every source of the compilation. *)
-  fun declares_contract artifact source =
-    case solidityImportLib.import_contract_artifact_unit_blockers artifact source NONE of
-      (unit, []) =>
-        not (listSyntax.is_nil (#2 (valOf (List.find (fn (n, _) => n = "unit_contracts")
-                                             (#2 (TypeBase.dest_record unit))))))
-    | _ => true
-    handle solidityImportLib.ImportError _ => true
-         | solidityImportLib.MalformedInput _ => true
+  (* Whether a source's unit declares a contract, or why we can't tell. *)
+  datatype source_kind = Contract | NoContract | Blocked
+
+  fun source_kind artifact source =
+    let
+      val unit = solidityPrepareLib.import_unit artifact source
+      val contracts = #2 (valOf (List.find (fn (n, _) => n = "unit_contracts")
+                                   (#2 (TypeBase.dest_record unit))))
+    in
+      if listSyntax.is_nil contracts then NoContract else Contract
+    end
+    handle solidityPrepareLib.PreparationError _ => Blocked
 
   fun run_test test path =
     let
@@ -71,11 +72,17 @@ local
         (JSONUtil.lookupField artifact "output") "sources" of
           JSON.OBJECT sources => map fst sources
         | _ => raise Fail (path ^ ": expected output sources object")
-      (* A test is judged by its sources that declare a contract; with none,
-       * by all of them, which then reject as having no contract. *)
-      val sources = case List.filter (declares_contract artifact) all_sources of
-                      [] => all_sources
-                    | some => some
+      (* A source that imports cleanly with no contract has nothing to deploy:
+       * its declarations are imported and checked through the units that use
+       * them, since every unit reads every source of the compilation. When
+       * some source declares a contract, such sources are left out; otherwise
+       * all are judged, and the test rejects as having no contract. *)
+      val kinds = map (fn source => (source, source_kind artifact source)) all_sources
+      val sources =
+        if List.exists (fn (_, kind) => kind = Contract) kinds
+        then List.mapPartial (fn (source, kind) =>
+               if kind = NoContract then NONE else SOME source) kinds
+        else all_sources
       val outcomes = map (fn source =>
         Prepared (solidityPrepareLib.prepare_source artifact source)
         handle solidityPrepareLib.PreparationError (kind, message) =>
