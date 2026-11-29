@@ -184,6 +184,21 @@
       "final_storage": {
         "6": 123
       }
+    },
+    {
+      "name": "hole_over_call",
+      "function": "holeOverCall",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          4,
+          1
+        ]
+      },
+      "final_storage": {
+        "6": 1
+      }
     }
   ]
 }

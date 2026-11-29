@@ -109,6 +109,13 @@ contract TupleDestructuring {
         return (p, q, r);
     }
 
+    function holeOverCall() external returns (uint256, uint256, uint256) {
+        uint256 a;
+        uint256 b;
+        (a, , b) = (1, _pair(7), 4);
+        return (a, b, counter);
+    }
+
     function discardedOrder() external returns (uint256, uint256) {
         uint256 a;
         ((, a), ) = ((_digit(1), _digit(2)), _digit(3));
