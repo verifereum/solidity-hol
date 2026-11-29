@@ -170,6 +170,20 @@
           7
         ]
       }
+    },
+    {
+      "name": "discarded_order",
+      "function": "discardedOrder",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          123
+        ]
+      },
+      "final_storage": {
+        "6": 123
+      }
     }
   ]
 }

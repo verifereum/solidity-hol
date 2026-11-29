@@ -17,6 +17,11 @@ contract TupleDestructuring {
         return counter;
     }
 
+    function _digit(uint256 d) internal returns (uint256) {
+        counter = counter * 10 + d;
+        return d;
+    }
+
     function parenthesizedTuple() external pure returns (uint256, bool) {
         uint256 a;
         bool b;
@@ -102,5 +107,11 @@ contract TupleDestructuring {
         uint256 r;
         (p, (q, r)) = (x, ((x = 7), x));
         return (p, q, r);
+    }
+
+    function discardedOrder() external returns (uint256, uint256) {
+        uint256 a;
+        ((, a), ) = ((_digit(1), _digit(2)), _digit(3));
+        return (a, counter);
     }
 }
