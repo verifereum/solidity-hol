@@ -710,8 +710,6 @@ Definition tuple_destination_def:
     | _ => F
 End
 
-(* The destinations of a tuple, all receiving the values of one expression r
- * (a call), which cannot fill a nested tuple. *)
 (* The destination groups of a hole: none for each value of the right-hand
  * expression r, which a nested tuple's leaves each give one of, so the values
  * are evaluated and discarded. NONE: an empty component. *)
