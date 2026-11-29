@@ -1,0 +1,77 @@
+{
+  "name": "no_value_statements",
+  "source": "testdata/differential/no_value_statements.sol",
+  "contract": "NoValueStatements",
+  "artifact": "testdata/differential/expected/no_value_statements.json",
+  "cases": [
+    {
+      "name": "type_library_and_magic_names",
+      "function": "names",
+      "args": [],
+      "expect": {
+        "return": [
+          7
+        ]
+      }
+    },
+    {
+      "name": "super_name",
+      "function": "f",
+      "args": [],
+      "expect": {
+        "return": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "members_evaluate_their_base",
+      "function": "members",
+      "args": [],
+      "expect": {
+        "return": [
+          101
+        ]
+      },
+      "final_storage": {
+        "0": 1,
+        "2": 1,
+        "18569430475105882587588266137607568536673111973893317399460219858819262702947": 1
+      }
+    },
+    {
+      "name": "module_conditional_true",
+      "function": "moduleConditional",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          true
+        ]
+      }
+    },
+    {
+      "name": "module_conditional_false",
+      "function": "moduleConditional",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          false
+        ]
+      }
+    },
+    {
+      "name": "for_init_and_next",
+      "function": "loop",
+      "args": [],
+      "expect": {
+        "return": [
+          3
+        ]
+      }
+    }
+  ]
+}

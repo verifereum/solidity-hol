@@ -1851,13 +1851,57 @@ fun inline_assembly v =
     | _ => fail (String.concatWith "\n" failures)
   end
 
+(* An expression with no runtime value: a contract, library, module, magic,
+ * super or type name, or a function of a kind other than internal or
+ * external (a built-in member such as abi.encode, a.pop or U.wrap, or a
+ * library function called by delegatecall). *)
+fun has_no_value v =
+  let val t = raw_type_id v in
+    denotes_no_value v orelse
+    (String.isPrefix "t_function_" t andalso
+     not (String.isPrefix "t_function_internal_" t) andalso
+     not (String.isPrefix "t_function_external_" t))
+  end
+
+(* The expression of an expression statement. One with no value evaluates
+ * only the values it is made of, as solc lowers it: a member its base, an
+ * array type its base, ?: its condition and branches. A name evaluates
+ * nothing: it becomes the literal false at the name's own node, which is not
+ * imported otherwise. *)
+fun statement_expr v =
+  if not (has_no_value (unparenthesized v)) then expr v
+  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
+    case node_type w of
+      "Identifier" =>
+        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+    | "ElementaryTypeNameExpression" =>
+        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+    | "IndexAccess" =>
+        (require w (case optional_field w "indexExpression" of
+                      NONE => true
+                    | SOME i => String.isPrefix "t_rational_" (raw_type_id i))
+           "array type with a length that is not a constant";
+         statement_expr (field w "baseExpression"))
+    | "MemberAccess" =>
+        let val base = statement_expr (field w "expression") in
+          require w (not (is_attached w andalso
+                          isSome (optional_field w "referencedDeclaration")))
+            "an attached function is supported only as a callee";
+          base
+        end
+    | "Conditional" =>
+        con "SrcConditional"
+          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
+           statement_expr (field w "falseExpression"), mk_str "t_bool"]
+    | _ => expr w)) (unparenthesized v)
+
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of
     "Block" => con "SrcBlock" [info v, stmts (field v "statements")]
   | "UncheckedBlock" =>
       con "SrcUncheckedBlock" [info v, stmts (field v "statements")]
   | "ExpressionStatement" =>
-      con "SrcExpressionStatement" [info v, expr (field v "expression")]
+      con "SrcExpressionStatement" [info v, statement_expr (field v "expression")]
   | "VariableDeclarationStatement" =>
       con "SrcVariableDeclarationStatement"
         [info v,
