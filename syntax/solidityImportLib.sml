@@ -2129,15 +2129,22 @@ fun super_members (v as JSON.OBJECT fields) =
   | super_members (JSON.ARRAY vs) = List.concat (map super_members vs)
   | super_members _ = []
 
-(* The base functions Base.f names, called or as a value; Base.f.selector
- * names none. *)
+(* The base functions Base.f names, called or as a value. A declared
+ * selector (Base.f.selector) names none and evaluates only its receiver, as
+ * in declaration_references. *)
 fun static_references (v as JSON.OBJECT fields) =
-      if not (JSONUtil.testField "nodeType"
-                (fn JSON.STRING s => s = "MemberAccess" | _ => false) v)
-      then List.concat (map (static_references o #2) fields)
-      else if string_field v "memberName" = "selector" then []
+      if is_selector v then
+        let val base = field v "expression" in
+          if has_dynamic_selector base then static_references base
+          else case selector_receiver base of
+                 SOME receiver => static_references receiver
+               | NONE => []
+        end
       else
-        (if is_base_member v then [int_field v "referencedDeclaration"] else []) @
+        (if JSONUtil.testField "nodeType"
+              (fn JSON.STRING s => s = "MemberAccess" | _ => false) v andalso
+            is_base_member v
+         then [int_field v "referencedDeclaration"] else []) @
         List.concat (map (static_references o #2) fields)
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []

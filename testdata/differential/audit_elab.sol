@@ -5,6 +5,18 @@ abstract contract ElabBase {
     function g() internal pure virtual returns (uint256) {
         return 1;
     }
+
+    function only() internal pure virtual returns (uint256) {
+        return 3;
+    }
+
+    function ext(uint256 x) external pure returns (uint256) {
+        return x + 1;
+    }
+
+    function pick() internal view virtual returns (function (uint256) external pure returns (uint256)) {
+        return this.ext;
+    }
 }
 
 contract AuditElab is ElabBase {
@@ -31,6 +43,18 @@ contract AuditElab is ElabBase {
 
     function g() internal pure override returns (uint256) {
         return 2;
+    }
+
+    function only() internal pure override returns (uint256) {
+        return 4;
+    }
+
+    function other(uint256 x) external pure returns (uint256) {
+        return x;
+    }
+
+    function pick() internal view override returns (function (uint256) external pure returns (uint256)) {
+        return this.other;
     }
 
     function get() internal view returns (uint256[] storage) {
@@ -73,5 +97,14 @@ contract AuditElab is ElabBase {
         function() internal pure returns (uint256) sp = super.g;
         function() internal pure returns (uint256) own = g;
         return (b(), sp(), own());
+    }
+
+    function baseValueOnly() external pure returns (uint256) {
+        function() internal pure returns (uint256) b = ElabBase.only;
+        return b();
+    }
+
+    function baseSelector() external view returns (bytes4) {
+        return ElabBase.pick().selector;
     }
 }

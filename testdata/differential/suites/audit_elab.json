@@ -78,6 +78,26 @@
           2
         ]
       }
+    },
+    {
+      "name": "base_function_value_alone",
+      "function": "baseValueOnly",
+      "args": [],
+      "expect": {
+        "return": [
+          3
+        ]
+      }
+    },
+    {
+      "name": "selector_of_base_call_result",
+      "function": "baseSelector",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x0be5edb6"
+        ]
+      }
     }
   ]
 }
