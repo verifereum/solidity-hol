@@ -954,14 +954,37 @@ Definition call_output_def:
     memory_write p (TAKE size data) (memory_touch p size st)
 End
 
+(* The ABI type a high-level call passes or returns a value as: a storage
+ * reference, which only a library (delegate) call takes or returns, as its
+ * slot word. *)
+Definition external_abi_type_def:
+  (external_abi_type (LocatedT StorageLoc _) = UintT 256) ∧
+  (external_abi_type ty = ty)
+End
+
+(* A decoded call result at its declared type: a storage return's slot word
+ * is the reference at that slot, offset zero, in the caller's own storage,
+ * where a library call runs. *)
+Definition call_result_value_def:
+  call_result_value self ty v =
+    case (ty, v) of
+      (LocatedT StorageLoc element, ScalarValue (IntegerValue i)) =>
+        ReferenceValue (StorageReference PersistentStorage self (n2w (Num i)) 0
+                          element (LayoutId 0))
+    | _ => v
+End
+
 (* The results a failed try call binds, never read: a memory result is the
- * zero slot. *)
+ * zero slot, a storage result the default storage reference. *)
 Definition default_call_results_def:
   (default_call_results [] = SOME []) ∧
   (default_call_results (ty :: rets) =
     case ((case ty of
              LocatedT MemoryLoc element =>
                SOME (ReferenceValue (MemoryReference 96 element))
+           | LocatedT StorageLoc element =>
+               SOME (ReferenceValue
+                 (StorageReference PersistentStorage 0w 0w 0 element (LayoutId 0)))
            | _ => OPTION_MAP ScalarValue (default_elementary ty)),
           default_call_results rets) of
       (SOME v, SOME vs) => SOME (v :: vs)
@@ -1080,7 +1103,8 @@ Definition call_external_mode_def:
                NONE =>
                  abrupt_result (InvalidCompletion "call outside the model") st gas
              | SOME r =>
-               let ret_types = abi_types env (LENGTH env.type_declarations) rets in
+               let words = MAP external_abi_type rets in
+               let ret_types = abi_types env (LENGTH env.type_declarations) words in
                let dynamic = EXISTS is_dynamic ret_types in
                let out = if dynamic then 0 else head_lengths ret_types 0 in
                let st3 = call_output p out r.call_return
@@ -1110,11 +1134,13 @@ Definition call_external_mode_def:
                  case finalize_allocation p size st5 of
                    INR c => abrupt_result c st5 gas
                  | INL st6 =>
-                 case decode_arguments env rets (FST (memory_read p size st6)) 0
+                 case decode_arguments env words (FST (memory_read p size st6)) 0
                         (FST (memory_load 64 st6)) of
                    INL rvs =>
-                     (case materialize_arguments env rets rvs st6 of
-                        INL (values, st7) =>
+                     (case materialize_arguments env words rvs st6 of
+                        INL (decoded, st7) =>
+                          let values = MAP2 (call_result_value st.frame.self_address)
+                                         rets decoded in
                           let result = if catching then
                                 TupleValue (ScalarValue (BoolValue T) :: values ++
                                   [ScalarValue (BytesValue [])])
@@ -2222,6 +2248,8 @@ End
  *)
 
 val () = cv_auto_trans abi_encode_def;
+val () = cv_auto_trans external_abi_type_def;
+val () = cv_auto_trans call_result_value_def;
 val () = cv_auto_trans abi_encode_packed_def;
 val () = cv_auto_trans write_target_value_def;
 val () = cv_auto_trans write_target_def;

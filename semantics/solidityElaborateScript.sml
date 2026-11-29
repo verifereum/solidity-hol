@@ -1153,14 +1153,22 @@ Definition callee_failure_def:
     | _ => (id, "unsupported callee")
 End
 
+(* Whether a call's type annotation is the type of its returns. A lone
+ * storage return's annotation names the storage pointer, which the type
+ * decoder does not read for every type (a mapping), so it is matched. *)
+Definition call_type_ok_def:
+  call_type_ok rets tid ⇔
+    case rets of
+      [LocatedT StorageLoc ty] => source_type_matches (LocatedT StorageLoc ty) tid
+    | _ => decode_type_identifier tid = SOME (call_value_type rets)
+End
+
 Definition internal_call_ok_def:
   internal_call_ok (callee : src_function) rets args order tid ⇔
     LENGTH args = LENGTH callee.fn_parameters ∧
     argument_order_ok order (LENGTH args) ∧
     callee.fn_visibility ≠ ExternalVisibility ∧
-    case rets of
-      [LocatedT StorageLoc ty] => source_type_matches (LocatedT StorageLoc ty) tid
-    | _ => decode_type_identifier tid = SOME (call_value_type rets)
+    call_type_ok rets tid
 End
 
 (* An elaborated member access root that is a memory or calldata struct: its
@@ -1635,14 +1643,6 @@ Definition call_location_def:
     | INR bs => INR bs
 End
 
-(* An external call, caught or not, from its elaborated operands r: the
- * target, the call options in source order and the arguments. Value only for
- * a payable callee, as the compiler requires. *)
-Definition external_abi_type_def:
-  (external_abi_type (LocatedT StorageLoc _) = UintT 256) ∧
-  (external_abi_type ty = ty)
-End
-
 Definition external_operand_targets_def:
   external_operand_targets structs callee opts =
     case external_types structs callee.ext_signature of
@@ -1658,6 +1658,10 @@ Definition external_operand_order_def:
     GENLIST I prefix ++ MAP (λi. prefix + i) order
 End
 
+(* An external call, caught or not, from its elaborated operands r: the
+ * target, the call options in source order and the arguments. Value only for
+ * a payable callee, as the compiler requires. Only a library (delegate) call
+ * takes or returns storage references. *)
 Definition external_call_def:
   external_call catching ctx (info : node_info) callee opts operands order tid r =
     let shape =
@@ -1665,15 +1669,16 @@ Definition external_call_def:
          SOME (params, rets) =>
            if ¬MEM SaltOption opts ∧
               (MEM ValueOption opts ⇒ callee.ext_mutability = PayableMut) ∧
-              (callee.ext_kind = ExternalDelegateCall ⇒ ¬catching ∧ opts = []) ∧
+              (callee.ext_kind = ExternalDelegateCall ⇒ opts = []) ∧
               (callee.ext_bound ⇒ callee.ext_kind = ExternalDelegateCall ∧ params ≠ []) ∧
               LENGTH operands = LENGTH params + 1 + LENGTH opts ∧
               argument_order_ok order (LENGTH params) ∧
-              decode_type_identifier tid = SOME (call_value_type rets) ∧
+              call_type_ok rets tid ∧
               EVERY (λty. external_abi_type ty = ty ∨
-                          callee.ext_kind = ExternalDelegateCall) params ∧
+                          callee.ext_kind = ExternalDelegateCall ∧
+                          memory_binding_ok ctx.enums ctx.structs ty) (params ++ rets) ∧
               EVERY (abi_binding_ok ctx.enums ctx.structs)
-                (MAP external_abi_type params ++ rets)
+                (MAP external_abi_type (params ++ rets))
            then INL (MAP external_abi_type params, rets)
            else INR (info.node_id, "unsupported external call")
        | _ => INR (info.node_id, "unsupported external call")) in
@@ -3410,7 +3415,8 @@ Definition try_operation_def:
     case call of
       SrcExternalCall info callee opts operands order tid =>
         external_call T ctx info callee opts operands order tid
-          (elab_args ctx n info.node_id 0 (external_operand_order opts order)
+          (elab_args ctx n info.node_id (if callee.ext_bound then 2 else 0)
+             (external_operand_order opts order)
              (external_operand_targets ctx.structs callee opts) operands)
     | SrcCreate info callee opts operands order tid =>
         create_contract T ctx info callee opts operands order tid
@@ -4831,7 +4837,6 @@ val () = cv_auto_trans revert_shape_def;
 val () = cv_auto_trans revert_arguments_def;
 val () = cv_auto_trans checked_callee_def;
 val () = cv_auto_trans call_target_def;
-val () = cv_auto_trans external_abi_type_def;
 val () = cv_auto_trans external_operand_targets_def;
 val () = cv_auto_trans external_operand_order_def;
 val () = cv_auto_trans external_function_call_def;

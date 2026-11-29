@@ -92,6 +92,7 @@ Ancestors
   solidityDifferentialCorpus_interface_ids
   solidityDifferentialCorpus_keccak_literal_memory
   solidityDifferentialCorpus_library_calls
+  solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
   solidityDifferentialCorpus_literal_bytes
   solidityDifferentialCorpus_literal_storage
