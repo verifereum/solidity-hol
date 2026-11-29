@@ -2,8 +2,8 @@
 """Extract the solc AST node kinds and kind-valued attributes at SOLIDITY_PIN.
 
 Reads the pinned compiler's own sources (the JSON AST exporter, the AST
-classes, the token list and the Yul JSON converter) from a git checkout of
-solc and writes testdata/solc-ast-kinds.json, which
+classes, the token list, the Yul JSON converter and, for the names the AST
+leaves as free strings, the type checker) from a git checkout of solc and writes testdata/solc-ast-kinds.json, which
 tests/test_import_coverage.py holds docs/import-coverage.md against.
 
     python3 tools/solc_ast_kinds.py --solc <solidity checkout>
@@ -25,6 +25,8 @@ ENUMS = "libsolidity/ast/ASTEnums.h"
 TOKENS = "liblangutil/Token.h"
 YUL = "libyul/AsmJsonConverter.cpp"
 YUL_OBJECT = "libyul/Object.cpp"
+# The names solc admits where the AST gives a free string.
+TYPE_CHECKER = "libsolidity/analysis/TypeChecker.cpp"
 
 
 def body(text, header):
@@ -90,7 +92,7 @@ def token_set(text, predicate):
 
 def extract(read):
     exporter, ast, enums, tokens = read(EXPORTER), read(AST), read(ENUMS), read(TOKENS)
-    yul, yul_object = read(YUL), read(YUL_OBJECT)
+    yul, yul_object, checker = read(YUL), read(YUL_OBJECT), read(TYPE_CHECKER)
     token_string = dict(token_list(tokens))
 
     node_kinds = set()
@@ -103,6 +105,9 @@ def extract(read):
         r"_kind == Token::(\w+)", body(ast, r"class FunctionDefinition\b[^;{]*\{"))]
     function_kinds += re.findall(r'"(freeFunction)"', body(exporter, r"visit\(FunctionDefinition const& _node\)"))
 
+    suffixes = re.search(r"std::set<std::string>\{([^}]*)\}\)\.count\(suffix\)", checker)
+    # The empty catch name, catch { ... } or catch (bytes memory ...), is written "".
+    catch_names = [n or '""' for n in re.findall(r'clause\.errorName\(\) == "(\w*)"', checker)]
     visibilities = returns(ast, "visibilityToString")
     state_mutabilities = returns(enums, "stateMutabilityToString")
     attributes = {
@@ -111,15 +116,20 @@ def extract(read):
         + token_set(tokens, "isCompareOp"),
         "ContractDefinition.contractKind": returns(exporter, "contractKind"),
         "FunctionCall.kind": returns(exporter, "functionCallKind"),
+        "FunctionCallOptions.names": re.findall(r'name == "(\w+)"', body(
+            checker, r"bool TypeChecker::visit\(FunctionCallOptions const& _functionCallOptions\)")),
         "FunctionDefinition.kind": function_kinds,
         "ElementaryTypeName.stateMutability": state_mutabilities,
         "FunctionDefinition.stateMutability": state_mutabilities,
         "FunctionDefinition.visibility": visibilities,
         "FunctionTypeName.visibility": visibilities,
+        "InlineAssembly.externalReferences.suffix":
+            re.findall(r'"(\w+)"', suffixes.group(1)) if suffixes else [],
         "Literal.kind": returns(exporter, "literalTokenKind"),
         "Literal.subdenomination": token_set(tokens, "isEtherSubdenomination")
         + token_set(tokens, "isTimeSubdenomination"),
         "ModifierInvocation.kind": assigned(exporter, r"visit\(ModifierInvocation const& _node\)", "kind"),
+        "TryCatchClause.errorName": catch_names,
         "UnaryOperation.operator": token_set(tokens, "isUnaryOp"),
         "VariableDeclaration.mutability": returns(ast, "mutabilityToString"),
         "VariableDeclaration.storageLocation": returns(exporter, "location"),
@@ -148,7 +158,7 @@ def main():
                               check=True, capture_output=True, text=True).stdout
 
     data = {"solc": pin,
-            "sources": [EXPORTER, AST, ENUMS, TOKENS, YUL, YUL_OBJECT],
+            "sources": [EXPORTER, AST, ENUMS, TOKENS, YUL, YUL_OBJECT, TYPE_CHECKER],
             **extract(read)}
     OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"{OUTPUT.relative_to(ROOT)}: {len(data['node_kinds'])} node kinds, "

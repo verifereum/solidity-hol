@@ -6,7 +6,8 @@
     "libsolidity/ast/ASTEnums.h",
     "liblangutil/Token.h",
     "libyul/AsmJsonConverter.cpp",
-    "libyul/Object.cpp"
+    "libyul/Object.cpp",
+    "libsolidity/analysis/TypeChecker.cpp"
   ],
   "node_kinds": [
     "ArrayTypeName",
@@ -136,6 +137,11 @@
       "structConstructorCall",
       "typeConversion"
     ],
+    "FunctionCallOptions.names": [
+      "gas",
+      "salt",
+      "value"
+    ],
     "FunctionDefinition.kind": [
       "constructor",
       "fallback",
@@ -167,6 +173,13 @@
       "private",
       "public"
     ],
+    "InlineAssembly.externalReferences.suffix": [
+      "address",
+      "length",
+      "offset",
+      "selector",
+      "slot"
+    ],
     "Literal.kind": [
       "bool",
       "hexString",
@@ -188,6 +201,11 @@
     "ModifierInvocation.kind": [
       "baseConstructorSpecifier",
       "modifierInvocation"
+    ],
+    "TryCatchClause.errorName": [
+      "\"\"",
+      "Error",
+      "Panic"
     ],
     "UnaryOperation.operator": [
       "!",

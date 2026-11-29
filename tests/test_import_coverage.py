@@ -64,20 +64,16 @@ def normal(s: str) -> str:
 
 @dataclass
 class Importer:
-    literals: set[str]  # every string literal, normalized
-    reasons: set[str]  # the literals that are reasons or parts of one
+    reasons: set[str]  # the reasons the importer raises, and their parts
 
 
 def importer_sources() -> Importer:
-    literals, reasons = set(), set()
+    reasons = set()
     for path in READERS:
         text = path.read_text(encoding="utf-8")
-        for s in sml_strings(text):
-            literals.add(normal(s))
-            # A message part has a word and a space; field names, node
-            # kinds and type identifiers have no space.
-            if " " in s and re.search("[a-z]", s):
-                reasons.add(normal(s))
+        # A message part has a word and a space; field names, node kinds
+        # and type identifiers have no space.
+        reasons.update(normal(s) for s in sml_strings(text) if " " in s and re.search("[a-z]", s))
         # decode v what table s raises "unsupported <what> <s>", for a what
         # that may be one word.
         for what in re.findall(r'\bdecode \w+ "([^"]*)"', text):
@@ -88,10 +84,8 @@ def importer_sources() -> Importer:
                              VALIDATOR.read_text(encoding="utf-8"), re.M | re.S)
     for name, body in definitions:
         if name != "rejected_unless_def":
-            for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body):
-                literals.add(tag)
-                reasons.add(tag)
-    return Importer(literals, reasons)
+            reasons.update(re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
+    return Importer(reasons)
 
 
 def expected_rows(kinds: dict) -> set[str | tuple[str, str]]:
@@ -141,34 +135,32 @@ def parse(doc: str) -> Table:
     return table
 
 
-def built_from(piece: str, literals: set[str]) -> bool:
-    """Whether piece is a sequence of literals, separated by spaces or not."""
+def split_uses(piece: str, reasons: set[str]) -> set[str]:
+    """The reasons used by some split of piece into reasons, spaces between
+    them optional; empty when piece has no such split."""
+    def steps(i: int) -> list[tuple[int, str | None]]:
+        return ([(i + 1, None)] if piece[i] == " " else []) + [
+            (i + len(r), r) for r in reasons if piece.startswith(r, i)]
+    n = len(piece)
     reached = {0}
-    for i in range(len(piece) + 1):
-        if i not in reached:
-            continue
-        if i == len(piece):
-            return True
-        if piece[i] == " ":
-            reached.add(i + 1)
-        reached.update(i + len(lit) for lit in literals if lit and piece.startswith(lit, i))
-    return False
+    for i in range(n):
+        if i in reached:
+            reached.update(j for j, _ in steps(i))
+    finishing = {n}
+    for i in reversed(range(n)):
+        if any(j in finishing for j, _ in steps(i)):
+            finishing.add(i)
+    if 0 not in finishing:
+        return set()
+    return {r for i in reached if i < n for j, r in steps(i) if r and j in finishing}
 
 
-def quoted(reason: str, quotes: list[str]) -> bool:
-    """Whether reason appears in a quote, not inside a longer word."""
-    left = r"(?<!\w)" if reason[0].isalnum() else ""
-    right = r"(?!\w)" if reason[-1].isalnum() else ""
-    pattern = re.compile(left + re.escape(reason) + right)
-    return any(pattern.search(q) for q in quotes)
-
-
-def from_importer(quote: str, importer: Importer) -> bool:
-    """Whether quote is built from importer literals and holds a reason."""
+def quote_uses(quote: str, importer: Importer) -> set[str]:
+    """The reasons quote is built from, each piece between …s split into
+    reasons; empty when a piece can't be split or there is no piece."""
     pieces = [p for p in map(normal, quote.split("…")) if p]
-    return bool(pieces) and all(built_from(p, importer.literals) for p in pieces) and any(
-        p in importer.reasons or any(" " in r and quoted(r, [p]) for r in importer.reasons)
-        for p in pieces)
+    uses = [split_uses(p, importer.reasons) for p in pieces]
+    return set().union(*uses) if uses and all(uses) else set()
 
 
 def group(key: str | tuple[str, str], kinds: dict) -> str:
@@ -197,10 +189,11 @@ def problems(doc: str, kinds: dict, pin: str, importer: Importer) -> list[str]:
         elif row.status != "imported" and not row.quotes:
             found.append(f"{row.key}: {row.status}, but quotes no reason")
     quotes = [q for row in table.rows for q in row.quotes] + table.untied
-    found += [f"importer reason not listed: {r!r}"
-              for r in sorted(importer.reasons) if not quoted(r, quotes)]
+    uses = {q: quote_uses(q, importer) for q in set(quotes)}
+    listed = set().union(*uses.values())
+    found += [f"importer reason not listed: {r!r}" for r in sorted(importer.reasons - listed)]
     found += [f"quoted reason not in the importer sources: {q!r}"
-              for q in sorted(set(quotes)) if not from_importer(q, importer)]
+              for q in sorted(uses) if not uses[q]]
     counts = {g: {status: 0 for status in STATUSES} for g in GROUPS}
     for row in table.rows:
         if row.status in STATUSES:
@@ -242,12 +235,12 @@ class ImportCoverageTests(unittest.TestCase):
 
     def test_unlisted_reason_fails(self) -> None:
         reason = "loops are not supported"
-        importer = Importer(self.importer.literals | {reason}, self.importer.reasons | {reason})
+        importer = Importer(self.importer.reasons | {reason})
         self.assertIn(f"importer reason not listed: {reason!r}", self.check(importer=importer))
 
     def test_reason_gone_from_importer_fails(self) -> None:
         reason = "array type expressions are not supported"
-        importer = Importer(self.importer.literals - {reason}, self.importer.reasons - {reason})
+        importer = Importer(self.importer.reasons - {reason})
         self.assertIn(f"quoted reason not in the importer sources: {reason!r}",
                       self.check(importer=importer))
 
@@ -255,8 +248,12 @@ class ImportCoverageTests(unittest.TestCase):
         doc = self.doc.replace("`unsupported visibility …`, ", "")
         self.assertIn("importer reason not listed: 'unsupported visibility'", self.check(doc))
 
-    def test_quote_without_an_importer_reason_fails(self) -> None:
-        for quote in ["ArrayTypeName", "…"]:
+    def test_reason_quoted_only_inside_a_longer_one_fails(self) -> None:
+        doc = self.doc.replace("`constant`", "`constants are not supported`")
+        self.assertIn("importer reason not listed: 'constant'", self.check(doc))
+
+    def test_quote_not_made_of_importer_reasons_fails(self) -> None:
+        for quote in ["ArrayTypeName", "…", "unsupported statement ForStatement"]:
             doc = self.doc.replace("| `Throw` | rejected | `", f"| `Throw` | rejected | `{quote}`, `")
             self.assertIn(f"quoted reason not in the importer sources: {quote!r}", self.check(doc))
 

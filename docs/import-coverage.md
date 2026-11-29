@@ -6,8 +6,10 @@ whether the importer (`syntax/solidityImportLib.sml`, `syntax/yulImportLib.sml`
 and the source check `valid_src_unit` in `syntax/solidityImportScript.sml`)
 reads it:
 
-- **imported**: the importer reads every node of this kind, or every node
-  with this value, without raising a reason of its own;
+- **imported**: the importer accepts every node of this kind, or every node
+  with this value, without raising a reason of its own; it reads most of
+  them, and the few it skips carry nothing the semantics needs, as their
+  notes say;
 - **partial**: it reads some and rejects others, with the reasons quoted;
 - **rejected**: it rejects every one, with the reasons quoted.
 
@@ -27,12 +29,14 @@ reads; `YulObject`, `YulCode` and `YulData` occur only in the latter.
 
 The node kinds and attribute values come from the solc sources at
 `SOLIDITY_PIN` (the AST JSON exporter, the Yul JSON converter, `Token.h`,
-`AST.h` and `ASTEnums.h`), extracted into
+`AST.h`, `ASTEnums.h` and, for the names the AST leaves as free strings,
+the type checker), extracted into
 [`testdata/solc-ast-kinds.json`](../testdata/solc-ast-kinds.json) by
 `tools/solc_ast_kinds.py`. `tests/test_import_coverage.py` fails when a node
 kind or value has no row, a row names none, a row's status disagrees with its
-quotes, a reason the importer sources can raise is quoted nowhere, a quote is
-not in those sources, or the summary is stale. After a repin, regenerate the
+quotes, a reason the importer sources can raise is quoted nowhere on its
+own, a quote is not made of reasons from those sources, or the summary is
+stale. After a repin, regenerate the
 list with
 
 ```sh
@@ -46,8 +50,8 @@ and update the rows the test reports.
 
 - Solidity node kinds: 23 imported, 34 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
-- attribute values: 82 imported, 7 partial, 7 rejected
-- importer reasons: 189
+- attribute values: 89 imported, 11 partial, 7 rejected
+- importer reasons: 188
 
 ## Solidity node kinds
 
@@ -85,7 +89,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
 | `Literal` | partial | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | |
 | `Mapping` | imported | | |
-| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no creation bytecode`, `no runtime bytecode`, `creation bytecode has unresolved links`, `runtime bytecode has unresolved links`, `empty creation bytecode`, `empty runtime bytecode`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `balance of a non-address`, `codehash of a non-address`, `unsupported built-in member code` | |
+| `MemberAccess` | partial | `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no creation bytecode`, `no runtime bytecode`, `creation bytecode has unresolved links`, `runtime bytecode has unresolved links`, `empty creation bytecode`, `empty runtime bytecode`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code` | `… of a non-address` is `balance` or `codehash` |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier parameter type` | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no creation bytecode`, `creation bytecode has unresolved links`, `empty creation bytecode`, `unsupported constructor mutability …` | read as a callee |
@@ -96,7 +100,7 @@ and update the rows the test reports.
 | `Return` | partial | `return without return parameters outside a modifier` | |
 | `RevertStatement` | partial | `unsupported error name`, `reverts only with errors declared in the compilation` | |
 | `SourceUnit` | partial | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source` | |
-| `StorageLayoutSpecifier` | partial | `storage layout` | not read: slots come from solc's storage layout output, which the source check compares |
+| `StorageLayoutSpecifier` | partial | `storage layout` | not read; solc's storage layout output, which follows it, is checked against the core's own layout |
 | `StructDefinition` | partial | `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct member`, `struct layout size`, `struct layout` | |
 | `StructuredDocumentation` | imported | | ignored |
 | `Throw` | rejected | `unsupported statement …` | not emitted by solc 0.8 |
@@ -131,7 +135,7 @@ and update the rows the test reports.
 | `YulIf` | imported | | |
 | `YulLeave` | imported | | |
 | `YulLiteral` | partial | `invalid boolean literal …`, `unsupported literal kind …`, `not a hex digit: …`, `empty hex literal …`, `not an integer: …`, `literal does not fit 256 bits: …`, `odd number of hex digits: …` | |
-| `YulObject` | partial | `expected exactly one subobject, the runtime object`, `the runtime object's code block is empty`, `duplicate object name` | IR objects only |
+| `YulObject` | partial | `expected exactly one subobject, the runtime object`, `the runtime object's code block is empty`, `duplicate object name`, `expected …` | IR objects only; `expected …` is `expected YulData`, for an object nested in the runtime object, as solc nests the contracts a contract creates |
 | `YulSwitch` | partial | `more than one default case` | |
 | `YulTypedName` | imported | | |
 | `YulVariableDeclaration` | imported | | |
@@ -182,6 +186,9 @@ and update the rows the test reports.
 | `FunctionCall.kind` `functionCall` | imported | | |
 | `FunctionCall.kind` `structConstructorCall` | imported | | |
 | `FunctionCall.kind` `typeConversion` | imported | | |
+| `FunctionCallOptions.names` `gas` | imported | | |
+| `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | read on contract creation, the only call solc admits it on |
+| `FunctionCallOptions.names` `value` | imported | | |
 | `FunctionDefinition.kind` `constructor` | imported | | |
 | `FunctionDefinition.kind` `fallback` | imported | | |
 | `FunctionDefinition.kind` `freeFunction` | imported | | |
@@ -199,6 +206,11 @@ and update the rows the test reports.
 | `FunctionTypeName.visibility` `internal` | imported | | |
 | `FunctionTypeName.visibility` `private` | rejected | `unsupported function type visibility` | not in the language |
 | `FunctionTypeName.visibility` `public` | rejected | `unsupported function type visibility` | not in the language |
+| `InlineAssembly.externalReferences.suffix` `address` | imported | | |
+| `InlineAssembly.externalReferences.suffix` `length` | imported | | |
+| `InlineAssembly.externalReferences.suffix` `offset` | imported | | |
+| `InlineAssembly.externalReferences.suffix` `selector` | imported | | |
+| `InlineAssembly.externalReferences.suffix` `slot` | imported | | |
 | `Literal.kind` `bool` | imported | | |
 | `Literal.kind` `hexString` | imported | | |
 | `Literal.kind` `number` | imported | | |
@@ -215,6 +227,9 @@ and update the rows the test reports.
 | `Literal.subdenomination` `years` | rejected | `unsupported literal subdenomination` | not in the language |
 | `ModifierInvocation.kind` `baseConstructorSpecifier` | imported | | read with the contract |
 | `ModifierInvocation.kind` `modifierInvocation` | imported | | |
+| `TryCatchClause.errorName` `""` | partial | `generic catch requires zero parameters or one bytes memory parameter` | `catch { … }` and `catch (bytes memory …)` |
+| `TryCatchClause.errorName` `Error` | partial | `Error catch requires one string memory parameter` | |
+| `TryCatchClause.errorName` `Panic` | partial | `Panic catch requires one uint256 parameter` | |
 | `UnaryOperation.operator` `!` | imported | | |
 | `UnaryOperation.operator` `++` | imported | | |
 | `UnaryOperation.operator` `-` | imported | | |
