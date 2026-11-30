@@ -118,8 +118,7 @@ val () =
       String.concatWith "; "
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
-(* A library call's lone storage return is admitted; several results that
- * include a mapping are not, with their own reason. *)
+(* A library call can return a mapping alone or among several results. *)
 val mapping_results = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
    source = "testdata/frontend/library_mapping_results.sol"});
@@ -128,9 +127,7 @@ val mapping_results_reasons =
 val () =
   case (Lib.assoc1 "loneMapping" mapping_results_reasons,
         Lib.assoc1 "mappingAmongResults" mapping_results_reasons) of
-    (SOME (_, NONE), SOME (_, SOME reason)) =>
-      if String.isSubstring "unsupported call result type" reason then ()
-      else raise Fail ("mapping among library results: " ^ reason)
+    (SOME (_, NONE), SOME (_, NONE)) => ()
   | _ =>
     raise Fail ("library mapping results differ: " ^
       String.concatWith "; "
