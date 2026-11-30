@@ -16,6 +16,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
+  "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
   "../testdata/frontend/expected/helper_contracts.json"
@@ -441,6 +442,33 @@ Theorem limits_compares_runs:
 Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
 QED
+
+(* These declarations reach layouts that the core does not represent. *)
+val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/binding_layout_limits.json",
+   source = "testdata/frontend/binding_layout_limits.sol"});
+
+val binding_limits_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
+
+fun binding_limit_reason name diagnostic =
+  List.exists (fn (n, reason) =>
+    n = name andalso
+    (case reason of SOME why => String.isSubstring diagnostic why | NONE => false))
+    binding_limits_outcomes;
+
+val () =
+  if binding_limit_reason "fixedArray" "unsupported new expression" andalso
+     binding_limit_reason "fixedStruct" "unsupported declaration" andalso
+     binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
+     binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
+     binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
+     binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
+     List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
+  then ()
+  else raise Fail ("unexpected binding_layout_limits outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) binding_limits_outcomes));
 
 (* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact

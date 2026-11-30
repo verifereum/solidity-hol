@@ -35,6 +35,7 @@ Ancestors
   solidityDifferentialCorpus_call_calldata
   solidityDifferentialCorpus_call_locations
   solidityDifferentialCorpus_call_options_values
+  solidityDifferentialCorpus_callable_type_shapes
   solidityDifferentialCorpus_calldata_arrays
   solidityDifferentialCorpus_calldata_bytes
   solidityDifferentialCorpus_calldata_fixed_dynamic

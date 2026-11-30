@@ -600,12 +600,11 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct or function adds a level to a delimited
- * type identifier. An array dimension, struct id, or function's final
- * delimiter closes that level. *)
+(* A compound type adds a level to a delimited identifier. An array
+ * dimension, struct id, or mapping or function delimiter closes it. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
@@ -776,6 +775,29 @@ Definition function_identifier_parts_def:
     | [] => NONE
 End
 
+Definition mapping_identifier_parts_def:
+  mapping_identifier_parts s =
+    case type_identifier_fields s of
+      f :: fs =>
+        if f ≠ "t_mapping" then NONE else
+        (case REVERSE fs of
+           [] :: cs =>
+             (case function_type_components (REVERSE cs) of
+                SOME [key; value] => SOME (key, value)
+              | _ => NONE)
+         | _ => NONE)
+    | [] => NONE
+End
+
+(* The compiler omits the storage location from mapping identifiers.
+ * A mapping used as a value is a storage reference. Container types
+ * still have unlocated components. *)
+Definition identifier_value_type_def:
+  (identifier_value_type (MappingT key value) =
+    LocatedT StorageLoc (MappingT key value)) ∧
+  (identifier_value_type ty = ty)
+End
+
 (* Each recursive step consumes a constructor and decodes its component
  * identifiers. The original identifier length bounds the nesting depth. *)
 Definition decode_identifier_fuel_def:
@@ -787,6 +809,15 @@ Definition decode_identifier_fuel_def:
          SOME (k, m, ps, rs) =>
            (case (decode_identifiers_fuel n ps, decode_identifiers_fuel n rs) of
               (SOME params, SOME rets) => SOME (FunctionT k m params rets)
+            | _ => NONE)
+       | NONE => NONE)
+    else if isPREFIX "t_mapping$_" s then
+      (case mapping_identifier_parts s of
+         SOME (key, value) =>
+           (case (decode_identifier_fuel n key, decode_identifier_fuel n value) of
+              (SOME k, SOME v) =>
+                let ty = case k of LocatedT MemoryLoc t => t | _ => k in
+                if mapping_key_type ty = k then SOME (MappingT ty v) else NONE
             | _ => NONE)
        | NONE => NONE)
     else if isPREFIX "t_array$_" s then
@@ -815,7 +846,7 @@ Definition decode_identifier_fuel_def:
   (decode_identifiers_fuel n [] = SOME []) ∧
   (decode_identifiers_fuel n (s :: ss) =
     case (decode_identifier_fuel n s, decode_identifiers_fuel n ss) of
-      (SOME ty, SOME tys) => SOME (ty :: tys)
+      (SOME ty, SOME tys) => SOME (identifier_value_type ty :: tys)
     | _ => NONE)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
@@ -827,7 +858,9 @@ End
 Definition decode_elementary_identifier_def:
   decode_elementary_identifier s =
     case decode_identifier_fuel (LENGTH s) s of
-      SOME ty => if valid_type_shape ty ∧ function_type_ok ty then SOME ty else NONE
+      SOME t =>
+        let ty = identifier_value_type t in
+        if valid_type_shape ty ∧ function_type_ok ty then SOME ty else NONE
     | NONE => NONE
 End
 
@@ -928,7 +961,7 @@ QED
 Theorem decode_elementary_identifier_valid:
   decode_elementary_identifier s = SOME ty ⇒ valid_type_shape ty
 Proof
-  rw[decode_elementary_identifier_def, AllCaseEqs()]
+  rw[decode_elementary_identifier_def, AllCaseEqs()] >> gvs[]
 QED
 
 Theorem function_type_identifier_valid[local]:

@@ -1,0 +1,32 @@
+{
+  "name": "callable_type_shapes",
+  "source": "testdata/differential/callable_type_shapes.sol",
+  "contract": "CallableTypeShapes",
+  "artifact": "testdata/differential/expected/callable_type_shapes.json",
+  "cases": [
+    {
+      "name": "initialize_fixed_point_immutables",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "return": []
+      }
+    },
+    {
+      "name": "call_through_mapping_signatures",
+      "function": "mappingCallbacks",
+      "args": [],
+      "expect": {
+        "return": [41]
+      }
+    },
+    {
+      "name": "compare_opaque_internal_functions",
+      "function": "opaqueValues",
+      "args": [],
+      "expect": {
+        "return": [true]
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract BindingLayoutLimits {
+    struct Pair {
+        ufixed64x10 price;
+        uint64 count;
+    }
+
+    function fixedArray() external pure returns (uint256) {
+        ufixed64x10[] memory a = new ufixed64x10[](3);
+        return a.length;
+    }
+
+    function fixedStruct() external pure returns (uint64) {
+        Pair memory p;
+        return p.count;
+    }
+
+    function length(ufixed64x10[] memory items) internal pure returns (uint256) {
+        return items.length;
+    }
+
+    function directFixedCall() external pure returns (uint256) {
+        return length(new ufixed64x10[](2));
+    }
+
+    function indirectFixedCall() external pure returns (uint256) {
+        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;
+        return f(new ufixed64x10[](2));
+    }
+
+    function calldataFunctions() internal pure returns (function() internal[] calldata a) {
+        assembly { a.offset := 0 a.length := 0 }
+    }
+
+    modifier needsCalldata(function() internal[] calldata a) {
+        require(a.length == 0);
+        _;
+    }
+
+    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}
+
+    function supported() external pure returns (uint256) { return 42; }
+}
