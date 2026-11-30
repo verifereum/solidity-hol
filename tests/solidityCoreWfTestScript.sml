@@ -439,7 +439,8 @@ Definition tried_call_def:
   tried_call kind value = [
     DefineStmt (AstId 82)
       (ProductType [SingleType BoolT; SingleType u256; RevertDataType])
-      (TryExternalCallOperation kind [1w; 2w; 3w; 4w] [u256] [u256]
+      (TryExternalCallOperation kind (ConstantAtom (BytesValue [1w; 2w; 3w; 4w]))
+         [u256] [u256]
          (ConstantAtom (AddressValue 0x5000w)) value NONE [BoundAtom (AstId 80)])]
 End
 

@@ -442,8 +442,7 @@ Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
 QED
 
-(* A function value can be called normally, while try/catch needs a named
- * external declaration. A rejected function leaves the other entries intact. *)
+(* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/external_function_limits.json",
    source = "testdata/frontend/external_function_limits.sol"});
@@ -455,9 +454,7 @@ val () =
   if List.length external_limits_outcomes = 3 andalso
      List.exists (fn item => item = ("readsStored", NONE)) external_limits_outcomes andalso
      List.exists (fn item => item = ("callsExternal", NONE)) external_limits_outcomes andalso
-     List.exists (fn ("catchesExternal", SOME why) =>
-                      String.isSubstring "try/catch through an external function value" why
-                   | _ => false) external_limits_outcomes
+     List.exists (fn item => item = ("catchesExternal", NONE)) external_limits_outcomes
   then ()
   else raise Fail ("unexpected external_function_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^

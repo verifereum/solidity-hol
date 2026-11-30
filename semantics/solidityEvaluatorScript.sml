@@ -974,19 +974,12 @@ Definition call_result_value_def:
     | _ => v
 End
 
-(* The results a failed try call binds, never read: a memory result is the
- * zero slot, a storage result the default storage reference. *)
+(* The results a failed try call binds, never read: each its type's default
+ * value. *)
 Definition default_call_results_def:
-  (default_call_results [] = SOME []) ∧
-  (default_call_results (ty :: rets) =
-    case ((case ty of
-             LocatedT MemoryLoc element =>
-               SOME (ReferenceValue (MemoryReference 96 element))
-           | LocatedT StorageLoc element =>
-               SOME (ReferenceValue
-                 (StorageReference PersistentStorage 0w 0w 0 element (LayoutId 0)))
-           | _ => OPTION_MAP ScalarValue (default_elementary ty)),
-          default_call_results rets) of
+  (default_call_results env [] = SOME []) ∧
+  (default_call_results env (ty :: rets) =
+    case (default_runtime_value env ty, default_call_results env rets) of
       (SOME v, SOME vs) => SOME (v :: vs)
     | _ => NONE)
 End
@@ -1067,13 +1060,17 @@ End
  * revert bytes become the return data.
  *)
 Definition call_external_mode_def:
-  call_external_mode catching env x ty kind selector params rets target value
+  call_external_mode catching env x ty kind sel params rets target value
                 g args (st : source_state) gas =
-    case (eval_atom st.scopes target, eval_atom st.scopes value,
-          callee_gas st.scopes g, eval_atoms st.scopes args) of
-      (SOME (ScalarValue (AddressValue callee)),
+    case (eval_atom st.scopes sel, eval_atom st.scopes target,
+          eval_atom st.scopes value, callee_gas st.scopes g,
+          eval_atoms st.scopes args) of
+      (SOME (ScalarValue (BytesValue selector)),
+       SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v)), SOME limit, SOME vs) =>
-        if rets = [] ∧ (lookup_account callee st.world.accounts).code = []
+        if LENGTH selector ≠ 4 then
+          abrupt_result (InvalidCompletion "bad external call selector") st gas
+        else if rets = [] ∧ (lookup_account callee st.world.accounts).code = []
         then abrupt_result (RevertCompletion []) st gas
         else
         let (p, st0) = memory_load 64 st in
@@ -1114,7 +1111,7 @@ Definition call_external_mode_def:
                    abrupt_result (RevertCompletion r.call_return)
                      (forward_revert r.call_return st3) gas
                  else
-                   (case default_call_results rets of
+                   (case default_call_results env rets of
                       NONE => abrupt_result (InvalidCompletion "bad try return types") st3 gas
                     | SOME defaults =>
                         let values = ScalarValue (BoolValue F) :: defaults in
@@ -1149,16 +1146,6 @@ Definition call_external_mode_def:
                       | INR c => abrupt_result c st6 gas)
                  | INR c => abrupt_result c st6 gas)
     | _ => abrupt_result (InvalidCompletion "bad call operands") st gas
-End
-
-Definition call_external_def:
-  call_external env x ty kind selector params rets target value g args st gas =
-    case eval_atom st.scopes selector of
-      SOME (ScalarValue (BytesValue bs)) =>
-        if LENGTH bs = 4 then
-          call_external_mode F env x ty kind bs params rets target value g args st gas
-        else abrupt_result (InvalidCompletion "bad external call selector") st gas
-    | _ => abrupt_result (InvalidCompletion "bad external call selector") st gas
 End
 
 (* The compiler's extract_returndata: no return data is the zero slot; other
@@ -1550,7 +1537,8 @@ Definition simple_stmt_def:
         pop_storage_array n env x ty a st gas
     | DefineStmt x ty (ExternalCallOperation kind selector params rets target
                          value g args) =>
-        call_external env x ty kind selector params rets target value g args st gas
+        call_external_mode F env x ty kind selector params rets target value g
+          args st gas
     | DefineStmt x ty (LowLevelCallOperation kind target value g data) =>
         call_low_level x ty kind target value g data st gas
     | DefineStmt x ty (CreateContractOperation code params value salt args) =>

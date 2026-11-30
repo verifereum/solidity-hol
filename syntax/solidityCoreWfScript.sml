@@ -674,6 +674,21 @@ Definition wf_abi_atom_def:
     | _ => wf_core_atom env ctx (SingleType ty) a
 End
 
+(* A high-level call, caught or not, passes ABI values; a view or pure callee
+ * is called statically, with no value. Returndata is decoded into the
+ * caller's memory, and a library (delegate) call's storage return is its
+ * slot word. *)
+Definition wf_external_call_def:
+  wf_external_call env ctx kind selector params rets target value gas args ⇔
+    wf_core_atom env ctx (SingleType (FixedBytesT 4)) selector ∧
+    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
+    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
+    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
+    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
+    wf_gas_atom env ctx gas ∧
+    LIST_REL (wf_abi_atom env ctx) params args
+End
+
 (* How a builtin takes an operand: converted to the value of a type
  * (ValueOperand), or read where it is, in any location, as the bytes it
  * encodes to (InPlaceOperand), as the compiler packs a precompile's input. *)
@@ -1216,29 +1231,13 @@ Definition wf_core_operation_def:
     case a of
       BoundAtom x => external_function_binding ctx x
     | ConstantAtom _ => F) ∧
-  (* High-level calls pass ABI values; a view or pure callee is called
-     statically, with no value. Returndata is decoded into the caller's
-     memory, and a library (delegate) call's storage return is its slot
-     word. *)
   (wf_core_operation env ctx annotation
      (ExternalCallOperation kind selector params rets target value gas args) ⇔
-    wf_core_atom env ctx (SingleType (FixedBytesT 4)) selector ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
-    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
-    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
-    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
-    wf_gas_atom env ctx gas ∧
-    LIST_REL (wf_abi_atom env ctx) params args ∧
+    wf_external_call env ctx kind selector params rets target value gas args ∧
     annotation = call_result_type rets) ∧
   (wf_core_operation env ctx annotation
      (TryExternalCallOperation kind selector params rets target value gas args) ⇔
-    LENGTH selector = 4 ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
-    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
-    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
-    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
-    wf_gas_atom env ctx gas ∧
-    LIST_REL (wf_abi_atom env ctx) params args ∧
+    wf_external_call env ctx kind selector params rets target value gas args ∧
     annotation = ProductType
       (MAP SingleType (BoolT :: rets) ++ [RevertDataType])) ∧
   (wf_core_operation env ctx annotation
@@ -1940,6 +1939,7 @@ val () = cv_auto_trans wf_abi_atom_def;
 val () = cv_auto_trans wf_builtin_operand_def;
 val () = cv_auto_trans catch_parameter_type_def;
 val () = cv_auto_trans wf_gas_atom_def;
+val () = cv_auto_trans wf_external_call_def;
 val () = cv_auto_trans (SPEC_ALL wf_core_operation_def);
 val () = cv_auto_trans emit_indexed_count_def;
 val () = cv_auto_trans assembly_unsupported_def;

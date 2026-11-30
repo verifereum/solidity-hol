@@ -1560,7 +1560,8 @@ End
 
 Definition short_try_def:
   short_try =
-    TryExternalCallOperation ExternalCall [1w; 2w; 3w; 4w] [] []
+    TryExternalCallOperation ExternalCall
+      (ConstantAtom (BytesValue [1w; 2w; 3w; 4w])) [] []
       (ConstantAtom (AddressValue 0x5004w)) (k 0) NONE []
 End
 
@@ -1728,7 +1729,8 @@ Definition rd_try_def:
     DefineStmt (AstId 134)
       (ProductType [SingleType BoolT; SingleType u256;
                     SingleType (LocatedT MemoryLoc BytesT)])
-      (TryExternalCallOperation ExternalCall [1w; 2w; 3w; 4w] [] [u256]
+      (TryExternalCallOperation ExternalCall
+         (ConstantAtom (BytesValue [1w; 2w; 3w; 4w])) [] [u256]
          (ConstantAtom (AddressValue 0x5001w)) (k 0) NONE [])
 End
 
