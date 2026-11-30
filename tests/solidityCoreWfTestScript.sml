@@ -804,10 +804,13 @@ Proof
 QED
 
 Theorem external_function_abi_checks_the_value:
-  let array = LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE) in
-  abi_type_ok struct_env (FunctionT ExternalFn NonpayableMut [array] []) ∧
-  ¬abi_type_ok struct_env array ∧
-  ¬declared_type_ok struct_env (FunctionT InternalFn NonpayableMut [array] [])
+  abi_type_ok struct_env
+    (FunctionT ExternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
+  ¬abi_type_ok struct_env (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)) ∧
+  ¬declared_type_ok struct_env
+    (FunctionT InternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] [])
 Proof
   EVAL_TAC
 QED
