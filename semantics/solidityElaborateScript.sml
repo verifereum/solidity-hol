@@ -1666,41 +1666,47 @@ End
 
 (* The compiler forms the receiver even when the member is discarded. An
  * internal member also registers its procedure for function-value dispatch. *)
+Definition attached_function_target_def:
+  attached_function_target ctx id target =
+    case target of
+      INL param =>
+        (case call_variable_type param of
+           SOME ty => INL (ty, NONE)
+         | NONE => INR [(id, "unsupported receiver type")])
+    | INR f =>
+        (case ALOOKUP ctx.functions f of
+           NONE => unknown_reference ctx id "unsupported identifier" f
+         | SOME callee =>
+             (case callee_types callee of
+                SOME (ty :: ts, rs) =>
+                  let fn_ty = internal_function_type callee (ty :: ts) rs in
+                  if callee.fn_visibility = ExternalVisibility ∨
+                     ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
+                    INR [(id, "unsupported function value")]
+                  else INL (ty, SOME (callee, fn_ty))
+              | _ => INR [(id, "unsupported function value")]))
+End
+
 Definition finish_attached_function_def:
   finish_attached_function ctx id target receiver =
     case receiver of
       INR bs => INR bs
     | INL ((ss, a, vt), n) =>
-        let discard = λsteps next.
-          INL ((ss ++ steps, ConstantAtom (BoolValue F), ElabTuple []), next) in
-        let convert = λty.
-          if memory_binding_ok ctx.enums ctx.structs ty then coerce n ty a vt
-          else INR "unsupported receiver type" in
-        case target of
-          INL param =>
-            (case call_variable_type param of
-               SOME ty =>
-                 (case convert ty of
-                    INL ((cs, _), n1) => discard cs n1
-                  | INR why => INR [(id, why)])
-             | NONE => INR [(id, "unsupported receiver type")])
-        | INR f =>
-            (case ALOOKUP ctx.functions f of
-               NONE => unknown_reference ctx id "unsupported identifier" f
-             | SOME callee =>
-                 (case callee_types callee of
-                    SOME (ty :: ts, rs) =>
-                      let fn_ty = internal_function_type callee (ty :: ts) rs in
-                      if callee.fn_visibility = ExternalVisibility ∨
-                         ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
-                        INR [(id, "unsupported function value")]
-                      else
-                        (case convert ty of
-                           INL ((cs, _), n1) =>
-                             let (fs, _) = bind_internal_function n1 callee fn_ty in
-                             discard (cs ++ fs) (n1 + 1)
-                         | INR why => INR [(id, why)])
-                  | _ => INR [(id, "unsupported function value")]))
+        case attached_function_target ctx id target of
+          INR bs => INR bs
+        | INL (ty, dispatch) =>
+            if ¬memory_binding_ok ctx.enums ctx.structs ty then
+              INR [(id, "unsupported receiver type")]
+            else
+              case coerce n ty a vt of
+                INR why => INR [(id, why)]
+              | INL ((cs, _), n1) =>
+                  let (fs, n2) = case dispatch of
+                    NONE => ([], n1)
+                  | SOME (callee, fn_ty) =>
+                      let (fs, _) = bind_internal_function n1 callee fn_ty in
+                      (fs, n1 + 1) in
+                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabTuple []), n2)
 End
 
 (* The storage a value points to, as a location: a copy of the reference,
@@ -4980,6 +4986,7 @@ val () = cv_auto_trans early_call_arguments_def;
 val () = cv_auto_trans bind_internal_function_def;
 val () = cv_auto_trans internal_function_type_def;
 val () = cv_auto_trans bind_call_def;
+val () = cv_auto_trans attached_function_target_def;
 val () = cv_auto_trans finish_attached_function_def;
 val () = cv_auto_trans call_location_def;
 val () = cv_auto_trans create_contract_def;

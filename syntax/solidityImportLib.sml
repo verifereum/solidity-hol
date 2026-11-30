@@ -1063,10 +1063,10 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             | NONE =>
               let
                 val id = JSONUtil.asIntInf declaration
-                val variable = contract_variable_member v id
+                val qualified_variable = contract_variable_member v id
                 val () = Option.app (fn d =>
                   require v (has_external_function_type d = has_external_function_type v)
-                    "contract variable function type annotation mismatch") variable
+                    "contract variable function type annotation mismatch") qualified_variable
               in
                 if is_external_member v then
                   con "SrcExternalFunction"
@@ -1091,7 +1091,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                         in sumSyntax.mk_inl (variable param, numSyntax.num) end
                       else sumSyntax.mk_inr (mk_num id, variable_ty)
                   in con "SrcAttachedFunction" [info v, receiver, target] end
-                else if is_library_member v orelse isSome variable then
+                else if is_library_member v orelse isSome qualified_variable then
                   con "SrcIdentifier"
                     [info v, mk_str (string_field v "memberName"), mk_num id, type_id v]
                 else
