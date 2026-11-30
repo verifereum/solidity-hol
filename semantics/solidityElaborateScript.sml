@@ -1162,13 +1162,15 @@ Definition direct_callee_def:
     | _ => NONE
 End
 
-(* Why a call whose callee is neither a function nor a function value is
- * rejected. *)
+(* A missing named target has a call-site diagnostic. A computed callee that
+ * failed already supplies its own blockers. *)
 Definition callee_failure_def:
-  callee_failure (id : num) callee =
+  callee_failure (id : num) callee prior =
     case callee of
-      SrcIdentifier finfo _ _ _ => (finfo.node_id, "call of an unsupported function")
-    | _ => (id, "unsupported callee")
+      SrcIdentifier finfo _ _ _ =>
+        (finfo.node_id, "call of an unsupported function") ::
+          (case prior of NONE => [] | SOME bs => bs)
+    | _ => case prior of NONE => [(id, "unsupported callee")] | SOME bs => bs
 End
 
 (* Whether a call's type annotation is the type of its returns. A lone
@@ -2372,10 +2374,10 @@ Definition elab_expr_def:
                                       BoundAtom (AstId n2), call_value rs), n2 + 1)
                             | INR bs => INR bs)
                        | NONE =>
-                           INR (callee_failure info.node_id callee ::
+                           INR (callee_failure info.node_id callee NONE ++
                                 blockers (operand_values (elab_arg_values ctx n args))))
                   | INR cbs =>
-                      INR (callee_failure info.node_id callee :: cbs ++
+                      INR (callee_failure info.node_id callee (SOME cbs) ++
                            blockers (operand_values (elab_arg_values ctx n args))))
     | SrcSuperCall info through_value _ args order _ =>
         (case call_target ctx expression of

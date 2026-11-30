@@ -30,7 +30,7 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
  * so Partial.twice, digestTwice and callsTwice call unsupported functions,
  * which their reasons name.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
- * Once Partial.twice is unsupported its super calls
+ * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
  * functions calls reach. The constant DIGITS and digits, which reads it,
  * elaborate through the shared fixed-byte indexed access;
@@ -76,6 +76,10 @@ val () =
      List.exists (fn r => r = NONE) (reasons "") andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
      length (reasons "digestTwice") = 1 andalso
+     (case reasons "computedCallee" of
+        [SOME m] => computed_receiver_failure (SOME m) andalso
+                    not (String.isSubstring "unsupported callee" m)
+      | _ => false) andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
      length (reasons "callsTwice") = 1 andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "twice") andalso
@@ -93,7 +97,7 @@ val () =
      reasons "grantParam" = [NONE] andalso
      reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
-     length outcomes = 20
+     length outcomes = 21
   then ()
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^

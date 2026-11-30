@@ -89,6 +89,12 @@ contract Partial is Mid {
         return digest(abi.encodePacked(digest(b)));
     }
 
+    function computedCallee(uint256 x) public returns (uint256) {
+        return (abi.encodeCall(IPair(address(this)).put, (Pair(1, 2))).length == 0
+            ? add
+            : add)(x);
+    }
+
     // super reaches Mid.twice, which is unsupported, not Base.twice
     function twice(uint256 x) public override returns (uint256) {
         return super.twice(x) + 1;

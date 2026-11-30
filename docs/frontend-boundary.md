@@ -150,15 +150,13 @@ contract's linearization; explicitly qualified `Base.modifier` invocations
 keep their declared target (`virtual_modifiers.sol`). Only invoked modifier
 implementations are imported, so overridden bodyless declarations do not
 reject a concrete contract. A bodyless modifier still reached by an invocation
-makes that function unsupported. A `super.f(...)` call
-(`super_calls.sol`) runs what the compiler's lookup finds in the deployed
-contract's linearization: the first function after the caller's contract with
-the name and parameter types of the declaration the call's
-`referencedDeclaration` names. That declaration is resolved from the caller's
-own contract, so in a diamond it can differ from the function that runs. The
-overridden functions super calls reach are checked and elaborated, but not
-dispatched. `super` in a modifier body, an initializer or a base-constructor
-argument is rejected.
+makes that function unsupported. The importer resolves `super.f` to the first
+implemented function in the deployed contract's linearization after the
+contract that contains the expression, matching the analysed declaration's
+name and parameter types. Named arguments use the analysed declaration's
+parameter names. This lookup also applies in modifier bodies, initializers and
+base-constructor arguments (`super_dispatch.sol`). A reference to `super.f`
+as a function value retains the same implementation as a call.
 
 An explicit `Base.f(...)` call (`qualified_base_calls.sol`) runs the named
 declaration's implementation, including its modifiers, even when a derived
