@@ -1,12 +1,12 @@
 {
   "counts": {
-    "admitted": 1546,
+    "admitted": 1568,
     "compile-failure": 0,
-    "elaboration-rejected": 2,
+    "elaboration-rejected": 1,
     "import-rejected": 0,
     "invalid-core": 0,
     "malformed-input": 0,
-    "partially-admitted": 22,
+    "partially-admitted": 1,
     "skipped": 100,
     "source-rejected": 0
   },
@@ -15,44 +15,17 @@
       "feature": "no contract",
       "only_blocker": 1,
       "tests": 1
-    },
-    {
-      "feature": "storage copy of this type",
-      "only_blocker": 0,
-      "tests": 1
-    },
-    {
-      "feature": "unsupported declaration",
-      "only_blocker": 0,
-      "tests": 1
-    },
-    {
-      "feature": "unsupported parameter or return type",
-      "only_blocker": 0,
-      "tests": 1
     }
   ],
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
-    "total": 4017,
-    "unsupported": 33
+    "total": 4021,
+    "unsupported": 1
   },
   "greedy_order": [
     {
       "admitted": 1,
       "feature": "no contract"
-    },
-    {
-      "admitted": 1,
-      "feature": "storage copy of this type"
-    },
-    {
-      "admitted": 1,
-      "feature": "unsupported declaration"
-    },
-    {
-      "admitted": 2,
-      "feature": "unsupported parameter or return type"
     }
   ],
   "profile": "solc-0.8.37-via-ir-osaka",
@@ -621,19 +594,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 8,
       "reason": null,
       "test": "abicoder/calldataDecoding/array/calldata_array_slicing_v2.sol",
-      "unsupported": [
-        "IndexAccess 15: expected ElementaryTypeNameExpression\n21: .length of this expression",
-        "IndexAccess 42: expected ElementaryTypeNameExpression\n51: .length of this expression",
-        "IndexAccess 66: expected ElementaryTypeNameExpression\n71: .length of this expression",
-        "IndexAccess 86: expected ElementaryTypeNameExpression\n91: .length of this expression",
-        "IndexAccess 110: expected ElementaryTypeNameExpression"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -4387,15 +4354,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "constantEvaluator/negative_fractional_mod.sol",
-      "unsupported": [
-        "12: unsupported operator type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -5869,15 +5834,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "events/event_indexed_string.sol",
-      "unsupported": [
-        "30: unsupported expression as a storage location"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -6271,15 +6234,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 12,
       "reason": null,
       "test": "externalContracts/FixedFeeRegistrar.sol",
-      "unsupported": [
-        "MemberAccess 120: unsupported built-in member send\n122: unsupported callee"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -7303,15 +7264,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "functionCall/send_zero_ether.sol",
-      "unsupported": [
-        "MemberAccess 26: unsupported built-in member send\n28: unsupported callee"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -7585,15 +7544,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "functionTypes/stack_height_check_on_adding_gas_variable_to_function.sol",
-      "unsupported": [
-        "FunctionCallOptions 24: unsupported expression FunctionCallOptions\nFunctionCallOptions 34: unsupported expression FunctionCallOptions\nFunctionCallOptions 54: unsupported expression FunctionCallOptions\nFunctionCallOptions 64: unsupported expression FunctionCallOptions\nFunctionCallOptions 78: unsupported expression FunctionCallOptions\nFunctionCallOptions 88: unsupported expression FunctionCallOptions"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -8037,15 +7994,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 3,
       "reason": null,
       "test": "inheritance/base_access_to_function_type_variables.sol",
-      "unsupported": [
-        "31: static call of an unsupported function"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -9971,15 +9926,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "libraries/library_return_struct_with_mapping.sol",
-      "unsupported": [
-        "27: unsupported external call"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10023,17 +9976,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 5,
       "reason": null,
       "test": "libraries/mapping_returns_in_library.sol",
-      "unsupported": [
-        "48: call of an unsupported function\n48: unsupported identifier",
-        "79: call of an unsupported function\n79: unsupported identifier",
-        "20: unsupported conditional type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10137,15 +10086,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "libraries/using_library_mappings_return.sol",
-      "unsupported": [
-        "47: unsupported external call\n58: unsupported external call\n69: unsupported external call\n80: unsupported external call"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -10529,15 +10476,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "modifiers/function_modifier_return_reference.sol",
-      "unsupported": [
-        "17: modifier arguments that assign cannot use a return variable\n22: modifier arguments that assign cannot use a return variable"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -13141,15 +13086,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 7,
       "reason": null,
       "test": "strings/concat/string_concat_different_types.sol",
-      "unsupported": [
-        "111: unsupported calldata slice type\n114: unsupported calldata slice type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -13263,46 +13206,31 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "structs/array_of_recursive_struct.sol",
-      "unsupported": [
-        "22: unsupported inline array\n21: unsupported struct constructor\n20: unsupported new expression"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "structs/conversion/recursive_storage_memory.sol",
-      "unsupported": [
-        "86: unsupported declaration"
-      ]
+      "unsupported": []
     },
     {
-      "blockers": [
-        "38: storage copy of this type",
-        "77: storage copy of this type",
-        "123: storage copy of this type",
-        "188: unsupported parameter or return type",
-        "237: unsupported parameter or return type",
-        "246: unsupported declaration"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "storage copy of this type",
-        "unsupported declaration",
-        "unsupported parameter or return type"
-      ],
-      "functions": 0,
-      "reason": "38: storage copy of this type\n77: storage copy of this type\n123: storage copy of this type\n188: unsupported parameter or return type\n237: unsupported parameter or return type\n246: unsupported declaration",
+      "features": [],
+      "functions": 4,
+      "reason": null,
       "test": "structs/conversion/recursive_storage_memory_complex.sol",
       "unsupported": []
     },
@@ -13568,15 +13496,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "structs/recursive_structs.sol",
-      "unsupported": [
-        "16: unsupported declaration\n25: unsupported new expression\n29: delete of this type or location"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -14080,16 +14006,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "tryCatch/try_catch_library_call.sol",
-      "unsupported": [
-        "MemberAccess 67: try on a library call is not supported\n67: unsupported identifier\n74: unsupported identifier\n84: unsupported identifier",
-        "MemberAccess 107: an attached function is supported only as a callee\nMemberAccess 107: try on a library call is not supported\n113: unsupported identifier\n123: unsupported identifier"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -14373,19 +14296,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 5,
       "reason": null,
       "test": "types/nested_tuples.sol",
-      "unsupported": [
-        "15: unsupported expression as a storage location",
-        "43: unsupported tuple type\n37: unsupported expression as a storage location",
-        "65: unsupported tuple type\n59: unsupported expression as a storage location",
-        "86: unsupported tuple type",
-        "107: unsupported tuple type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -14429,15 +14346,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "types/tuple_assign_multi_slot_grow.sol",
-      "unsupported": [
-        "27: unsupported tuple type\n24: string literal conversion\n25: string literal conversion"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -15025,27 +14940,23 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "variables/mapping_local_compound_assignment.sol",
-      "unsupported": [
-        "36: index access on this type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "variables/mapping_local_tuple_assignment.sol",
-      "unsupported": [
-        "39: unsupported tuple type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
@@ -15999,15 +15910,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "viaYul/conversion/explicit_string_bytes_calldata_cast.sol",
-      "unsupported": [
-        "13: unsupported calldata slice type"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],
