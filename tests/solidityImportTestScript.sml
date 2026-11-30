@@ -1403,9 +1403,7 @@ val () = edited_unit_with conditionals_contracts "calldata_conditional"
 val () = edited_unit_with conditionals_contracts "function_conditional"
   (edit_first "Conditional" (type_identifier "t_function_internal_pure$__$returns$__$") conditionals_ast)
 
-(* abi.encodeCall leaves out its receiver's read, which a constant's would
- * not be: the compiler evaluates its initializer, which may fail. So a
- * function encoding a call through a constant receiver is unsupported. *)
+(* abi.encodeCall imports declared functions and simple receivers. *)
 
 val encode_calls_fixture = "../testdata/differential/expected/encode_calls.json"
 val encode_calls_source = "testdata/differential/encode_calls.sol"
@@ -1413,34 +1411,6 @@ val encode_calls_ast = artifact_part encode_calls_fixture ["sources", encode_cal
 val encode_calls_contracts = artifact_part encode_calls_fixture ["contracts", encode_calls_source]
 
 val _ = import_source_unit [] encode_calls_ast encode_calls_contracts
-
-(* token made a constant, initialized by a literal of the fixture. *)
-val encode_calls_literal =
-  let
-    val found = ref NONE
-    val _ = edit_first_where (is_node "Literal") "Literal"
-              (fn v => (found := SOME v; v)) encode_calls_ast
-  in
-    valOf (!found)
-  end
-
-fun make_constant (JSON.OBJECT kvs) =
-      set_field "constant" (JSON.BOOL true)
-        (JSON.OBJECT (kvs @ [("value", encode_calls_literal)]))
-  | make_constant v = v
-
-val () =
-  case import_rejection []
-         (edit_first_where (named "VariableDeclaration" "token") "token"
-            make_constant encode_calls_ast)
-         encode_calls_contracts of
-    NONE => raise Fail "encodeCall through a constant: imported"
-  | SOME (UnsupportedFunction, msg) =>
-      if String.isSubstring "constant receiver" msg then ()
-      else raise Fail ("encodeCall through a constant: " ^ msg)
-  | SOME (actual, msg) =>
-      raise Fail ("encodeCall through a constant: expected unsupported " ^
-                  "function, got " ^ failure_name actual ^ ": " ^ msg)
 
 (* Constants: a number literal initializes a bytes32 constant. *)
 

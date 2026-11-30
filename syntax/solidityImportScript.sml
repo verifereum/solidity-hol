@@ -215,6 +215,9 @@ Datatype:
   (* Base.f, or super.f when the flag is set, named as a value: the function
    * declaration (Base's, or the one a super call of it would call) *)
   | SrcStaticFunction node_info bool num string
+  (* Form a bound function for its effects. The target is a linked
+   * library's receiver parameter or an internal function's declaration ID. *)
+  | SrcAttachedFunction node_info src_expr (src_variable + num)
   | SrcBuiltinCall node_info node_info src_builtin (src_expr option)
       (src_expr option) string
   | SrcRequireError node_info node_info src_expr src_error (src_expr list)
@@ -1251,6 +1254,8 @@ Definition expr_ids_def:
   (expr_ids (SrcSuperCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
   (expr_ids (SrcBaseCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
   (expr_ids (SrcStaticFunction info _ _ _) = [info.node_id]) ∧
+  (expr_ids (SrcAttachedFunction info receiver _) =
+    info.node_id :: expr_ids receiver) ∧
   (expr_ids (SrcBuiltinCall info callee _ condition message _) =
     [info.node_id; callee.node_id] ++
     (case condition of NONE => [] | SOME c => expr_ids c) ++

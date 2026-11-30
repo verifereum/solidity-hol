@@ -1,0 +1,44 @@
+{
+  "name": "recursive_storage_delete",
+  "source": "testdata/differential/recursive_storage_delete.sol",
+  "contract": "RecursiveStorageDelete",
+  "artifact": "testdata/differential/expected/recursive_storage_delete.json",
+  "cases": [
+    {
+      "name": "delete_tree_preserves_mappings",
+      "function": "clear",
+      "args": [],
+      "expect": {
+        "return": [
+          0,
+          0,
+          0,
+          0,
+          2,
+          4
+        ]
+      },
+      "final_storage": {
+        "1": 1,
+        "77889682276648159348121498188387380826073215901308117747004906171223545284475": 2,
+        "51777577595366623357980503121977174905016875138921642970164779204837521382905": 4
+      }
+    },
+    {
+      "name": "delete_mapping_recursive_nodes",
+      "function": "clearMapping",
+      "args": [],
+      "expect": {
+        "return": [
+          0,
+          7,
+          0,
+          8
+        ]
+      },
+      "final_storage": {
+        "111708042210656669410980119750647138341391699576075278594691458839232828674725": 8
+      }
+    }
+  ]
+}

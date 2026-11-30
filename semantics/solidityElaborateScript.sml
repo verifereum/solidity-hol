@@ -160,6 +160,7 @@ Definition expr_id_def:
   (expr_id (SrcSuperCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcBaseCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcStaticFunction info _ _ _) = info.node_id) ∧
+  (expr_id (SrcAttachedFunction info _ _) = info.node_id) ∧
   (expr_id (SrcBuiltinCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcRequireError info _ _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcTypeConversion info _ _ _) = info.node_id) ∧
@@ -578,6 +579,7 @@ Definition expr_assigns_def:
   (expr_assigns (SrcExternalFunctionCall _ f _ operands _) ⇔
     expr_assigns f ∨ exprs_assign operands) ∧
   (expr_assigns (SrcCallOptions _ f _ values) ⇔ expr_assigns f ∨ exprs_assign values) ∧
+  (expr_assigns (SrcAttachedFunction _ receiver _) ⇔ expr_assigns receiver) ∧
   (expr_assigns (SrcSelector _ _ receiver _) ⇔
     case receiver of NONE => F | SOME e => expr_assigns e) ∧
   (expr_assigns (SrcAbiEncode _ _ _ args _) ⇔ exprs_assign args) ∧
@@ -1128,14 +1130,18 @@ End
 (* The function callee as an internal function value, annotated with tid,
  * naming the procedure a call of it would run; bound where it is written, so
  * a discarded one still counts as named (creation_dispatch). *)
+Definition bind_internal_function_def:
+  bind_internal_function n (callee : src_function) ty =
+    bind_value n ty
+      (ConvertOperation ty
+         (ConstantAtom (InternalFunctionValue (INL (AstId callee.fn_info.node_id)))))
+End
+
 Definition function_value_def:
   function_value n id (callee : src_function) tid =
     case function_value_type callee tid of
       SOME ty =>
-        let (ss, a) = bind_value n ty
-              (ConvertOperation ty
-                 (ConstantAtom (InternalFunctionValue
-                    (INL (AstId callee.fn_info.node_id))))) in
+        let (ss, a) = bind_internal_function n callee ty in
         INL ((ss, a, ElabType ty), n + 1)
     | NONE => INR [(id, "unsupported function value")]
 End
@@ -1634,6 +1640,13 @@ End
 
 (* A parenthesized declaration is named as a value, so its constant
  * binding also registers it in the dispatch of the code that names it. *)
+Definition internal_function_type_def:
+  internal_function_type (callee : src_function) params rets =
+    let m = if callee.fn_mutability = PayableMut then NonpayableMut
+            else callee.fn_mutability in
+    FunctionT InternalFn m params rets
+End
+
 Definition bind_call_def:
   bind_call through_value (callee : src_function) params rets r =
     case r of
@@ -1641,16 +1654,58 @@ Definition bind_call_def:
         let f = AstId callee.fn_info.node_id in
         let (ss, op, n2) =
           if through_value then
-            let m = if callee.fn_mutability = PayableMut then NonpayableMut
-                    else callee.fn_mutability in
-            let ty = FunctionT InternalFn m params rets in
-            let (gs, g) = bind_value n1 ty
-                            (ConvertOperation ty (ConstantAtom (InternalFunctionValue (INL f)))) in
+            let ty = internal_function_type callee params rets in
+            let (gs, g) = bind_internal_function n1 callee ty in
               (gs, FunctionValueCallOperation g atoms, n1 + 1)
           else ([], InternalCallOperation f atoms, n1) in
         INL ((ss ++ sa ++ [DefineStmt (AstId n2) (call_result_type rets) op],
               BoundAtom (AstId n2), call_value rets), n2 + 1)
     | INR bs => INR bs
+End
+
+(* The compiler forms the receiver even when the member is discarded. An
+ * internal member also registers its procedure for function-value dispatch. *)
+Definition attached_function_target_def:
+  attached_function_target ctx id target =
+    case target of
+      INL param =>
+        (case call_variable_type param of
+           SOME ty => INL (ty, NONE)
+         | NONE => INR [(id, "unsupported receiver type")])
+    | INR f =>
+        (case ALOOKUP ctx.functions f of
+           NONE => unknown_reference ctx id "unsupported identifier" f
+         | SOME callee =>
+             (case callee_types callee of
+                SOME (ty :: ts, rs) =>
+                  let fn_ty = internal_function_type callee (ty :: ts) rs in
+                  if callee.fn_visibility = ExternalVisibility ∨
+                     ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
+                    INR [(id, "unsupported function value")]
+                  else INL (ty, SOME (callee, fn_ty))
+              | _ => INR [(id, "unsupported function value")]))
+End
+
+Definition finish_attached_function_def:
+  finish_attached_function ctx id target receiver =
+    case receiver of
+      INR bs => INR bs
+    | INL ((ss, a, vt), n) =>
+        case attached_function_target ctx id target of
+          INR bs => INR bs
+        | INL (ty, dispatch) =>
+            if ¬memory_binding_ok ctx.enums ctx.structs ty then
+              INR [(id, "unsupported receiver type")]
+            else
+              case coerce n ty a vt of
+                INR why => INR [(id, why)]
+              | INL ((cs, _), n1) =>
+                  let (fs, n2) = case dispatch of
+                    NONE => ([], n1)
+                  | SOME (callee, fn_ty) =>
+                      let (fs, _) = bind_internal_function n1 callee fn_ty in
+                      (fs, n1 + 1) in
+                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabTuple []), n2)
 End
 
 (* The storage a value points to, as a location: a copy of the reference,
@@ -1817,9 +1872,8 @@ End
 
 (* Keep higher-order list and option operations outside the expression mutual
  * translation. *)
-(* The value of an expression of rational number type, which the compiler
- * folds: an integer literal, or a placeholder for a fraction, which no value
- * consumer accepts. *)
+(* The compiler's fold gives an integer literal or a compile-time placeholder
+ * for a fraction. Discarding the result needs no runtime conversion. *)
 Definition rational_constant_def:
   rational_constant tid =
     case decode_type_identifier tid of
@@ -1967,6 +2021,8 @@ Definition elab_expr_def:
         (case ALOOKUP (if is_super then ctx.supers else ctx.static_functions) r of
            SOME callee => function_value n info.node_id callee tid
          | NONE => INR [(info.node_id, "unsupported function value")])
+    | SrcAttachedFunction info receiver target =>
+        finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
         let r = elab_expr ctx n root_expr in
         (case finish_array_length info.node_id tid r of
@@ -2706,32 +2762,31 @@ Definition elab_expr_def:
               | _ => INR [(info.node_id, "unsupported low-level call")])
          | INR bs => INR bs)
     | SrcAbiDecode info _ e tns tid =>
-        (* storage bytes are copied to memory first, as the compiler does *)
-        (case (case elab_expr ctx n e of
-                 INL ((ss, a, ElabType (LocatedT StorageLoc BytesT)), n0) =>
-                   (case coerce n0 (LocatedT MemoryLoc BytesT) a
-                           (ElabType (LocatedT StorageLoc BytesT)) of
-                      INL ((cs, a'), n1) =>
-                        INL ((ss ++ cs, a', ElabType (LocatedT MemoryLoc BytesT)), n1)
-                    | INR why => INR [(expr_id e, why)])
-               | r => r) of
-           INL ((ss, a, ElabType (LocatedT loc BytesT)), n1) =>
-             (case normalize_type_names (info.node_id, "unsupported type name") tns of
-                INL tys =>
-                  let out_tys =
-                    (case decode_type_identifier tid of
-                       SOME (SrcType ty) => [ty]
-                     | SOME (SrcTupleType ts) => ts
-                     | _ => []) in
-                  if NULL out_tys ∨ ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
-                     ¬decoded_types_match tys out_tys ∨
-                     decode_type_identifier tid ≠ SOME (call_value_type out_tys)
-                  then INR [(info.node_id, "abi decoding of these types")] else
-                  INL ((ss ++ [DefineStmt (AstId n1) (call_result_type out_tys)
-                                 (AbiDecodeOperation out_tys a)],
-                        BoundAtom (AstId n1), call_value out_tys), n1 + 1)
-              | INR bs => INR bs)
-         | INL _ => INR [(expr_id e, "abi decoding of data not of type bytes")]
+        (* solc decodes calldata in place and converts other inputs to memory. *)
+        (case elab_expr ctx n e of
+           INL ((ss, a, vt), n1) =>
+             let calldata = LocatedT CalldataLoc BytesT in
+             let ty =
+               if vt = ElabType calldata then calldata
+               else LocatedT MemoryLoc BytesT in
+             (case coerce n1 ty a vt of
+                INL ((cs, data), n2) =>
+                  (case normalize_type_names (info.node_id, "unsupported type name") tns of
+                     INL tys =>
+                       let out_tys =
+                         (case decode_type_identifier tid of
+                            SOME (SrcType ty) => [ty]
+                          | SOME (SrcTupleType ts) => ts
+                          | _ => []) in
+                       if ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
+                          ¬decoded_types_match tys out_tys ∨
+                          decode_type_identifier tid ≠ SOME (call_value_type out_tys)
+                       then INR [(info.node_id, "abi decoding of these types")] else
+                       INL ((ss ++ cs ++ [DefineStmt (AstId n2) (call_result_type out_tys)
+                                            (AbiDecodeOperation out_tys data)],
+                             BoundAtom (AstId n2), call_value out_tys), n2 + 1)
+                   | INR bs => INR bs)
+              | INR why => INR [(expr_id e, why)])
          | INR bs => INR bs)
     | SrcTransfer info _ revert_on_failure target value tid =>
         ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
@@ -2938,8 +2993,7 @@ Definition elab_expr_def:
           let (cs, vs, n2) = tuple_components n1 a 0 tys in
           INL ((ss ++ cs, vs), n2)
       | INL ((ss, a, vt), n1) =>
-          if vt = ElabRational then INR [(expr_id e, "rational number value")]
-          else INL ((ss, [(a, vt)]), n1)
+          INL ((ss, [(a, vt)]), n1)
       | INR bs => INR bs) ∧
   (* The components of a tuple, its holes (which it rejects) left out. *)
   (elab_components ctx n [] = INL (([], []), n)) ∧
@@ -2958,9 +3012,6 @@ Definition elab_expr_def:
     else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
-        if vt = ElabRational then
-          INR ((expr_id e, "rational number value") :: blockers (elab_components ctx n cs))
-        else
         let (copied, n2) =
           if components_assign cs then snapshot n1 a vt else (([], a), n1) in
         let (ss1, a1) = copied in
@@ -3593,11 +3644,15 @@ Definition elab_stmts_def:
       INL ((cs, _), n1) => INL ((cs, ctx), n1)
     | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcExpressionStatement _ e) =
-    case elab_expr ctx n e of
-      INL ((ss, _, vt), n1) =>
-        if vt = ElabRational then INR [(expr_id e, "rational number value")]
-        else INL ((ss, ctx), n1)
-    | INR bs => INR bs) ∧
+    (* Discard a tuple's components without converting them to runtime values. *)
+    if tuple_destination e then
+      (case elab_values ctx n e of
+         INL ((ss, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)
+    else
+      (case elab_expr ctx n e of
+         INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
     case try_operation ctx n info.node_id call of
       INR bs =>
@@ -4925,7 +4980,11 @@ Proof
 QED
 
 val () = cv_auto_trans early_call_arguments_def;
+val () = cv_auto_trans bind_internal_function_def;
+val () = cv_auto_trans internal_function_type_def;
 val () = cv_auto_trans bind_call_def;
+val () = cv_auto_trans attached_function_target_def;
+val () = cv_auto_trans finish_attached_function_def;
 val () = cv_auto_trans call_location_def;
 val () = cv_auto_trans create_contract_def;
 

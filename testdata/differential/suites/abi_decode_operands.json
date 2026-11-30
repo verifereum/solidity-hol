@@ -1,0 +1,38 @@
+{
+  "name": "abi_decode_operands",
+  "source": "testdata/differential/abi_decode_operands.sol",
+  "contract": "AbiDecodeOperands",
+  "artifact": "testdata/differential/expected/abi_decode_operands.json",
+  "cases": [
+    {
+      "name": "literal_allocates",
+      "function": "literal",
+      "args": [],
+      "expect": {"return": [42, 64]}
+    },
+    {
+      "name": "empty_result_with_calldata",
+      "function": "emptyCalldata",
+      "args": ["0xab"],
+      "expect": {"return": []}
+    },
+    {
+      "name": "empty_result_allocates_nothing",
+      "function": "emptyMemory",
+      "args": [false],
+      "expect": {"return": [0]}
+    },
+    {
+      "name": "empty_result_checks_signed_length",
+      "function": "emptyMemory",
+      "args": [true],
+      "expect": {"revert": "0x"}
+    },
+    {
+      "name": "empty_result_can_read_length_at_free_pointer_word",
+      "function": "emptyLengthAtFreePointer",
+      "args": [],
+      "expect": {"return": [128]}
+    }
+  ]
+}

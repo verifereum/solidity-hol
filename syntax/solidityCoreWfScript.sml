@@ -388,6 +388,8 @@ End
 (* Environment-aware type validation: declared ids resolve, and memory and
  * calldata types reach no mapping, including through struct fields.
  * valid_type_shape checks only the type's own structure.
+ * An external function value is an address and selector. Its signature's
+ * memory and calldata layouts are checked when those values cross an ABI.
  *)
 Definition declared_type_ok_def:
   (declared_type_ok env (ArrayT ty _) ⇔ declared_type_ok env ty) ∧
@@ -402,7 +404,9 @@ Definition declared_type_ok_def:
     declared_types_ok env parameters ∧
     declared_types_ok env returns ∧
     EVERY (λty. case ty of
-                  LocatedT loc element => located_layout_ok env loc element
+                  LocatedT loc element =>
+                    (k = InternalFn ∨ loc = StorageLoc) ⇒
+                    located_layout_ok env loc element
                 | _ => T) (parameters ++ returns)) ∧
   (declared_type_ok env (LocatedT loc ty) ⇔
     declared_type_ok env ty ∧
@@ -1175,7 +1179,7 @@ Definition wf_core_operation_def:
             wf_core_atom env ctx (SingleType (LocatedT CalldataLoc BytesT)) data ∨
             wf_core_atom env ctx (SingleType (LocatedT StorageLoc BytesT)) data)) ∧
   (wf_core_operation env ctx annotation (AbiDecodeOperation tys a) ⇔
-    tys ≠ [] ∧ EVERY (decoded_type_ok env) tys ∧
+    EVERY (decoded_type_ok env) tys ∧
     annotation = call_result_type tys ∧
     (wf_core_atom env ctx (SingleType (LocatedT MemoryLoc BytesT)) a ∨
      wf_core_atom env ctx (SingleType (LocatedT CalldataLoc BytesT)) a)) ∧
@@ -1365,12 +1369,104 @@ Definition assembly_state_writes_def:
      YCreate; YCreate2; YSelfDestruct]
 End
 
-(* Whether a block's code calls none of the builtins in bad. *)
+Definition builtin_arity_def:
+  (builtin_arity YStop = (0, 0) : num # num) ∧
+  (builtin_arity YAdd = (2, 1)) ∧
+  (builtin_arity YSub = (2, 1)) ∧
+  (builtin_arity YMul = (2, 1)) ∧
+  (builtin_arity YDiv = (2, 1)) ∧
+  (builtin_arity YSDiv = (2, 1)) ∧
+  (builtin_arity YMod = (2, 1)) ∧
+  (builtin_arity YSMod = (2, 1)) ∧
+  (builtin_arity YExp = (2, 1)) ∧
+  (builtin_arity YNot = (1, 1)) ∧
+  (builtin_arity YLt = (2, 1)) ∧
+  (builtin_arity YGt = (2, 1)) ∧
+  (builtin_arity YSLt = (2, 1)) ∧
+  (builtin_arity YSGt = (2, 1)) ∧
+  (builtin_arity YEq = (2, 1)) ∧
+  (builtin_arity YIsZero = (1, 1)) ∧
+  (builtin_arity YAnd = (2, 1)) ∧
+  (builtin_arity YOr = (2, 1)) ∧
+  (builtin_arity YXor = (2, 1)) ∧
+  (builtin_arity YByte = (2, 1)) ∧
+  (builtin_arity YShl = (2, 1)) ∧
+  (builtin_arity YShr = (2, 1)) ∧
+  (builtin_arity YSar = (2, 1)) ∧
+  (builtin_arity YClz = (1, 1)) ∧
+  (builtin_arity YAddMod = (3, 1)) ∧
+  (builtin_arity YMulMod = (3, 1)) ∧
+  (builtin_arity YSignExtend = (2, 1)) ∧
+  (builtin_arity YKeccak256 = (2, 1)) ∧
+  (builtin_arity YAddress = (0, 1)) ∧
+  (builtin_arity YBalance = (1, 1)) ∧
+  (builtin_arity YOrigin = (0, 1)) ∧
+  (builtin_arity YCaller = (0, 1)) ∧
+  (builtin_arity YCallValue = (0, 1)) ∧
+  (builtin_arity YCallDataLoad = (1, 1)) ∧
+  (builtin_arity YCallDataSize = (0, 1)) ∧
+  (builtin_arity YCallDataCopy = (3, 0)) ∧
+  (builtin_arity YCodeSize = (0, 1)) ∧
+  (builtin_arity YCodeCopy = (3, 0)) ∧
+  (builtin_arity YGasPrice = (0, 1)) ∧
+  (builtin_arity YExtCodeSize = (1, 1)) ∧
+  (builtin_arity YExtCodeCopy = (4, 0)) ∧
+  (builtin_arity YReturnDataSize = (0, 1)) ∧
+  (builtin_arity YReturnDataCopy = (3, 0)) ∧
+  (builtin_arity YExtCodeHash = (1, 1)) ∧
+  (builtin_arity YCreate = (3, 1)) ∧
+  (builtin_arity YCreate2 = (4, 1)) ∧
+  (builtin_arity YCall = (7, 1)) ∧
+  (builtin_arity YDelegateCall = (6, 1)) ∧
+  (builtin_arity YStaticCall = (6, 1)) ∧
+  (builtin_arity YReturn = (2, 0)) ∧
+  (builtin_arity YRevert = (2, 0)) ∧
+  (builtin_arity YSelfDestruct = (1, 0)) ∧
+  (builtin_arity YInvalid = (0, 0)) ∧
+  (builtin_arity YLog0 = (2, 0)) ∧
+  (builtin_arity YLog1 = (3, 0)) ∧
+  (builtin_arity YLog2 = (4, 0)) ∧
+  (builtin_arity YLog3 = (5, 0)) ∧
+  (builtin_arity YLog4 = (6, 0)) ∧
+  (builtin_arity YChainId = (0, 1)) ∧
+  (builtin_arity YSelfBalance = (0, 1)) ∧
+  (builtin_arity YBaseFee = (0, 1)) ∧
+  (builtin_arity YBlobHash = (1, 1)) ∧
+  (builtin_arity YBlobBaseFee = (0, 1)) ∧
+  (builtin_arity YPop = (1, 0)) ∧
+  (builtin_arity YMLoad = (1, 1)) ∧
+  (builtin_arity YMStore = (2, 0)) ∧
+  (builtin_arity YMStore8 = (2, 0)) ∧
+  (builtin_arity YSLoad = (1, 1)) ∧
+  (builtin_arity YSStore = (2, 0)) ∧
+  (builtin_arity YGas = (0, 1)) ∧
+  (builtin_arity YMCopy = (3, 0)) ∧
+  (builtin_arity YTLoad = (1, 1)) ∧
+  (builtin_arity YTStore = (2, 0)) ∧
+  (builtin_arity YPrevRandao = (0, 1)) ∧
+  (builtin_arity YBlockHash = (1, 1)) ∧
+  (builtin_arity YCoinbase = (0, 1)) ∧
+  (builtin_arity YTimestamp = (0, 1)) ∧
+  (builtin_arity YNumber = (0, 1)) ∧
+  (builtin_arity YGasLimit = (0, 1)) ∧
+  (builtin_arity YMemoryGuard = (1, 1)) ∧
+  (builtin_arity YDataSize = (1, 1)) ∧
+  (builtin_arity YDataOffset = (1, 1)) ∧
+  (builtin_arity YDataCopy = (3, 0)) ∧
+  (builtin_arity YSetImmutable = (3, 0)) ∧
+  (builtin_arity YLinkerSymbol = (1, 1)) ∧
+  (builtin_arity YLoadImmutable = (1, 1))
+End
+
+(* Whether a block's code calls none of the builtins in bad, and every
+ * builtin call has its expected operand and result counts. *)
 Definition assembly_expr_ok_def:
   (assembly_expr_ok bad (YulLit _) ⇔ T) ∧
   (assembly_expr_ok bad (YulName _) ⇔ T) ∧
   (assembly_expr_ok bad (YulBuiltin b es) ⇔
-    ¬MEM b bad ∧ assembly_exprs_ok bad es) ∧
+    ¬MEM b bad ∧
+    builtin_arity b = (LENGTH es, 1) ∧
+    assembly_exprs_ok bad es) ∧
   (assembly_expr_ok bad (YulApply _ es) ⇔ assembly_exprs_ok bad es) ∧
   (assembly_exprs_ok bad [] ⇔ T) ∧
   (assembly_exprs_ok bad (e :: es) ⇔
@@ -1394,7 +1490,14 @@ Definition assembly_stmt_ok_def:
   (assembly_stmt_ok bad YulBreak ⇔ T) ∧
   (assembly_stmt_ok bad YulContinue ⇔ T) ∧
   (assembly_stmt_ok bad YulLeave ⇔ T) ∧
-  (assembly_stmt_ok bad (YulExprStmt e) ⇔ assembly_expr_ok bad e) ∧
+  (assembly_stmt_ok bad (YulExprStmt (YulLit _)) ⇔ F) ∧
+  (assembly_stmt_ok bad (YulExprStmt (YulName _)) ⇔ F) ∧
+  (assembly_stmt_ok bad (YulExprStmt (YulBuiltin b es)) ⇔
+    ¬MEM b bad ∧
+    builtin_arity b = (LENGTH es, 0) ∧
+    assembly_exprs_ok bad es) ∧
+  (assembly_stmt_ok bad (YulExprStmt (YulApply _ es)) ⇔
+    assembly_exprs_ok bad es) ∧
   (assembly_stmts_ok bad [] ⇔ T) ∧
   (assembly_stmts_ok bad (s :: ss) ⇔
     assembly_stmt_ok bad s ∧ assembly_stmts_ok bad ss) ∧
@@ -1962,6 +2065,7 @@ val () = cv_auto_trans (SPEC_ALL wf_core_operation_def);
 val () = cv_auto_trans emit_indexed_count_def;
 val () = cv_auto_trans assembly_unsupported_def;
 val () = cv_auto_trans assembly_state_writes_def;
+val () = cv_auto_trans builtin_arity_def;
 val () = cv_auto_trans assembly_expr_ok_def;
 val () = cv_auto_trans assembly_stmt_ok_def;
 val () = cv_auto_trans is_call_builtin_def;
