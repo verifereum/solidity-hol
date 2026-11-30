@@ -7,6 +7,7 @@ abstract contract FixedPointBase {
 
     constructor(ufixed64x10 price) {
         basePrice = price;
+        delete basePrice;
     }
 }
 

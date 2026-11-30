@@ -5,7 +5,7 @@
   "artifact": "testdata/differential/expected/callable_type_shapes.json",
   "cases": [
     {
-      "name": "initialize_fixed_point_immutables",
+      "name": "initialize_and_reset_fixed_point_immutables",
       "deploy": true,
       "args": [],
       "expect": {

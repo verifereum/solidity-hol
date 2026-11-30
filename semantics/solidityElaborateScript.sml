@@ -1501,16 +1501,13 @@ Definition finish_delete_def:
   finish_delete ctx (id : num) ss target n =
     let ty = destination_type target in
     let allowed =
-      case target of
-        ImmutableDestination _ _ => F
-      | _ =>
-        case ty of
-          LocatedT MemoryLoc element => memory_binding_ok ctx.enums ctx.structs ty
-        | LocatedT _ _ => F
-        | MappingT _ _ => F
-        | _ => is_stored_scalar_type ty ∨
-               (located_object_shape StorageLoc ty ∧
-                memory_binding_ok ctx.enums ctx.structs (LocatedT StorageLoc ty)) in
+      case ty of
+        LocatedT MemoryLoc element => memory_binding_ok ctx.enums ctx.structs ty
+      | LocatedT _ _ => F
+      | MappingT _ _ => F
+      | _ => is_stored_scalar_type ty ∨
+             (located_object_shape StorageLoc ty ∧
+              memory_binding_ok ctx.enums ctx.structs (LocatedT StorageLoc ty)) in
     if ¬allowed then INR [(id, "delete of this type or location")] else
     if is_fixed_point_type ty ∧ (case target of ReferenceDestination _ _ => T | _ => F)
     then INR [(id, "store of a fixed-point value")] else
