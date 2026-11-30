@@ -1488,10 +1488,11 @@ Definition simple_stmt_def:
      * free memory pointer as it reads, so a decode that reads there is left
      * unsupported, as is a failing one whose input reaches past the memory
      * size or the free memory pointer, since its failure does not say how
-     * far it read. Its allocations rewrite the pointer's own word, so a
-     * decode reading [64, 96) is unsupported too. The decoder compares the input's length with the heads'
-     * as signed words, slt(sub(dataEnd, headStart), size), so a length word
-     * of 2^255 or more reverts before anything is read. *)
+     * far it read. A nonempty decode may rewrite the pointer's own word
+     * while reading, so overlap with [64, 96) fails closed. An empty decode
+     * reads only the length and allocates nothing. The decoder compares
+     * the input's length with the heads' size as signed words, so a length
+     * word of 2^255 or more reverts before any payload read. *)
     | DefineStmt x ty (AbiDecodeOperation tys a) =>
         (case eval_atom st.scopes a of
            SOME (ReferenceValue r) =>
@@ -1506,7 +1507,7 @@ Definition simple_stmt_def:
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode reading at the free memory pointer")
                            st gas
-                       else if decode_reads_free_pointer r reach then
+                       else if ¬NULL tys ∧ decode_reads_free_pointer r reach then
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode input overlapping the free memory pointer")
                            st gas
