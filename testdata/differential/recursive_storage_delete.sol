@@ -10,6 +10,13 @@ contract RecursiveStorageDelete {
 
     Node root;
 
+    struct MappingNode {
+        uint256 value;
+        mapping(uint256 => MappingNode) children;
+    }
+
+    MappingNode mappingRoot;
+
     function clear() external returns (uint256, uint256, uint256, uint256, uint256, uint256) {
         root.value = 1;
         root.entries[0] = 2;
@@ -25,6 +32,20 @@ contract RecursiveStorageDelete {
         return (
             lengthAfterDelete, root.value, reused.value, reused.children.length,
             root.entries[0], reused.entries[0]
+        );
+    }
+
+    function clearMapping() external returns (uint256, uint256, uint256, uint256) {
+        mappingRoot.value = 6;
+        mappingRoot.children[0].value = 7;
+        mappingRoot.children[0].children[0].value = 8;
+
+        delete mappingRoot;
+        uint256 childValue = mappingRoot.children[0].value;
+        delete mappingRoot.children[0];
+        return (
+            mappingRoot.value, childValue, mappingRoot.children[0].value,
+            mappingRoot.children[0].children[0].value
         );
     }
 }
