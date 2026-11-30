@@ -417,6 +417,25 @@ Proof
   EVAL_TAC
 QED
 
+val array_context =
+  “^ctx0 with variables := [(1, LocatedT CalldataLoc (ArrayT (UintT 256) NONE))]”;
+fun to_uint_array tid =
+  “SrcTypeConversion ^info0
+     (SrcDynamicArrayTypeName ^info0 (SrcElementaryTypeName ^info0 "uint256" NONE))
+     (SrcIdentifier ^info0 "x" 1 "t_array$_t_uint256_$dyn_calldata_ptr") ^tid”;
+
+(* A conversion to an array type is the identity on the operand's reference;
+ * one whose result would change the operand's type is refused. *)
+Theorem array_conversion_is_identity:
+  ISL (elab_expr ^array_context 3
+    ^(to_uint_array “"t_array$_t_uint256_$dyn_calldata_ptr"”)) ∧
+  elab_expr ^array_context 3
+    ^(to_uint_array “"t_array$_t_uint256_$dyn_memory_ptr"”) =
+    INR [(0, "unsupported type conversion")]
+Proof
+  EVAL_TAC
+QED
+
 (* Rejection reasons: a list of statements reports every statement that
  * fails, and a statement after a failed declaration only its own blockers.
  * The declared variable is bound if its type is supported, and otherwise
@@ -542,14 +561,15 @@ val success_call = “SrcExternalCall ^(at 30)
      ext_signature := FunctionSignature [] [^success_n; ^success_b] |>
   [] [SrcIdentifier ^(at 31) "target" 40 "t_address"] []
   "t_tuple$_t_uint256_$_t_bool_$"”;
+val success_results = “ElabTuple [UintT 256; BoolT]”;
 val success_body = “SrcBlock ^(at 22) []”;
 
 Theorem try_success_requires_all_types_and_scope:
-  try_call [] 11 ^success_call 21 [^success_n] ^success_body []
+  try_call 11 ^success_results 21 [^success_n] ^success_body []
     (BoundAtom (AstId 10)) = NONE ∧
-  try_call [] 11 ^success_call 21 [^success_n; ^success_n] ^success_body []
+  try_call 11 ^success_results 21 [^success_n; ^success_n] ^success_body []
     (BoundAtom (AstId 10)) = NONE ∧
-  try_call [] 11 ^success_call 21
+  try_call 11 ^success_results 21
     [^success_n; ^success_b with var_scope := 0] ^success_body []
     (BoundAtom (AstId 10)) = NONE
 Proof
@@ -557,7 +577,7 @@ Proof
 QED
 
 Theorem try_success_omitted_keeps_full_result_positions:
-  try_call [] 11 ^success_call 21 [] ^success_body []
+  try_call 11 ^success_results 21 [] ^success_body []
     (BoundAtom (AstId 10)) =
   SOME ([DefineStmt (AstId 11) (SingleType BoolT)
            (TupleComponentOperation 0 (BoundAtom (AstId 10)));
@@ -661,16 +681,20 @@ Proof
   EVAL_TAC
 QED
 
-(* A recursive memory object is unsupported even when referenced only by a
- * function signature in a struct field. A signature pointing back to its
- * own struct does not make the struct's memory layout recursive. *)
+(* A memory object with a mapping is unsupported even when referenced only
+ * by a function signature in a struct field. A signature pointing back to
+ * its own struct does not make the struct's memory layout recursive, and a
+ * struct recursing through a dynamic array is a memory object. *)
 Theorem struct_function_signatures_checked:
   contract_type_blockers
-    [(AstId 40, StructDeclaration [(AstId 41, ArrayT (StructT (AstId 40)) NONE)]);
+    [(AstId 40, StructDeclaration [(AstId 41, MappingT (UintT 256) (UintT 256))]);
      (AstId 42, StructDeclaration [(AstId 43,
        FunctionT InternalFn PureMut [LocatedT MemoryLoc (StructT (AstId 40))] [])]);
      (AstId 44, StructDeclaration [(AstId 45,
-       FunctionT InternalFn PureMut [LocatedT MemoryLoc (StructT (AstId 44))] [])])]
+       FunctionT InternalFn PureMut [LocatedT MemoryLoc (StructT (AstId 44))] [])]);
+     (AstId 46, StructDeclaration [(AstId 47, ArrayT (StructT (AstId 46)) NONE)]);
+     (AstId 48, StructDeclaration [(AstId 49,
+       FunctionT InternalFn PureMut [LocatedT MemoryLoc (StructT (AstId 46))] [])])]
     [] [] [] = [(42, "unsupported type declaration")]
 Proof
   EVAL_TAC
@@ -1140,10 +1164,9 @@ Proof
   EVAL_TAC
 QED
 
-(* A modifier argument reads the function's return variable (reads), unless an
- * argument assigns (assigns, node 40, whose argument r++ is node 30): then
- * the return variables are out of scope, and only that function fails, at
- * the assigning argument, naming the restriction. *)
+(* A modifier argument reads the function's return variable (reads), and one
+ * may write it (assigns): both elaborate, the write as the compiler's modifier
+ * frame keeps it (the differential suite modifier_return_arguments runs it). *)
 Definition modifier_return_assign_unit_def:
   modifier_return_assign_unit = ^(import_artifact
     "../testdata/frontend/expected/modifier_return_assign.json"
@@ -1151,9 +1174,151 @@ Definition modifier_return_assign_unit_def:
 End
 val () = cv_auto_trans modifier_return_assign_unit_def;
 
-Theorem modifier_argument_assigning_return_fails:
-  unit_elaboration_failures T modifier_return_assign_unit =
-    [(40, [(30, "modifier arguments that assign cannot use a return variable")])]
+Theorem modifier_argument_assigning_return_elaborates:
+  unit_elaboration_failures T modifier_return_assign_unit = []
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+(* A fixed-point value is declared, copied and read, as the compiler does, and
+ * the uses its code generator does not implement fail closed: a store to
+ * storage, a delete or pop there, indexing a mapping by a fixed-point key, and
+ * any conversion to or from one other than the identity. *)
+val ufixed = “FixedPointT F 64 10”;
+val fixed_ctx =
+  “^ctx0 with <| variables := [(1, ^ufixed); (2, UintT 64); (3, FixedPointT F 128 18)];
+                 state := [(5, ^ufixed); (6, ArrayT ^ufixed NONE);
+                           (7, MappingT (FixedPointT F 128 18) (UintT 256))] |>”;
+fun fixed_id id x n = “SrcIdentifier ^(at id) ^(stringSyntax.fromMLstring x)
+                         ^(numSyntax.term_of_int n) "t_ufixed64x10"”;
+fun convert_to name tid e =
+  “SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) ^name NONE) ^e ^tid”;
+
+Theorem fixed_point_conversions_only_identity:
+  ISL (elab_expr ^fixed_ctx 10
+         ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"” (fixed_id 32 "p" 1))) ∧
+  elab_expr ^fixed_ctx 10 ^(convert_to “"uint64"” “"t_uint64"” (fixed_id 32 "p" 1)) =
+    INR [(30, "unsupported type conversion")] ∧
+  elab_expr ^fixed_ctx 10
+    ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"”
+        “SrcIdentifier ^(at 32) "u" 2 "t_uint64"”) =
+    INR [(30, "unsupported type conversion")] ∧
+  elab_expr ^fixed_ctx 10
+    ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"” (one_at 32)) =
+    INR [(30, "unsupported type conversion")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_reads_and_local_writes_admitted:
+  ISL (elab_expr ^fixed_ctx 10 ^(fixed_id 32 "x" 5)) ∧
+  ISL (elab_expr ^fixed_ctx 10
+         (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "p" 1) ^(fixed_id 32 "x" 5)
+            "t_ufixed64x10")) ∧
+  ISL (elab_expr ^fixed_ctx 10
+         (SrcUnaryOperation ^(at 30) SrcDelete T ^(fixed_id 31 "p" 1) "t_tuple$__$"))
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_stores_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "x" 5) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10")”
+     [“(32, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE
+                  (SrcTupleExpression ^(at 31) [SOME ^(fixed_id 32 "x" 5); SOME ^(fixed_id 33 "p" 1)]
+                     "t_tuple$_t_ufixed64x10_$_t_ufixed64x10_$")
+                  (SrcTupleExpression ^(at 34) [SOME ^(fixed_id 35 "p" 1); SOME ^(fixed_id 36 "x" 5)]
+                     "t_tuple$_t_ufixed64x10_$_t_ufixed64x10_$")
+                  "t_tuple$__$")”
+     [“(31, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcDelete T ^(fixed_id 31 "x" 5) "t_tuple$__$")”
+     [“(30, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcFunctionCall ^(at 30) F
+                  (SrcArrayMember ^(at 31) "pop"
+                     (SrcIdentifier ^(at 35) "a" 6 "t_array$_t_ufixed64x10_$dyn_storage")
+                     "t_function") [] [] "t_tuple$__$")”
+     [“(30, "store of a fixed-point value")”])
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_mapping_key_index_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcIndexAccess ^(at 30)
+                  (SrcIdentifier ^(at 31) "m" 7 "t_mapping$_t_ufixed128x18_$_t_uint256_$")
+                  (SrcIdentifier ^(at 32) "k" 3 "t_ufixed128x18") "t_uint256")”
+     [“(30, "index by a fixed-point key")”])
+Proof
+  EVAL_TAC
+QED
+
+(* A signed fixed-point value packed beside another keeps its bits as stored,
+ * with no sign extension, and a write replaces only its bytes. *)
+Theorem fixed_point_storage_keeps_bits:
+  read_storage_word env (n2w (0xFF * 2 ** 64 + 5)) 8 (FixedPointT T 8 0) =
+    SOME (IntegerValue 255) ∧
+  write_storage_word env (n2w 5) 8 (FixedPointT T 8 0) (IntegerValue 255) =
+    SOME (n2w (0xFF * 2 ** 64 + 5))
+Proof
+  EVAL_TAC
+QED
+
+(* Operators on a fixed-point value, a literal for one, its ABI encoding, a
+ * memory array of them and an assembly reference to one fail at their node. *)
+Theorem fixed_point_uses_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcBinaryOperation ^(at 30) SrcAdd ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10" "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcBinaryOperation ^(at 30) SrcEq ^(fixed_id 31 "p" 1) ^(fixed_id 32 "x" 5)
+                  "t_ufixed64x10" "t_bool")”
+     [“(30, "unsupported binary operator")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcNegate T ^(fixed_id 31 "p" 1) "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcIncrement T ^(fixed_id 31 "p" 1) "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) (SOME SrcAdd) ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "p" 1) ^(one_at 32) "t_ufixed64x10")”
+     [“(32, "number literal conversion")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAbiEncode ^(at 30) ^(at 31) AbiPlain [^(fixed_id 32 "p" 1)]
+                  "t_bytes_memory_ptr")”
+     [“(32, "abi encoding of this type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcNew ^(at 30)
+                  (SrcDynamicArrayTypeName ^(at 31) (SrcElementaryTypeName ^(at 32) "ufixed64x10" NONE))
+                  ^(one_at 33) "t_array$_t_ufixed64x10_$dyn_memory_ptr")”
+     [“(30, "unsupported new expression")”]) ∧
+  elab_assembly_reference ^fixed_ctx 10 40 (SrcAssemblyValue 1) =
+    INR [(40, "assembly reference of this type")]
+Proof
+  EVAL_TAC
+QED
+
+(* No operation reaches a fixed-point value: no operator has a signature,
+ * and the ABI, memory and inline assembly don't hold one, so public getters
+ * reaching one, as a value or a key, have no shape. *)
+Theorem fixed_point_operations_refused:
+  (∀op. scalar_operator_signature op ^ufixed = NONE) ∧
+  ¬abi_scalar_type ^ufixed ∧
+  ¬memory_type_ok env n seen ^ufixed ∧
+  ¬assembly_elementary_type ^ufixed ∧
+  getter_shape [] ^ufixed = NONE ∧
+  getter_shape [] (MappingT ^ufixed (UintT 256)) = NONE ∧
+  getter_shape [] (MappingT (UintT 256) ^ufixed) = NONE
+Proof
+  conj_tac >- (Cases >> simp[solidityCoreWfTheory.scalar_operator_signature_def]) >>
+  EVAL_TAC
 QED

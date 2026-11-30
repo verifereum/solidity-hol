@@ -390,8 +390,9 @@ two functions per constant, and a public constant's getter is the checked
 one. So a value that overflows its type panics with `0x11` when it is
 referenced in checked code, and wraps inside `unchecked`. References through
 a contract name other than a library (`C.X`) are rejected. An operation over literals that the compiler types
-as an integer (`10 ** 27`, `-1`) elaborates to that integer, as the compiler
-folds it; one over other rational constants is still rejected. A number
+as a rational constant (`10 ** 27`, `-1`, `(1 / 3) * 3`) elaborates to that
+constant, as the compiler folds it, fractional intermediates included; a
+fractional result is admitted only as an operand of such a fold. A number
 literal the compiler takes as a fixed-size bytes (zero, or hex digits that
 fill it, as in `bytes32 constant ROLE = 0x00`) stands for its big-endian
 bytes, here and wherever a value is converted. String, hex and Unicode
@@ -413,9 +414,11 @@ installs a creation's output; bytes the EVM refuses (a first byte `0xEF`, or
 more than its code size limit) abort the creation. The differential harness compares a creation's table with the
 words the compiler's created code holds at its `immutableReferences` offsets,
 and patches a call case's immutables into the runtime bytecode there. The
-harness encodes no internal function values, so a fixture's function
-immutables are used only during creation, which leaves them out of
-`immutableReferences`. Other immutables are rejected.
+harness encodes no internal function or fixed-point values, so a case gives
+no value to such an immutable: a fixture's function immutables are used only
+during creation, which leaves them out of `immutableReferences`, and a
+fixed-point immutable keeps the zero word the compiled runtime code holds
+there. Other immutables are rejected.
 
 A contract or interface type is read as `address`, which is its value at
 run time, stored and ABI encoded as one: in type names, in the type
@@ -489,9 +492,9 @@ the blob base fee. `erc7201(s)` computes the ERC-7201 namespace slot as a
 
 `c ? a : b` evaluates `c`, then only the operand it chooses, converted to the
 type the compiler gives the whole expression, which must be a value type,
-a memory reference or a tuple of supported component types (a memory operand
-is the same reference, not a copy). Conditionals of storage or calldata
-type are rejected.
+a memory, storage or calldata reference or a tuple of supported component
+types. An operand in the result's own data location is the same reference,
+not a copy; a storage operand of a memory result is copied to memory.
 
 An internal function value names a function by its declaration: a private,
 internal or public function, a library's internal function (`L.f`) or a
@@ -516,7 +519,8 @@ Indirect calls capture both components before evaluating the options and
 arguments, using the same external call as a direct member call. The
 function type controls payability and whether the call is static. The ABI
 encodes the value as `bytes24`, including when a getter returns it or an
-event indexes it. `try` requires a named external member or creation.
+event indexes it. `try` takes an external call, through a member or a
+function value, or a creation.
 
 `abi.encode`, `abi.encodePacked`, `abi.encodeWithSelector` and
 `abi.encodeWithSignature` give a new memory `bytes`, allocated as the
@@ -604,11 +608,13 @@ object is allocated. Standalone `address.code` remains unsupported.
 `address.balance` reads the account's current balance from the source world,
 after evaluating its receiver once. Payable and nonpayable addresses use the
 same lookup. `bytesN.length` evaluates its receiver and gives N as a `uint8`.
-`address payable.transfer(value)` evaluates the receiver before the amount
-and runs an empty-data value call with exactly the 2300 gas stipend. Failure
-forwards the callee's revert bytes; success records its return bytes in the
-frame's return-data buffer without allocating memory. Subsequent assembly
-can read that buffer. A failed call or enclosing revert rolls back the transfer.
+`address payable.transfer(value)` and `address payable.send(value)` evaluate
+the receiver before the amount and run an empty-data value call with exactly
+the 2300 gas stipend. Either records the callee's return bytes in the frame's
+return-data buffer without allocating memory; subsequent assembly can read
+that buffer. A failed transfer forwards the callee's revert bytes. A failed
+send gives `false` and execution goes on; success gives `true`. A failed call
+or enclosing revert rolls back the value moved.
 
 External calls admit `try ... returns (...) { ... }`
 with `catch Error(string memory reason)`, `catch Panic(uint256 code)`, and a
@@ -654,7 +660,13 @@ external library functions use `DELEGATECALL` to a deterministic linked address,
 also used by `address(L)` and fixture deployment. Storage reference arguments
 are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
-remaining arguments. Storage-reference returns remain unsupported. Referenced library events
+remaining arguments. A storage-reference return also crosses as its slot word:
+the caller reads it as the reference at that slot, offset zero, in its own
+storage, where the library ran. As for any call, several results that include
+a mapping storage pointer are not admitted; an external or library call gives
+"unsupported call result type". A library call may be caught by `try`, as an
+external call is; the success clause can't bind a storage return, which the
+compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list
 `using` directives are accepted: attached free and library functions use the
 same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
@@ -823,9 +835,10 @@ Admitted: one contract, flattened along its bases, with
 - literals (no subdenominations), explicit elementary conversions and
   `bytesN(b)` of dynamic bytes in memory, calldata or storage,
   `type(T).max` and `.min` of integer and enum types, unary, binary, comparison and
-  short-circuit operators, conditional expressions over value types; an
-  operation over literals that the compiler types as an integer is that
-  integer, as the compiler folds it;
+  short-circuit operators, conditional expressions over value types,
+  references and tuples; an operation over rational constants that the
+  compiler types as an integer is that integer, as the compiler folds it,
+  fractional intermediates included;
 - `if`, `while`, `do`-`while`, `for`, `break`, `continue`, `return`,
   unchecked blocks, inline assembly over value-type locals, state-variable
   slots, storage pointer slots and offsets, calldata offsets and lengths,
@@ -874,7 +887,10 @@ annotations, at the node whose type it computes:
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
   modifier bodies make no super call, and modifier arguments see the
-  function's parameters, and its return variables when no argument assigns;
+  function's parameters and return variables; an argument may write either,
+  and as in the compiler's modifier frame the placeholder passes on what it
+  wrote, while the modifier returns the values from before its arguments if
+  the placeholder never runs;
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
@@ -883,7 +899,11 @@ annotations, at the node whose type it computes:
   to the previous object intact. Calldata, local storage pointers and direct
   mapping deletion are rejected;
 - every scalar result is annotated with its own type, and every other
-  annotation decodes to an elementary, rational literal or tuple type.
+  annotation decodes to an elementary, rational literal or tuple type, or,
+  for a conditional over storage references (of a mapping, say), matches
+  their type; a tuple written in the source that is assigned, returned or
+  declared from is checked component by component instead, so it may hold
+  storage pointers.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -996,8 +1016,8 @@ forms continue to fail closed.
 Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
-Slices support `bytes` and dynamic calldata arrays with statically encoded
-elements, including fixed-size arrays. Slicing again adds to the existing
+Slices support `bytes`, `string` and dynamic calldata arrays with statically
+encoded elements, including fixed-size arrays. Slicing again adds to the existing
 offset, using each element's ABI stride. The importer normalizes solc's slice
 identifier suffix to the existing calldata-reference type.
 
@@ -1020,6 +1040,22 @@ Storage navigation checks bounds during operand evaluation; memory indices are
 saved and bounds-checked at each write. Holes consume a value without
 capturing a location. Repeated destinations therefore retain the leftmost
 assigned component.
+
+The destinations are matched against the right-hand side level by level, as
+the compiler matches them: a nested destination tuple takes the components of
+the right-hand tuple at the same position, a hole takes a value or a whole
+right-hand subtree (still evaluated, its values discarded), and a tuple of
+destinations takes the components of any other expression of a tuple type of
+its arity (a call returning several values, a conditional over flat tuples). Parentheses around
+a single component are the component itself. Each right-hand expression is
+evaluated once, left to right across all levels, before any destination, and
+each value checks its own type annotation, so a tuple written in the source
+may carry storage pointers such as mappings. Not admitted: a conditional whose
+branches are nested tuples as the source of nested destinations, or under a
+hole; a call or a
+conditional whose several results include a mapping storage pointer (its whole
+tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
+too (an operation that folds to an integer is admitted).
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed

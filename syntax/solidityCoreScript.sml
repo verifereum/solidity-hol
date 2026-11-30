@@ -216,16 +216,17 @@ Datatype:
    * is caught. Operand failures still propagate. *)
   | TryCreateContractOperation (byte list) (sol_type list) core_atom
       (core_atom option) (core_atom list)
-  (* target.transfer(value): exact stipend, failure bytes forwarded, no
-   * return-data allocation. *)
-  | TransferOperation core_atom core_atom
+  (* target.transfer(value) (flag T) and target.send(value) (flag F): exact
+   * stipend, no return-data allocation. A failed transfer forwards the
+   * failure bytes; a failed send gives false. *)
+  | TransferOperation bool core_atom core_atom
   (* selfdestruct(beneficiary): transfers the executing account's balance,
    * queues EIP-6780 deletion when it was created in this transaction, and
    * halts the frame. *)
   | SelfDestructOperation core_atom
   (* success flag, scalar returns, RevertDataType; only a failed EVM call
    * is caught. Operand and return-decoding failures still propagate. *)
-  | TryExternalCallOperation external_kind (byte list) (sol_type list)
+  | TryExternalCallOperation external_kind core_atom (sol_type list)
       (sol_type list) core_atom core_atom (core_atom option) (core_atom list)
   | EnvironmentOperation environment_field
 End

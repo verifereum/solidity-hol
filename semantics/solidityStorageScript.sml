@@ -33,6 +33,8 @@ Definition stored_value_def:
     | IntT w => SOME (IntegerValue (wrap_integer T w (&n)))
     | AddressT _ => SOME (AddressValue (n2w n))
     | FixedBytesT k => SOME (BytesValue (num_to_bytes k n))
+    (* the compiler masks a signed fixed-point value without sign extension *)
+    | FixedPointT _ _ _ => SOME (IntegerValue (&n))
     (* read_storage_word checks enum membership against the environment *)
     | EnumT _ => SOME (IntegerValue (&n))
     | _ => NONE

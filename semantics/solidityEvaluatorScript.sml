@@ -954,16 +954,32 @@ Definition call_output_def:
     memory_write p (TAKE size data) (memory_touch p size st)
 End
 
-(* The results a failed try call binds, never read: a memory result is the
- * zero slot. *)
+(* The ABI type a high-level call passes or returns a value as: a storage
+ * reference, which only a library (delegate) call takes or returns, as its
+ * slot word. *)
+Definition external_abi_type_def:
+  (external_abi_type (LocatedT StorageLoc _) = UintT 256) ∧
+  (external_abi_type ty = ty)
+End
+
+(* A decoded call result at its declared type: a storage return's slot word
+ * is the reference at that slot, offset zero, in the caller's own storage,
+ * where a library call runs. *)
+Definition call_result_value_def:
+  call_result_value self ty v =
+    case (ty, v) of
+      (LocatedT StorageLoc element, ScalarValue (IntegerValue i)) =>
+        ReferenceValue (StorageReference PersistentStorage self (n2w (Num i)) 0
+                          element (LayoutId 0))
+    | _ => v
+End
+
+(* The results a failed try call binds, never read: each its type's default
+ * value. *)
 Definition default_call_results_def:
-  (default_call_results [] = SOME []) ∧
-  (default_call_results (ty :: rets) =
-    case ((case ty of
-             LocatedT MemoryLoc element =>
-               SOME (ReferenceValue (MemoryReference 96 element))
-           | _ => OPTION_MAP ScalarValue (default_elementary ty)),
-          default_call_results rets) of
+  (default_call_results env [] = SOME []) ∧
+  (default_call_results env (ty :: rets) =
+    case (default_runtime_value env ty, default_call_results env rets) of
       (SOME v, SOME vs) => SOME (v :: vs)
     | _ => NONE)
 End
@@ -1044,13 +1060,17 @@ End
  * revert bytes become the return data.
  *)
 Definition call_external_mode_def:
-  call_external_mode catching env x ty kind selector params rets target value
+  call_external_mode catching env x ty kind sel params rets target value
                 g args (st : source_state) gas =
-    case (eval_atom st.scopes target, eval_atom st.scopes value,
-          callee_gas st.scopes g, eval_atoms st.scopes args) of
-      (SOME (ScalarValue (AddressValue callee)),
+    case (eval_atom st.scopes sel, eval_atom st.scopes target,
+          eval_atom st.scopes value, callee_gas st.scopes g,
+          eval_atoms st.scopes args) of
+      (SOME (ScalarValue (BytesValue selector)),
+       SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v)), SOME limit, SOME vs) =>
-        if rets = [] ∧ (lookup_account callee st.world.accounts).code = []
+        if LENGTH selector ≠ 4 then
+          abrupt_result (InvalidCompletion "bad external call selector") st gas
+        else if rets = [] ∧ (lookup_account callee st.world.accounts).code = []
         then abrupt_result (RevertCompletion []) st gas
         else
         let (p, st0) = memory_load 64 st in
@@ -1080,7 +1100,8 @@ Definition call_external_mode_def:
                NONE =>
                  abrupt_result (InvalidCompletion "call outside the model") st gas
              | SOME r =>
-               let ret_types = abi_types env (LENGTH env.type_declarations) rets in
+               let words = MAP external_abi_type rets in
+               let ret_types = abi_types env (LENGTH env.type_declarations) words in
                let dynamic = EXISTS is_dynamic ret_types in
                let out = if dynamic then 0 else head_lengths ret_types 0 in
                let st3 = call_output p out r.call_return
@@ -1090,7 +1111,7 @@ Definition call_external_mode_def:
                    abrupt_result (RevertCompletion r.call_return)
                      (forward_revert r.call_return st3) gas
                  else
-                   (case default_call_results rets of
+                   (case default_call_results env rets of
                       NONE => abrupt_result (InvalidCompletion "bad try return types") st3 gas
                     | SOME defaults =>
                         let values = ScalarValue (BoolValue F) :: defaults in
@@ -1110,11 +1131,13 @@ Definition call_external_mode_def:
                  case finalize_allocation p size st5 of
                    INR c => abrupt_result c st5 gas
                  | INL st6 =>
-                 case decode_arguments env rets (FST (memory_read p size st6)) 0
+                 case decode_arguments env words (FST (memory_read p size st6)) 0
                         (FST (memory_load 64 st6)) of
                    INL rvs =>
-                     (case materialize_arguments env rets rvs st6 of
-                        INL (values, st7) =>
+                     (case materialize_arguments env words rvs st6 of
+                        INL (decoded, st7) =>
+                          let values = MAP2 (call_result_value st.frame.self_address)
+                                         rets decoded in
                           let result = if catching then
                                 TupleValue (ScalarValue (BoolValue T) :: values ++
                                   [ScalarValue (BytesValue [])])
@@ -1123,16 +1146,6 @@ Definition call_external_mode_def:
                       | INR c => abrupt_result c st6 gas)
                  | INR c => abrupt_result c st6 gas)
     | _ => abrupt_result (InvalidCompletion "bad call operands") st gas
-End
-
-Definition call_external_def:
-  call_external env x ty kind selector params rets target value g args st gas =
-    case eval_atom st.scopes selector of
-      SOME (ScalarValue (BytesValue bs)) =>
-        if LENGTH bs = 4 then
-          call_external_mode F env x ty kind bs params rets target value g args st gas
-        else abrupt_result (InvalidCompletion "bad external call selector") st gas
-    | _ => abrupt_result (InvalidCompletion "bad external call selector") st gas
 End
 
 (* The compiler's extract_returndata: no return data is the zero slot; other
@@ -1184,10 +1197,11 @@ Definition try_decode_error_def:
     | GenericCatch => INR (InvalidCompletion "generic catch decoder")
 End
 
-(* transfer requests gas only when value is zero: the EVM adds the stipend
- * for nonzero value. Returndata is forwarded on failure and never allocated. *)
+(* transfer and send request gas only when value is zero: the EVM adds the
+ * stipend for nonzero value. Returndata is never allocated. On failure,
+ * transfer forwards it; send keeps the caller's world and binds false. *)
 Definition call_transfer_def:
-  call_transfer x ty target value (st : source_state) gas =
+  call_transfer revert_on_failure x ty target value (st : source_state) gas =
     case (eval_atom st.scopes target, eval_atom st.scopes value) of
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v))) =>
@@ -1201,8 +1215,13 @@ Definition call_transfer_def:
             NONE => abrupt_result (InvalidCompletion "call outside the model") st gas
           | SOME res =>
               if ¬res.call_success then
-                abrupt_result (RevertCompletion res.call_return)
-                  (forward_revert res.call_return st) gas
+                if revert_on_failure then
+                  abrupt_result (RevertCompletion res.call_return)
+                    (forward_revert res.call_return st) gas
+                else
+                  normal_result
+                    (define_binding x ty (ScalarValue (BoolValue F))
+                       (st with return_data := SOME res.call_return)) gas
               else
                 let st' = st with
                   <| world := st.world with <| accounts := res.call_accounts;
@@ -1211,7 +1230,10 @@ Definition call_transfer_def:
                                  original := res.call_original;
                                  to_delete := st.world.to_delete ++ res.call_to_delete |>;
                      return_data := SOME res.call_return |> in
-                normal_result (define_binding x ty (TupleValue []) st') gas)
+                normal_result
+                  (define_binding x ty
+                     (if revert_on_failure then TupleValue []
+                      else ScalarValue (BoolValue T)) st') gas)
     | _ => abrupt_result (InvalidCompletion "bad transfer operands") st gas
 End
 
@@ -1271,9 +1293,10 @@ End
 
 (* The selector an ABI encoding starts with: none, or four bytes. *)
 (* A new memory copy of a calldata or storage object, as
- * CopyToMemoryOperation makes it, with the state it leaves on failure. *)
+ * CopyToMemoryOperation makes it, with the state it leaves on failure. The
+ * fuel bounds the nesting of a storage object copied. *)
 Definition copy_to_memory_def:
-  copy_to_memory env v st =
+  copy_to_memory env fuel v st =
     case v of
       ReferenceValue (CalldataReference data n rty) =>
         (case copy_calldata_array env st.frame.call_data rty data n
@@ -1284,8 +1307,7 @@ Definition copy_to_memory_def:
               | INR c => INR (c, st))
          | INR c => INR (c, st))
     | ReferenceValue (StorageReference PersistentStorage addr slot 0 rty _) =>
-        materialize_storage env (LENGTH env.type_declarations)
-          st.world.accounts addr slot rty st
+        materialize_storage env fuel st.world.accounts addr slot rty st
     | _ => INR (InvalidCompletion "bad object copy", st)
 End
 
@@ -1299,7 +1321,8 @@ Definition signature_selector_def:
     let (p, st1) = memory_load 64 st in
     case (case r of
             MemoryReference _ _ => INL (ReferenceValue r, st1)
-          | _ => copy_to_memory env (ReferenceValue r) st1) of
+          | _ => copy_to_memory env (LENGTH env.type_declarations)
+                   (ReferenceValue r) st1) of
       INR (c, st2) => INR (c, if abi_read_failure c then st2 else st)
     | INL (ReferenceValue (MemoryReference q _), st2) =>
         let (bs, st3) = memory_bytes q st2 in
@@ -1453,7 +1476,7 @@ Definition simple_stmt_def:
     | DefineStmt x ty (CopyToMemoryOperation a) =>
         (case eval_atom st.scopes a of
            SOME v =>
-             (case copy_to_memory env v st of
+             (case copy_to_memory env (n + LENGTH env.type_declarations) v st of
                 INL (v', st') => normal_result (define_binding x ty v' st') gas
               | INR (c, st') => abrupt_result c st' gas)
          | NONE => abrupt_result (InvalidCompletion "bad object copy") st gas)
@@ -1514,7 +1537,8 @@ Definition simple_stmt_def:
         pop_storage_array n env x ty a st gas
     | DefineStmt x ty (ExternalCallOperation kind selector params rets target
                          value g args) =>
-        call_external env x ty kind selector params rets target value g args st gas
+        call_external_mode F env x ty kind selector params rets target value g
+          args st gas
     | DefineStmt x ty (LowLevelCallOperation kind target value g data) =>
         call_low_level x ty kind target value g data st gas
     | DefineStmt x ty (CreateContractOperation code params value salt args) =>
@@ -1535,8 +1559,8 @@ Definition simple_stmt_def:
                 INL (v, st1) => normal_result (define_binding x ty v st1) gas
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad catch data") st gas)
-    | DefineStmt x ty (TransferOperation target value) =>
-        call_transfer x ty target value st gas
+    | DefineStmt x ty (TransferOperation revert_on_failure target value) =>
+        call_transfer revert_on_failure x ty target value st gas
     | DefineStmt x ty (SelfDestructOperation target) =>
         self_destruct_stmt target st gas
     | DefineStmt x ty (TryExternalCallOperation kind selector params rets target
@@ -1606,7 +1630,7 @@ Definition simple_stmt_def:
                     | _ => NONE) of
                 SOME cty =>
                   (* The source is read as the copy reaches it. *)
-                  (case copy_to_storage env cty src dst
+                  (case copy_to_storage env (n + LENGTH env.type_declarations) cty src dst
                           st.frame.static_context st of
                      (INL _, st1) => normal_result st1 gas
                    | (INR c, st1) => abrupt_result c st1 gas)
@@ -2222,6 +2246,8 @@ End
  *)
 
 val () = cv_auto_trans abi_encode_def;
+val () = cv_auto_trans external_abi_type_def;
+val () = cv_auto_trans call_result_value_def;
 val () = cv_auto_trans abi_encode_packed_def;
 val () = cv_auto_trans write_target_value_def;
 val () = cv_auto_trans write_target_def;

@@ -1,0 +1,209 @@
+{
+  "name": "library_storage_returns",
+  "source": "testdata/differential/library_storage_returns.sol",
+  "contract": "LibraryStorageReturns",
+  "artifact": "testdata/differential/expected/library_storage_returns.json",
+  "cases": [
+    {
+      "name": "write_through_first",
+      "function": "writeThrough",
+      "args": [
+        true,
+        5
+      ],
+      "expect": {
+        "return": [
+          11,
+          0
+        ]
+      },
+      "final_storage": {
+        "0": 5,
+        "105409183525425523237923285454331214386340807945685310246717412709691342439136": 6
+      }
+    },
+    {
+      "name": "write_through_second",
+      "function": "writeThrough",
+      "args": [
+        false,
+        7
+      ],
+      "expect": {
+        "return": [
+          0,
+          15
+        ]
+      },
+      "final_storage": {
+        "3": 7,
+        "9247535584797915451057180664748820695544591120644449140157971996739901653371": 8
+      }
+    },
+    {
+      "name": "mapping_destination",
+      "function": "mappingDestination",
+      "args": [
+        3,
+        40
+      ],
+      "expect": {
+        "return": [
+          80
+        ]
+      },
+      "final_storage": {
+        "34255619771912665729654822469029306994751344365911719443279518400291235966086": 40
+      }
+    },
+    {
+      "name": "bound_grow",
+      "function": "boundGrow",
+      "args": [
+        9
+      ],
+      "expect": {
+        "return": [
+          2,
+          10
+        ]
+      },
+      "final_storage": {
+        "7": 2,
+        "75276140696391174450305814049576319106646922510300487059720162673006384432776": 9,
+        "75276140696391174450305814049576319106646922510300487059720162673006384432777": 10
+      }
+    },
+    {
+      "name": "storage_and_scalar",
+      "function": "storageAndScalar",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2
+        ]
+      },
+      "final_storage": {
+        "7": 2,
+        "75276140696391174450305814049576319106646922510300487059720162673006384432776": 5,
+        "75276140696391174450305814049576319106646922510300487059720162673006384432777": 6
+      }
+    },
+    {
+      "name": "slot_word",
+      "function": "slotWord",
+      "args": [],
+      "expect": {
+        "return": [
+          409
+        ]
+      },
+      "final_storage": {
+        "4": 9
+      }
+    },
+    {
+      "name": "try_direct_success",
+      "function": "tryDirect",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          7
+        ]
+      }
+    },
+    {
+      "name": "try_direct_caught",
+      "function": "tryDirect",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          107
+        ]
+      }
+    },
+    {
+      "name": "try_bound_success",
+      "function": "tryBound",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          11
+        ]
+      },
+      "final_storage": {
+        "0": 11
+      }
+    },
+    {
+      "name": "try_bound_caught",
+      "function": "tryBound",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          202
+        ]
+      },
+      "final_storage": {
+        "0": 11
+      }
+    },
+    {
+      "name": "try_bound_order_success",
+      "function": "tryBoundOrder",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          7007
+        ]
+      }
+    },
+    {
+      "name": "try_bound_order_caught",
+      "function": "tryBoundOrder",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          210
+        ]
+      }
+    },
+    {
+      "name": "try_storage_return_success",
+      "function": "tryStorageReturn",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "try_storage_return_caught",
+      "function": "tryStorageReturn",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          2
+        ]
+      }
+    }
+  ]
+}

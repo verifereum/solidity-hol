@@ -34,6 +34,7 @@ Ancestors
   solidityDifferentialCorpus_bytes_fallback
   solidityDifferentialCorpus_call_calldata
   solidityDifferentialCorpus_call_locations
+  solidityDifferentialCorpus_call_options_values
   solidityDifferentialCorpus_calldata_arrays
   solidityDifferentialCorpus_calldata_bytes
   solidityDifferentialCorpus_calldata_fixed_dynamic
@@ -72,6 +73,7 @@ Ancestors
   solidityDifferentialCorpus_external
   solidityDifferentialCorpus_external_function_values
   solidityDifferentialCorpus_fallback
+  solidityDifferentialCorpus_fixed_point
   solidityDifferentialCorpus_free_pointer_moves
   solidityDifferentialCorpus_function_references
   solidityDifferentialCorpus_function_types
@@ -92,6 +94,7 @@ Ancestors
   solidityDifferentialCorpus_interface_ids
   solidityDifferentialCorpus_keccak_literal_memory
   solidityDifferentialCorpus_library_calls
+  solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
   solidityDifferentialCorpus_literal_bytes
   solidityDifferentialCorpus_literal_storage
@@ -104,6 +107,7 @@ Ancestors
   solidityDifferentialCorpus_memory_images
   solidityDifferentialCorpus_memory_structs
   solidityDifferentialCorpus_minor_builtins
+  solidityDifferentialCorpus_modifier_return_arguments
   solidityDifferentialCorpus_modifiers
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
@@ -119,6 +123,7 @@ Ancestors
   solidityDifferentialCorpus_qualified_events
   solidityDifferentialCorpus_read_failure_guards
   solidityDifferentialCorpus_receive
+  solidityDifferentialCorpus_recursive_memory_structs
   solidityDifferentialCorpus_reference_forms
   solidityDifferentialCorpus_revert_arguments
   solidityDifferentialCorpus_revert_payloads
@@ -145,13 +150,16 @@ Ancestors
   solidityDifferentialCorpus_storage_references
   solidityDifferentialCorpus_storage_structs
   solidityDifferentialCorpus_storage_structs_top_level
+  solidityDifferentialCorpus_storage_value_roots
   solidityDifferentialCorpus_struct_getters
   solidityDifferentialCorpus_super_calls
   solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transfers
   solidityDifferentialCorpus_transient_values
   solidityDifferentialCorpus_try_calls
+  solidityDifferentialCorpus_try_function_values
   solidityDifferentialCorpus_try_success
+  solidityDifferentialCorpus_tuple_destructuring
   solidityDifferentialCorpus_tuple_literals
   solidityDifferentialCorpus_tuple_values
   solidityDifferentialCorpus_type_bounds

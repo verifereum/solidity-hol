@@ -177,9 +177,10 @@ Definition expr_id_def:
   (expr_id (SrcExternalFunction info _ _ _) = info.node_id) ∧
   (expr_id (SrcFunctionMember info _ _ _) = info.node_id) ∧
   (expr_id (SrcExternalFunctionCall info _ _ _ _) = info.node_id) ∧
+  (expr_id (SrcCallOptions info _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiEncode info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiDecode info _ _ _ _) = info.node_id) ∧
-  (expr_id (SrcTransfer info _ _ _ _) = info.node_id) ∧
+  (expr_id (SrcTransfer info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcLowLevelCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcUnsupportedExpr info _ _) = info.node_id)
 End
@@ -443,6 +444,7 @@ Definition plain_assignment_def:
                let (ds, dst) = bind_value n1 dst_ty (ReadOperation ty ref) in
                INL ((cs ++ ds ++ [CopyContentsStmt source_ty dst_ty src dst],
                      dst, dst_ty), n1 + 1))
+        else if is_fixed_point_type ty then INR "store of a fixed-point value"
         else (case coerce n ty a vt of
            INL ((cs, value), n1) =>
              INL ((cs ++ write_destination n1 target value, value, ty), n1 + 1)
@@ -501,10 +503,24 @@ Definition negate_value_def:
     in ((ss ++ ss', a'), n + 1)
 End
 
-(* Comparisons of two operands of type ty, by equality and less-than. *)
+(* The value of op applied to args at type ty, when op has a signature at
+ * ty. The compiler's type checker leaves only fixed-point operations
+ * without one, which its code generator refuses. *)
+Definition operation_value_def:
+  operation_value n ty mode op args =
+    if IS_SOME (scalar_operator_signature op ty)
+    then SOME (bind_value n ty (ScalarOperation ty mode op args))
+    else NONE
+End
+
+(* Comparisons of two operands of type ty, by equality and less-than, when
+ * the comparison has a signature at ty. *)
 Definition comparison_def:
   comparison n ty op al ar =
-    if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
+    if IS_NONE (scalar_operator_signature
+                  (if op = SrcEq ∨ op = SrcNe then EqualOp else LessThanOp) ty)
+    then NONE
+    else if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
     else if op = SrcNe then
       SOME (negate_value (n + 1) (compare_value n ty EqualOp al ar))
     else if op = SrcLt then SOME (compare_value n ty LessThanOp al ar, n + 1)
@@ -561,11 +577,12 @@ Definition expr_assigns_def:
   (expr_assigns (SrcFunctionMember _ _ e _) ⇔ expr_assigns e) ∧
   (expr_assigns (SrcExternalFunctionCall _ f _ operands _) ⇔
     expr_assigns f ∨ exprs_assign operands) ∧
+  (expr_assigns (SrcCallOptions _ f _ values) ⇔ expr_assigns f ∨ exprs_assign values) ∧
   (expr_assigns (SrcSelector _ _ receiver _) ⇔
     case receiver of NONE => F | SOME e => expr_assigns e) ∧
   (expr_assigns (SrcAbiEncode _ _ _ args _) ⇔ exprs_assign args) ∧
   (expr_assigns (SrcAbiDecode _ _ e _ _) ⇔ expr_assigns e) ∧
-  (expr_assigns (SrcTransfer _ _ target value _) ⇔ expr_assigns target ∨ expr_assigns value) ∧
+  (expr_assigns (SrcTransfer _ _ _ target value _) ⇔ expr_assigns target ∨ expr_assigns value) ∧
   (expr_assigns (SrcLowLevelCall _ _ _ _ operands _) ⇔ exprs_assign operands) ∧
   (expr_assigns (SrcSuperCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
   (expr_assigns (SrcBaseCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
@@ -658,6 +675,7 @@ Definition tuple_write_def:
           (case plain_assignment n target a vt of
              INL ((ss, _, _), n1) => INL (ss, n1)
            | INR why => INR [(id, why)])
+        else if is_fixed_point_type ty then INR [(id, "store of a fixed-point value")]
         else
           (case coerce n ty a vt of
              INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
@@ -700,14 +718,102 @@ Definition conditional_targets_def:
   (conditional_targets n _ _ _ = NONE)
 End
 
-(* A tuple of destinations, as against a parenthesised destination `(e)`,
- * which is the destination e itself. *)
+(* A tuple of destinations, possibly in parentheses, as against a
+ * parenthesised destination `(e)`, which is the destination e itself. *)
 Definition tuple_destination_def:
   tuple_destination e =
     case e of
-      SrcTupleExpression _ [SOME _] _ => F
+      SrcTupleExpression _ [SOME e'] _ => tuple_destination e'
     | SrcTupleExpression _ _ _ => T
     | _ => F
+End
+
+(* The destination groups of a hole: none for each value of the right-hand
+ * expression r, which a nested tuple's leaves each give one of, so the values
+ * are evaluated and discarded. NONE: an empty component. *)
+Definition hole_groups_def:
+  (hole_groups r =
+    case r of
+      SrcTupleExpression _ [SOME r'] _ =>
+        if tuple_destination r' then hole_groups r' else SOME [[]]
+    | SrcTupleExpression _ rs _ => hole_components rs
+    | _ => SOME [[]]) ∧
+  (hole_components [] = SOME []) ∧
+  (hole_components (SOME r :: rs) =
+    case (hole_groups r, hole_components rs) of
+      (SOME gs, SOME hs) => SOME (gs ++ hs)
+    | _ => NONE) ∧
+  (hole_components _ = NONE)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+     INL r => src_expr_size r
+   | INR rs => list_size (option_size src_expr_size) rs)’ >>
+  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
+End
+
+(* The components of a tuple-typed value that is not a tuple expression (a
+ * call, a conditional) fill a tuple of destinations, which cannot nest. *)
+Definition spread_group_def:
+  spread_group ds =
+    if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds
+    then SOME [ds] else NONE
+End
+
+(* A tuple assignment's destinations d matched against its right-hand side r
+ * level by level, as the compiler matches them: for each value of the
+ * right-hand side, in source order, the destinations it fills. A nested
+ * right-hand tuple's leaves give one value each, a call several only to a
+ * tuple of destinations. A hole takes all the values of its right-hand
+ * subtree. NONE: the shapes differ. *)
+Definition tuple_groups_def:
+  (tuple_groups d r =
+    case d of
+      NONE =>
+        (case hole_groups r of
+           SOME (_ :: gs) => SOME ([NONE] :: gs)
+         | _ => NONE)
+    | SOME (SrcTupleExpression _ [SOME d'] _) =>
+        if tuple_destination d' then tuple_groups (SOME d') r else SOME [[d]]
+    | SOME (SrcTupleExpression _ ds _) =>
+        (case r of
+           SrcTupleExpression _ [SOME r'] _ =>
+             if tuple_destination r' then tuple_groups d r' else spread_group ds
+         | SrcTupleExpression _ rs _ => component_groups ds rs
+         | _ => spread_group ds)
+    | SOME _ => SOME [[d]]) ∧
+  (component_groups [] [] = SOME []) ∧
+  (component_groups (d :: ds) (SOME r :: rs) =
+    case (tuple_groups d r, component_groups ds rs) of
+      (SOME gs, SOME hs) => SOME (gs ++ hs)
+    | _ => NONE) ∧
+  (component_groups _ _ = NONE)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+     INL (d, r) => option_size src_expr_size d + src_expr_size r
+   | INR (ds, rs) =>
+       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs)’ >>
+  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
+End
+
+(* The values for the destination groups: a value filling no destination
+ * dropped, one filling one as it is, one filling several split into its
+ * components. *)
+Definition spread_values_def:
+  (spread_values n [] [] = SOME ([], [], n)) ∧
+  (spread_values n ((ds : src_expr option list) :: dss) ((a, vt) :: vs) =
+    case (if ds = [] then SOME ([], [], n)
+          else if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
+          else case vt of
+                 ElabTuple tys =>
+                   if LENGTH tys = LENGTH ds then SOME (tuple_components n a 0 tys)
+                   else NONE
+               | _ => NONE) of
+      SOME (ss, vs1, n1) =>
+        (case spread_values n1 dss vs of
+           SOME (ss', vs2, n2) => SOME (ss ++ ss', vs1 ++ vs2, n2)
+         | NONE => NONE)
+    | NONE => NONE) ∧
+  (spread_values n _ _ = NONE)
 End
 
 (* Snapshots of the bound values of a tuple right-hand side. *)
@@ -1065,14 +1171,22 @@ Definition callee_failure_def:
     | _ => (id, "unsupported callee")
 End
 
+(* Whether a call's type annotation is the type of its returns. A lone
+ * storage return's annotation names the storage pointer, which the type
+ * decoder does not read for every type (a mapping), so it is matched. *)
+Definition call_type_ok_def:
+  call_type_ok rets tid ⇔
+    case rets of
+      [LocatedT StorageLoc ty] => source_type_matches (LocatedT StorageLoc ty) tid
+    | _ => decode_type_identifier tid = SOME (call_value_type rets)
+End
+
 Definition internal_call_ok_def:
   internal_call_ok (callee : src_function) rets args order tid ⇔
     LENGTH args = LENGTH callee.fn_parameters ∧
     argument_order_ok order (LENGTH args) ∧
     callee.fn_visibility ≠ ExternalVisibility ∧
-    case rets of
-      [LocatedT StorageLoc ty] => source_type_matches (LocatedT StorageLoc ty) tid
-    | _ => decode_type_identifier tid = SOME (call_value_type rets)
+    call_type_ok rets tid
 End
 
 (* An elaborated member access root that is a memory or calldata struct: its
@@ -1390,22 +1504,29 @@ Definition finish_delete_def:
              (located_object_shape StorageLoc ty ∧
               memory_binding_ok ctx.enums ctx.structs (LocatedT StorageLoc ty)) in
     if ¬allowed then INR [(id, "delete of this type or location")] else
+    if is_fixed_point_type ty ∧ (case target of ReferenceDestination _ _ => T | _ => F)
+    then INR [(id, "store of a fixed-point value")] else
     INL ((ss ++ capture_destination n target ++
             [ResetTargetStmt (AstId n) ty],
           ConstantAtom (BoolValue F), ElabTuple []), n + 1)
 End
 
 Definition finish_transfer_def:
-  finish_transfer (id : num) (value_id : num) ss vs n =
+  finish_transfer revert_on_failure (id : num) (value_id : num) ss vs n =
     case vs of
       [(target, target_type); (value, value_type)] =>
         if target_type ≠ ElabType (AddressT PayableAddress)
         then INR [(id, "transfer operands")] else
         (case coerce n (UintT 256) value value_type of
            INL ((cs, value'), n1) =>
-             INL ((ss ++ cs ++ [DefineStmt (AstId n1) (ProductType [])
-                               (TransferOperation target value')],
-                   BoundAtom (AstId n1), ElabTuple []), n1 + 1)
+             INL ((ss ++ cs ++
+                   [DefineStmt (AstId n1)
+                      (if revert_on_failure then ProductType []
+                       else SingleType BoolT)
+                      (TransferOperation revert_on_failure target value')],
+                   BoundAtom (AstId n1),
+                   if revert_on_failure then ElabTuple []
+                   else ElabType BoolT), n1 + 1)
          | INR why => INR [(value_id, why)])
     | _ => INR [(id, "transfer operands")]
 End
@@ -1533,21 +1654,18 @@ Definition bind_call_def:
     | INR bs => INR bs
 End
 
-(* The storage a call's result points to, as a location. *)
+(* The storage a value points to, as a location: a copy of the reference,
+ * so that an index or argument that rebinds a local the value read (as in
+ * (m = r)[(r = s)[0]]) leaves the location as it was. *)
 Definition call_location_def:
   call_location id r =
     case r of
-      INL ((ss, a, ElabType (LocatedT StorageLoc ty)), n1) => INL ((ss, a, ty), n1)
-    | INL _ => INR [(id, "call result used as a storage location")]
+      INL ((ss, a, ElabType (LocatedT StorageLoc ty)), n1) =>
+        let (copied, n2) = snapshot n1 a (ElabType (LocatedT StorageLoc ty)) in
+        let (cs, a') = copied in
+        INL ((ss ++ cs, a', ty), n2)
+    | INL _ => INR [(id, "value used as a storage location")]
     | INR bs => INR bs
-End
-
-(* An external call, caught or not, from its elaborated operands r: the
- * target, the call options in source order and the arguments. Value only for
- * a payable callee, as the compiler requires. *)
-Definition external_abi_type_def:
-  (external_abi_type (LocatedT StorageLoc _) = UintT 256) ∧
-  (external_abi_type ty = ty)
 End
 
 Definition external_operand_targets_def:
@@ -1565,43 +1683,39 @@ Definition external_operand_order_def:
     GENLIST I prefix ++ MAP (λi. prefix + i) order
 End
 
+(* An external call from its elaborated operands r: the target, the call
+ * options in source order and the arguments. Value only for
+ * a payable callee, as the compiler requires. Only a library (delegate) call
+ * takes or returns storage references. *)
 Definition external_call_def:
-  external_call catching ctx (info : node_info) callee opts operands order tid r =
+  external_call ctx (info : node_info) callee opts operands order tid r =
     let shape =
       (case external_types ctx.structs callee.ext_signature of
          SOME (params, rets) =>
            if ¬MEM SaltOption opts ∧
               (MEM ValueOption opts ⇒ callee.ext_mutability = PayableMut) ∧
-              (callee.ext_kind = ExternalDelegateCall ⇒ ¬catching ∧ opts = []) ∧
+              (callee.ext_kind = ExternalDelegateCall ⇒ opts = []) ∧
               (callee.ext_bound ⇒ callee.ext_kind = ExternalDelegateCall ∧ params ≠ []) ∧
               LENGTH operands = LENGTH params + 1 + LENGTH opts ∧
               argument_order_ok order (LENGTH params) ∧
-              decode_type_identifier tid = SOME (call_value_type rets) ∧
               EVERY (λty. external_abi_type ty = ty ∨
-                          callee.ext_kind = ExternalDelegateCall) params ∧
+                          callee.ext_kind = ExternalDelegateCall ∧
+                          memory_binding_ok ctx.enums ctx.structs ty) (params ++ rets) ∧
               EVERY (abi_binding_ok ctx.enums ctx.structs)
-                (MAP external_abi_type params ++ rets)
-           then INL (MAP external_abi_type params, rets)
+                (MAP external_abi_type (params ++ rets))
+           then
+             if call_type_ok rets tid then INL (MAP external_abi_type params, rets)
+             else INR (info.node_id, "unsupported call result type")
            else INR (info.node_id, "unsupported external call")
        | _ => INR (info.node_id, "unsupported external call")) in
     case (shape, r) of
       (INR b, r) => reject b r
     | (INL _, INR bs) => INR bs
     | (INL (params, rets), INL ((ss, t :: atoms), next)) =>
-        let options = TAKE (LENGTH opts) atoms in
-        let args = DROP (LENGTH opts) atoms in
-        if catching then
-          let value = option_value opts options in
-          let gas = option_atom GasOption opts options in
-          INL ((ss ++ [DefineStmt (AstId next)
-                  (ProductType (MAP SingleType (BoolT :: rets) ++ [RevertDataType]))
-                  (TryExternalCallOperation callee.ext_kind callee.ext_selector
-                     params rets t value gas args)],
-                BoundAtom (AstId next), call_value rets), next + 1)
-        else
-          INL (external_call_value next callee.ext_kind
-                 (ConstantAtom (BytesValue callee.ext_selector))
-                 params rets ss t opts options args)
+        INL (external_call_value next callee.ext_kind
+               (ConstantAtom (BytesValue callee.ext_selector))
+               params rets ss t opts (TAKE (LENGTH opts) atoms)
+               (DROP (LENGTH opts) atoms))
     | _ => INR [(info.node_id, "unsupported external call")]
 End
 
@@ -1621,11 +1735,9 @@ Definition external_function_call_def:
     | INR bs => INR bs
 End
 
-(* Creation shares external-call argument conversion and ABI admission. A
- * caught creation binds its success flag, the new address and the raw revert
- * data, as a caught call does. *)
+(* Creation shares external-call argument conversion and ABI admission. *)
 Definition create_contract_def:
-  create_contract catching ctx (info : node_info) callee opts operands order tid r =
+  create_contract ctx (info : node_info) callee opts operands order tid r =
     let shape =
       case all_some (MAP call_variable_type callee.create_parameters) of
         NONE => NONE
@@ -1654,14 +1766,8 @@ Definition create_contract_def:
                   let salt = option_atom SaltOption opts options in
                   let args = DROP (LENGTH opts) atoms in
                   INL ((ss ++ cs ++
-                        [if catching then
-                           DefineStmt (AstId n1)
-                             (ProductType [SingleType BoolT; SingleType address;
-                                           RevertDataType])
-                             (TryCreateContractOperation code params value salt args)
-                         else
-                           DefineStmt (AstId n1) (SingleType address)
-                             (CreateContractOperation code params value salt args)],
+                        [DefineStmt (AstId n1) (SingleType address)
+                           (CreateContractOperation code params value salt args)],
                         BoundAtom (AstId n1), ElabType address), n1 + 1)
               | INR bs => INR bs)
          | _ => INR [(info.node_id, "argument order")])
@@ -1712,8 +1818,32 @@ End
 
 (* Keep higher-order list and option operations outside the expression mutual
  * translation. *)
+(* The value of an expression of rational number type, which the compiler
+ * folds: an integer literal, or a placeholder for a fraction, which no value
+ * consumer accepts. *)
+Definition rational_constant_def:
+  rational_constant tid =
+    case decode_type_identifier tid of
+      SOME (SrcRational i d) =>
+        SOME (if d = 1 then (ConstantAtom (IntegerValue i), ElabLiteral)
+              else (ConstantAtom (BoolValue F), ElabRational))
+    | _ => NONE
+End
+
+(* A conditional's type: its annotation's, or, for a storage reference type
+ * the annotation cannot name (one holding a mapping), the true arm's. *)
 Definition conditional_value_type_def:
-  conditional_value_type tid = OPTION_MAP read_value_type (identifier_type tid)
+  conditional_value_type tid vt =
+    case identifier_type tid of
+      SOME ty => SOME (read_value_type ty)
+    | NONE =>
+        case vt of
+          ElabType (LocatedT StorageLoc ty) =>
+            if source_type_matches (LocatedT StorageLoc ty) tid ∨
+               source_type_matches ty tid
+            then SOME (LocatedT StorageLoc ty)
+            else NONE
+        | _ => NONE
 End
 
 Definition tuple_copy_targets_ok_def:
@@ -1789,14 +1919,17 @@ Definition prepend_elab_arg_def:
     ((ss ++ saved ++ ss', outcome :: os), n)
 End
 
-(* A call whose value a storage location may root on: any but an array
- * member's, which elab_location takes as a location itself. *)
-Definition storage_call_def:
-  storage_call e =
+(* The expressions elab_location takes as locations; a storage root of any
+ * other form is a value, which must be a storage reference. *)
+Definition location_form_def:
+  location_form e =
     case e of
-      SrcFunctionCall _ _ callee _ _ _ => ¬is_array_member callee
-    | SrcSuperCall _ _ _ _ _ _ => T
-    | SrcBaseCall _ _ _ _ _ _ => T
+      SrcIdentifier _ _ _ _ => T
+    | SrcMemberAccess _ _ _ _ => T
+    | SrcIndexAccess _ _ _ _ => T
+    | SrcFunctionCall _ _ (SrcArrayMember _ _ _ _) [] [] _ => T
+    | SrcTupleExpression _ [SOME _] _ => T
+    | SrcUnsupportedExpr _ _ _ => T
     | _ => F
 End
 
@@ -1859,11 +1992,9 @@ Definition elab_expr_def:
                 else INR [(info.node_id, "unsupported literal")]
             | NONE => INR [(info.node_id, "unsupported literal")])
          else
-           case decode_type_identifier tid of
-             SOME (SrcRational i d) =>
-               if d = 1 then INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
-               else INL (([], ConstantAtom (BoolValue F), ElabRational), n)
-           | _ => INR [(info.node_id, "unsupported literal")])
+           case rational_constant tid of
+             SOME (a, k) => INL (([], a, k), n)
+           | NONE => INR [(info.node_id, "unsupported literal")])
     | SrcMemberAccess info root_expr member_id tid =>
         (case struct_root (elab_expr ctx n root_expr) of
            SOME ((ss, ref, loc, id), n1) =>
@@ -1902,7 +2033,7 @@ Definition elab_expr_def:
         (case elab_expr ctx n base_expr of
            INL ((ss, ref, ElabType (LocatedT CalldataLoc ty)), n1) =>
              if ¬(source_type_matches (LocatedT CalldataLoc ty) tid ∧
-                  (ty = BytesT ∨ case ty of
+                  (byte_sequence_type ty ∨ case ty of
                      ArrayT element NONE =>
                        static_binding_ok ctx.enums ctx.structs element | _ => F))
              then INR [(info.node_id, "unsupported calldata slice type")] else
@@ -1944,12 +2075,11 @@ Definition elab_expr_def:
            (case elab_destination ctx n e of
               INL ((ss, target), n1) => finish_delete ctx info.node_id ss target n1
             | INR bs => INR bs)
-         else case identifier_integer tid of
-           SOME i =>
+         else case rational_constant tid of
+           SOME (a, k) =>
              (* folded by the compiler: the operand is a literal operation *)
              (case elab_expr ctx n e of
-                INL (([], _, _), _) =>
-                  INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
+                INL (([], _, _), _) => INL (([], a, k), n)
               | INL _ => INR [(info.node_id, "folded operand not a literal")]
               | INR bs => INR bs)
          | NONE =>
@@ -1964,13 +2094,14 @@ Definition elab_expr_def:
                let (old, n3) = if prefix then (([], cur), n2)
                                else snapshot n2 cur (ElabType ty) in
                let (ss, old_atom) = old in
-               let (step, new_atom) = bind_value n3 ty
-                 (ScalarOperation ty ctx.mode
-                   (if op = SrcIncrement then AddOp else SubtractOp)
-                   [cur; ConstantAtom (IntegerValue 1)]) in
-               INL ((ls ++ rs ++ ss ++ step ++
-                       write_destination (n3 + 1) target new_atom,
-                     (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+               (case operation_value n3 ty ctx.mode
+                       (if op = SrcIncrement then AddOp else SubtractOp)
+                       [cur; ConstantAtom (IntegerValue 1)] of
+                  SOME (us, new_atom) =>
+                    INL ((ls ++ rs ++ ss ++ us ++
+                            write_destination (n3 + 1) target new_atom,
+                          (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+                | NONE => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs
          else
            case elab_expr ctx n e of
@@ -1979,20 +2110,19 @@ Definition elab_expr_def:
                   (SOME uop, SOME ty) =>
                     (case coerce n' ty a vt of
                        INL ((cs, a'), n'') =>
-                         let (ss', v) = bind_value n'' ty
-                                          (ScalarOperation ty ctx.mode uop [a']) in
-                         INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                         (case operation_value n'' ty ctx.mode uop [a'] of
+                            SOME (ss', v) => INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                          | NONE => INR [(info.node_id, "unsupported operator type")])
                      | INR why => INR [(expr_id e, why)])
                 | (NONE, _) => INR [(info.node_id, "unsupported unary operator")]
                 | _ => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs)
     | SrcBinaryOperation info op l r common tid =>
-        (case identifier_integer tid of
-           SOME i =>
+        (case rational_constant tid of
+           SOME (a, k) =>
              (* folded by the compiler: the operands are literal operations *)
              (case (elab_expr ctx n l, elab_expr ctx n r) of
-                (INL (([], _, _), _), INL (([], _, _), _)) =>
-                  INL (([], ConstantAtom (IntegerValue i), ElabLiteral), n)
+                (INL (([], _, _), _), INL (([], _, _), _)) => INL (([], a, k), n)
               | (INL _, INL _) => INR [(info.node_id, "folded operand not a literal")]
               | (rl, rr) => INR (blockers rl ++ blockers rr))
          | NONE =>
@@ -2043,9 +2173,10 @@ Definition elab_expr_def:
                                  [ValueOf ty; ValueOf (right_operand_type aop ty)]
                                  [INL (al', vl); INL (ar, vr)] of
                             INL (cs, _, [al''; ar'], n5) =>
-                              let (ss, v) = bind_value n5 ty
-                                              (ScalarOperation ty ctx.mode aop [al''; ar']) in
-                              INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                              (case operation_value n5 ty ctx.mode aop [al''; ar'] of
+                                 SOME (ss, v) =>
+                                   INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                               | NONE => INR [(info.node_id, "unsupported operator type")])
                           | INL _ => INR [(info.node_id, "value count mismatch")]
                           | INR bs => INR bs)
                      | NONE =>
@@ -2064,26 +2195,34 @@ Definition elab_expr_def:
          | _ => reject (info.node_id, "unsupported operator type") (elab_expr ctx n1 r))
     | SrcAssignment info op lhs rhs tid =>
         if tuple_destination lhs then
+        (* Each destination checks its own annotation and each value its
+         * own; holes have no type in the enclosing tuple identifier. *)
+        if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
         (case lhs of
            SrcTupleExpression linfo cs ltid =>
-             ensure (IS_SOME (decode_type_identifier tid)) (info.node_id, "unsupported tuple type")
+           (case tuple_groups (SOME lhs) rhs of
+              NONE => INR [(info.node_id, "unsupported tuple assignment")]
+            | SOME gs =>
+             (* A right-hand tuple gives one value per leaf, as gs groups
+              * them; any other right-hand side, its values. *)
              (case elab_values ctx n rhs of
-                INL ((sr, vs), n1) =>
-                  (* Each destination checks its own annotation; holes have
-                   * no type in the enclosing tuple identifier. *)
-                  if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-                  let (ss, vs', n2) = snapshot_values n1 vs in
-                  (case elab_destinations ctx n2 cs of
-                     INL ((ls, targets), n3) =>
-                       if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
-                       then INR [(info.node_id, "storage copy of this type")] else
-                       (case tuple_writes n3 linfo.node_id targets vs' of
-                          INL (ws, n4) =>
-                            INL ((sr ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
-                                  ElabTuple []), n4)
-                        | INR bs => INR bs)
-                   | INR bs => INR bs)
-              | INR bs => INR bs)
+                INL ((sr, vs0), n1) =>
+                  (case (if tuple_destination rhs then spread_values n1 gs vs0
+                         else SOME ([], vs0, n1)) of
+                     NONE => INR [(info.node_id, "value count mismatch")]
+                   | SOME (vcs, vs, n1') =>
+                       let (ss, vs', n2) = snapshot_values n1' vs in
+                       (case elab_destinations ctx n2 cs of
+                          INL ((ls, targets), n3) =>
+                            if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
+                            then INR [(info.node_id, "storage copy of this type")] else
+                            (case tuple_writes n3 linfo.node_id targets vs' of
+                               INL (ws, n4) =>
+                                 INL ((sr ++ vcs ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
+                                       ElabTuple []), n4)
+                             | INR bs => INR bs)
+                        | INR bs => INR bs))
+              | INR bs => INR bs))
          | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
              (case elab_expr ctx n rhs of
@@ -2113,11 +2252,12 @@ Definition elab_expr_def:
                                  INL ((cr, a), n4) =>
                                    let (read, n5) = read_destination n4 target in
                                    let (rs, cur) = read in
-                                   let (step, v) = bind_value n5 ty
-                                     (ScalarOperation ty ctx.mode aop [cur; a]) in
-                                   INL ((sr ++ sc ++ ls ++ cr ++ rs ++ step ++
-                                           write_destination (n5 + 1) target v,
-                                         v, ElabType ty), n5 + 2)
+                                   (case operation_value n5 ty ctx.mode aop [cur; a] of
+                                      SOME (us, v) =>
+                                        INL ((sr ++ sc ++ ls ++ cr ++ rs ++ us ++
+                                                write_destination (n5 + 1) target v,
+                                              v, ElabType ty), n5 + 2)
+                                    | NONE => INR [(info.node_id, "unsupported operator type")])
                                | INR why => INR [(expr_id rhs, why)])
                           | NONE => INR [(info.node_id, "unsupported compound assignment")])
                    | INR bs => INR bs)
@@ -2193,6 +2333,8 @@ Definition elab_expr_def:
                         | _ => reject (info.node_id, "unsupported array member call")
                                  (operand_values (elab_arg_values ctx n args)))
                      else if member = "pop" ∧ args = [] ∧ tid = "t_tuple$__$" then
+                       if is_fixed_point_type element
+                       then INR [(info.node_id, "store of a fixed-point value")] else
                        INL ((ss ++ [DefineStmt (AstId n1) (ProductType [])
                                       (ArrayPopOperation ref)],
                              ConstantAtom (BoolValue F), ElabTuple []), n1 + 1)
@@ -2309,7 +2451,7 @@ Definition elab_expr_def:
                 | INL _ => INR [(expr_id condition, "condition not a bool")]
                 | INR bs => INR bs))
     | SrcExternalCall info callee opts operands order tid =>
-        external_call F ctx info callee opts operands order tid
+        external_call ctx info callee opts operands order tid
           (elab_args ctx n info.node_id (if callee.ext_bound then 2 else 0)
              (external_operand_order opts order)
              (external_operand_targets ctx.structs callee opts) operands)
@@ -2331,8 +2473,28 @@ Definition elab_expr_def:
          | r => INR ((case r of INR bs => bs
                          | INL _ => [(info.node_id, "unsupported external function callee")]) ++
                      blockers (operand_values (elab_arg_values ctx n operands))))
+    (* f{gas: g, value: v} as a value: f, then the options in source order,
+       which leave the function value as it is *)
+    | SrcCallOptions info f opts values =>
+        (case elab_expr ctx n f of
+           INL ((ss, a, ElabType (FunctionT ExternalFn m params rets)), n1) =>
+             let vt = ElabType (FunctionT ExternalFn m params rets) in
+             if ¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
+                LENGTH opts = LENGTH values
+             then
+               let (captured, n2) =
+                 if exprs_assign values then snapshot n1 a vt else (([], a), n1) in
+               let (saved, a') = captured in
+               (case operand_values (elab_arg_values ctx n2 values) of
+                  INL ((oss, _), n3) => INL ((ss ++ saved ++ oss, a', vt), n3)
+                | INR bs => INR bs)
+             else reject (info.node_id, "unsupported call options")
+                    (operand_values (elab_arg_values ctx n1 values))
+         | r => INR ((case r of INR bs => bs
+                         | INL _ => [(info.node_id, "call options on a non-external function")]) ++
+                     blockers (operand_values (elab_arg_values ctx n values))))
     | SrcCreate info callee opts operands order tid =>
-        create_contract F ctx info callee opts operands order tid
+        create_contract ctx info callee opts operands order tid
           (operand_values (elab_arg_values ctx n operands))
     (* S(args): the arguments in the call's order, then the struct is
        allocated, and each field converted and written in declaration order *)
@@ -2457,7 +2619,7 @@ Definition elab_expr_def:
              else
              (case elab_expr ctx (n2 + 2) t of
                 INL ((st, at, vt), n3) =>
-                  (case conditional_value_type tid of
+                  (case conditional_value_type tid vt of
                      SOME ty =>
                        if ¬(located_value_type ty ∨ is_stored_scalar_type ty) ∨
                           ¬memory_binding_ok ctx.enums ctx.structs ty
@@ -2572,8 +2734,9 @@ Definition elab_expr_def:
               | INR bs => INR bs)
          | INL _ => INR [(expr_id e, "abi decoding of data not of type bytes")]
          | INR bs => INR bs)
-    | SrcTransfer info _ target value tid =>
-        ensure (tid = "t_tuple$__$") (info.node_id, "type annotation mismatch")
+    | SrcTransfer info _ revert_on_failure target value tid =>
+        ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
+          (info.node_id, "type annotation mismatch")
         (case elab_expr ctx n target of
            INL ((ss, target_atom, target_type), n1) =>
              let (captured, n2) =
@@ -2582,7 +2745,7 @@ Definition elab_expr_def:
              let (saved, target') = captured in
              (case elab_expr ctx n2 value of
                 INL ((vs, value_atom, value_type), n3) =>
-                  finish_transfer info.node_id (expr_id value)
+                  finish_transfer revert_on_failure info.node_id (expr_id value)
                     (ss ++ saved ++ vs)
                     [(target', target_type); (value_atom, value_type)] n3
               | INR bs => INR bs)
@@ -2650,8 +2813,19 @@ Definition elab_expr_def:
            INL ((ss, a, vt), n1) =>
              (case (normalize_type_name tn, identifier_type tid) of
                 (SOME target, SOME ty) =>
-                  if ¬(ty = target ∨ (byte_sequence_type target ∧
-                         case ty of LocatedT _ element => target = element | _ => F))
+                  (* A conversion to a reference type keeps the operand's
+                     location; apart from bytes and string it is the identity. *)
+                  if ¬(ty = target ∨
+                       case ty of
+                         LocatedT _ element =>
+                           target = element ∧
+                           (byte_sequence_type target ∨ vt = ElabType ty)
+                       | _ => F)
+                  then INR [(info.node_id, "unsupported type conversion")] else
+                  (* the compiler converts a fixed-point value only to itself *)
+                  if (is_fixed_point_type ty ∨
+                      case vt of ElabType src => is_fixed_point_type src | _ => F) ∧
+                     vt ≠ ElabType ty
                   then INR [(info.node_id, "unsupported type conversion")] else
                   (case (vt, ty, a) of
                      (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]
@@ -2752,7 +2926,8 @@ Definition elab_expr_def:
     case e of
       SrcTupleExpression info [SOME e'] tid => elab_values ctx n e'
     | SrcTupleExpression info cs tid =>
-        ensure (IS_SOME (decode_type_identifier tid)) (info.node_id, "unsupported tuple type")
+        (* each component checks its own annotation, and each consumer
+         * converts each value *)
         (case elab_components ctx n cs of
            INL r =>
              if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")]
@@ -2769,7 +2944,19 @@ Definition elab_expr_def:
       | INR bs => INR bs) ∧
   (* The components of a tuple, its holes (which it rejects) left out. *)
   (elab_components ctx n [] = INL (([], []), n)) ∧
+  (* A nested tuple, a right-hand side matched against nested destinations,
+   * gives its components' values. *)
   (elab_components ctx n (SOME e :: cs) =
+    if tuple_destination e then
+      (case elab_values ctx n e of
+         INL ((ss, vs), n1) =>
+           let (ss1, vs1, n2) =
+             if components_assign cs then snapshot_values n1 vs else ([], vs, n1) in
+           (case elab_components ctx n2 cs of
+              INL ((ss', vs'), n3) => INL ((ss ++ ss1 ++ ss', vs1 ++ vs'), n3)
+            | INR bs => INR bs)
+       | INR bs => INR (bs ++ blockers (elab_components ctx n cs)))
+    else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
         if vt = ElabRational then
@@ -2850,6 +3037,7 @@ Definition elab_expr_def:
            case elab_root ctx n root_expr of
            INL ((ss, ref, MappingT key value), n1) =>
              ensure (source_type_matches value tid) (info.node_id, "type annotation mismatch")
+             (ensure (¬is_fixed_point_type key) (info.node_id, "index by a fixed-point key")
              (case elab_expr ctx n1 index of
                 INL ((si, a, vt), n2) =>
                   (case convert_operand n2 (EncodedAs (mapping_key_type key)) a vt of
@@ -2859,7 +3047,7 @@ Definition elab_expr_def:
                                (NavigateOperation value ref (IndexNavigation a'))],
                              BoundAtom (AstId n3), value), n3 + 1)
                    | INR why => INR [(expr_id index, why)])
-              | INR bs => INR bs)
+              | INR bs => INR bs))
          | INL ((ss, ref, ArrayT element _), n1) =>
              ensure (source_type_matches element tid) (info.node_id, "type annotation mismatch")
              (case elab_expr ctx n1 index of
@@ -2898,28 +3086,6 @@ Definition elab_expr_def:
              if annotation_matches tid (ElabType (LocatedT StorageLoc ty))
              then INL ((ss, ref, ty), n1)
              else INR [(info.node_id, "type annotation mismatch")]
-         | INR bs => INR bs)
-    | SrcConditional info c t f tid =>
-        (* a storage reference on each arm, joined as elab_expr joins one *)
-        (case elab_expr ctx n c of
-           INL ((sc, cond, ElabType BoolT), n1) =>
-             (case elab_expr ctx (n1 + 2) t of
-                INL ((st, at, ElabType (LocatedT StorageLoc ty)), n2) =>
-                  (case elab_expr ctx (n2 + 1) f of
-                     INL ((sf, af, vf), n3) =>
-                       let lty = LocatedT StorageLoc ty in
-                       if vf ≠ ElabType lty then INR [(expr_id f, "type mismatch")] else
-                       if ¬annotation_matches tid (ElabType lty)
-                       then INR [(info.node_id, "type annotation mismatch")] else
-                       let (rs, res) = bind_value n1 lty (DefaultReferenceOperation StorageLoc ty) in
-                       INL ((sc ++ rs ++
-                             [IfStmt cond (st ++ assign_local (n1 + 1) n1 lty at)
-                                          (sf ++ assign_local n2 n1 lty af)],
-                             res, ty), n3)
-                   | INR bs => INR bs)
-              | INL _ => INR [(expr_id t, "conditional of non-storage references")]
-              | INR bs => INR bs)
-         | INL _ => INR [(expr_id c, "condition not a bool")]
          | INR bs => INR bs)
     | SrcUnsupportedExpr info msg es =>
         INR ((info.node_id, msg) :: blockers (operand_values (elab_arg_values ctx n es)))
@@ -3006,7 +3172,20 @@ Definition elab_expr_def:
     case elab_destinations ctx n cs of
       INL ((ss, targets), n1) => INL ((ss, NONE :: targets), n1)
     | INR bs => INR bs) ∧
+  (* A nested destination tuple gives its components' destinations. *)
   (elab_destinations ctx n (SOME e :: cs) =
+    if tuple_destination e then
+      (case e of
+         SrcTupleExpression _ [SOME e'] _ => elab_destinations ctx n (SOME e' :: cs)
+       | SrcTupleExpression _ ds _ =>
+           (case elab_destinations ctx n ds of
+              INL ((ss, targets), n1) =>
+                (case elab_destinations ctx n1 cs of
+                   INL ((ss', targets'), n2) => INL ((ss ++ ss', targets ++ targets'), n2)
+                 | INR bs => INR bs)
+            | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs)))
+       | _ => INR [(expr_id e, "unsupported tuple assignment")])
+    else
     case elab_destination ctx n e of
       INL ((ss, target), n1) =>
         let (saved, target', next) = case target of
@@ -3035,12 +3214,12 @@ Definition elab_expr_def:
            INL (ss', n3) => INL (ss ++ ws ++ ss', n3)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es))) ∧
-  (* A storage location's root: a call, other than an array member's, is its
-   * value, which must be a storage reference, so a call through a function
-   * value is one too; any other root is a location. *)
+  (* A storage location's root: a location form is a location; any other
+   * expression (a call, a conditional, an assignment, a conversion) is its
+   * value, which must be a storage reference. *)
   (elab_root ctx n e =
-    if storage_call e then call_location (expr_id e) (elab_expr ctx n e)
-    else elab_location ctx n e)
+    if location_form e then elab_location ctx n e
+    else call_location (expr_id e) (elab_expr ctx n e))
 Termination
   qexists_tac ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * src_expr_size e + 2
@@ -3274,39 +3453,67 @@ Definition elab_assembly_references_def:
     | INR bs => INR (bs ++ blockers (elab_assembly_references ctx n id refs)))
 End
 
-(* The caught operation of a try statement: an external call or a creation.
- * Kept out of elab_stmt, whose termination proof the case split on the
- * call's form would multiply. *)
-Definition try_operation_def:
-  try_operation ctx n id call =
-    case call of
-      SrcExternalCall info callee opts operands order tid =>
-        external_call T ctx info callee opts operands order tid
-          (elab_args ctx n info.node_id 0 (external_operand_order opts order)
-             (external_operand_targets ctx.structs callee opts) operands)
-    | SrcCreate info callee opts operands order tid =>
-        create_contract T ctx info callee opts operands order tid
-          (operand_values (elab_arg_values ctx n operands))
-    | _ => INR [(id, "unsupported try statement")]
-End
-
-(* The results of a caught call: the callee's returns, or a creation's new
- * address. *)
-Definition try_results_def:
-  try_results structs call =
-    case call of
-      SrcExternalCall _ callee _ _ _ _ =>
-        OPTION_MAP SND (external_types structs callee.ext_signature)
-    | SrcCreate _ _ _ _ _ _ => SOME [AddressT NonpayableAddress]
+(* A call operation caught: it binds the success flag, the results and the
+ * raw revert data instead of forwarding a failure. *)
+Definition caught_operation_def:
+  caught_operation op =
+    case op of
+      ExternalCallOperation kind selector params rets target value gas args =>
+        SOME (ProductType (MAP SingleType (BoolT :: rets) ++ [RevertDataType]),
+              TryExternalCallOperation kind selector params rets target value gas
+                args)
+    | CreateContractOperation code params value salt args =>
+        SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
+                           RevertDataType],
+              TryCreateContractOperation code params value salt args)
     | _ => NONE
 End
 
+(* The call r elaborates, caught: its value is defined by its last statement,
+ * whose call operation is caught. *)
+Definition caught_call_def:
+  caught_call id r =
+    case r of
+      INL ((ss, BoundAtom x, vt), n) =>
+        (case REVERSE ss of
+           DefineStmt y _ op :: rest =>
+             (case caught_operation op of
+                SOME (ty, caught) =>
+                  if y = x then
+                    INL ((REVERSE rest ++ [DefineStmt x ty caught], BoundAtom x, vt), n)
+                  else INR [(id, "unsupported try statement")]
+              | NONE => INR [(id, "unsupported try statement")])
+         | _ => INR [(id, "unsupported try statement")])
+    | INL _ => INR [(id, "unsupported try statement")]
+    | INR bs => INR bs
+End
+
+(* The caught operation of a try statement: an external call, through a
+ * declaration or a function value, or a creation, elaborated as it is
+ * outside a try and caught. Kept out of elab_stmt, whose termination proof
+ * the case split on the call's form would multiply. *)
+Definition try_operation_def:
+  try_operation ctx n id call =
+    case call of
+      SrcExternalCall _ _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | SrcExternalFunctionCall _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | SrcCreate _ _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | _ => INR [(id, "unsupported try statement")]
+End
+
+(* The results of a call, from the type of its value. *)
+Definition call_types_def:
+  (call_types (ElabType ty) = SOME [ty]) ∧
+  (call_types (ElabTuple tys) = SOME tys) ∧
+  (call_types _ = NONE)
+End
+
 (* A caught call's success flag, results and raw revert data, projected from
- * its result r after its statements ss. All callee returns are decoded even
- * when the success clause binds none of them. *)
+ * its result r, of value type vt, after its statements ss. All callee returns
+ * are decoded even when the success clause binds none of them. *)
 Definition try_call_def:
-  try_call structs n call ok ps body ss r =
-    case (try_results structs call, all_some (MAP (scoped_variable ok) ps)) of
+  try_call n vt ok ps body ss r =
+    case (call_types vt, all_some (MAP (scoped_variable ok) ps)) of
       (SOME rets, SOME locals) =>
         if ¬((ps = [] ∨ rets = MAP SND locals) ∧
              ¬is_declaration body)
@@ -3397,8 +3604,8 @@ Definition elab_stmts_def:
       INR bs =>
         INR (bs ++ blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
              blockers (elab_catches ctx n (ConstantAtom (BytesValue [])) T handlers))
-    | INL ((ss, r, _), n1) =>
-    case try_call ctx.structs n1 call ok.node_id ps body ss r of
+    | INL ((ss, r, vt), n1) =>
+    case try_call n1 vt ok.node_id ps body ss r of
       NONE =>
         INR ((case variables_blockers (MAP SOME ps) of
                 [] => [(info.node_id, "unsupported try statement")]
@@ -3686,23 +3893,34 @@ Definition elab_modifier_args_def:
   (elab_modifier_args ctx n id _ _ = INR [(id, "modifier argument count")])
 End
 
-(* A modifier invocation's arguments, with the function's parameters in
- * scope, and its return variables unless an argument assigns: solc's modifier
- * frame copies the return values before the arguments run, which a write
- * would expose. Arguments that only the return variables would let elaborate
- * fail at the invocation, naming that restriction. *)
+(* Bindings of fresh ids n, n + 1, ... of the types of bindings rs. *)
+Definition fresh_bindings_def:
+  (fresh_bindings (n : num) [] = []) ∧
+  (fresh_bindings n ((_, ty : sol_type) :: rs) = (n, ty) :: fresh_bindings (n + 1) rs)
+End
+
+(* A modifier invocation's arguments, with the function's parameters ps and
+ * return variables rs in scope. The compiler's modifier frame copies the
+ * incoming return values rps to its own before the arguments run, the
+ * arguments write the incoming ones, and its placeholder passes those on:
+ * when an argument assigns, rs and rps swap after the arguments (through
+ * fresh copies), so rps holds what the arguments wrote and rs the values
+ * before them, which the frame returns if the placeholder never runs. *)
 Definition modifier_args_def:
-  modifier_args ctx n m mps ps rs args =
-    if exprs_assign args then
-      case elab_modifier_args (ctx with variables := ps) n m mps args of
-        INR bs =>
-          if rs ≠ [] ∧
-             ISL (elab_modifier_args (ctx with variables := ps ++ rs) n m mps args)
-          then INR [((case FILTER expr_assigns args of e :: _ => expr_id e | [] => m),
-                     "modifier arguments that assign cannot use a return variable")]
-          else INR bs
-      | r => r
-    else elab_modifier_args (ctx with variables := ps ++ rs) n m mps args
+  modifier_args ctx n m mps ps rs rps args =
+    case elab_modifier_args (ctx with variables := ps ++ rs) n m mps args of
+      INL (ss, n1) =>
+        if exprs_assign args then
+          let ts = fresh_bindings n1 rs in
+          let n2 = n1 + LENGTH rs in
+          INL (ss ++ define_parameters ts (return_atoms rps) ++
+               return_writes n2 rps
+                 (MAP (λ(r, ty). (BoundAtom (AstId r), ElabType ty)) rs) ++
+               return_writes (n2 + LENGTH rs) rs
+                 (MAP (λ(t, ty). (BoundAtom (AstId t), ElabType ty)) ts),
+               n2 + 2 * LENGTH rs)
+        else INL (ss, n1)
+    | INR bs => INR bs
 End
 
 (* A static memory array or memory struct return variable starts as a zeroed
@@ -3725,12 +3943,6 @@ Definition return_defaults_def:
     | NONE => return_defaults n rs)
 End
 
-(* Bindings of fresh ids n, n + 1, ... of the types of bindings rs. *)
-Definition fresh_bindings_def:
-  (fresh_bindings (n : num) [] = []) ∧
-  (fresh_bindings n ((_, ty : sol_type) :: rs) = (n, ty) :: fresh_bindings (n + 1) rs)
-End
-
 (* The procedures of a function with modifiers: one per modifier invocation,
  * the first with the function's id, then one for the body. The first takes
  * the function's parameters ps, the others also the incoming return values
@@ -3742,11 +3954,9 @@ End
  * the body, and a scalar return starts from its incoming value on each run).
  * Fresh ids name the procedures after the first.
  *
- * Modifier arguments see the parameters, and the return variables (their
- * current values, which entry has assigned) unless an argument assigns: the
- * compiler's modifier frame copies the return values before the arguments
- * run, which a write would expose. A modifier body has no super calls and
- * no return values (return list id 0).
+ * Modifier arguments see the parameters and the return variables (their
+ * current values, which entry has assigned), as modifier_args says. A
+ * modifier body has no super calls and no return values (return list id 0).
  *)
 Definition elab_levels_def:
   (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
@@ -3773,7 +3983,7 @@ Definition elab_levels_def:
                                    placeholder := SOME (n, ps ++ rps);
                                    scope := minfo.node_id;
                                    returns_id := 0 |> in
-            (case modifier_args ctx n0 m mps ps rs args of
+            (case modifier_args ctx n0 m mps ps rs rps args of
                INL (sa, n1) =>
                  (case elab_stmts mctx n1 mss of
                     INL ((code, _), n2) =>
@@ -4587,6 +4797,7 @@ val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
 val () = cv_auto_trans compare_value_def;
 val () = cv_auto_trans negate_value_def;
+val () = cv_auto_trans operation_value_def;
 val () = cv_auto_trans comparison_def;
 val () = cv_auto_trans unary_operator_def;
 val () = cv_auto_trans callee_types_def;
@@ -4595,7 +4806,29 @@ val () = cv_auto_trans tuple_components_def;
 val () = cv_auto_trans tuple_write_def;
 val () = cv_auto_trans tuple_writes_def;
 val () = cv_auto_trans conditional_targets_def;
-val () = cv_auto_trans tuple_destination_def;
+val () = cv_auto_trans_rec tuple_destination_def (
+  WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
+);
+val () = cv_auto_trans_rec hole_groups_def (
+  WF_REL_TAC ‘measure (λx. case x of
+     INL r => cv_size r
+   | INR rs => cv_size rs)’ >> cv_termination_tac
+);
+val () = cv_auto_trans spread_group_def;
+val () = cv_auto_trans_rec tuple_groups_def (
+  WF_REL_TAC ‘measure (λx. case x of
+     INL (d, r) => cv_size d + cv_size r
+   | INR (ds, rs) => cv_size ds + cv_size rs)’ >> cv_termination_tac
+);
+val spread_values_pre_def =
+  cv_auto_trans_pre "spread_values_pre" spread_values_def;
+
+Theorem spread_values_pre[cv_pre,local]:
+  ∀n dss vs. spread_values_pre n dss vs
+Proof
+  ho_match_mp_tac spread_values_ind >> rw[] >>
+  simp[Once spread_values_pre_def] >> rw[] >> gvs[AllCaseEqs()]
+QED
 val snapshot_values_pre_def =
   cv_auto_trans_pre "snapshot_values_pre" snapshot_values_def;
 
@@ -4678,7 +4911,6 @@ val () = cv_auto_trans revert_shape_def;
 val () = cv_auto_trans revert_arguments_def;
 val () = cv_auto_trans checked_callee_def;
 val () = cv_auto_trans call_target_def;
-val () = cv_auto_trans external_abi_type_def;
 val () = cv_auto_trans external_operand_targets_def;
 val () = cv_auto_trans external_operand_order_def;
 val () = cv_auto_trans external_function_call_def;
@@ -4705,6 +4937,7 @@ val () = cv_auto_trans finish_array_location_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
 val () = cv_auto_trans conditional_tuple_types_def;
+val () = cv_auto_trans rational_constant_def;
 val () = cv_auto_trans conditional_value_type_def;
 val () = cv_auto_trans tuple_copy_targets_ok_def;
 val () = cv_auto_trans slice_bounds_ok_def;
@@ -4719,7 +4952,7 @@ val () = cv_auto_trans prepend_elab_arg_def;
 val () = cv_auto_trans function_value_type_def;
 val () = cv_auto_trans function_value_def;
 val () = cv_auto_trans is_array_member_def;
-val () = cv_auto_trans storage_call_def;
+val () = cv_auto_trans location_form_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
 val () = cv_auto_trans callee_failure_def;
@@ -4894,7 +5127,9 @@ QED
 val () = cv_auto_trans flag_def;
 val () = cv_auto_trans set_flag_def;
 
-val () = cv_auto_trans try_results_def;
+val () = cv_auto_trans caught_operation_def;
+val () = cv_auto_trans caught_call_def;
+val () = cv_auto_trans call_types_def;
 val () = cv_auto_trans try_call_def;
 val () = cv_auto_trans catch_binding_def;
 val bind_failed_pre_def = cv_auto_trans_pre "bind_failed_pre" bind_failed_def;

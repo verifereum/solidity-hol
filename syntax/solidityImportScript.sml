@@ -242,11 +242,13 @@ Datatype:
   | SrcExternalFunction node_info src_expr (byte list) string
   | SrcFunctionMember node_info function_member src_expr string
   | SrcExternalFunctionCall node_info src_expr (call_option list) (src_expr list) string
+  (* f{gas: g, value: v} as a value: f, after the option expressions *)
+  | SrcCallOptions node_info src_expr (call_option list) (src_expr list)
   | SrcAbiEncode node_info node_info abi_form (src_expr list) string
   | SrcAbiDecode node_info node_info src_expr (src_type_name list) string
   | SrcLowLevelCall node_info node_info low_level_kind (call_option list)
       (src_expr list) string
-  | SrcTransfer node_info node_info src_expr src_expr string
+  | SrcTransfer node_info node_info bool src_expr src_expr string
   | SrcUnsupportedExpr node_info string (src_expr list)
 End
 
@@ -431,6 +433,30 @@ End
 
 (* Types *)
 
+(* The fields of a string between occurrences of a separator: FIELDS for a
+ * single separator character, by structural recursion so that it has a cv
+ * translation (FIELDS' does not terminate under cv_auto_trans).
+ *)
+Definition separated_fields_def:
+  (separated_fields sep acc [] = [REVERSE acc]) ∧
+  (separated_fields sep acc (c :: cs) =
+    if c = sep then REVERSE acc :: separated_fields sep "" cs
+    else separated_fields sep (c :: acc) cs)
+End
+
+(* A fixed-point type by its bits and decimals, the "MxN" of fixedMxN. *)
+Definition fixed_point_type_def:
+  fixed_point_type signed s =
+    case separated_fields #"x" "" s of
+      [m; n] =>
+        (case (fromDecString m, fromDecString n) of
+           (SOME bits, SOME decimals) =>
+             if valid_fixed_point bits decimals
+             then SOME (FixedPointT signed bits decimals) else NONE
+         | _ => NONE)
+    | _ => NONE
+End
+
 (* Elementary type names, with the widths valid_type_shape requires. *)
 Definition elementary_type_def:
   elementary_type name =
@@ -453,18 +479,11 @@ Definition elementary_type_def:
         SOME n =>
           if valid_fixed_bytes_width n then SOME (FixedBytesT n) else NONE
       | NONE => NONE
+    else if name = "fixed" then SOME (FixedPointT T 128 18)
+    else if name = "ufixed" then SOME (FixedPointT F 128 18)
+    else if isPREFIX "fixed" name then fixed_point_type T (DROP 5 name)
+    else if isPREFIX "ufixed" name then fixed_point_type F (DROP 6 name)
     else NONE
-End
-
-(* The fields of a string between occurrences of a separator: FIELDS for a
- * single separator character, by structural recursion so that it has a cv
- * translation (FIELDS' does not terminate under cv_auto_trans).
- *)
-Definition separated_fields_def:
-  (separated_fields sep acc [] = [REVERSE acc]) ∧
-  (separated_fields sep acc (c :: cs) =
-    if c = sep then REVERSE acc :: separated_fields sep "" cs
-    else separated_fields sep (c :: acc) cs)
 End
 
 (* A type a slot holds, by its type identifier: an elementary value type or
@@ -474,9 +493,10 @@ Definition scalar_type_identifier_def:
     if s = "t_address_payable" then SOME (AddressT PayableAddress)
     else if isPREFIX "t_enum_" s then
       OPTION_MAP (λid. EnumT (AstId id)) (fromDecString (DROP 7 s))
-    else if isPREFIX "t_" s ∧ s ≠ "t_uint" ∧ s ≠ "t_int" then
+    else if isPREFIX "t_" s ∧ s ≠ "t_uint" ∧ s ≠ "t_int" ∧ s ≠ "t_fixed" ∧
+            s ≠ "t_ufixed" then
       case elementary_type (DROP 2 s) of
-        SOME ty => if is_elementary_type ty then SOME ty else NONE
+        SOME ty => if is_stored_scalar_type ty then SOME ty else NONE
       | NONE => NONE
     else NONE
 End
@@ -886,14 +906,15 @@ End
 Theorem elementary_type_valid:
   elementary_type name = SOME ty ⇒ valid_type_shape ty
 Proof
-  rw[elementary_type_def, AllCaseEqs()] >>
-  simp[valid_type_shape_def, valid_int_width_def]
+  rw[elementary_type_def, fixed_point_type_def, AllCaseEqs()] >>
+  simp[valid_type_shape_def, valid_int_width_def, valid_fixed_point_def]
 QED
 
 Theorem elementary_type_outer_free[local]:
   elementary_type name = SOME ty ⇒ outer_location_free ty
 Proof
-  rw[elementary_type_def, AllCaseEqs()] >> simp[outer_location_free_def]
+  rw[elementary_type_def, fixed_point_type_def, AllCaseEqs()] >>
+  simp[outer_location_free_def]
 QED
 
 Theorem elementary_mapping_key[local]:
@@ -960,20 +981,11 @@ Proof
                      function_type_identifier_valid]
 QED
 
-(* The elementary type, or the integer value of an integer literal type, of a
- * typeIdentifier.
- *)
+(* The elementary type of a typeIdentifier. *)
 Definition identifier_type_def:
   identifier_type s =
     case decode_type_identifier s of
       SOME (SrcType ty) => SOME ty
-    | _ => NONE
-End
-
-Definition identifier_integer_def:
-  identifier_integer s =
-    case decode_type_identifier s of
-      SOME (SrcRational i d) => if d = 1 then SOME i else NONE
     | _ => NONE
 End
 
@@ -999,6 +1011,9 @@ Definition storage_identifier_def:
   (storage_identifier layout loc (AddressT NonpayableAddress) = "t_address") ∧
   (storage_identifier layout loc (AddressT PayableAddress) = "t_address_payable") ∧
   (storage_identifier layout loc (FixedBytesT n) = "t_bytes" ++ toString n) ∧
+  (storage_identifier layout loc (FixedPointT signed bits decimals) =
+    (if signed then "t_fixed" else "t_ufixed") ++ toString bits ++ "x" ++
+    toString decimals) ∧
   (storage_identifier layout loc (ArrayT element length) =
     (if layout then "t_array(" else "t_array$_") ++
     storage_identifier layout
@@ -1227,11 +1242,13 @@ Definition expr_ids_def:
   (expr_ids (SrcFunctionMember info _ e _) = info.node_id :: expr_ids e) ∧
   (expr_ids (SrcExternalFunctionCall info f _ operands _) =
     info.node_id :: expr_ids f ++ exprs_ids operands) ∧
+  (expr_ids (SrcCallOptions info f _ values) =
+    info.node_id :: expr_ids f ++ exprs_ids values) ∧
   (expr_ids (SrcAbiEncode info callee _ args _) =
     info.node_id :: callee.node_id :: exprs_ids args) ∧
   (expr_ids (SrcLowLevelCall info callee _ _ operands _) =
     info.node_id :: callee.node_id :: exprs_ids operands) ∧
-  (expr_ids (SrcTransfer info callee target value _) =
+  (expr_ids (SrcTransfer info callee _ target value _) =
     info.node_id :: callee.node_id :: expr_ids target ++ expr_ids value) ∧
   (expr_ids (SrcAbiDecode info callee e tns _) =
     info.node_id :: callee.node_id :: expr_ids e ++ FLAT (MAP type_name_ids tns)) ∧
@@ -1611,7 +1628,8 @@ End
 
 (* What a getter returns of a struct member: nothing for a mapping or an
  * array other than a byte sequence, as the compiler's getters skip them, or
- * the member, which must be a value, a byte sequence or a struct.
+ * the member, which must be a value the ABI encodes, a byte sequence or a
+ * struct.
  *)
 Definition getter_member_def:
   getter_member (v : src_variable) =
@@ -1620,7 +1638,7 @@ Definition getter_member_def:
     | SOME (ArrayT _ _) => SOME []
     | SOME (StructT s) => SOME [(SOME v.var_info.node_id, StructT s)]
     | SOME ty =>
-        if is_stored_scalar_type ty ∨ byte_sequence_type ty
+        if abi_scalar_type ty ∨ byte_sequence_type ty
         then SOME [(SOME v.var_info.node_id, ty)] else NONE
     | NONE => NONE
 End
@@ -1637,19 +1655,20 @@ Definition getter_results_def:
                 SOME ms => if FLAT ms = [] then NONE else SOME (FLAT ms)
               | NONE => NONE)
          | NONE => NONE)
-    | _ => if is_stored_scalar_type ty ∨ byte_sequence_type ty then SOME [(NONE, ty)]
+    | _ => if abi_scalar_type ty ∨ byte_sequence_type ty then SOME [(NONE, ty)]
            else NONE
 End
 
 (* The parameter types and the results of the getter of a public state
  * variable of type ty: a key for each mapping and an index for each array
- * along its type, down to a value, a byte sequence or a struct.
+ * along its type, down to a value the ABI encodes, a byte sequence or a
+ * struct; each key needs an ABI type too.
  *)
 Definition getter_shape_def:
   getter_shape structs ty =
     case ty of
       MappingT key value =>
-        if is_stored_scalar_type key ∨ byte_sequence_type key then
+        if abi_scalar_type key ∨ byte_sequence_type key then
           OPTION_MAP (λ(ps, r). (mapping_key_type key :: ps, r)) (getter_shape structs value)
         else NONE
     | ArrayT element _ =>
@@ -1973,7 +1992,6 @@ QED
 
 val () = cv_auto_trans decode_type_identifier_def;
 val () = cv_auto_trans identifier_type_def;
-val () = cv_auto_trans identifier_integer_def;
 (* Keccak exports a partial HEX translation; decimal identifiers use the
  * existing total definition, including its out-of-range branch. HOL keeps
  * one translation per term, so Keccak's goes first. *)

@@ -1,0 +1,132 @@
+{
+  "name": "storage_value_roots",
+  "source": "testdata/differential/storage_value_roots.sol",
+  "contract": "StorageValueRoots",
+  "artifact": "testdata/differential/expected/storage_value_roots.json",
+  "cases": [
+    {
+      "name": "fractional_constant_folds",
+      "function": "folded",
+      "args": [],
+      "expect": {
+        "return": [
+          11,
+          7
+        ]
+      }
+    },
+    {
+      "name": "fractional_constant_getter_half",
+      "function": "HALF",
+      "args": [],
+      "expect": {
+        "return": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "fractional_constant_getter_third",
+      "function": "THIRD",
+      "args": [],
+      "expect": {
+        "return": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "function_variable_through_contract",
+      "function": "viaContract",
+      "args": [],
+      "expect": {
+        "return": [
+          4
+        ]
+      }
+    },
+    {
+      "name": "mapping_conditional_true",
+      "function": "mappingConditional",
+      "args": [
+        true,
+        7
+      ],
+      "expect": {
+        "return": [
+          7,
+          8
+        ]
+      },
+      "final_storage": {
+        "78541660797044910968829902406342334108369226379826116161446442989268089806461": 7,
+        "98521912898304110675870976153671229506380941016514884467413255631823579132687": 8
+      }
+    },
+    {
+      "name": "mapping_conditional_false",
+      "function": "mappingConditional",
+      "args": [
+        false,
+        7
+      ],
+      "expect": {
+        "return": [
+          8,
+          7
+        ]
+      },
+      "final_storage": {
+        "92458281274488595289803937127152923398167637295201432141969818930235769911599": 7,
+        "77676537065960878698898692042018114106337750925255485067533933387271373890921": 8
+      }
+    },
+    {
+      "name": "conversion_root",
+      "function": "conversionRoot",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          "0x43"
+        ]
+      },
+      "final_storage": {
+        "2": 30421572761354221386765216367791571005517617736404407220937815573856327303172
+      }
+    },
+    {
+      "name": "assignment_root",
+      "function": "assignmentRoot",
+      "args": [],
+      "expect": {
+        "return": [
+          4200,
+          21,
+          10
+        ]
+      },
+      "final_storage": {
+        "4": 1,
+        "78541660797044910968829902406342334108369226379826116161446442989268089806461": 42,
+        "98521912898304110675870976153671229506380941016514884467413255631823579132687": 21,
+        "62514009886607029107290561805838585334079798074568712924583230797734656856475": 5
+      }
+    },
+    {
+      "name": "root_snapshot_before_index",
+      "function": "reboundRoot",
+      "args": [],
+      "expect": {
+        "return": [
+          420,
+          7
+        ]
+      },
+      "final_storage": {
+        "78541660797044910968829902406342334108369226379826116161446442989268089806461": 42,
+        "98521912898304110675870976153671229506380941016514884467413255631823579132687": 7
+      }
+    }
+  ]
+}

@@ -415,6 +415,61 @@ Proof
   EVAL_TAC
 QED
 
+(* Only a library (delegate) call returns a storage reference, as its slot
+   word. *)
+Definition storage_return_call_def:
+  storage_return_call kind = [
+    DefineStmt (AstId 82) (SingleType (LocatedT StorageLoc (ArrayT u256 NONE)))
+      (ExternalCallOperation kind (ConstantAtom (BytesValue [1w; 2w; 3w; 4w])) [u256]
+         [LocatedT StorageLoc (ArrayT u256 NONE)]
+         (ConstantAtom (AddressValue 0x5000w)) (ConstantAtom (IntegerValue 0)) NONE
+         [BoundAtom (AstId 80)])]
+End
+
+Theorem storage_return_only_from_delegate_call:
+  wf_core_procedure test_env (with_body (storage_return_call ExternalDelegateCall)) ∧
+  EVERY (λkind. ¬wf_core_procedure test_env (with_body (storage_return_call kind)))
+    [ExternalCall; ExternalStaticCall]
+Proof
+  EVAL_TAC
+QED
+
+(* A library call may be caught, sending no value. *)
+Definition tried_call_def:
+  tried_call kind value = [
+    DefineStmt (AstId 82)
+      (ProductType [SingleType BoolT; SingleType u256; RevertDataType])
+      (TryExternalCallOperation kind (ConstantAtom (BytesValue [1w; 2w; 3w; 4w]))
+         [u256] [u256]
+         (ConstantAtom (AddressValue 0x5000w)) value NONE [BoundAtom (AstId 80)])]
+End
+
+Theorem tried_delegate_call_accepted:
+  wf_core_procedure test_env
+    (with_body (tried_call ExternalDelegateCall (ConstantAtom (IntegerValue 0)))) ∧
+  ¬wf_core_procedure test_env
+    (with_body (tried_call ExternalDelegateCall (ConstantAtom (IntegerValue 1))))
+Proof
+  EVAL_TAC
+QED
+
+(* transfer gives nothing; send gives its success flag. *)
+Definition value_send_def:
+  value_send revert_on_failure ty = [
+    DefineStmt (AstId 82) ty
+      (TransferOperation revert_on_failure (ConstantAtom (AddressValue 0x5000w))
+         (ConstantAtom (IntegerValue 1)))]
+End
+
+Theorem transfer_unit_send_bool:
+  wf_core_procedure test_env (with_body (value_send T (ProductType []))) ∧
+  wf_core_procedure test_env (with_body (value_send F (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send T (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send F (ProductType [])))
+Proof
+  EVAL_TAC
+QED
+
 Theorem unknown_procedure_rejected:
   ¬wf_core_procedure test_env (with_body [
      DefineStmt (AstId 82) (SingleType u256)
@@ -757,6 +812,27 @@ QED
 Theorem memory_struct_admitted:
   declared_type_ok struct_env (LocatedT MemoryLoc (StructT (AstId 912))) ∧
   declared_type_ok struct_env (LocatedT CalldataLoc (StructT (AstId 913)))
+Proof
+  EVAL_TAC
+QED
+
+(* A memory struct may reach itself only through a dynamic array: 920 and
+ * 921 reach each other through one, 922 reaches itself through a static
+ * array and 923 and 924 through fields. *)
+Definition recursion_env_def:
+  recursion_env = core_program_environment
+    (test_program with type_declarations := [
+     (AstId 920, StructDeclaration [(AstId 1, ArrayT (StructT (AstId 921)) NONE)]);
+     (AstId 921, StructDeclaration [(AstId 1, StructT (AstId 920))]);
+     (AstId 922, StructDeclaration [(AstId 1, ArrayT (StructT (AstId 922)) (SOME 2))]);
+     (AstId 923, StructDeclaration [(AstId 1, StructT (AstId 924))]);
+     (AstId 924, StructDeclaration [(AstId 1, StructT (AstId 923))])])
+End
+
+Theorem memory_recursion_only_through_dynamic_arrays:
+  declared_type_ok struct_env (LocatedT MemoryLoc (StructT (AstId 913))) ∧
+  EVERY (λid. memory_type_ok recursion_env 5 [] (StructT (AstId id))) [920; 921] ∧
+  EVERY (λid. ¬memory_type_ok recursion_env 5 [] (StructT (AstId id))) [922; 923; 924]
 Proof
   EVAL_TAC
 QED
@@ -1292,8 +1368,8 @@ Theorem memory_enum_arrays_abi_boundary:
     (LocatedT MemoryLoc (ArrayT (EnumT (AstId 900)) NONE)) ∧
   ¬core_binding_type test_env
     (LocatedT MemoryLoc (ArrayT (EnumT (AstId 901)) NONE)) ∧
-  memory_fields_ok test_env 1 [EnumT (AstId 900)] ∧
-  ¬memory_fields_ok test_env 1 [EnumT (AstId 901)] ∧
+  memory_fields_ok test_env 1 [] [EnumT (AstId 900)] ∧
+  ¬memory_fields_ok test_env 1 [] [EnumT (AstId 901)] ∧
   abi_type_ok test_env (LocatedT MemoryLoc (ArrayT (EnumT (AstId 900)) NONE)) ∧
   abi_type_ok test_env
     (LocatedT MemoryLoc (ArrayT (ArrayT (EnumT (AstId 900)) NONE) NONE)) ∧
@@ -1309,6 +1385,18 @@ Theorem calldata_slice_locations:
     (SingleType (LocatedT loc BytesT))
     (CalldataSliceOperation (BoundAtom (AstId 1)) (ConstantAtom (IntegerValue 0)) NONE))
     [StorageLoc; MemoryLoc; CalldataLoc] = [F; F; T]
+Proof
+  simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
+QED
+
+(* Both byte sequences slice in calldata; a value type does not. *)
+Theorem calldata_slice_byte_sequences:
+  MAP (λty. wf_core_operation test_env
+    <| bindings := [(AstId 1, SingleType (LocatedT CalldataLoc ty))];
+       targets := []; returns := []; in_loop := F |>
+    (SingleType (LocatedT CalldataLoc ty))
+    (CalldataSliceOperation (BoundAtom (AstId 1)) (ConstantAtom (IntegerValue 0)) NONE))
+    [BytesT; StringT; UintT 256] = [T; T; F]
 Proof
   simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
 QED

@@ -310,6 +310,22 @@ fun type_at v ty =
                     | ("src", _) => ("src", field v "src")
                     | kv => kv) (object ty))
 
+(* f{gas: g, value: v} has f's function type, its identifier marked with
+ * the options set ("$gas", "$value", "$gasvalue", ...); the options don't
+ * change the value, so the mark is dropped. *)
+fun without_call_options s =
+  if String.isPrefix "t_function_external" s then
+    let
+      val fields = String.fields (fn c => c = #"$") s
+      val mark = List.last fields
+    in
+      if List.exists (fn m => m = mark)
+           ["gas", "value", "salt", "gasvalue", "gassalt", "valuesalt", "gasvaluesalt"]
+      then String.substring (s, 0, size s - size mark)
+      else s
+    end
+  else s
+
 (* A contract or interface type is an address at run time, stored and ABI
  * encoded as one: its type identifier, t_contract$_C_$n in the AST and
  * t_contract(C)n in a storage layout, is read as t_address. An enum's,
@@ -318,6 +334,7 @@ fun type_at v ty =
  * inside array, mapping and tuple identifiers. *)
 fun normalize_type_id s =
   let
+    val s = without_call_options s
     val n = size s
     fun at i p = String.isPrefix p (String.extract (s, i, NONE))
     fun digits i =
@@ -845,11 +862,11 @@ fun without_receiver_parentheses (JSON.OBJECT fields) =
       let
         fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
                                     | _ => false) fields
-        fun strip x =
+        fun strip x = within x (fn x =>
           if is "FunctionCallOptions" then unparenthesized x
           else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
           then unparenthesized x
-          else x
+          else x)
       in
         JSON.OBJECT (map (fn (k, x) =>
           let val x = without_receiver_parentheses x in
@@ -908,14 +925,6 @@ fun is_library_member v =
        List.exists (fn (i, _) => i = JSONUtil.asIntInf d) (!library_members)
    | NONE => false)
 
-(* Base.f names a declaration; its receiver has no runtime evaluation. *)
-fun is_base_member v =
-  node_type v = "MemberAccess" andalso
-  String.isPrefix "t_function_internal_" (raw_type_id v) andalso
-  String.isPrefix "t_type$_t_contract$_" (raw_type_id (field v "expression")) andalso
-  unevaluated_receiver (field v "expression") andalso
-  not (is_library_member v)
-
 (* C.v names the variable v through a contract name: it is v itself, as
  * variables are not virtual, and its receiver has no runtime evaluation. *)
 fun contract_variable_member v id =
@@ -926,6 +935,18 @@ fun contract_variable_member v id =
         i = id andalso node_type d = "VariableDeclaration") (!selector_declarations))
     else NONE
   end
+
+(* Base.f names a function declaration; its receiver has no runtime
+ * evaluation. C.v of a function-typed variable is the variable. *)
+fun is_base_member v =
+  node_type v = "MemberAccess" andalso
+  String.isPrefix "t_function_internal_" (raw_type_id v) andalso
+  String.isPrefix "t_type$_t_contract$_" (raw_type_id (field v "expression")) andalso
+  unevaluated_receiver (field v "expression") andalso
+  not (is_library_member v) andalso
+  (case optional_field v "referencedDeclaration" of
+     SOME d => not (isSome (contract_variable_member v (JSONUtil.asIntInf d)))
+   | NONE => true)
 
 fun is_attached v =
   String.isSubstring "_$attached_to$_"
@@ -1032,7 +1053,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 if is_external_member v then
                   con "SrcExternalFunction"
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
-                else if is_base_member v andalso not (isSome variable) then
+                else if is_base_member v then
                   con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
                 else if is_super_member v andalso
                         String.isPrefix "t_function_internal_" (raw_type_id v) then
@@ -1208,6 +1229,15 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
         con "SrcIndexAccess"
           [info v, base, expr (field v "indexExpression"), type_id v]
       end
+  | "FunctionCallOptions" =>
+      let
+        val f = expr (field v "expression")
+        val options = call_options false v
+      in
+        con "SrcCallOptions"
+          [info v, f, listSyntax.mk_list (map #1 options, call_option_ty),
+           listSyntax.mk_list (map #2 options, expr_ty)]
+      end
   | "IndexRangeAccess" =>
       con "SrcIndexRangeAccess"
         [info v, expr (field v "baseExpression"),
@@ -1298,13 +1328,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             else if is_external_member (unparenthesized (options_target callee)) then
               external_call v callee args
             else if has_external_function_type (unparenthesized (options_target callee)) then
-              (positional ();
-               let val options = call_options false callee in
-                 con "SrcExternalFunctionCall"
-                   [info v, expr (unparenthesized (options_target callee)),
-                    listSyntax.mk_list (map #1 options, call_option_ty),
-                    listSyntax.mk_list (map #2 options @ args, expr_ty), type_id v]
-               end)
+              function_value_call v callee args
             else if node_type callee = "FunctionCallOptions" then
               external_call v callee args
             else if isSome (builtin_function callee) then
@@ -1314,13 +1338,15 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 builtin_operation v (SOME callee) name args
               end
             else if node_type callee = "MemberAccess" andalso
-                    string_field callee "memberName" = "transfer" andalso
+                    mem (string_field callee "memberName") ["transfer", "send"] andalso
                     not (isSome (optional_field callee "referencedDeclaration")) andalso
                     raw_type_id (field callee "expression") = "t_address_payable" then
               (positional ();
-               require v (length args = 1) "transfer takes one argument";
+               require v (length args = 1) "transfer and send take one argument";
                con "SrcTransfer"
-                 [info v, info callee, expr (field callee "expression"), hd args, type_id v])
+                 [info v, info callee,
+                  mk_bool (string_field callee "memberName" = "transfer"),
+                  expr (field callee "expression"), hd args, type_id v])
             else if abi_decode then
               (positional (); abi_decode_call v callee args)
             else if node_type callee = "Identifier" andalso
@@ -1432,21 +1458,10 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             let val callee = unparenthesized callee in
             (positional ();
              require v (length args = 1) "a conversion takes one argument";
-             if String.isPrefix "t_type$_t_contract$_" (raw_type_id callee) then
-               (* I(a), a conversion to a contract type *)
-               con "SrcTypeConversion" [info v, address_type_name callee, hd args, type_id v]
-             else if String.isPrefix "t_type$_t_enum$_" (raw_type_id callee) then
-               (* E(x), with E named by an identifier or a member access *)
-               con "SrcTypeConversion"
-                 [info v,
-                  con "SrcEnumTypeName"
-                    [info callee, mk_num (int_field callee "referencedDeclaration")],
-                  hd args, type_id v]
-             else
-               (within callee (fn c => expect c "ElementaryTypeNameExpression");
-                con "SrcTypeConversion"
-                  [info v, type_name (field callee "typeName"), hd args,
-                   type_id v]))
+             (* T(x), with T an elementary, array, enum or contract type *)
+             case type_expression callee of
+               SOME target => con "SrcTypeConversion" [info v, target, hd args, type_id v]
+             | NONE => fail (describe callee ^ ": expected a type expression"))
             end
         | "structConstructorCall" =>
             let val s = int_field (unparenthesized callee) "referencedDeclaration" in
@@ -1471,6 +1486,12 @@ and wrap_call v callee args =
     val () = require v (member = "wrap" orelse member = "unwrap")
                "unsupported user-defined value type member"
     val underlying = raw_type_id ty
+    (* The source AST erases the user-defined type, so this conversion
+     * between it and a fixed-point type would look like the identity; the
+     * compiler refuses it. *)
+    val () = require v (not (String.isPrefix "t_fixed" underlying orelse
+                             String.isPrefix "t_ufixed" underlying))
+               "wrap/unwrap of a fixed-point type"
     val (input, output) = if member = "wrap" then (underlying, nominal)
                           else (nominal, underlying)
     val expected = "t_function_" ^ member ^ "_pure$_" ^ input ^
@@ -1500,6 +1521,40 @@ and abi_encode v callee args =
       [info v, info callee, form, listSyntax.mk_list (args, expr_ty), type_id v]
   end
 
+(* A type written as an expression: an elementary type, a struct, enum,
+ * contract or user-defined value type name, or an array of one. *)
+and type_expression c =
+  case c of
+    JSON.NULL => NONE
+  | _ =>
+    let val c = unparenthesized c in
+    case node_type c of
+      "ElementaryTypeNameExpression" => SOME (type_name (field c "typeName"))
+    | "IndexAccess" =>
+        Option.map (fn base =>
+            case optional_field c "indexExpression" of
+              NONE => con "SrcDynamicArrayTypeName" [info c, base]
+            | SOME length =>
+                con "SrcArrayTypeName" [info c, base, mk_num (array_dimension c length)])
+          (type_expression (field c "baseExpression"))
+    | _ =>
+      case value_type_expression c of
+        SOME (_, ty) => SOME (type_name (type_at c ty))
+      | NONE =>
+        let val tid = raw_type_id c in
+          if String.isPrefix "t_type$_t_struct$_" tid then
+            SOME (con "SrcStructTypeName"
+                    [info c, mk_num (int_field c "referencedDeclaration"),
+                     mk_str (String.substring (tid, 8, size tid - 10))])
+          else if String.isPrefix "t_type$_t_enum$_" tid then
+            SOME (con "SrcEnumTypeName"
+                    [info c, mk_num (int_field c "referencedDeclaration")])
+          else if String.isPrefix "t_type$_t_contract$_" tid then
+            SOME (address_type_name c)
+          else NONE
+        end
+    end
+
 (* abi.decode(data, (T1, ..., Tk)) of elementary types; the parenthesised
  * types are a tuple expression even for one type. *)
 and abi_decode_call v callee args =
@@ -1512,40 +1567,7 @@ and abi_decode_call v callee args =
           then JSONUtil.arrayMap I (field types "components")
           else [types]
       | _ => fail (describe v ^ ": abi.decode takes data and a list of types")
-    (* A type written as an expression: an elementary type, a struct, enum,
-     * contract or user-defined value type name, or an array of one. *)
-    fun decoded_type c =
-      case c of
-        JSON.NULL => NONE
-      | _ =>
-        let val c = unparenthesized c in
-        case node_type c of
-          "ElementaryTypeNameExpression" => SOME (type_name (field c "typeName"))
-        | "IndexAccess" =>
-            Option.map (fn base =>
-                case optional_field c "indexExpression" of
-                  NONE => con "SrcDynamicArrayTypeName" [info c, base]
-                | SOME length =>
-                    con "SrcArrayTypeName" [info c, base, mk_num (array_dimension c length)])
-              (decoded_type (field c "baseExpression"))
-        | _ =>
-          case value_type_expression c of
-            SOME (_, ty) => SOME (type_name (type_at c ty))
-          | NONE =>
-            let val tid = raw_type_id c in
-              if String.isPrefix "t_type$_t_struct$_" tid then
-                SOME (con "SrcStructTypeName"
-                        [info c, mk_num (int_field c "referencedDeclaration"),
-                         mk_str (String.substring (tid, 8, size tid - 10))])
-              else if String.isPrefix "t_type$_t_enum$_" tid then
-                SOME (con "SrcEnumTypeName"
-                        [info c, mk_num (int_field c "referencedDeclaration")])
-              else if String.isPrefix "t_type$_t_contract$_" tid then
-                SOME (address_type_name c)
-              else NONE
-            end
-        end
-    val types = map decoded_type components
+    val types = map type_expression components
   in
     require v (List.all isSome types)
       "abi.decode of this type is not supported";
@@ -1703,12 +1725,7 @@ and external_call v callee args =
     val direct = is_external_member member
     val target = expr (if direct then field member "expression" else member)
     val options = call_options false callee
-    val () = require member direct
-               (if has_external_function_type member andalso bool_field v "tryCall"
-                then "try/catch through an external function value"
-                else if is_external_library_call member
-                then "try on a library call is not supported"
-                else "unsupported call options")
+    val () = require member direct "unsupported call options"
   in
     con "SrcExternalCall"
       [info v,
@@ -1721,6 +1738,19 @@ and external_call v callee args =
        listSyntax.mk_list (target :: map #2 options @ args, expr_ty),
        argument_order v (int_field member "referencedDeclaration") 0,
        type_id v]
+  end
+
+(* f{value: v, gas: g}(args), with f a value of an external function type. *)
+and function_value_call v callee args =
+  let
+    val () = require v (null (JSONUtil.arrayMap I (field v "names")))
+               "named arguments are not supported here"
+    val options = call_options false callee
+  in
+    con "SrcExternalFunctionCall"
+      [info v, expr (unparenthesized (options_target callee)),
+       listSyntax.mk_list (map #1 options, call_option_ty),
+       listSyntax.mk_list (map #2 options @ args, expr_ty), type_id v]
   end
 
 (* Library bodies execute as linked bytecode. A bound receiver is argument 0
@@ -1866,17 +1896,14 @@ fun has_no_value v =
 (* The expression of an expression statement. One with no value evaluates
  * only the values it is made of, as solc lowers it: a member its base, an
  * array type its base (solc admits only a literal number as its length), ?:
- * its condition and branches. A name evaluates nothing: it becomes the
- * literal false at the name's own node, which is not imported otherwise. *)
+ * its condition and branches. A name, a `new` without its call and type(T)
+ * are made of no value and evaluate nothing: each becomes the literal false
+ * at its own node, which is not imported otherwise. *)
 fun statement_expr v =
   if not (has_no_value (unparenthesized v)) then expr v
   else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
     case node_type w of
-      "Identifier" =>
-        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-    | "ElementaryTypeNameExpression" =>
-        con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-    | "IndexAccess" => statement_expr (field w "baseExpression")
+      "IndexAccess" => statement_expr (field w "baseExpression")
     | "MemberAccess" =>
         let val base = statement_expr (field w "expression") in
           require w (not (is_attached w andalso
@@ -1888,7 +1915,13 @@ fun statement_expr v =
         con "SrcConditional"
           [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
            statement_expr (field w "falseExpression"), mk_str "t_bool"]
-    | _ => expr w)) (unparenthesized v)
+    | k =>
+        if List.exists (fn n => n = k)
+             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
+           (k = "FunctionCall" andalso
+            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
+        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+        else expr w)) (unparenthesized v)
 
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of
@@ -1950,6 +1983,11 @@ fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within 
             let val callee = unparenthesized (field call "expression") in
               if node_type (options_target callee) = "NewExpression"
               then creation_call call callee args
+              else if is_external_library_call callee
+              then library_call call callee args
+              else if not (is_external_member (unparenthesized (options_target callee))) andalso
+                      has_external_function_type (unparenthesized (options_target callee))
+              then function_value_call call callee args
               else external_call call callee args
             end)
           else (NONE, [])

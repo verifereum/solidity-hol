@@ -91,4 +91,44 @@ contract CalldataSlices {
         return (value, beforePointer, afterPointer);
     }
 
+    function stringSlice(string calldata s, uint256 a, uint256 b) external pure returns (string memory) {
+        return s[a:b];
+    }
+
+    function stringSliceBounds(string calldata s, uint256 i) external pure returns (string memory, string memory, string memory) {
+        return (s[:i], s[i:], s[:]);
+    }
+
+    function stringSliceAsBytes(string calldata s, uint256 e) external pure returns (bytes memory, string memory) {
+        bytes calldata b = bytes(s[:e]);
+        return (b, string(b));
+    }
+
+    function stringSliceConcat(string calldata s, uint256 i) external pure returns (string memory) {
+        return string.concat(s[:i], s[i:]);
+    }
+
+    function stringSliceLength(string calldata s, uint256 a) external pure returns (uint256) {
+        return bytes(s[a:]).length;
+    }
+
+    function arraySliceLength(uint256[] calldata x, uint256 s, uint256 e) external pure returns (uint256) {
+        return uint256[](x[s:e]).length;
+    }
+
+    function arraySliceOfSlice(uint256[] calldata x, uint256 s, uint256 e, uint256 ss, uint256 ee) external pure returns (uint256) {
+        return uint256[](x[s:e][ss:ee]).length;
+    }
+
+    function arraySliceOpen(uint256[] calldata x, uint256 s, uint256 e) external pure returns (uint256, uint256) {
+        return (uint256[](x[s:]).length, uint256[](x[:e]).length);
+    }
+
+    function arraySliceElement(uint256[] calldata x, uint256 s, uint256 e, uint256 i) external pure returns (uint256) {
+        return uint256[](x[s:e])[i];
+    }
+
+    function arraySliceReturned(uint256[] calldata x, uint256 s) external pure returns (uint256[] memory) {
+        return uint256[](x[s:]);
+    }
 }

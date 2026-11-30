@@ -36,15 +36,16 @@ val prepared = #prepared (solidityPrepareLib.prepare_artifact
  * elaborate through the shared fixed-byte indexed access;
  * pointer's assembly assigns a bytes local, which elaborates.
  * hookCount's local struct holds an internal function value.
- * nodeValue's local and nodeCount's new array hold a recursive struct in
- * memory, which the core does not hold, and copyTree copies one in storage.
+ * nodeValue's local and nodeCount's new array hold a struct that recurses
+ * through a dynamic array in memory, and copyTree copies one in storage;
+ * all elaborate.
  * encodePair, emitPair and putPair take a memory struct across an ABI
  * boundary, which elaborates. Roles.Grant has an enum-keyed mapping, which
  * storage holds, so grantParam's storage parameter elaborates, and so does
  * grantCount's storage local, declared without a value and pointed by
  * assembly.
- * nodeModified's modifier takes a recursive struct in memory, which fails at
- * elaboration rather than leaving the unit ill-formed; treeTuple's tuple holds
+ * nodeModified's modifier takes such a struct in memory, which elaborates
+ * too; treeTuple's tuple holds
  * a storage struct, as a reference, which elaborates. *)
 val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared);
 fun reasons name =
@@ -82,20 +83,15 @@ val () =
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
-     List.all elaboration_failure (reasons "nodeValue") andalso
-     length (reasons "nodeValue") = 1 andalso
-     List.all elaboration_failure (reasons "nodeCount") andalso
-     length (reasons "nodeCount") = 1 andalso
-     List.all elaboration_failure (reasons "copyTree") andalso
-     length (reasons "copyTree") = 1 andalso
+     reasons "nodeValue" = [NONE] andalso
+     reasons "nodeCount" = [NONE] andalso
+     reasons "copyTree" = [NONE] andalso
      reasons "encodePair" = [NONE] andalso
      reasons "emitPair" = [NONE] andalso
      reasons "putPair" = [NONE] andalso
      reasons "grantCount" = [NONE] andalso
      reasons "grantParam" = [NONE] andalso
-     List.all (elaboration_failure_with "unsupported modifier parameter type")
-       (reasons "nodeModified") andalso
-     length (reasons "nodeModified") = 1 andalso
+     reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
      length outcomes = 20
   then ()
@@ -103,52 +99,69 @@ val () =
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) outcomes));
 
-(* The getters of public constants whose initializers fail are unsupported,
- * each with the blockers at nodes of its own initializer, and the rest is
- * admitted (testdata/frontend/dropped_getters.sol). *)
+(* Public constants whose initializers fold through fractional intermediates
+ * elaborate, so no getter is dropped and the rest is admitted
+ * (testdata/frontend/dropped_getters.sol). *)
+val () =
+  let
+    val functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
+       source = "testdata/frontend/dropped_getters.sol"}))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+  in
+    if reasons "HALF" = [] andalso reasons "THIRD" = [] andalso reasons "add" = [NONE]
+    then ()
+    else raise Fail ("dropped getters: unexpected outcomes " ^
+      String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
+        (case reason of SOME m => m | NONE => "supported")) functions))
+  end;
+
+(* A public constant whose initializer fails to elaborate loses its getter,
+ * with the blockers at nodes of its own initializer, and the rest is
+ * admitted. No initializer the compiler accepts is known to fail, so HALF
+ * and THIRD get distinct rejected initializers in the imported unit. *)
 val () =
   let
     val path = "../testdata/frontend/expected/dropped_getters.json"
     val source = "testdata/frontend/dropped_getters.sol"
-    val dropped = #functions (#prepared (solidityPrepareLib.prepare_artifact
-      {root = "..", path = path, source = source}))
-    fun reasons name =
-      map #reason (List.filter (fn {name = n, ...} => n = name) dropped)
-    (* the node ids of a constant's declaration in the artifact's AST *)
-    fun ids (JSON.OBJECT fields) =
-          List.concat (map (fn ("id", JSON.INT i) => [IntInf.toInt i]
-                             | (_, v) => ids v) fields)
-      | ids (JSON.ARRAY vs) = List.concat (map ids vs)
-      | ids _ = []
-    fun declaration name (v as JSON.OBJECT fields) =
-          if List.exists (fn ("nodeType", JSON.STRING "VariableDeclaration") => true
-                           | _ => false) fields
-             andalso List.exists (fn ("name", JSON.STRING n) => n = name | _ => false) fields
-          then SOME v
-          else List.foldl (fn ((_, w), NONE) => declaration name w | (_, found) => found)
-                 NONE fields
-      | declaration name (JSON.ARRAY vs) =
-          List.foldl (fn (w, NONE) => declaration name w | (_, found) => found) NONE vs
-      | declaration _ _ = NONE
-    val ast = JSONUtil.get (JSONParser.parseFile path,
-                [JSONUtil.SEL "output", JSONUtil.SEL "sources", JSONUtil.SEL source,
-                 JSONUtil.SEL "ast"])
-    fun own name m =
-      let val within = ids (valOf (declaration name ast)) in
-        elaboration_failure (SOME m) andalso
-        List.all (fn l => case Int.fromString l of
-                            SOME i => mem i within
-                          | NONE => false)
-          (String.tokens (fn c => c = #"\n") m)
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unit = solidityPrepareLib.import_unit artifact source
+    fun constant name t =
+      pairSyntax.is_pair t andalso
+      let val v = #1 (pairSyntax.dest_pair t) in
+        TypeBase.is_record v andalso
+        (case List.find (fn (f, _) => f = "var_name") (#2 (TypeBase.dest_record v)) of
+           SOME (_, n) => stringSyntax.is_string_literal n andalso
+                          stringSyntax.fromHOLstring n = name
+         | NONE => false)
       end
+    fun reject_initializer name =
+      let
+        val expr = #2 (pairSyntax.dest_pair (find_term (constant name) unit))
+        val info = hd (#2 (strip_comb expr))
+        val message = "rejected " ^ name ^ " initializer"
+        val blocked = list_mk_comb
+          (prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"},
+           [info, stringSyntax.fromMLstring message, listSyntax.mk_nil (type_of expr)])
+        val node = numSyntax.int_of_term (#2 (valOf (List.find (fn (f, _) => f = "node_id")
+                     (#2 (TypeBase.dest_record info)))))
+      in
+        (expr |-> blocked, Int.toString node ^ ": " ^ message)
+      end
+    val (half, half_reason) = reject_initializer "HALF"
+    val (third, third_reason) = reject_initializer "THIRD"
+    val functions = #functions (solidityPrepareLib.prepare_unit (subst [half, third] unit))
+    fun reasons name =
+      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
   in
     case (reasons "HALF", reasons "THIRD", reasons "add") of
       ([SOME h], [SOME t], [NONE]) =>
-        if own "HALF" h andalso own "THIRD" t then ()
+        if h = half_reason andalso t = third_reason then ()
         else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
     | _ => raise Fail ("dropped getters: unexpected outcomes " ^
              String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
-               (case reason of SOME m => m | NONE => "supported")) dropped))
+               (case reason of SOME m => m | NONE => "supported")) functions))
   end;
 
 (* A unit whose helper contract a concrete contract embeds, selected without a
@@ -435,8 +448,7 @@ Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
 QED
 
-(* A function value can be called normally, while try/catch needs a named
- * external declaration. A rejected function leaves the other entries intact. *)
+(* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/external_function_limits.json",
    source = "testdata/frontend/external_function_limits.sol"});
@@ -448,9 +460,7 @@ val () =
   if List.length external_limits_outcomes = 3 andalso
      List.exists (fn item => item = ("readsStored", NONE)) external_limits_outcomes andalso
      List.exists (fn item => item = ("callsExternal", NONE)) external_limits_outcomes andalso
-     List.exists (fn ("catchesExternal", SOME why) =>
-                      String.isSubstring "try/catch through an external function value" why
-                   | _ => false) external_limits_outcomes
+     List.exists (fn item => item = ("catchesExternal", NONE)) external_limits_outcomes
   then ()
   else raise Fail ("unexpected external_function_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^

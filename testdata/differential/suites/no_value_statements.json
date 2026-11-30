@@ -87,6 +87,16 @@
           3
         ]
       }
+    },
+    {
+      "name": "types_and_creations",
+      "function": "typesAndCreations",
+      "args": [],
+      "expect": {
+        "return": [
+          3
+        ]
+      }
     }
   ]
 }

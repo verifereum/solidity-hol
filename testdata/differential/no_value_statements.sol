@@ -71,6 +71,14 @@ contract NoValueStatements is Base {
         return (p ? 2 : 0) + (q ? 1 : 0);
     }
 
+    function typesAndCreations() external pure returns (uint256) {
+        type(uint256);
+        type(Base);
+        new Base;
+        new uint256[];
+        return 3;
+    }
+
     function loop() external pure returns (uint256 i) {
         for (abi.encode; i < 3; Lib.twice) {
             i++;

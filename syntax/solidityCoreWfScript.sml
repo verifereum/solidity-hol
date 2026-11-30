@@ -86,10 +86,12 @@ Definition is_elementary_type_def[simp]:
   (is_elementary_type _ ⇔ F)
 End
 
-(* A value read or stored as a whole: an elementary type, enum or function type. *)
+(* A value read or stored as a whole: an elementary type, enum, function type
+ * or fixed-point type. *)
 Definition is_stored_scalar_type_def[simp]:
   (is_stored_scalar_type (EnumT _) ⇔ T) ∧
   (is_stored_scalar_type (FunctionT _ _ _ _) ⇔ T) ∧
+  (is_stored_scalar_type (FixedPointT _ _ _) ⇔ T) ∧
   (is_stored_scalar_type ty ⇔ is_elementary_type ty)
 End
 
@@ -129,6 +131,7 @@ Definition storage_bytes_def:
     | IntT n => SOME (n DIV 8)
     | AddressT _ => SOME 20
     | FixedBytesT n => SOME n
+    | FixedPointT _ n _ => SOME (n DIV 8)
     | FunctionT InternalFn _ _ _ => SOME 8
     | FunctionT ExternalFn _ _ _ => SOME 24
     | _ => NONE
@@ -143,6 +146,8 @@ Definition elementary_storage_type_ok_def:
   (elementary_storage_type_ok (IntT n) ⇔ valid_int_width n) ∧
   (elementary_storage_type_ok (AddressT _) ⇔ T) ∧
   (elementary_storage_type_ok (FixedBytesT n) ⇔ valid_fixed_bytes_width n) ∧
+  (elementary_storage_type_ok (FixedPointT _ bits decimals) ⇔
+    valid_fixed_point bits decimals) ∧
   (elementary_storage_type_ok _ ⇔ F)
 End
 
@@ -175,13 +180,22 @@ Definition is_function_type_def[simp]:
   (is_function_type _ ⇔ F)
 End
 
+(* The compiler declares, copies and reads fixed-point values but implements
+ * no operation on them, nor stores, ABI or memory: those uses fail closed. *)
+Definition is_fixed_point_type_def[simp]:
+  (is_fixed_point_type (FixedPointT _ _ _) ⇔ T) ∧
+  (is_fixed_point_type _ ⇔ F)
+End
+
 Definition byte_sequence_type_def:
   byte_sequence_type ty ⇔ ty = BytesT ∨ ty = StringT
 End
 
-(* The ABI has an encoding for external functions and ordinary scalars. *)
+(* The ABI has an encoding for external functions and ordinary scalars, not
+ * for fixed-point types. *)
 Definition abi_scalar_type_def:
   (abi_scalar_type (FunctionT kind _ _ _) ⇔ kind = ExternalFn) ∧
+  (abi_scalar_type (FixedPointT _ _ _) ⇔ F) ∧
   (abi_scalar_type ty ⇔ is_stored_scalar_type ty)
 End
 
@@ -287,28 +301,39 @@ End
 (* The structs a memory or calldata object type reaches are declared, and each
  * field is a stored scalar or, as a pointer, an object in the same location
  * (memory and calldata objects share a shape): no mapping.
- * The fuel bounds the struct nesting, so a recursive struct fails. *)
+ * seen holds the structs on the path from the root, each with whether a
+ * dynamic array lies between it and here: a struct may reach itself only
+ * through a dynamic array, whose empty value ends the recursion. The fuel
+ * bounds the distinct structs on a path. *)
 Definition memory_type_ok_def:
-  (memory_type_ok env (n : num) (ArrayT element _) ⇔ memory_type_ok env n element) ∧
-  (memory_type_ok env n (StructT id) ⇔
-    if n = 0 then F else
-    case lookup_struct env id of
-      SOME fields => memory_fields_ok env (n - 1) (MAP SND fields)
-    | NONE => F) ∧
-  (memory_type_ok env n (EnumT id) ⇔ IS_SOME (lookup_enum env id)) ∧
-  (memory_type_ok env n (FunctionT k m ps rs) ⇔
+  (memory_type_ok env (n : num) seen (ArrayT element NONE) ⇔
+    memory_type_ok env n (MAP (λp. (FST p, T)) seen) element) ∧
+  (memory_type_ok env n seen (ArrayT element (SOME _)) ⇔
+    memory_type_ok env n seen element) ∧
+  (memory_type_ok env n seen (StructT id) ⇔
+    case ALOOKUP seen id of
+      SOME crossed => crossed
+    | NONE =>
+        if n = 0 then F else
+        case lookup_struct env id of
+          SOME fields =>
+            memory_fields_ok env (n - 1) ((id, F) :: seen) (MAP SND fields)
+        | NONE => F) ∧
+  (memory_type_ok env n seen (EnumT id) ⇔ IS_SOME (lookup_enum env id)) ∧
+  (memory_type_ok env n seen (FixedPointT _ _ _) ⇔ F) ∧
+  (memory_type_ok env n seen (FunctionT k m ps rs) ⇔
     function_type_ok (FunctionT k m ps rs) ∧
     valid_type_shape (FunctionT k m ps rs)) ∧
-  (memory_type_ok env n _ ⇔ T) ∧
-  (memory_fields_ok env n [] ⇔ T) ∧
-  (memory_fields_ok env n (ty :: tys) ⇔
+  (memory_type_ok env n seen _ ⇔ T) ∧
+  (memory_fields_ok env n seen [] ⇔ T) ∧
+  (memory_fields_ok env n seen (ty :: tys) ⇔
     ((is_stored_scalar_type ty ∨ located_object_shape MemoryLoc ty) ∧
-     memory_type_ok env n ty) ∧
-    memory_fields_ok env n tys)
+     memory_type_ok env n seen ty) ∧
+    memory_fields_ok env n seen tys)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
-    INL (env, n, ty) => (n, sol_type_size ty)
-  | INR (env, n, tys) => (n, list_size sol_type_size tys))’ >>
+    INL (env, n, seen, ty) => (n, sol_type_size ty)
+  | INR (env, n, seen, tys) => (n, list_size sol_type_size tys))’ >>
   rw[list_size_def]
 End
 
@@ -356,7 +381,7 @@ End
 Definition located_layout_ok_def:
   located_layout_ok env loc ty ⇔
     located_object_shape loc ty ∧ (loc = StorageLoc ⇒ storage_type_ok env ty) ∧
-    (loc ≠ StorageLoc ⇒ memory_type_ok env (LENGTH env.type_declarations) ty) ∧
+    (loc ≠ StorageLoc ⇒ memory_type_ok env (LENGTH env.type_declarations) [] ty) ∧
     (loc = CalldataLoc ⇒ abi_object_leaves_ok env (LENGTH env.type_declarations) ty)
 End
 
@@ -450,6 +475,16 @@ Definition decoded_type_ok_def:
     abi_type_ok env ty ∧ case ty of LocatedT CalldataLoc _ => F | _ => T
 End
 
+(* What a high-level call returns: a decoded value, or, from a library
+ * (delegate) call, a storage reference, which crosses the ABI as its slot. *)
+Definition call_return_ok_def:
+  call_return_ok env kind ty ⇔
+    case ty of
+      LocatedT StorageLoc element =>
+        kind = ExternalDelegateCall ∧ located_type_ok env StorageLoc element
+    | _ => decoded_type_ok env ty
+End
+
 Definition core_binding_type_def:
   core_binding_type env ty ⇔
     core_scalar_type env ty ∨
@@ -528,6 +563,9 @@ Definition elementary_scalar_has_type_def:
   (elementary_scalar_has_type (AddressT _) (AddressValue _) ⇔ T) ∧
   (elementary_scalar_has_type (FixedBytesT n) (BytesValue bs) ⇔
     LENGTH bs = n) ∧
+  (* the bits as stored: the compiler masks a signed one too *)
+  (elementary_scalar_has_type (FixedPointT _ n _) (IntegerValue i) ⇔
+    integer_in_range F n i) ∧
   (elementary_scalar_has_type _ _ ⇔ F)
 End
 
@@ -652,6 +690,21 @@ Definition wf_abi_atom_def:
                 | _ => F)
            | _ => F)
     | _ => wf_core_atom env ctx (SingleType ty) a
+End
+
+(* A high-level call, caught or not, passes ABI values; a view or pure callee
+ * is called statically, with no value. Returndata is decoded into the
+ * caller's memory, and a library (delegate) call's storage return is its
+ * slot word. *)
+Definition wf_external_call_def:
+  wf_external_call env ctx kind selector params rets target value gas args ⇔
+    wf_core_atom env ctx (SingleType (FixedBytesT 4)) selector ∧
+    EVERY (abi_type_ok env) params ∧ EVERY (call_return_ok env kind) rets ∧
+    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
+    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
+    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
+    wf_gas_atom env ctx gas ∧
+    LIST_REL (wf_abi_atom env ctx) params args
 End
 
 (* How a builtin takes an operand: converted to the value of a type
@@ -1068,7 +1121,7 @@ Definition wf_core_operation_def:
     case annotation of
       SingleType (LocatedT CalldataLoc ty) =>
         located_type_ok env CalldataLoc ty ∧
-        (ty = BytesT ∨ case ty of ArrayT element NONE =>
+        (byte_sequence_type ty ∨ case ty of ArrayT element NONE =>
            static_object_type env (LENGTH env.type_declarations) element | _ => F) ∧
         wf_core_atom env ctx annotation a ∧
         wf_core_atom env ctx (SingleType (UintT 256)) start ∧
@@ -1196,32 +1249,19 @@ Definition wf_core_operation_def:
     case a of
       BoundAtom x => external_function_binding ctx x
     | ConstantAtom _ => F) ∧
-  (* High-level calls pass ABI values; a view or pure callee is called
-     statically, with no value. Returndata is decoded into the caller's
-     memory. *)
   (wf_core_operation env ctx annotation
      (ExternalCallOperation kind selector params rets target value gas args) ⇔
-    wf_core_atom env ctx (SingleType (FixedBytesT 4)) selector ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (decoded_type_ok env) rets ∧
-    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
-    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
-    (kind ≠ ExternalCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
-    wf_gas_atom env ctx gas ∧
-    LIST_REL (wf_abi_atom env ctx) params args ∧
+    wf_external_call env ctx kind selector params rets target value gas args ∧
     annotation = call_result_type rets) ∧
   (wf_core_operation env ctx annotation
      (TryExternalCallOperation kind selector params rets target value gas args) ⇔
-    kind ≠ ExternalDelegateCall ∧ LENGTH selector = 4 ∧
-    EVERY (abi_type_ok env) params ∧ EVERY (decoded_type_ok env) rets ∧
-    wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) target ∧
-    wf_core_atom env ctx (SingleType (UintT 256)) value ∧
-    (kind = ExternalStaticCall ⇒ value = ConstantAtom (IntegerValue 0)) ∧
-    wf_gas_atom env ctx gas ∧
-    LIST_REL (wf_abi_atom env ctx) params args ∧
+    wf_external_call env ctx kind selector params rets target value gas args ∧
     annotation = ProductType
       (MAP SingleType (BoolT :: rets) ++ [RevertDataType])) ∧
-  (wf_core_operation env ctx annotation (TransferOperation target value) ⇔
-    annotation = ProductType [] ∧
+  (wf_core_operation env ctx annotation
+     (TransferOperation revert_on_failure target value) ⇔
+    annotation =
+      (if revert_on_failure then ProductType [] else SingleType BoolT) ∧
     wf_core_atom env ctx (SingleType (AddressT PayableAddress)) target ∧
     wf_core_atom env ctx (SingleType (UintT 256)) value) ∧
   (wf_core_operation env ctx annotation (SelfDestructOperation target) ⇔
@@ -1567,7 +1607,7 @@ Definition check_core_stmts_def:
     if (case (src, dst) of
           (LocatedT src_loc ty, LocatedT StorageLoc ty') =>
             copy_convertible (src_loc, ty) (StorageLoc, ty') ∧
-            memory_type_ok env (LENGTH env.type_declarations) ty ∧
+            memory_type_ok env (LENGTH env.type_declarations) [] ty ∧
             (case a of
                ConstantAtom (BytesValue _) => byte_sequence_type ty
              | _ => wf_core_atom env ctx (SingleType src) a)
@@ -1866,8 +1906,8 @@ val () = cv_auto_trans_rec function_type_ok_def (
 );
 val () = cv_auto_trans_rec memory_type_ok_def (
   WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
-    INL (env, n, ty) => (cv$c2n n, cv_size ty)
-  | INR (env, n, tys) => (cv$c2n n, cv_size tys))’ >>
+    INL (env, n, seen, ty) => (cv$c2n n, cv_size ty)
+  | INR (env, n, seen, tys) => (cv$c2n n, cv_size tys))’ >>
   cv_termination_tac
 );
 val () = cv_auto_trans_rec abi_object_leaves_ok_def (
@@ -1917,6 +1957,7 @@ val () = cv_auto_trans wf_abi_atom_def;
 val () = cv_auto_trans wf_builtin_operand_def;
 val () = cv_auto_trans catch_parameter_type_def;
 val () = cv_auto_trans wf_gas_atom_def;
+val () = cv_auto_trans wf_external_call_def;
 val () = cv_auto_trans (SPEC_ALL wf_core_operation_def);
 val () = cv_auto_trans emit_indexed_count_def;
 val () = cv_auto_trans assembly_unsupported_def;
