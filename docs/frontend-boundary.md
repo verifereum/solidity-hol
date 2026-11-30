@@ -1016,8 +1016,8 @@ forms continue to fail closed.
 Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
-Slices support `bytes` and dynamic calldata arrays with statically encoded
-elements, including fixed-size arrays. Slicing again adds to the existing
+Slices support `bytes`, `string` and dynamic calldata arrays with statically
+encoded elements, including fixed-size arrays. Slicing again adds to the existing
 offset, using each element's ABI stride. The importer normalizes solc's slice
 identifier suffix to the existing calldata-reference type.
 
