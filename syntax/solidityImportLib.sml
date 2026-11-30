@@ -631,11 +631,20 @@ fun is_super_member callee =
        (string_field (field base "typeDescriptions") "typeIdentifier")
    end)
 
-(* The declarations the super calls of the function being imported name,
- * and whether one is being imported: super calls are admitted only in a
- * function's body and its modifier invocations' arguments. *)
+(* The declarations named by super expressions in the current code. *)
 val super_calls = ref ([] : IntInf.int list)
-val in_function = ref false
+
+fun collect_super_calls f =
+  let val saved = !super_calls in
+    (super_calls := [];
+     let val result = f () in (result, rev (!super_calls)) end
+     before super_calls := saved)
+    handle e => (super_calls := saved; raise e)
+  end
+
+fun record_super id =
+  if List.exists (fn x => x = id) (!super_calls) then ()
+  else super_calls := id :: !super_calls
 
 (* Whether a modifier's body is being imported: its returns name no return
  * parameters, so only there may a return lack functionReturnParameters. *)
@@ -758,6 +767,7 @@ fun is_selector v =
  * qualified by a module. *)
 fun unevaluated_receiver r =
   let val named = String.isPrefix "t_type$_t_contract$_" (raw_type_id r) orelse
+                  String.isPrefix "t_type$_t_super$_" (raw_type_id r) orelse
                   String.isPrefix "t_module_" (raw_type_id r)
   in
     case node_type r of
@@ -1075,9 +1085,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                   con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
                 else if is_super_member v andalso
                         String.isPrefix "t_function_internal_" (raw_type_id v) then
-                  (require v (!in_function) "super outside a function body is not supported";
-                   if List.exists (fn x => x = id) (!super_calls) then ()
-                   else super_calls := !super_calls @ [id];
+                  (record_super id;
                    con "SrcStaticFunction" [info v, mk_bool true, mk_num id, type_id v])
                 else if is_attached_function v then
                   let
@@ -1444,12 +1452,9 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                   type_id v])
             else if is_super_member callee then
               let
-                val () = require v (!in_function)
-                           "super outside a function body is not supported"
                 val r = int_field callee "referencedDeclaration"
               in
-                if List.exists (fn x => x = r) (!super_calls) then ()
-                else super_calls := !super_calls @ [r];
+                record_super r;
                 con "SrcSuperCall"
                   [info v, through_value, mk_num r, listSyntax.mk_list (args, expr_ty),
                    argument_order v r 0, type_id v]
@@ -2147,7 +2152,6 @@ val failed_modifiers : (IntInf.int * string list) list ref = ref []
  * returns is unsupported likewise: the core's fallback takes neither. *)
 fun function modifier_target function_statics v = within v (fn v =>
   let
-    val () = super_calls := []
     val ((params_id, params, returns_id, returns), header) = with_blockers (fn () =>
       let
         val (params_id, params) = parameter_list (field v "parameters")
@@ -2173,15 +2177,12 @@ fun function modifier_target function_statics v = within v (fn v =>
           | NONE => ();
           SOME (pairSyntax.mk_pair (mk_num id, listSyntax.mk_list (args, expr_ty)))
         end)
-    val ((modifiers, body), lines) = with_blockers (fn () =>
-      (in_function := true;
-       (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
-        stmt (field v "body"))
-       before in_function := false)
-      handle e => (in_function := false; raise e))
+    val (((modifiers, body), supers), lines) = with_blockers (fn () =>
+      collect_super_calls (fn () =>
+        (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
+         stmt (field v "body"))))
     val () = blockers := !blockers @ header
     val reasons = header @ lines
-    val supers = !super_calls
   in
     (expect v "FunctionDefinition";
     record "src_function"
@@ -2218,27 +2219,29 @@ fun function modifier_target function_statics v = within v (fn v =>
 
 (* Only invoked implementations are imported. A failed body makes the
  * functions invoking it unsupported; parameter blockers reject the unit. *)
-fun modifier v = within v (fn v =>
+fun modifier scope v = within v (fn v =>
   let
     val (params_id, params) = parameter_list (field v "parameters")
     val () = expect v "ModifierDefinition"
-    val (body, lines) = with_blockers (fn () =>
+    val ((body, supers), lines) = with_blockers (fn () => collect_super_calls (fn () =>
       (in_modifier := true;
        (case optional_field v "body" of
           SOME b => stmt b
         | NONE => unsupported_stmt v (note v "modifier without a body") [])
        before in_modifier := false)
-      handle e => (in_modifier := false; raise e))
+      handle e => (in_modifier := false; raise e)))
     val () =
       if null lines then ()
       else failed_modifiers := !failed_modifiers @ [(int_field v "id", lines)]
   in
     record "src_modifier"
-      [("modifier_info", info v), ("modifier_parameters_id", params_id),
-       ("modifier_parameters", params), ("modifier_body", body)]
+      [("modifier_info", info v), ("modifier_scope", mk_num scope),
+       ("modifier_parameters_id", params_id),
+       ("modifier_parameters", params),
+       ("modifier_super_calls", listSyntax.mk_list
+          (map mk_num supers, numSyntax.num)),
+       ("modifier_body", body)]
   end)
-
-fun modifiers ms = (failed_modifiers := []; keep_all modifier ms)
 
 fun event v = within v (fn v =>
   (expect v "EventDefinition";
@@ -2295,9 +2298,14 @@ fun struct_declaration types v = within v (fn v =>
 
 (* The super.f member accesses within a JSON value. *)
 fun super_members (v as JSON.OBJECT fields) =
-      (if List.exists (fn (k, _) => k = "nodeType") fields andalso
-          is_super_member v then [v] else []) @
-      List.concat (map (super_members o #2) fields)
+      if is_selector v then
+        (case selector_operand v of
+           SOME x => super_members x
+         | NONE => [])
+      else
+        (if List.exists (fn (k, _) => k = "nodeType") fields andalso
+            is_super_member v then [v] else []) @
+        List.concat (map (super_members o #2) fields)
   | super_members (JSON.ARRAY vs) = List.concat (map super_members vs)
   | super_members _ = []
 
@@ -2457,6 +2465,42 @@ fun contract external_structs contracts declared v = within v (fn v =>
     fun members_of ty cs =
       List.concat
         (map (fn c => List.filter (fn m => node_type m = ty) (nodes c)) cs)
+    (* The base constructor arguments base x gives: those of its inheritance
+     * specifiers and its constructor's base constructor specifiers, in the
+     * order of x's own linearization. *)
+    fun base_argument_groups x =
+      let
+        val specifiers =
+          map (fn b => (field b "baseName", optional_field b "arguments"))
+            (JSONUtil.arrayMap I (field x "baseContracts")) @
+          List.concat
+            (map (fn f =>
+                    if string_field f "kind" = "constructor" then
+                      List.mapPartial
+                        (fn m => if string_field m "kind" = "baseConstructorSpecifier"
+                                 then SOME (field m "modifierName", optional_field m "arguments")
+                                 else NONE)
+                        (JSONUtil.arrayMap I (field f "modifiers"))
+                    else [])
+               (members_of "FunctionDefinition" [x]))
+        val given =
+          List.mapPartial
+            (fn (n, SOME args) => SOME (int_field n "referencedDeclaration", args)
+              | (_, NONE) => NONE)
+            specifiers
+      in
+        List.mapPartial
+          (fn b => case List.find (fn (i, _) => i = b) given of
+                   SOME (_, args) => SOME (int_field x "id", b, args)
+                   | NONE => NONE)
+          (JSONUtil.arrayMap JSONUtil.asIntInf (field x "linearizedBaseContracts"))
+      end
+    val base_args = List.concat (map base_argument_groups bases)
+    val initializers =
+      List.mapPartial
+        (fn d => if bool_field d "constant" then NONE else
+                   Option.map (fn e => (d, e)) (optional_field d "value"))
+        (members_of "VariableDeclaration" (rev bases))
     (* The bases without what calls cannot reach: the functions another
      * function of the bases overrides, unless a super call runs them, and the
      * modifiers no reachable function invokes. A super call runs the first
@@ -2487,28 +2531,32 @@ fun contract external_structs contracts declared v = within v (fn v =>
       JSONUtil.arrayMap
         (fn p => string_field (field p "typeDescriptions") "typeIdentifier")
         (field (field f "parameters") "parameters")
-    fun after f =
+    fun super_targets scope code =
       let
-        fun go [] = []
-          | go (c :: cs) = if int_field c "id" = int_field f "scope" then cs else go cs
-      in go bases end
-    fun super_targets f =
+        fun after [] = []
+          | after (id :: rest) = if id = scope then rest else after rest
+        val later = after linearization
+      in
       List.mapPartial
         (fn m =>
            let
              val d = function_declaration m (int_field m "referencedDeclaration")
-             val later = after f
            in
              List.find
-               (fn g => List.exists (fn c => int_field c "id" = int_field g "scope") later andalso
+               (fn g => List.exists (fn id => id = int_field g "scope") later andalso
                         bool_field g "implemented" andalso
                         string_field g "kind" = "function" andalso
                         string_field g "name" = string_field d "name" andalso
                         parameter_types g = parameter_types d)
                functions
            end)
-        (super_members f)
+        (List.concat (map super_members code))
+      end
     val modifier_definitions = members_of "ModifierDefinition" bases
+    fun modifier_scope m =
+      case List.find (fn (_, c) => List.exists (same_id m) (nodes c)) declared of
+        SOME (scope, _) => scope
+      | NONE => fail (describe m ^ ": modifier has no declaring contract")
     fun overridden_modifiers m =
       case optional_field m "baseModifiers" of
         NONE => []
@@ -2554,10 +2602,17 @@ fun contract external_structs contracts declared v = within v (fn v =>
             val new = List.foldl
                         (fn (g, acc) =>
                            if List.exists (same_id g) (live @ acc) then acc else acc @ [g])
-                        [] (super_targets f @ static_targets (function_statics f))
+                        [] (super_targets (int_field f "scope") [f] @
+                            List.concat (map (fn m => super_targets (modifier_scope m) [m])
+                                             (invoked_modifiers f)) @
+                            static_targets (function_statics f))
           in close (live @ new) (fs @ new) end
     val live =
-      let val start = List.filter (not o is_overridden) functions @ static_targets root_statics
+      let
+        val roots =
+          List.concat (map (fn (d, e) => super_targets (int_field d "scope") [e]) initializers) @
+          List.concat (map (fn (x, _, args) => super_targets x [args]) base_args)
+        val start = List.filter (not o is_overridden) functions @ static_targets root_statics @ roots
       in close start start end
     val invoked =
       List.concat
@@ -2724,37 +2779,6 @@ fun contract external_structs contracts declared v = within v (fn v =>
     val ordered_entries = merge_layout state_variables
       (JSONUtil.arrayMap I (field layout "storage"))
       (JSONUtil.arrayMap I (field transient_layout "storage"))
-    (* The base constructor arguments base x gives: those of its inheritance
-     * specifiers and its constructor's base constructor specifiers, in the
-     * order of x's own linearization. *)
-    fun base_arguments x =
-      let
-        val specifiers =
-          map (fn b => (field b "baseName", optional_field b "arguments"))
-            (JSONUtil.arrayMap I (field x "baseContracts")) @
-          List.concat
-            (map (fn f =>
-                    if string_field f "kind" = "constructor" then
-                      map (fn m => (field m "modifierName",
-                                    optional_field m "arguments"))
-                        (JSONUtil.arrayMap I (field f "modifiers"))
-                    else [])
-               (members_of "FunctionDefinition" [x]))
-        val given =
-          List.mapPartial
-            (fn (n, SOME args) => SOME (int_field n "referencedDeclaration", args)
-              | (_, NONE) => NONE)
-            specifiers
-      in
-        List.mapPartial
-          (fn b => case List.find (fn (i, _) => i = b) given of
-                     SOME (_, args) =>
-                       SOME (pairSyntax.list_mk_pair
-                         [mk_num (int_field x "id"), mk_num b,
-                          listSyntax.mk_list (JSONUtil.arrayMap expr args, expr_ty)])
-                   | NONE => NONE)
-          (JSONUtil.arrayMap JSONUtil.asIntInf (field x "linearizedBaseContracts"))
-      end
     val candidate_structs = used_structs @ members_of "StructDefinition" (rev bases)
     val structs = importable_structs (field layout "types") candidate_structs
     (* A state variable of a struct left out has no layout in the core, so
@@ -2776,9 +2800,24 @@ fun contract external_structs contracts declared v = within v (fn v =>
         (!selector_declarations)
     (* before the functions, which need the modifiers that failed *)
     val imported_modifiers =
-      modifiers (List.filter reachable modifier_definitions @
-                 List.filter (fn m => node_type m = "ModifierDefinition")
-                   used_members)
+      (failed_modifiers := [];
+       keep_all (fn m => modifier (modifier_scope m) m)
+         (List.filter reachable modifier_definitions @
+          List.filter (fn m => node_type m = "ModifierDefinition") used_members))
+    fun scoped_calls scope refs = map (fn r => (scope, r)) refs
+    val (imported_initializers, initializer_supers) = ListPair.unzip
+      (map (fn (d, e) =>
+        let val (value, refs) = collect_super_calls (fn () => expr e) in
+          (pairSyntax.mk_pair (mk_num (int_field d "id"), value),
+           scoped_calls (int_field d "scope") refs)
+        end) initializers)
+    val (imported_base_args, base_arg_supers) = ListPair.unzip
+      (map (fn (x, b, args) =>
+        let val (values, refs) = collect_super_calls (fn () => JSONUtil.arrayMap expr args) in
+          (pairSyntax.list_mk_pair
+             [mk_num x, mk_num b, listSyntax.mk_list (values, expr_ty)],
+           scoped_calls x refs)
+        end) base_args)
   in
     recover v (fn () => expect v "ContractDefinition");
     record "src_contract"
@@ -2794,12 +2833,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
         listSyntax.mk_list
           (keep_all (declaration true) (List.filter immutable assigned), variable_ty)),
        ("contract_initializers", listSyntax.mk_list
-          (List.mapPartial
-             (fn d => Option.map (fn e => pairSyntax.mk_pair
-                                    (mk_num (int_field d "id"), expr e))
-                        (optional_field d "value"))
-             assigned,
-           pairSyntax.mk_prod (numSyntax.num, expr_ty))),
+          (imported_initializers, pairSyntax.mk_prod (numSyntax.num, expr_ty))),
        ("contract_libraries", listSyntax.mk_list
           (map mk_num libraries, numSyntax.num)),
        ("contract_constants", listSyntax.mk_list
@@ -2810,9 +2844,13 @@ fun contract external_structs contracts declared v = within v (fn v =>
            pairSyntax.mk_prod (variable_ty, expr_ty))),
        ("contract_static_calls", listSyntax.mk_list (map mk_num root_statics, numSyntax.num)),
        ("contract_base_arguments", listSyntax.mk_list
-          (List.concat (map base_arguments bases),
+          (imported_base_args,
            pairSyntax.list_mk_prod
              [numSyntax.num, numSyntax.num, listSyntax.mk_list_type expr_ty])),
+       ("contract_super_calls", listSyntax.mk_list
+          (map (fn (scope, r) => pairSyntax.mk_pair (mk_num scope, mk_num r))
+             (List.concat (initializer_supers @ base_arg_supers)),
+           pairSyntax.mk_prod (numSyntax.num, numSyntax.num))),
        ("contract_storage",
         listSyntax.mk_list
           (List.mapPartial (fn (backend, e) => keep (storage_entry backend) e) ordered_entries,

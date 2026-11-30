@@ -41,6 +41,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/byte_mapping_keys.json",
   "../testdata/differential/expected/virtual_modifiers.json",
   "../testdata/differential/expected/modifiers.json",
+  "../testdata/differential/expected/super_contexts.json",
   "../testdata/differential/expected/literals.json",
   "../testdata/differential/expected/contract_creation.json",
   "../testdata/differential/expected/abstract_child_unit.json",
@@ -1194,6 +1195,27 @@ val modifiers_ast = artifact_part modifiers_fixture ["sources", modifiers_source
 val modifiers_contracts = artifact_part modifiers_fixture ["contracts", modifiers_source]
 
 val () = ignore (import_source_unit [] modifiers_ast modifiers_contracts)
+
+(* Root.selected has a modifier used only by its overridden body.
+ * The declaration selector should record no super call and leave that
+ * modifier out of the import. *)
+val () =
+  let
+    fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+    fun items name t = fst (listSyntax.dest_list (field name t))
+    val unit = import_artifact "../testdata/differential/expected/super_contexts.json"
+      "testdata/differential/super_contexts.sol"
+    val [contract] = items "unit_contracts" unit
+    val selectors = List.filter
+      (fn f => stringSyntax.fromHOLstring (field "fn_name" f) = "selector")
+      (items "contract_functions" contract)
+  in
+    case (selectors, items "contract_modifiers" contract) of
+      ([f], [_]) =>
+        if null (items "fn_super_calls" f) then ()
+        else raise Fail "super selector recorded a call"
+    | _ => raise Fail "super selector imported an unused modifier"
+  end
 
 val () =
   case import_rejection []
