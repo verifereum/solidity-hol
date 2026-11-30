@@ -20,7 +20,11 @@ abstract contract Root {
         return 7;
     }
 
-    function selected() public pure virtual returns (uint256) {
+    modifier selectedBody() {
+        _;
+    }
+
+    function selected() public pure virtual selectedBody returns (uint256) {
         return 1;
     }
 }

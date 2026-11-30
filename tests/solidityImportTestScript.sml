@@ -1196,8 +1196,9 @@ val modifiers_contracts = artifact_part modifiers_fixture ["contracts", modifier
 
 val () = ignore (import_source_unit [] modifiers_ast modifiers_contracts)
 
-(* super.selected.selector must not pull the overridden Root.selected body
- * into the imported functions. *)
+(* Root.selected has a modifier used only by its overridden body.
+ * The declaration selector should record no super call and leave that
+ * modifier out of the import. *)
 val () =
   let
     fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
@@ -1205,12 +1206,15 @@ val () =
     val unit = import_artifact "../testdata/differential/expected/super_contexts.json"
       "testdata/differential/super_contexts.sol"
     val [contract] = items "unit_contracts" unit
-    val names = map (stringSyntax.fromHOLstring o field "fn_name")
+    val selectors = List.filter
+      (fn f => stringSyntax.fromHOLstring (field "fn_name" f) = "selector")
       (items "contract_functions" contract)
   in
-    case List.filter (fn name => name = "selected") names of
-      [_] => ()
-    | _ => raise Fail "selector must import only the live selected implementation"
+    case (selectors, items "contract_modifiers" contract) of
+      ([f], [_]) =>
+        if null (items "fn_super_calls" f) then ()
+        else raise Fail "super selector recorded a call"
+    | _ => raise Fail "super selector imported an unused modifier"
   end
 
 val () =
