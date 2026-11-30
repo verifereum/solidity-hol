@@ -107,6 +107,15 @@ val () =
   let
     val source = "testdata/differential/contract_selection.sol"
     val path = "../testdata/differential/expected/contract_selection.json"
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unselected = solidityPrepareLib.import_unit artifact source
+    (* The combined preparation error also gets this reason from the
+     * per-contract failure scan. Check the unit-level guard directly. *)
+    val unit_reasons = rhs (concl (EVAL
+      “LENGTH (^unselected).unit_contracts = 3 ∧
+       elaborate_unit_reason ^unselected =
+         INR (MAP (λc. (c.contract_info.node_id, "more than one contract"))
+                  (^unselected).unit_contracts)”))
     fun check_target name =
       let
         val {unit, program, functions, creation, ...} =
@@ -124,6 +133,8 @@ val () =
         then () else raise Fail (name ^ ": selected contract did not prepare completely")
       end
   in
+    if unit_reasons ~~ boolSyntax.T then ()
+    else raise Fail (source ^ ": wrong elaborator reasons for unselected contracts");
     rejects_unselected source path "more than one contract";
     List.app check_target ["SelectionStub", "SelectionProxy", "SelectionOther"]
   end;
