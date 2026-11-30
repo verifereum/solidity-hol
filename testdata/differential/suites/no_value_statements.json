@@ -97,6 +97,42 @@
           3
         ]
       }
+    },
+    {
+      "name": "discarded_attached_members_evaluate_receivers",
+      "function": "attachedMembers",
+      "args": [],
+      "expect": {
+        "return": [
+          4
+        ]
+      },
+      "final_storage": {
+        "2": 4
+      }
+    },
+    {
+      "name": "discarded_linked_member_converts_receiver",
+      "function": "attachedMemory",
+      "args": [
+        "0x010203"
+      ],
+      "expect": {
+        "return": [
+          64
+        ]
+      }
+    },
+    {
+      "name": "discarded_internal_member_registers_creation_dispatch",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "return": []
+      },
+      "final_storage": {
+        "3": 7
+      }
     }
   ]
 }

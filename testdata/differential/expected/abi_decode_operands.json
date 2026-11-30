@@ -1,0 +1,1588 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/abi_decode_operands.sol": {
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\ncontract AbiDecodeOperands {\n    function literal() external pure returns (uint256 value, uint256 allocated) {\n        uint256 beforeDecode;\n        assembly { beforeDecode := mload(0x40) }\n        value = abi.decode(\n            hex\"000000000000000000000000000000000000000000000000000000000000002a\",\n            (uint256)\n        );\n        assembly { allocated := sub(mload(0x40), beforeDecode) }\n    }\n\n    function emptyCalldata(bytes calldata data) external pure {\n        abi.decode(data, ());\n    }\n\n    function emptyMemory(bool negativeLength) external pure returns (uint256 allocated) {\n        bytes memory data = new bytes(0);\n        uint256 beforeDecode;\n        assembly {\n            beforeDecode := mload(0x40)\n            if negativeLength { mstore(data, shl(255, 1)) }\n        }\n        abi.decode(data, ());\n        assembly { allocated := sub(mload(0x40), beforeDecode) }\n    }\n\n    function emptyLengthAtFreePointer() external pure returns (uint256 pointer) {\n        bytes memory data;\n        assembly { data := 0x40 }\n        abi.decode(data, ());\n        assembly { pointer := mload(0x40) }\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/abi_decode_operands.sol": {
+        "AbiDecodeOperands": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "emptyCalldata",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "emptyLengthAtFreePointer",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "pointer",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bool",
+                  "name": "negativeLength",
+                  "type": "bool"
+                }
+              ],
+              "name": "emptyMemory",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "allocated",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "literal",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "value",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "allocated",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b6104f961002b82396104f990f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61026b565b61001d5f3561005c565b806307745610146100575780631373185e1461005257806324ed439d1461004d57633540a4200361000e57610237565b61017c565b610146565b6100df565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b151590565b61008281610074565b0361008957565b5f80fd5b9050359061009a82610079565b565b906020828203126100b5576100b2915f0161008d565b90565b61006c565b90565b6100c6906100ba565b9052565b91906100dd905f602085019401906100bd565b565b3461010f5761010b6100fa6100f536600461009c565b61036a565b610102610062565b918291826100ca565b0390f35b610068565b5f91031261011e57565b61006c565b91602061014492949361013d60408201965f8301906100bd565b01906100bd565b565b3461017757610156366004610114565b61015e610469565b9061017361016a610062565b92839283610123565b0390f35b610068565b346101ac5761018c366004610114565b6101a86101976104b6565b61019f610062565b918291826100ca565b0390f35b610068565b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101f75781359167ffffffffffffffff83116101f25760200192600183028401116101ed57565b6101b9565b6101b5565b6101b1565b9060208282031261022d575f82013567ffffffffffffffff81116102285761022492016101bd565b9091565b610070565b61006c565b5f0190565b346102665761025061024a3660046101fc565b906104e9565b610258610062565b8061026281610232565b0390f35b610068565b5f80fd5b5f90565b90565b90565b61028d61028861029292610273565b610276565b6100ba565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906102bd90610295565b810190811067ffffffffffffffff8211176102d757604052565b61029f565b906102ef6102e8610062565b92836102b3565b565b67ffffffffffffffff811161030f5761030b602091610295565b0190565b61029f565b90610326610321836102f1565b6102dc565b918252565b369037565b9061035561033d83610314565b9260208061034b86936102f1565b920191039061032b565b565b5f91031261036157565b61006c565b5190565b61037261026f565b506103af6103876103825f610279565b610330565b61038f61026f565b50604051926103b6575b60206103a482610366565b818301019101610357565b6040510390565b600160ff1b8152610399565b67ffffffffffffffff81116103e0576103dc602091610295565b0190565b61029f565b906103f76103f2836103c2565b6102dc565b918252565b5f602a910152565b61040e60206103e5565b9061041b602083016103fc565b565b610425610404565b90565b610431816100ba565b0361043857565b5f80fd5b9050519061044982610428565b565b9060208282031261046457610461915f0161043c565b90565b61006c565b61047161026f565b5061047a61026f565b5061048361026f565b50604051906104a961049361041d565b602061049e82610366565b81830101910161044b565b916040510390565b606090565b6104be61026f565b506104c76104b1565b506104e3604060206104d882610366565b818301019101610357565b60405190565b906104f79190810190610114565b56"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b61026b565b61001d5f3561005c565b806307745610146100575780631373185e1461005257806324ed439d1461004d57633540a4200361000e57610237565b61017c565b610146565b6100df565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b151590565b61008281610074565b0361008957565b5f80fd5b9050359061009a82610079565b565b906020828203126100b5576100b2915f0161008d565b90565b61006c565b90565b6100c6906100ba565b9052565b91906100dd905f602085019401906100bd565b565b3461010f5761010b6100fa6100f536600461009c565b61036a565b610102610062565b918291826100ca565b0390f35b610068565b5f91031261011e57565b61006c565b91602061014492949361013d60408201965f8301906100bd565b01906100bd565b565b3461017757610156366004610114565b61015e610469565b9061017361016a610062565b92839283610123565b0390f35b610068565b346101ac5761018c366004610114565b6101a86101976104b6565b61019f610062565b918291826100ca565b0390f35b610068565b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101f75781359167ffffffffffffffff83116101f25760200192600183028401116101ed57565b6101b9565b6101b5565b6101b1565b9060208282031261022d575f82013567ffffffffffffffff81116102285761022492016101bd565b9091565b610070565b61006c565b5f0190565b346102665761025061024a3660046101fc565b906104e9565b610258610062565b8061026281610232565b0390f35b610068565b5f80fd5b5f90565b90565b90565b61028d61028861029292610273565b610276565b6100ba565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906102bd90610295565b810190811067ffffffffffffffff8211176102d757604052565b61029f565b906102ef6102e8610062565b92836102b3565b565b67ffffffffffffffff811161030f5761030b602091610295565b0190565b61029f565b90610326610321836102f1565b6102dc565b918252565b369037565b9061035561033d83610314565b9260208061034b86936102f1565b920191039061032b565b565b5f91031261036157565b61006c565b5190565b61037261026f565b506103af6103876103825f610279565b610330565b61038f61026f565b50604051926103b6575b60206103a482610366565b818301019101610357565b6040510390565b600160ff1b8152610399565b67ffffffffffffffff81116103e0576103dc602091610295565b0190565b61029f565b906103f76103f2836103c2565b6102dc565b918252565b5f602a910152565b61040e60206103e5565b9061041b602083016103fc565b565b610425610404565b90565b610431816100ba565b0361043857565b5f80fd5b9050519061044982610428565b565b9060208282031261046457610461915f0161043c565b90565b61006c565b61047161026f565b5061047a61026f565b5061048361026f565b50604051906104a961049361041d565b602061049e82610366565b81830101910161044b565b916040510390565b606090565b6104be61026f565b506104c76104b1565b506104e3604060206104d882610366565b818301019101610357565b60405190565b906104f79190810190610114565b56"
+            },
+            "methodIdentifiers": {
+              "emptyCalldata(bytes)": "3540a420",
+              "emptyLengthAtFreePointer()": "24ed439d",
+              "emptyMemory(bool)": "07745610",
+              "literal()": "1373185e"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/differential/abi_decode_operands.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/abi_decode_operands.sol",
+          "exportedSymbols": {
+            "AbiDecodeOperands": [
+              83
+            ]
+          },
+          "id": 84,
+          "license": "CC0-1.0",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "0.8",
+                ".37"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "36:23:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "AbiDecodeOperands",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 83,
+              "linearizedBaseContracts": [
+                83
+              ],
+              "name": "AbiDecodeOperands",
+              "nameLocation": "70:17:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 23,
+                    "nodeType": "Block",
+                    "src": "170:295:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          9
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 9,
+                            "mutability": "mutable",
+                            "name": "beforeDecode",
+                            "nameLocation": "188:12:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 23,
+                            "src": "180:20:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "typeName": {
+                              "id": 8,
+                              "name": "uint256",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "180:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 10,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "180:20:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "219:31:0",
+                          "nodeType": "YulBlock",
+                          "src": "219:31:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "221:27:0",
+                              "nodeType": "YulAssignment",
+                              "src": "221:27:0",
+                              "value": {
+                                "arguments": [
+                                  {
+                                    "kind": "number",
+                                    "nativeSrc": "243:4:0",
+                                    "nodeType": "YulLiteral",
+                                    "src": "243:4:0",
+                                    "type": "",
+                                    "value": "0x40"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "mload",
+                                  "nativeSrc": "237:5:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "237:5:0"
+                                },
+                                "nativeSrc": "237:11:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "237:11:0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "beforeDecode",
+                                  "nativeSrc": "221:12:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "221:12:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 9,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "221:12:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 11,
+                        "nodeType": "InlineAssembly",
+                        "src": "210:40:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 20,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "id": 12,
+                            "name": "value",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 4,
+                            "src": "259:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "arguments": [
+                              {
+                                "hexValue": "000000000000000000000000000000000000000000000000000000000000002a",
+                                "id": 15,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "hexString",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "291:69:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_stringliteral_beced09521047d05b8960b7e7bcc1d1292cf3e4b2a6b63f48335cbde5f7545d2",
+                                  "typeString": "literal_string hex\"000000000000000000000000000000000000000000000000000000000000002a\""
+                                },
+                                "value": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000*"
+                              },
+                              {
+                                "components": [
+                                  {
+                                    "id": 17,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "lValueRequested": false,
+                                    "nodeType": "ElementaryTypeNameExpression",
+                                    "src": "375:7:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_type$_t_uint256_$",
+                                      "typeString": "type(uint256)"
+                                    },
+                                    "typeName": {
+                                      "id": 16,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "375:7:0",
+                                      "typeDescriptions": {}
+                                    }
+                                  }
+                                ],
+                                "id": 18,
+                                "isConstant": false,
+                                "isInlineArray": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "nodeType": "TupleExpression",
+                                "src": "374:9:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_uint256_$",
+                                  "typeString": "type(uint256)"
+                                }
+                              }
+                            ],
+                            "expression": {
+                              "argumentTypes": [
+                                {
+                                  "typeIdentifier": "t_stringliteral_beced09521047d05b8960b7e7bcc1d1292cf3e4b2a6b63f48335cbde5f7545d2",
+                                  "typeString": "literal_string hex\"000000000000000000000000000000000000000000000000000000000000002a\""
+                                },
+                                {
+                                  "typeIdentifier": "t_type$_t_uint256_$",
+                                  "typeString": "type(uint256)"
+                                }
+                              ],
+                              "expression": {
+                                "id": 13,
+                                "name": "abi",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": -1,
+                                "src": "267:3:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_magic_abi",
+                                  "typeString": "abi"
+                                }
+                              },
+                              "id": 14,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "memberLocation": "271:6:0",
+                              "memberName": "decode",
+                              "nodeType": "MemberAccess",
+                              "src": "267:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                "typeString": "function () pure"
+                              }
+                            },
+                            "id": 19,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "functionCall",
+                            "lValueRequested": false,
+                            "nameLocations": [],
+                            "names": [],
+                            "nodeType": "FunctionCall",
+                            "src": "267:126:0",
+                            "tryCall": false,
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "259:134:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 21,
+                        "nodeType": "ExpressionStatement",
+                        "src": "259:134:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "412:47:0",
+                          "nodeType": "YulBlock",
+                          "src": "412:47:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "414:43:0",
+                              "nodeType": "YulAssignment",
+                              "src": "414:43:0",
+                              "value": {
+                                "arguments": [
+                                  {
+                                    "arguments": [
+                                      {
+                                        "kind": "number",
+                                        "nativeSrc": "437:4:0",
+                                        "nodeType": "YulLiteral",
+                                        "src": "437:4:0",
+                                        "type": "",
+                                        "value": "0x40"
+                                      }
+                                    ],
+                                    "functionName": {
+                                      "name": "mload",
+                                      "nativeSrc": "431:5:0",
+                                      "nodeType": "YulIdentifier",
+                                      "src": "431:5:0"
+                                    },
+                                    "nativeSrc": "431:11:0",
+                                    "nodeType": "YulFunctionCall",
+                                    "src": "431:11:0"
+                                  },
+                                  {
+                                    "name": "beforeDecode",
+                                    "nativeSrc": "444:12:0",
+                                    "nodeType": "YulIdentifier",
+                                    "src": "444:12:0"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "sub",
+                                  "nativeSrc": "427:3:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "427:3:0"
+                                },
+                                "nativeSrc": "427:30:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "427:30:0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "allocated",
+                                  "nativeSrc": "414:9:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "414:9:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 6,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "414:9:0",
+                            "valueSize": 1
+                          },
+                          {
+                            "declaration": 9,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "444:12:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 22,
+                        "nodeType": "InlineAssembly",
+                        "src": "403:56:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "1373185e",
+                  "id": 24,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "literal",
+                  "nameLocation": "103:7:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 2,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "110:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 7,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 4,
+                        "mutability": "mutable",
+                        "name": "value",
+                        "nameLocation": "144:5:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 24,
+                        "src": "136:13:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 3,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "136:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 6,
+                        "mutability": "mutable",
+                        "name": "allocated",
+                        "nameLocation": "159:9:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 24,
+                        "src": "151:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 5,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "151:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "135:34:0"
+                  },
+                  "scope": 83,
+                  "src": "94:371:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 36,
+                    "nodeType": "Block",
+                    "src": "529:37:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 32,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 26,
+                              "src": "550:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              }
+                            },
+                            {
+                              "components": [],
+                              "id": 33,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "556:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            ],
+                            "expression": {
+                              "id": 29,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "539:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 31,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "543:6:0",
+                            "memberName": "decode",
+                            "nodeType": "MemberAccess",
+                            "src": "539:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                              "typeString": "function () pure"
+                            }
+                          },
+                          "id": 34,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "539:20:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 35,
+                        "nodeType": "ExpressionStatement",
+                        "src": "539:20:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "3540a420",
+                  "id": 37,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "emptyCalldata",
+                  "nameLocation": "480:13:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 27,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 26,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "509:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 37,
+                        "src": "494:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 25,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "494:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "493:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 28,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "529:0:0"
+                  },
+                  "scope": 83,
+                  "src": "471:95:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 63,
+                    "nodeType": "Block",
+                    "src": "656:303:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          45
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 45,
+                            "mutability": "mutable",
+                            "name": "data",
+                            "nameLocation": "679:4:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 63,
+                            "src": "666:17:0",
+                            "stateVariable": false,
+                            "storageLocation": "memory",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_bytes_memory_ptr",
+                              "typeString": "bytes"
+                            },
+                            "typeName": {
+                              "id": 44,
+                              "name": "bytes",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "666:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_storage_ptr",
+                                "typeString": "bytes"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 50,
+                        "initialValue": {
+                          "arguments": [
+                            {
+                              "hexValue": "30",
+                              "id": 48,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "696:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_0_by_1",
+                                "typeString": "int_const 0"
+                              },
+                              "value": "0"
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_rational_0_by_1",
+                                "typeString": "int_const 0"
+                              }
+                            ],
+                            "id": 47,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "nodeType": "NewExpression",
+                            "src": "686:9:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_objectcreation_pure$_t_uint256_$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function (uint256) pure returns (bytes memory)"
+                            },
+                            "typeName": {
+                              "id": 46,
+                              "name": "bytes",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "690:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_storage_ptr",
+                                "typeString": "bytes"
+                              }
+                            }
+                          },
+                          "id": 49,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "686:12:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "666:32:0"
+                      },
+                      {
+                        "assignments": [
+                          52
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 52,
+                            "mutability": "mutable",
+                            "name": "beforeDecode",
+                            "nameLocation": "716:12:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 63,
+                            "src": "708:20:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "typeName": {
+                              "id": 51,
+                              "name": "uint256",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "708:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 53,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "708:20:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "747:111:0",
+                          "nodeType": "YulBlock",
+                          "src": "747:111:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "761:27:0",
+                              "nodeType": "YulAssignment",
+                              "src": "761:27:0",
+                              "value": {
+                                "arguments": [
+                                  {
+                                    "kind": "number",
+                                    "nativeSrc": "783:4:0",
+                                    "nodeType": "YulLiteral",
+                                    "src": "783:4:0",
+                                    "type": "",
+                                    "value": "0x40"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "mload",
+                                  "nativeSrc": "777:5:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "777:5:0"
+                                },
+                                "nativeSrc": "777:11:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "777:11:0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "beforeDecode",
+                                  "nativeSrc": "761:12:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "761:12:0"
+                                }
+                              ]
+                            },
+                            {
+                              "body": {
+                                "nativeSrc": "819:29:0",
+                                "nodeType": "YulBlock",
+                                "src": "819:29:0",
+                                "statements": [
+                                  {
+                                    "expression": {
+                                      "arguments": [
+                                        {
+                                          "name": "data",
+                                          "nativeSrc": "828:4:0",
+                                          "nodeType": "YulIdentifier",
+                                          "src": "828:4:0"
+                                        },
+                                        {
+                                          "arguments": [
+                                            {
+                                              "kind": "number",
+                                              "nativeSrc": "838:3:0",
+                                              "nodeType": "YulLiteral",
+                                              "src": "838:3:0",
+                                              "type": "",
+                                              "value": "255"
+                                            },
+                                            {
+                                              "kind": "number",
+                                              "nativeSrc": "843:1:0",
+                                              "nodeType": "YulLiteral",
+                                              "src": "843:1:0",
+                                              "type": "",
+                                              "value": "1"
+                                            }
+                                          ],
+                                          "functionName": {
+                                            "name": "shl",
+                                            "nativeSrc": "834:3:0",
+                                            "nodeType": "YulIdentifier",
+                                            "src": "834:3:0"
+                                          },
+                                          "nativeSrc": "834:11:0",
+                                          "nodeType": "YulFunctionCall",
+                                          "src": "834:11:0"
+                                        }
+                                      ],
+                                      "functionName": {
+                                        "name": "mstore",
+                                        "nativeSrc": "821:6:0",
+                                        "nodeType": "YulIdentifier",
+                                        "src": "821:6:0"
+                                      },
+                                      "nativeSrc": "821:25:0",
+                                      "nodeType": "YulFunctionCall",
+                                      "src": "821:25:0"
+                                    },
+                                    "nativeSrc": "821:25:0",
+                                    "nodeType": "YulExpressionStatement",
+                                    "src": "821:25:0"
+                                  }
+                                ]
+                              },
+                              "condition": {
+                                "name": "negativeLength",
+                                "nativeSrc": "804:14:0",
+                                "nodeType": "YulIdentifier",
+                                "src": "804:14:0"
+                              },
+                              "nativeSrc": "801:47:0",
+                              "nodeType": "YulIf",
+                              "src": "801:47:0"
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 52,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "761:12:0",
+                            "valueSize": 1
+                          },
+                          {
+                            "declaration": 45,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "828:4:0",
+                            "valueSize": 1
+                          },
+                          {
+                            "declaration": 39,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "804:14:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 54,
+                        "nodeType": "InlineAssembly",
+                        "src": "738:120:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 58,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 45,
+                              "src": "878:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_memory_ptr",
+                                "typeString": "bytes memory"
+                              }
+                            },
+                            {
+                              "components": [],
+                              "id": 59,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "884:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_memory_ptr",
+                                "typeString": "bytes memory"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            ],
+                            "expression": {
+                              "id": 55,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "867:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 57,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "871:6:0",
+                            "memberName": "decode",
+                            "nodeType": "MemberAccess",
+                            "src": "867:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                              "typeString": "function () pure"
+                            }
+                          },
+                          "id": 60,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "867:20:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 61,
+                        "nodeType": "ExpressionStatement",
+                        "src": "867:20:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "906:47:0",
+                          "nodeType": "YulBlock",
+                          "src": "906:47:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "908:43:0",
+                              "nodeType": "YulAssignment",
+                              "src": "908:43:0",
+                              "value": {
+                                "arguments": [
+                                  {
+                                    "arguments": [
+                                      {
+                                        "kind": "number",
+                                        "nativeSrc": "931:4:0",
+                                        "nodeType": "YulLiteral",
+                                        "src": "931:4:0",
+                                        "type": "",
+                                        "value": "0x40"
+                                      }
+                                    ],
+                                    "functionName": {
+                                      "name": "mload",
+                                      "nativeSrc": "925:5:0",
+                                      "nodeType": "YulIdentifier",
+                                      "src": "925:5:0"
+                                    },
+                                    "nativeSrc": "925:11:0",
+                                    "nodeType": "YulFunctionCall",
+                                    "src": "925:11:0"
+                                  },
+                                  {
+                                    "name": "beforeDecode",
+                                    "nativeSrc": "938:12:0",
+                                    "nodeType": "YulIdentifier",
+                                    "src": "938:12:0"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "sub",
+                                  "nativeSrc": "921:3:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "921:3:0"
+                                },
+                                "nativeSrc": "921:30:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "921:30:0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "allocated",
+                                  "nativeSrc": "908:9:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "908:9:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 42,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "908:9:0",
+                            "valueSize": 1
+                          },
+                          {
+                            "declaration": 52,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "938:12:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 62,
+                        "nodeType": "InlineAssembly",
+                        "src": "897:56:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "07745610",
+                  "id": 64,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "emptyMemory",
+                  "nameLocation": "581:11:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 40,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 39,
+                        "mutability": "mutable",
+                        "name": "negativeLength",
+                        "nameLocation": "598:14:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 64,
+                        "src": "593:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bool",
+                          "typeString": "bool"
+                        },
+                        "typeName": {
+                          "id": 38,
+                          "name": "bool",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "593:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bool",
+                            "typeString": "bool"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "592:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 43,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 42,
+                        "mutability": "mutable",
+                        "name": "allocated",
+                        "nameLocation": "645:9:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 64,
+                        "src": "637:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 41,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "637:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "636:19:0"
+                  },
+                  "scope": 83,
+                  "src": "572:387:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 81,
+                    "nodeType": "Block",
+                    "src": "1041:142:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          70
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 70,
+                            "mutability": "mutable",
+                            "name": "data",
+                            "nameLocation": "1064:4:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 81,
+                            "src": "1051:17:0",
+                            "stateVariable": false,
+                            "storageLocation": "memory",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_bytes_memory_ptr",
+                              "typeString": "bytes"
+                            },
+                            "typeName": {
+                              "id": 69,
+                              "name": "bytes",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "1051:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_storage_ptr",
+                                "typeString": "bytes"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 71,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "1051:17:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "1087:16:0",
+                          "nodeType": "YulBlock",
+                          "src": "1087:16:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "1089:12:0",
+                              "nodeType": "YulAssignment",
+                              "src": "1089:12:0",
+                              "value": {
+                                "kind": "number",
+                                "nativeSrc": "1097:4:0",
+                                "nodeType": "YulLiteral",
+                                "src": "1097:4:0",
+                                "type": "",
+                                "value": "0x40"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "data",
+                                  "nativeSrc": "1089:4:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "1089:4:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 70,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "1089:4:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 72,
+                        "nodeType": "InlineAssembly",
+                        "src": "1078:25:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 76,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 70,
+                              "src": "1123:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_memory_ptr",
+                                "typeString": "bytes memory"
+                              }
+                            },
+                            {
+                              "components": [],
+                              "id": 77,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1129:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_memory_ptr",
+                                "typeString": "bytes memory"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            ],
+                            "expression": {
+                              "id": 73,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1112:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 75,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1116:6:0",
+                            "memberName": "decode",
+                            "nodeType": "MemberAccess",
+                            "src": "1112:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                              "typeString": "function () pure"
+                            }
+                          },
+                          "id": 78,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1112:20:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 79,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1112:20:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "1151:26:0",
+                          "nodeType": "YulBlock",
+                          "src": "1151:26:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "1153:22:0",
+                              "nodeType": "YulAssignment",
+                              "src": "1153:22:0",
+                              "value": {
+                                "arguments": [
+                                  {
+                                    "kind": "number",
+                                    "nativeSrc": "1170:4:0",
+                                    "nodeType": "YulLiteral",
+                                    "src": "1170:4:0",
+                                    "type": "",
+                                    "value": "0x40"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "mload",
+                                  "nativeSrc": "1164:5:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "1164:5:0"
+                                },
+                                "nativeSrc": "1164:11:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "1164:11:0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "pointer",
+                                  "nativeSrc": "1153:7:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "1153:7:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 67,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "1153:7:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 80,
+                        "nodeType": "InlineAssembly",
+                        "src": "1142:35:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "24ed439d",
+                  "id": 82,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "emptyLengthAtFreePointer",
+                  "nameLocation": "974:24:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 65,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "998:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 68,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 67,
+                        "mutability": "mutable",
+                        "name": "pointer",
+                        "nameLocation": "1032:7:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 82,
+                        "src": "1024:15:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 66,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1024:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1023:17:0"
+                  },
+                  "scope": 83,
+                  "src": "965:218:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 84,
+              "src": "61:1124:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "36:1150:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

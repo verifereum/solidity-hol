@@ -17,9 +17,9 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 | outcome | tests |
 | --- | ---: |
-| admitted | 1546 |
-| partially-admitted | 22 |
-| elaboration-rejected | 2 |
+| admitted | 1568 |
+| partially-admitted | 1 |
+| elaboration-rejected | 1 |
 | import-rejected | 0 |
 | compile-failure | 0 |
 | malformed-input | 0 |
@@ -30,35 +30,11 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 ## Functions of admitted units
 
-The 1568 admitted and partially admitted tests have 4017 functions that calls reach, library functions included; 3984 are supported and 33 unsupported, for these reasons (a function can have several):
+The 1569 admitted and partially admitted tests have 4021 functions that calls reach, library functions included; 4020 are supported and 1 unsupported, for these reasons (a function can have several):
 
 | reason | functions |
 | --- | ---: |
-| unsupported tuple type | 6 |
-| IndexAccess: expected ElementaryTypeNameExpression | 5 |
-| .length of this expression | 4 |
-| unsupported expression as a storage location | 4 |
-| unsupported identifier | 4 |
-| unsupported callee | 2 |
-| MemberAccess: unsupported built-in member send | 2 |
-| unsupported external call | 2 |
-| call of an unsupported function | 2 |
-| unsupported calldata slice type | 2 |
-| unsupported new expression | 2 |
-| unsupported declaration | 2 |
-| MemberAccess: try on a library call is not supported | 2 |
-| unsupported operator type | 1 |
-| FunctionCallOptions: unsupported expression FunctionCallOptions | 1 |
-| static call of an unsupported function | 1 |
 | InlineAssembly: YulFunctionDefinition: unsupported statement YulFunctionDefinition | 1 |
-| unsupported conditional type | 1 |
-| modifier arguments that assign cannot use a return variable | 1 |
-| unsupported inline array | 1 |
-| unsupported struct constructor | 1 |
-| delete of this type or location | 1 |
-| MemberAccess: an attached function is supported only as a callee | 1 |
-| string literal conversion | 1 |
-| index access on this type | 1 |
 
 ## Features blocking rejected tests
 
@@ -67,9 +43,6 @@ The 1568 admitted and partially admitted tests have 4017 functions that calls re
 | feature | tests | only blocker |
 | --- | ---: | ---: |
 | no contract | 1 | 1 |
-| storage copy of this type | 1 | 0 |
-| unsupported declaration | 1 | 0 |
-| unsupported parameter or return type | 1 | 0 |
 
 ## Features in order of tests admitted
 
@@ -78,9 +51,6 @@ Supporting the features in this order admits the most rejected tests at each ste
 | step | feature | admitted |
 | ---: | --- | ---: |
 | 1 | no contract | 1 |
-| 2 | storage copy of this type | 1 |
-| 3 | unsupported declaration | 1 |
-| 4 | unsupported parameter or return type | 2 |
 
 ## Skipped and compile failures
 
@@ -154,6 +124,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `abicoder/calldataDecoding/array/calldata_array_indexing_static_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_length_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_multi_dynamic_v2.sol`
+- `abicoder/calldataDecoding/array/calldata_array_slicing_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_static_dynamic_static_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_static_of_uint_v2.sol`
 - `abicoder/calldataDecoding/array/calldata_array_static_of_value_types_v2.sol`
@@ -507,6 +478,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `cleanup/exp_cleanup_smaller_base.sol`
 - `cleanup/indexed_log_topic_during_explicit_downcast.sol`
 - `cleanup/indexed_log_topic_during_explicit_downcast_during_emissions.sol`
+- `constantEvaluator/negative_fractional_mod.sol`
 - `constantEvaluator/rounding.sol`
 - `constants/asm_address_constant_regression.sol`
 - `constants/asm_constant_file_level.sol`
@@ -644,6 +616,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `events/event_indexed_function.sol`
 - `events/event_indexed_function2.sol`
 - `events/event_indexed_mixed.sol`
+- `events/event_indexed_string.sol`
 - `events/event_lots_of_data.sol`
 - `events/event_no_arguments.sol`
 - `events/event_really_lots_of_data.sol`
@@ -683,6 +656,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `expressions/tuple_from_ternary_expression.sol`
 - `expressions/unary_too_long_literal.sol`
 - `expressions/uncalled_address_transfer_send.sol`
+- `externalContracts/FixedFeeRegistrar.sol`
 - `externalContracts/base64.sol`
 - `externalContracts/deposit_contract.sol`
 - `externalContracts/prbmath_signed.sol`
@@ -782,6 +756,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionCall/precompile_extcodesize_check.sol`
 - `functionCall/return_size_bigger_than_expected.sol`
 - `functionCall/return_size_shorter_than_expected_evm_version_after_homestead.sol`
+- `functionCall/send_zero_ether.sol`
 - `functionCall/transaction_status.sol`
 - `functionCall/value_test.sol`
 - `functionSelector/function_selector_via_contract_name.sol`
@@ -808,6 +783,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `functionTypes/selector_expression_side_effect.sol`
 - `functionTypes/selector_ternary.sol`
 - `functionTypes/selector_ternary_function_pointer_from_function_call.sol`
+- `functionTypes/stack_height_check_on_adding_gas_variable_to_function.sol`
 - `functionTypes/store_function.sol`
 - `functionTypes/struct_with_external_function.sol`
 - `functionTypes/struct_with_functions.sol`
@@ -852,6 +828,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `immutable/use_scratch.sol`
 - `inheritance/access_base_storage.sol`
 - `inheritance/address_overload_resolution.sol`
+- `inheritance/base_access_to_function_type_variables.sol`
 - `inheritance/constructor_inheritance_init_order.sol`
 - `inheritance/constructor_inheritance_init_order_2.sol`
 - `inheritance/constructor_inheritance_init_order_3_viaIR.sol`
@@ -1034,10 +1011,12 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `libraries/library_function_selectors.sol`
 - `libraries/library_function_selectors_struct.sol`
 - `libraries/library_references_preserve.sol`
+- `libraries/library_return_struct_with_mapping.sol`
 - `libraries/library_staticcall_delegatecall.sol`
 - `libraries/library_stray_values.sol`
 - `libraries/library_struct_as_an_expression.sol`
 - `libraries/mapping_arguments_in_library.sol`
+- `libraries/mapping_returns_in_library.sol`
 - `libraries/mapping_returns_in_library_named.sol`
 - `libraries/payable_function_calls_library.sol`
 - `libraries/stub.sol`
@@ -1048,6 +1027,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `libraries/using_for_overload.sol`
 - `libraries/using_for_storage_structs.sol`
 - `libraries/using_library_mappings_public.sol`
+- `libraries/using_library_mappings_return.sol`
 - `libraries/using_library_structs.sol`
 - `literals/denominations.sol`
 - `literals/denominations_in_array_sizes.sol`
@@ -1083,6 +1063,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `modifiers/function_modifier_multiple_times.sol`
 - `modifiers/function_modifier_multiple_times_local_vars.sol`
 - `modifiers/function_modifier_overriding.sol`
+- `modifiers/function_modifier_return_reference.sol`
 - `modifiers/function_return_parameter.sol`
 - `modifiers/function_return_parameter_complex.sol`
 - `modifiers/modifer_recursive.sol`
@@ -1310,6 +1291,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `storageLayoutSpecifier/variable_cleanup_sstore.sol`
 - `storageLayoutSpecifier/virtual_functions.sol`
 - `strings/concat/string_concat_2_args.sol`
+- `strings/concat/string_concat_different_types.sol`
 - `strings/concat/string_concat_empty_argument_list.sol`
 - `strings/concat/string_concat_empty_strings.sol`
 - `strings/concat/string_concat_nested.sol`
@@ -1321,6 +1303,9 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `strings/string_escapes.sol`
 - `strings/unicode_escapes.sol`
 - `strings/unicode_string.sol`
+- `structs/array_of_recursive_struct.sol`
+- `structs/conversion/recursive_storage_memory.sol`
+- `structs/conversion/recursive_storage_memory_complex.sol`
 - `structs/copy_from_mapping.sol`
 - `structs/copy_from_storage.sol`
 - `structs/copy_struct_array_from_storage.sol`
@@ -1347,6 +1332,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `structs/nested_struct_allocation.sol`
 - `structs/packed_storage_structs_delete.sol`
 - `structs/recursive_struct_2.sol`
+- `structs/recursive_structs.sol`
 - `structs/simple_struct_allocation.sol`
 - `structs/struct_assign_reference_to_struct.sol`
 - `structs/struct_constructor_nested.sol`
@@ -1395,6 +1381,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `tryCatch/simple_notuple.sol`
 - `tryCatch/structured.sol`
 - `tryCatch/structuredAndLowLevel.sol`
+- `tryCatch/try_catch_library_call.sol`
 - `types/array_mapping_abstract_constructor_param.sol`
 - `types/assign_calldata_value_type.sol`
 - `types/convert_fixed_bytes_to_fixed_bytes_greater_size.sol`
@@ -1420,10 +1407,12 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `types/mapping_enum_key_library_v2.sol`
 - `types/mapping_enum_key_v2.sol`
 - `types/mapping_simple.sol`
+- `types/nested_tuples.sol`
 - `types/packing_signed_types.sol`
 - `types/packing_unpacking_types.sol`
 - `types/strings.sol`
 - `types/struct_mapping_abstract_constructor_param.sol`
+- `types/tuple_assign_multi_slot_grow.sol`
 - `types/type_conversion_cleanup.sol`
 - `underscore/as_function.sol`
 - `uninitializedFunctionPointer/invalidInConstructor.sol`
@@ -1477,6 +1466,8 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `variables/delete_transient_state_variable.sol`
 - `variables/delete_transient_state_variable_non_zero_offset.sol`
 - `variables/mapping_local_assignment.sol`
+- `variables/mapping_local_compound_assignment.sol`
+- `variables/mapping_local_tuple_assignment.sol`
 - `variables/public_state_overridding.sol`
 - `variables/public_state_overridding_dynamic_struct.sol`
 - `variables/public_state_overridding_mapping_to_dynamic_struct.sol`
@@ -1567,6 +1558,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `viaYul/conversion/explicit_cast_assignment.sol`
 - `viaYul/conversion/explicit_cast_function_call.sol`
 - `viaYul/conversion/explicit_cast_local_assignment.sol`
+- `viaYul/conversion/explicit_string_bytes_calldata_cast.sol`
 - `viaYul/conversion/function_cast.sol`
 - `viaYul/conversion/implicit_cast_assignment.sol`
 - `viaYul/conversion/implicit_cast_function_call.sol`
@@ -1652,28 +1644,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 
 ## Partially admitted
 
-- `abicoder/calldataDecoding/array/calldata_array_slicing_v2.sol`
-- `constantEvaluator/negative_fractional_mod.sol`
-- `events/event_indexed_string.sol`
-- `externalContracts/FixedFeeRegistrar.sol`
-- `functionCall/send_zero_ether.sol`
-- `functionTypes/stack_height_check_on_adding_gas_variable_to_function.sol`
-- `inheritance/base_access_to_function_type_variables.sol`
 - `inlineAssembly/inline_assembly_embedded_function_call.sol`
-- `libraries/library_return_struct_with_mapping.sol`
-- `libraries/mapping_returns_in_library.sol`
-- `libraries/using_library_mappings_return.sol`
-- `modifiers/function_modifier_return_reference.sol`
-- `strings/concat/string_concat_different_types.sol`
-- `structs/array_of_recursive_struct.sol`
-- `structs/conversion/recursive_storage_memory.sol`
-- `structs/recursive_structs.sol`
-- `tryCatch/try_catch_library_call.sol`
-- `types/nested_tuples.sol`
-- `types/tuple_assign_multi_slot_grow.sol`
-- `variables/mapping_local_compound_assignment.sol`
-- `variables/mapping_local_tuple_assignment.sol`
-- `viaYul/conversion/explicit_string_bytes_calldata_cast.sol`
 
 ## Source validation rejections
 
@@ -1681,12 +1652,5 @@ None.
 
 ## Elaborator rejections
 
-- `structs/conversion/recursive_storage_memory_complex.sol`
-  - 38: storage copy of this type
-  - 77: storage copy of this type
-  - 123: storage copy of this type
-  - 188: unsupported parameter or return type
-  - 237: unsupported parameter or return type
-  - 246: unsupported declaration
 - `using/private_library_function.sol`
   - 31: no contract

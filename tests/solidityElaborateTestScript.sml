@@ -386,18 +386,13 @@ val local_declaration =
      NONE”;
 val true_condition = “SrcLiteral ^info0 BoolLiteral "true" "t_bool"”;
 
-(* Statements the compiler does not produce: a declaration as the body of an
- * if or a loop (it must be a statement of a block), and a fractional literal
- * in a tuple, even at a hole. *)
-Theorem declaration_body_and_tuple_fraction_rejected:
+(* A declaration in a branch or loop must be a statement of a block. *)
+Theorem declaration_as_body_rejected:
   ISL (elab_stmt ^ctx0 2 ^local_declaration) ∧
   elab_stmt ^ctx0 2 (SrcIfStatement ^info0 ^true_condition ^local_declaration NONE) =
     INR [(0, "declaration as a body")] ∧
   elab_stmt ^ctx0 2 (SrcWhileStatement ^info0 ^true_condition ^local_declaration) =
-    INR [(0, "declaration as a body")] ∧
-  elab_stmt ^ctx0 2 (SrcVariableDeclarationStatement ^info0 [NONE] [NONE]
-    (SOME (SrcLiteral ^info0 NumberLiteral "" "t_rational_1_by_2"))) =
-    INR [(0, "rational number value")]
+    INR [(0, "declaration as a body")]
 Proof
   EVAL_TAC
 QED
@@ -495,7 +490,7 @@ Theorem failed_declaration_reference_adds_no_blocker:
     [SrcVariableDeclarationStatement ^(at 3) [SOME 4] [SOME ^supported_y]
        (SOME (SrcLiteral ^(at 8) NumberLiteral "" "t_rational_1_by_2"));
      ^read_y] =
-  INR [(8, "rational number value")]
+  INR [(4, "rational number value")]
 Proof
   EVAL_TAC
 QED
