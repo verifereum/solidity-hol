@@ -50,7 +50,7 @@ and update the rows the test reports.
 - Solidity node kinds: 23 imported, 34 partial, 1 rejected
 - Yul node kinds: 13 imported, 6 partial, 0 rejected
 - attribute values: 85 imported, 15 partial, 7 rejected
-- importer reasons: 188
+- importer reasons: 187
 
 ## Solidity node kinds
 
@@ -88,10 +88,10 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
 | `Literal` | partial | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | |
 | `Mapping` | imported | | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `an attached function is supported only as a callee`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `super outside a function body is not supported`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body` | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | |
-| `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unsupported expression …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | read as a callee |
+| `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | read as a callee or discarded without a call |
 | `OverrideSpecifier` | partial | `only public state variables can override functions` | |
 | `ParameterList` | imported | | |
 | `PlaceholderStatement` | imported | | |
