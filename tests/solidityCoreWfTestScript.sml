@@ -1525,6 +1525,20 @@ Proof
   EVAL_TAC
 QED
 
+Theorem assembly_rejects_bad_builtin_arity:
+  ¬assembly_expr_ok assembly_unsupported
+    (YulBuiltin YAdd [YulLit (LitNumber 1w)]) ∧
+  ¬assembly_stmt_ok assembly_unsupported
+    (YulExprStmt (YulBuiltin YMStore [YulLit (LitNumber 0w)])) ∧
+  ¬assembly_stmt_ok assembly_unsupported (YulExprStmt (YulBuiltin YCodeSize [])) ∧
+  ¬assembly_stmt_ok assembly_unsupported
+    (YulBlock [YulBlock
+      [YulLet ["x"] (SOME (YulBuiltin YMStore
+        [YulLit (LitNumber 0w); YulLit (LitNumber 0w)]))]])
+Proof
+  EVAL_TAC
+QED
+
 Theorem yul_call_eval_values[local]:
   yul_call m static delegate g callee value i isz o_off osz = EvalValues vs m' ⇒
   LENGTH vs = 1
