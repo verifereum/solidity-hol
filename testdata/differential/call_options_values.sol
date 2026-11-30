@@ -51,6 +51,15 @@ contract CallOptionsValues {
         t = trace;
     }
 
+    // The base's value is taken before an option reassigns its variable.
+    function reassignedInOption() external returns (bytes4 s, bytes4 later) {
+        function() external payable f = this.h;
+        s = f{value: (f = this.k).selector == bytes4(0) ? 1 : 2}.selector;
+        later = f.selector;
+    }
+
+    function k() external payable {}
+
     function optionReverts(uint256 x) external returns (address) {
         bump(9);
         return this.g{gas: x + 1}.address;

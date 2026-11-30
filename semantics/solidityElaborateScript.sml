@@ -2468,12 +2468,15 @@ Definition elab_expr_def:
     | SrcCallOptions info f opts values =>
         (case elab_expr ctx n f of
            INL ((ss, a, ElabType (FunctionT ExternalFn m params rets)), n1) =>
+             let vt = ElabType (FunctionT ExternalFn m params rets) in
              if ¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
                 LENGTH opts = LENGTH values
              then
-               (case operand_values (elab_arg_values ctx n1 values) of
-                  INL ((oss, _), n2) =>
-                    INL ((ss ++ oss, a, ElabType (FunctionT ExternalFn m params rets)), n2)
+               let (captured, n2) =
+                 if exprs_assign values then snapshot n1 a vt else (([], a), n1) in
+               let (saved, a') = captured in
+               (case operand_values (elab_arg_values ctx n2 values) of
+                  INL ((oss, _), n3) => INL ((ss ++ saved ++ oss, a', vt), n3)
                 | INR bs => INR bs)
              else reject (info.node_id, "unsupported call options")
                     (operand_values (elab_arg_values ctx n1 values))
