@@ -77,11 +77,10 @@ val () =
      List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
      length (reasons "digestTwice") = 1 andalso
      (case reasons "computedCallee" of
-        [SOME m] =>
-          let val lines = String.tokens (fn c => c = #"\n") m in
-            length (List.filter (computed_receiver_failure o SOME) lines) = 2 andalso
-            not (String.isSubstring "unsupported callee" m)
-          end
+        [r as SOME m] =>
+          elaboration_failure_with "type annotation mismatch" r andalso
+          String.isSubstring "unsupported new expression" m andalso
+          not (String.isSubstring "unsupported callee" m)
       | _ => false) andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
      length (reasons "callsTwice") = 1 andalso
