@@ -803,6 +803,18 @@ Proof
   EVAL_TAC
 QED
 
+Theorem external_function_abi_checks_the_value:
+  abi_type_ok struct_env
+    (FunctionT ExternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
+  ¬abi_type_ok struct_env (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)) ∧
+  ¬declared_type_ok struct_env
+    (FunctionT InternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] [])
+Proof
+  EVAL_TAC
+QED
+
 Theorem storage_struct_mapping_admitted:
   declared_type_ok struct_env (LocatedT StorageLoc (StructT (AstId 911)))
 Proof
