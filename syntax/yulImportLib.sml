@@ -9,12 +9,9 @@
  * Runtime and creation code are imported separately. Creation import also
  * retains the root and runtime object names for the caller's object layout.
  *
- * The import fails closed. ImportError names a node kind the AST has no
- * constructor for, a call to a name that is neither a builtin nor a function
- * the object's code block defines, a function definition nested in a body
- * (the evaluator collects the object's top level only), an object with more
- * than one subobject or a nested one, and a literal that is neither a number
- * nor a string. Missing or ill-typed fields raise MalformedInput.
+ * The import fails closed on unknown nodes, calls outside their lexical
+ * scope, and unsupported object forms or literals. Missing or ill-typed
+ * fields raise MalformedInput.
  * import_code goes on past an unknown node, so that its ImportError names
  * every one, a line each.
  *)
@@ -207,16 +204,16 @@ fun import_call defined v =
     val name = import_name (field v "functionName")
     val args = expr_list (map (import_expr defined) (array_field v "arguments"))
   in
-    if List.exists (fn n => n = name) defined then yul "YulApply" [mk_str name, args]
-    (* A library's address is fixed only when the code is linked, which no
-     * run does, so code that names one is not admitted. *)
-    else if name = "linkersymbol" then
-      fail (describe v ^ ": linkersymbol, the address of a linked library")
-    else case builtin_of name of
-           SOME b => yul "YulBuiltin" [b, args]
-         | NONE =>
-             fail (describe v ^ ": call to " ^ name ^ ", which is neither a \
-                   \builtin nor a function the object defines")
+    case List.find (fn (source, _) => source = name) defined of
+      SOME (_, target) => yul "YulApply" [mk_str target, args]
+    | NONE =>
+        if name = "linkersymbol" then
+          fail (describe v ^ ": linkersymbol, the address of a linked library")
+        else case builtin_of name of
+               SOME b => yul "YulBuiltin" [b, args]
+             | NONE =>
+                 fail (describe v ^ ": call to " ^ name ^ ", which is neither a \
+                       \builtin nor a function in scope")
   end
 
 and import_expr defined v = recorded dummy_expr (fn v => within v (fn v =>
@@ -231,25 +228,49 @@ fun is_function v =
      SOME (JSON.STRING s) => s = "YulFunctionDefinition"
    | _ => false)
 
-(* Statements of a body. A function definition is not one of them: the
- * evaluator collects the object's own top-level definitions, so a nested one
- * would be unreachable, and the compiler never emits one. A nested one is
- * still imported for the blockers in its body, with the names its block
- * defines in scope, as for the object's own.
+(* Resolve calls before hoisting definitions to the object's function table.
+ * The counter is shared across the object, including sibling blocks. A
+ * colon cannot occur in a compiler-emitted Yul identifier.
  *)
-fun import_statements defined v = within v (fn v =>
-  (expect v "YulBlock";
-   let
-     val statements = array_field v "statements"
-     val defined = defined @ map (fn s => string_field s "name")
-                               (List.filter is_function statements)
-   in
-     map (import_statement defined) statements
-   end))
+type hoisting = {next : int ref, functions : term list ref}
 
-and import_statement defined v = recorded dummy_stmt (fn v => within v (fn v =>
+fun import_block (state : hoisting) top defined v = within v (fn v =>
+  let
+    val () = expect v "YulBlock"
+    val statements = array_field v "statements"
+    fun bind (node, scope) =
+      let
+        val name = within node (fn node => string_field node "name")
+        val () = require node (not (List.exists (fn (n, _) => n = name) scope))
+                   ("duplicate function name " ^ name)
+        val target = if top then name else
+          let val next = #next state
+              val id = !next
+          in next := id + 1; Int.toString id ^ ":" ^ name end
+      in (name, target) :: scope end
+    val scope = List.foldl bind defined (List.filter is_function statements)
+    fun statement node =
+      if is_function node then
+        let
+          val name = string_field node "name"
+          val target = #2 (valOf (List.find (fn (n, _) => n = name) scope))
+          val definition = import_function state scope target node
+          val functions = #functions state
+        in
+          if top then SOME definition
+          else (functions := definition :: !functions; NONE)
+        end
+      else SOME (import_statement state scope node)
+  in
+    (scope, List.mapPartial statement statements)
+  end)
+
+and import_body state defined v =
+  stmt_list (#2 (import_block state false defined v))
+
+and import_statement state defined v = recorded dummy_stmt (fn v => within v (fn v =>
   case node_type v of
-    "YulBlock" => yul "YulBlock" [stmt_list (import_statements defined v)]
+    "YulBlock" => yul "YulBlock" [import_body state defined v]
   | "YulExpressionStatement" =>
       yul "YulExprStmt" [import_expr defined (field v "expression")]
   | "YulVariableDeclaration" =>
@@ -268,22 +289,21 @@ and import_statement defined v = recorded dummy_stmt (fn v => within v (fn v =>
       end
   | "YulIf" =>
       yul "YulIf" [import_expr defined (field v "condition"),
-                   stmt_list (import_statements defined (field v "body"))]
-  | "YulSwitch" => import_switch defined v
+                   import_body state defined (field v "body")]
+  | "YulSwitch" => import_switch state defined v
   | "YulForLoop" =>
-      yul "YulFor" [stmt_list (import_statements defined (field v "pre")),
-                    import_expr defined (field v "condition"),
-                    stmt_list (import_statements defined (field v "post")),
-                    stmt_list (import_statements defined (field v "body"))]
+      let val (loop_scope, pre) = import_block state false defined (field v "pre") in
+        yul "YulFor" [stmt_list pre,
+                      import_expr loop_scope (field v "condition"),
+                      import_body state loop_scope (field v "post"),
+                      import_body state loop_scope (field v "body")]
+      end
   | "YulBreak" => yul "YulBreak" []
   | "YulContinue" => yul "YulContinue" []
   | "YulLeave" => yul "YulLeave" []
-  | "YulFunctionDefinition" =>
-      (import_function defined v;
-       fail (describe v ^ ": unsupported statement YulFunctionDefinition"))
   | other => fail (describe v ^ ": unsupported statement " ^ other))) v
 
-and import_switch defined v =
+and import_switch state defined v =
   let
     val cases = array_field v "cases"
     (* The compiler writes its default case as the JSON string "default" where
@@ -294,7 +314,7 @@ and import_switch defined v =
        | _ => false)
     fun import_case c = within c (fn c =>
       (expect c "YulCase";
-       let val body = stmt_list (import_statements defined (field c "body")) in
+       let val body = import_body state defined (field c "body") in
          pairSyntax.mk_pair (recorded dummy_literal import_literal (field c "value"), body)
        end))
     val defaults = List.filter is_default cases
@@ -304,7 +324,7 @@ and import_switch defined v =
     val imported =
       map import_case (List.filter (fn c => not (is_default c)) cases)
     val default_bodies =
-      map (fn d => stmt_list (import_statements defined (field d "body"))) defaults
+      map (fn d => import_body state defined (field d "body")) defaults
   in
     yul "YulSwitch"
       [expression, listSyntax.mk_list (imported, cases_ty),
@@ -314,17 +334,12 @@ and import_switch defined v =
        | _ => fail (describe v ^ ": more than one default case")]
   end
 
-(* A function definition: only the object's own, and its body resolves names
- * the same way the object's does.
- *)
-and import_function defined v = recorded dummy_stmt (fn v => within v (fn v =>
-  let val body = stmt_list (import_statements defined (field v "body")) in
-    yul "YulFunction"
-      [mk_str (string_field v "name"),
-       name_list (optional_names v "parameters"),
-       name_list (optional_names v "returnVariables"),
-       body]
-  end)) v
+and import_function state defined target v = recorded dummy_stmt (fn v => within v (fn v =>
+  yul "YulFunction"
+    [mk_str target,
+     name_list (optional_names v "parameters"),
+     name_list (optional_names v "returnVariables"),
+     import_body state defined (field v "body")])) v
 
 (* The object *)
 
@@ -338,83 +353,74 @@ fun runtime_ast output source contract stage =
                         JSONUtil.exnMessage e)
   end
 
-(* A code block: its top-level function definitions, which the evaluator
- * collects, and its statements. Every unknown node is a line of the
- * ImportError. *)
 fun import_code block =
   let
     val () = blockers := []
-    val code = within block (fn block =>
-      (expect block "YulBlock";
-       let
-         val statements = array_field block "statements"
-         val defined = map (fn v => string_field v "name")
-                         (List.filter is_function statements)
-       in
-         stmt_list (map (fn v => if is_function v then import_function defined v
-                                 else import_statement defined v) statements)
-       end))
+    val functions = ref []
+    val (_, body) = import_block {next = ref 0, functions = functions} true [] block
   in
     case !blockers of
-      [] => code
+      [] => stmt_list (body @ rev (!functions))
     | lines => fail (String.concatWith "\n" lines)
   end
 
-fun import_runtime output source contract stage =
-  within (runtime_ast output source contract stage) (fn ast =>
-    (expect ast "YulObject";
-     let
-       val subs = array_field ast "subObjects"
-       val () = require ast (length subs = 1)
-                  "expected exactly one subobject, the runtime object"
-       val runtime = hd subs
-       val () = within runtime (fn runtime => expect runtime "YulObject")
-       (* Runtime data sections have no statement node or named extent in
-        * the execution context, so references to them fail as unknown objects.
-        * Other nested object forms are outside the importer's subset.
-        *)
-       val code = field runtime "code"
-       val () = within code (fn code => expect code "YulCode")
-       val block = field code "block"
-       val () = within block (fn block =>
-         (expect block "YulBlock";
-          require block (not (null (array_field block "statements")))
-            "the runtime object's code block is empty"))
-       (* the code's blockers are lines of the refusal, whatever its
-        * subobjects *)
-       val (imported, code_failures) =
-         (SOME (import_code block), []) handle ImportError msg => (NONE, [msg])
-       val data_failures =
-         List.mapPartial
-           (fn d => (within d (fn d => expect d "YulData"); NONE)
-                    handle ImportError msg => SOME msg)
-           (array_field runtime "subObjects")
-     in
-       case (imported, code_failures @ data_failures) of
-         (SOME code, []) => code
-       | (_, failures) => fail (String.concatWith "\n" failures)
-     end))
+(* Data sections have no code to import. Keep only object children, in the
+ * order the backend assigns their sub-assembly IDs.
+ *)
+fun child_objects ast = within ast (fn ast =>
+  let
+    fun child node = within node (fn node =>
+      case node_type node of
+        "YulObject" => SOME node
+      | "YulData" => NONE
+      | kind => fail (describe node ^ ": unsupported subobject " ^ kind))
+    val children = List.mapPartial child (array_field ast "subObjects")
+    fun check names [] = children
+      | check names (node :: rest) =
+          let
+            val name = within node (fn node => string_field node "name")
+            val () = require node (not (List.exists (fn n => n = name) names))
+                       ("duplicate object name " ^ name)
+          in check (name :: names) rest end
+  in check [string_field ast "name"] children end)
 
-(* Creation code retains the names used by datasize and dataoffset. *)
-fun import_creation output source contract stage =
+fun contract_objects output source contract stage =
   within (runtime_ast output source contract stage) (fn ast =>
-    (expect ast "YulObject";
-     let
-       val subs = array_field ast "subObjects"
-       val () = require ast (length subs = 1)
-                  "expected exactly one subobject, the runtime object"
-       val runtime = hd subs
-       val () = within runtime (fn r => expect r "YulObject")
-       val () = List.app (fn d => within d (fn d => expect d "YulData"))
-                  (array_field runtime "subObjects")
-       val name = string_field ast "name"
-       val deployed = string_field runtime "name"
-       val () = require ast (name <> deployed) "duplicate object name"
-       val code = field ast "code"
-       val () = within code (fn c => expect c "YulCode")
-     in
-       (name, deployed, import_code (field code "block"))
-     end))
+    let
+      val () = expect ast "YulObject"
+      val name = string_field ast "name" ^ "_deployed"
+      val runtime = List.find (fn node => string_field node "name" = name)
+                      (child_objects ast)
+    in
+      case runtime of
+        NONE => fail (describe ast ^ ": missing runtime object " ^ name)
+      | SOME node => (ast, node)
+    end)
+
+fun object_block obj = within obj (fn obj =>
+  let
+    val code = field obj "code"
+  in within code (fn code => (expect code "YulCode"; field code "block")) end)
+
+fun import_runtime output source contract stage =
+  let
+    val (_, runtime) = contract_objects output source contract stage
+    val block = object_block runtime
+    val () = within block (fn block =>
+      (expect block "YulBlock";
+       require block (not (null (array_field block "statements")))
+         "the runtime object's code block is empty"))
+    val imported = import_code block
+    val _ = child_objects runtime
+  in imported end
+
+fun import_creation output source contract stage =
+  let
+    val (creation, runtime) = contract_objects output source contract stage
+  in
+    (string_field creation "name", string_field runtime "name",
+     import_code (object_block creation))
+  end
 
 fun import_runtime_artifact path source contract stage =
   let
