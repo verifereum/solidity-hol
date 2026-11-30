@@ -304,8 +304,10 @@ End
 Datatype:
   src_modifier = <|
     modifier_info : node_info;
+    modifier_scope : num;
     modifier_parameters_id : num;
     modifier_parameters : src_variable list;
+    modifier_super_calls : num list;
     modifier_body : src_stmt
   |>
 End
@@ -404,6 +406,8 @@ Datatype:
     contract_libraries : num list;
     contract_constants : (src_variable # src_expr) list;
     contract_base_arguments : (num # num # src_expr list) list;
+    (* Super calls in creation expressions, paired with their declaring base. *)
+    contract_super_calls : (num # num) list;
     (* Static calls in initializers and inheritance specifiers. *)
     contract_static_calls : num list;
     contract_storage : src_storage_entry list;
@@ -603,12 +607,12 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct or function adds a level to a delimited
- * type identifier. An array dimension, struct id, or function's final
- * delimiter closes that level. *)
+(* An array, struct, mapping or function adds a level to a delimited type
+ * identifier. An array dimension, struct id, or closing delimiter of a
+ * mapping or function closes that level. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
@@ -702,9 +706,9 @@ QED
 (* The components of a tuple identifier from its `$`-separated fields,
  * rejoining an array's or a struct's fields: "_t_array" or "_t_struct"
  * opens one, and the field without a leading "_" (a dimension, or a struct's
- * id and location) closes it. A function type's fields are rejoined
- * likewise: the function kind and mutability open it, "returns" stays
- * inside, and the field "_" (its closing "$" then "_") closes it. *)
+ * id and location) closes it. A mapping or function ends at the field
+ * "_" (its closing "$" then "_"). The "returns" field stays inside
+ * a function component. *)
 Definition tuple_identifier_components_def:
   (tuple_identifier_components (depth : num) acc [] =
     if depth = 0 ∧ acc = "" then SOME [] else NONE) ∧
@@ -726,8 +730,8 @@ Definition component_identifier_def:
     else NONE
 End
 
-Definition function_type_components_def:
-  function_type_components fs =
+Definition type_identifier_components_def:
+  type_identifier_components fs =
     if fs = ["__"] then SOME [] else
     case tuple_identifier_components 0 "" fs of
       SOME (c :: cs) => all_some (MAP component_identifier (c :: cs))
@@ -770,13 +774,20 @@ Definition function_identifier_parts_def:
            (SOME (k, m), SOME (ps, rs)) =>
              (case REVERSE rs of
                 [] :: rev_rs =>
-                  (case (function_type_components ps,
-                         function_type_components (REVERSE rev_rs)) of
+                  (case (type_identifier_components ps,
+                         type_identifier_components (REVERSE rev_rs)) of
                      (SOME params, SOME rets) => SOME (k, m, params, rets)
                    | _ => NONE)
               | _ => NONE)
          | _ => NONE)
     | [] => NONE
+End
+
+(* Mapping identifiers omit a location. In a value position the mapping
+ * can only be a storage reference. Its key and element types stay bare. *)
+Definition identifier_value_type_def:
+  (identifier_value_type (MappingT k v) = LocatedT StorageLoc (MappingT k v)) ∧
+  (identifier_value_type ty = ty)
 End
 
 (* Each recursive step consumes a constructor and decodes its component
@@ -789,9 +800,26 @@ Definition decode_identifier_fuel_def:
       (case function_identifier_parts s of
          SOME (k, m, ps, rs) =>
            (case (decode_identifiers_fuel n ps, decode_identifiers_fuel n rs) of
-              (SOME params, SOME rets) => SOME (FunctionT k m params rets)
+              (SOME params, SOME rets) =>
+                SOME (FunctionT k m (MAP identifier_value_type params)
+                                    (MAP identifier_value_type rets))
             | _ => NONE)
        | NONE => NONE)
+    else if isPREFIX "t_mapping$" s then
+      (case REVERSE (type_identifier_fields (DROP 10 s)) of
+         [] :: fs =>
+           (case type_identifier_components (REVERSE fs) of
+              SOME [k; v] =>
+                (case (decode_identifier_fuel n k, decode_identifier_fuel n v) of
+                   (SOME key, SOME value) =>
+                     let key = case key of
+                         LocatedT MemoryLoc BytesT => BytesT
+                       | LocatedT MemoryLoc StringT => StringT
+                       | _ => key in
+                     SOME (MappingT key value)
+                 | _ => NONE)
+            | _ => NONE)
+       | _ => NONE)
     else if isPREFIX "t_array$_" s then
       let loc =
         if isPREFIX (REVERSE "_storage") (REVERSE s) ∨
@@ -877,16 +905,16 @@ End
  * itself to its destination's type. *)
 Definition tuple_component_def:
   tuple_component p =
-    if 2 ≤ LENGTH p ∧ isPREFIX "_" p ∧ isPREFIX "_" (REVERSE p) then
-      let tid = TAKE (LENGTH p - 2) (DROP 1 p) in
+    case component_identifier p of
+      SOME tid =>
       if isPREFIX "t_stringliteral_" tid then SOME StringT
       else if isPREFIX "t_rational_" tid then
         case decode_rational (DROP 11 tid) of
           SOME (SrcRational i d) =>
             if d = 1 then SOME (if i < 0 then IntT 256 else UintT 256) else NONE
         | _ => NONE
-      else decode_elementary_identifier tid
-    else NONE
+      else OPTION_MAP identifier_value_type (decode_elementary_identifier tid)
+    | NONE => NONE
 End
 
 Definition decode_type_identifier_def:
@@ -959,6 +987,14 @@ Theorem normalize_type_name_valid:
   normalize_type_name tn = SOME ty ⇒ valid_type_shape ty
 Proof
   metis_tac[normalize_type_name_shape]
+QED
+
+Theorem identifier_value_type_valid[local,simp]:
+  valid_type_shape (identifier_value_type ty) ⇔ valid_type_shape ty
+Proof
+  Cases_on ‘ty’ >> simp[identifier_value_type_def, valid_type_shape_def,
+    location_shape_ok_def, is_reference_type_def, outer_location_free_def] >>
+  metis_tac[]
 QED
 
 Theorem tuple_component_valid[local]:
@@ -1559,24 +1595,50 @@ Definition super_target_def:
     | [] => super_target fs d xs)
 End
 
-(* The functions the super calls of f run, by the declaration each names. *)
+Definition super_binding_def:
+  super_binding fs bases scope r =
+    case FILTER (λ(d : src_function). d.fn_info.node_id = r) fs of
+      d :: _ =>
+        OPTION_MAP (λg. (r, g)) (super_target fs d (later_bases scope bases))
+    | [] => NONE
+End
+
+(* The functions the super calls in scope run, by the declarations they name. *)
 Definition super_table_def:
-  super_table fs bases (f : src_function) =
-    all_some (MAP (λr.
-      case FILTER (λ(d : src_function). d.fn_info.node_id = r) fs of
-        d :: _ => OPTION_MAP (λg. (r, g))
-                    (super_target fs d (later_bases f.fn_scope bases))
-      | [] => NONE) f.fn_super_calls)
+  super_table fs bases scope rs =
+    all_some (MAP (super_binding fs bases scope) rs)
+End
+
+(* The functions reached by scoped super calls in creation expressions. *)
+Definition super_creation_targets_def:
+  (super_creation_targets fs bases [] = []) ∧
+  (super_creation_targets fs bases ((scope, r) :: rs) =
+    (case super_binding fs bases scope r of SOME (_, g) => [g] | NONE => []) ++
+    super_creation_targets fs bases rs)
+End
+
+(* The functions reached by super calls in modifiers invoked by a function. *)
+Definition super_invoked_modifier_targets_def:
+  (super_invoked_modifier_targets fs bases modifiers [] = []) ∧
+  (super_invoked_modifier_targets fs bases modifiers ((m, _ : src_expr list) :: ms) =
+    (case FILTER (λ(md : src_modifier). md.modifier_info.node_id = m) modifiers of
+       md :: _ =>
+         (case super_table fs bases md.modifier_scope md.modifier_super_calls of
+            SOME t => MAP SND t
+          | NONE => [])
+     | [] => []) ++ super_invoked_modifier_targets fs bases modifiers ms)
 End
 
 (* The functions super calls reach from rs; an unsupported function never
  * runs, so its super calls reach nothing. *)
 Definition super_targets_def:
-  (super_targets fs bases [] = []) ∧
-  (super_targets fs bases (f :: rs) =
+  (super_targets fs bases modifiers [] = []) ∧
+  (super_targets fs bases modifiers (f :: rs) =
     (if f.fn_unsupported ≠ NONE then [] else
-     case super_table fs bases f of SOME t => MAP SND t | NONE => []) ++
-    super_targets fs bases rs)
+     (case super_table fs bases f.fn_scope f.fn_super_calls of
+        SOME t => MAP SND t | NONE => []) ++
+     super_invoked_modifier_targets fs bases modifiers f.fn_modifiers) ++
+    super_targets fs bases modifiers rs)
 End
 
 Definition add_functions_def:
@@ -1600,27 +1662,31 @@ End
  * them. Each round adds a function or ends, so as many rounds as there are
  * functions suffice. *)
 Definition reached_functions_def:
-  (reached_functions fs bases 0 rs = rs) ∧
-  (reached_functions fs bases (SUC k) rs =
+  (reached_functions fs bases modifiers 0 rs = rs) ∧
+  (reached_functions fs bases modifiers (SUC k) rs =
     let rs' = add_functions rs
-                (super_targets fs bases rs ++ static_targets fs rs) in
-    if LENGTH rs' = LENGTH rs then rs else reached_functions fs bases k rs')
+                (super_targets fs bases modifiers rs ++ static_targets fs rs) in
+    if LENGTH rs' = LENGTH rs then rs else reached_functions fs bases modifiers k rs')
 End
 
 (* The live functions and implementations reached by super or static calls. *)
 Definition checked_functions_def:
   checked_functions fs bases =
-    reached_functions fs bases (LENGTH fs) (live_functions fs)
+    reached_functions fs bases [] (LENGTH fs) (live_functions fs)
 End
 
-(* Initializers also reach static implementations, even without a constructor. *)
+(* Creation expressions also reach static and super implementations. *)
 Definition checked_contract_functions_def:
   checked_contract_functions (c : src_contract) =
     reached_functions c.contract_functions c.contract_bases
+      c.contract_modifiers
       (LENGTH c.contract_functions)
-      (add_functions (live_functions c.contract_functions)
-         (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
-            c.contract_functions))
+      (add_functions
+         (add_functions (live_functions c.contract_functions)
+            (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
+               c.contract_functions))
+         (super_creation_targets c.contract_functions c.contract_bases
+            c.contract_super_calls))
 End
 
 (* The constructor a base declares, if any. *)
@@ -1772,7 +1838,8 @@ End
 (* The super calls of f reach supported functions. *)
 Definition supported_supers_def:
   supported_supers (c : src_contract) (f : src_function) ⇔
-    case super_table c.contract_functions c.contract_bases f of
+    case super_table c.contract_functions c.contract_bases
+              f.fn_scope f.fn_super_calls of
       SOME supers => EVERY (λ(_, g). g.fn_unsupported = NONE) supers
     | NONE => T
 End
@@ -1793,7 +1860,8 @@ Definition check_contract_def:
                f.fn_visibility ≠ ExternalVisibility ∧
                function_header_ok c.contract_libraries f)
       c.contract_library_functions ∧
-    EVERY modifier_header_ok c.contract_modifiers ∧
+    EVERY (λm. MEM m.modifier_scope (c.contract_bases ++ c.contract_libraries) ∧
+               modifier_header_ok m) c.contract_modifiers ∧
     case (all_some (MAP (state_variable c.contract_bases)
                       c.contract_state_variables), constant_table c,
           immutable_table c) of
@@ -1875,7 +1943,10 @@ Definition contract_rejections_def:
                      f.fn_info.node_id "library function visibility" ++
                    function_header_rejections c.contract_libraries f)
             c.contract_library_functions) ++
-    FLAT (MAP (λm. rejected_unless (modifier_header_ok m) m.modifier_info.node_id
+    FLAT (MAP (λm. rejected_unless
+                     (MEM m.modifier_scope (c.contract_bases ++ c.contract_libraries))
+                     m.modifier_info.node_id "modifier scope" ++
+                   rejected_unless (modifier_header_ok m) m.modifier_info.node_id
                      "modifier parameter type") c.contract_modifiers) ++
     rejected_unless
       (IS_SOME (all_some (MAP (state_variable c.contract_bases)
@@ -2100,7 +2171,10 @@ val () = cv_auto_trans constructor_parameters_def;
 val () = cv_auto_trans live_functions_def;
 val () = cv_auto_trans later_bases_def;
 val () = cv_auto_trans super_target_def;
+val () = cv_auto_trans super_binding_def;
 val () = cv_auto_trans super_table_def;
+val () = cv_auto_trans super_creation_targets_def;
+val () = cv_auto_trans super_invoked_modifier_targets_def;
 val () = cv_auto_trans super_targets_def;
 val () = cv_auto_trans add_functions_def;
 val () = cv_auto_trans static_targets_def;
