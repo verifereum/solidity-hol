@@ -1486,6 +1486,12 @@ and wrap_call v callee args =
     val () = require v (member = "wrap" orelse member = "unwrap")
                "unsupported user-defined value type member"
     val underlying = raw_type_id ty
+    (* The source AST erases the user-defined type, so this conversion
+     * between it and a fixed-point type would look like the identity; the
+     * compiler refuses it. *)
+    val () = require v (not (String.isPrefix "t_fixed" underlying orelse
+                             String.isPrefix "t_ufixed" underlying))
+               "wrap/unwrap of a fixed-point type"
     val (input, output) = if member = "wrap" then (underlying, nominal)
                           else (nominal, underlying)
     val expected = "t_function_" ^ member ^ "_pure$_" ^ input ^

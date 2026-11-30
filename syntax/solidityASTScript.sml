@@ -42,6 +42,7 @@ Datatype:
   | IntT num
   | AddressT address_payability
   | FixedBytesT num
+  | FixedPointT bool num num
   | BytesT
   | StringT
   | ArrayT sol_type (num option)
@@ -63,6 +64,11 @@ Definition valid_fixed_bytes_width_def:
   valid_fixed_bytes_width n ⇔ 1 ≤ n ∧ n ≤ 32
 End
 
+(* A fixed-point type's total bits and fractional decimal digits. *)
+Definition valid_fixed_point_def:
+  valid_fixed_point bits decimals ⇔ valid_int_width bits ∧ decimals ≤ 80
+End
+
 Definition valid_array_length_def:
   (valid_array_length NONE ⇔ T) ∧
   (valid_array_length (SOME n) ⇔ 0 < n)
@@ -74,6 +80,7 @@ Definition is_value_type_def:
   (is_value_type (IntT _) ⇔ T) ∧
   (is_value_type (AddressT _) ⇔ T) ∧
   (is_value_type (FixedBytesT _) ⇔ T) ∧
+  (is_value_type (FixedPointT _ _ _) ⇔ T) ∧
   (is_value_type (EnumT _) ⇔ T) ∧
   (is_value_type (ContractT _) ⇔ T) ∧
   (is_value_type (UserValueT _) ⇔ T) ∧
@@ -108,6 +115,7 @@ Definition valid_mapping_key_def:
   (valid_mapping_key (IntT n) ⇔ valid_int_width n) ∧
   (valid_mapping_key (AddressT _) ⇔ T) ∧
   (valid_mapping_key (FixedBytesT n) ⇔ valid_fixed_bytes_width n) ∧
+  (valid_mapping_key (FixedPointT _ bits decimals) ⇔ valid_fixed_point bits decimals) ∧
   (valid_mapping_key (EnumT _) ⇔ T) ∧
   (valid_mapping_key (ContractT _) ⇔ T) ∧
   (valid_mapping_key (UserValueT _) ⇔ T) ∧
@@ -144,6 +152,7 @@ Definition valid_type_shape_def:
   (valid_type_shape (IntT n) ⇔ valid_int_width n) ∧
   (valid_type_shape (AddressT _) ⇔ T) ∧
   (valid_type_shape (FixedBytesT n) ⇔ valid_fixed_bytes_width n) ∧
+  (valid_type_shape (FixedPointT _ bits decimals) ⇔ valid_fixed_point bits decimals) ∧
   (valid_type_shape BytesT ⇔ T) ∧
   (valid_type_shape StringT ⇔ T) ∧
   (valid_type_shape (ArrayT ty length) ⇔

@@ -73,6 +73,7 @@ Ancestors
   solidityDifferentialCorpus_external
   solidityDifferentialCorpus_external_function_values
   solidityDifferentialCorpus_fallback
+  solidityDifferentialCorpus_fixed_point
   solidityDifferentialCorpus_free_pointer_moves
   solidityDifferentialCorpus_function_references
   solidityDifferentialCorpus_function_types

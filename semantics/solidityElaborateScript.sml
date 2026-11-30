@@ -444,6 +444,7 @@ Definition plain_assignment_def:
                let (ds, dst) = bind_value n1 dst_ty (ReadOperation ty ref) in
                INL ((cs ++ ds ++ [CopyContentsStmt source_ty dst_ty src dst],
                      dst, dst_ty), n1 + 1))
+        else if is_fixed_point_type ty then INR "store of a fixed-point value"
         else (case coerce n ty a vt of
            INL ((cs, value), n1) =>
              INL ((cs ++ write_destination n1 target value, value, ty), n1 + 1)
@@ -502,10 +503,24 @@ Definition negate_value_def:
     in ((ss ++ ss', a'), n + 1)
 End
 
-(* Comparisons of two operands of type ty, by equality and less-than. *)
+(* The value of op applied to args at type ty, when op has a signature at
+ * ty. The compiler's type checker leaves only fixed-point operations
+ * without one, which its code generator refuses. *)
+Definition operation_value_def:
+  operation_value n ty mode op args =
+    if IS_SOME (scalar_operator_signature op ty)
+    then SOME (bind_value n ty (ScalarOperation ty mode op args))
+    else NONE
+End
+
+(* Comparisons of two operands of type ty, by equality and less-than, when
+ * the comparison has a signature at ty. *)
 Definition comparison_def:
   comparison n ty op al ar =
-    if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
+    if IS_NONE (scalar_operator_signature
+                  (if op = SrcEq ∨ op = SrcNe then EqualOp else LessThanOp) ty)
+    then NONE
+    else if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
     else if op = SrcNe then
       SOME (negate_value (n + 1) (compare_value n ty EqualOp al ar))
     else if op = SrcLt then SOME (compare_value n ty LessThanOp al ar, n + 1)
@@ -660,6 +675,7 @@ Definition tuple_write_def:
           (case plain_assignment n target a vt of
              INL ((ss, _, _), n1) => INL (ss, n1)
            | INR why => INR [(id, why)])
+        else if is_fixed_point_type ty then INR [(id, "store of a fixed-point value")]
         else
           (case coerce n ty a vt of
              INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
@@ -1488,6 +1504,8 @@ Definition finish_delete_def:
              (located_object_shape StorageLoc ty ∧
               memory_binding_ok ctx.enums ctx.structs (LocatedT StorageLoc ty)) in
     if ¬allowed then INR [(id, "delete of this type or location")] else
+    if is_fixed_point_type ty ∧ (case target of ReferenceDestination _ _ => T | _ => F)
+    then INR [(id, "store of a fixed-point value")] else
     INL ((ss ++ capture_destination n target ++
             [ResetTargetStmt (AstId n) ty],
           ConstantAtom (BoolValue F), ElabTuple []), n + 1)
@@ -2076,13 +2094,14 @@ Definition elab_expr_def:
                let (old, n3) = if prefix then (([], cur), n2)
                                else snapshot n2 cur (ElabType ty) in
                let (ss, old_atom) = old in
-               let (step, new_atom) = bind_value n3 ty
-                 (ScalarOperation ty ctx.mode
-                   (if op = SrcIncrement then AddOp else SubtractOp)
-                   [cur; ConstantAtom (IntegerValue 1)]) in
-               INL ((ls ++ rs ++ ss ++ step ++
-                       write_destination (n3 + 1) target new_atom,
-                     (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+               (case operation_value n3 ty ctx.mode
+                       (if op = SrcIncrement then AddOp else SubtractOp)
+                       [cur; ConstantAtom (IntegerValue 1)] of
+                  SOME (us, new_atom) =>
+                    INL ((ls ++ rs ++ ss ++ us ++
+                            write_destination (n3 + 1) target new_atom,
+                          (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+                | NONE => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs
          else
            case elab_expr ctx n e of
@@ -2091,9 +2110,9 @@ Definition elab_expr_def:
                   (SOME uop, SOME ty) =>
                     (case coerce n' ty a vt of
                        INL ((cs, a'), n'') =>
-                         let (ss', v) = bind_value n'' ty
-                                          (ScalarOperation ty ctx.mode uop [a']) in
-                         INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                         (case operation_value n'' ty ctx.mode uop [a'] of
+                            SOME (ss', v) => INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                          | NONE => INR [(info.node_id, "unsupported operator type")])
                      | INR why => INR [(expr_id e, why)])
                 | (NONE, _) => INR [(info.node_id, "unsupported unary operator")]
                 | _ => INR [(info.node_id, "unsupported operator type")])
@@ -2154,9 +2173,10 @@ Definition elab_expr_def:
                                  [ValueOf ty; ValueOf (right_operand_type aop ty)]
                                  [INL (al', vl); INL (ar, vr)] of
                             INL (cs, _, [al''; ar'], n5) =>
-                              let (ss, v) = bind_value n5 ty
-                                              (ScalarOperation ty ctx.mode aop [al''; ar']) in
-                              INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                              (case operation_value n5 ty ctx.mode aop [al''; ar'] of
+                                 SOME (ss, v) =>
+                                   INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                               | NONE => INR [(info.node_id, "unsupported operator type")])
                           | INL _ => INR [(info.node_id, "value count mismatch")]
                           | INR bs => INR bs)
                      | NONE =>
@@ -2232,11 +2252,12 @@ Definition elab_expr_def:
                                  INL ((cr, a), n4) =>
                                    let (read, n5) = read_destination n4 target in
                                    let (rs, cur) = read in
-                                   let (step, v) = bind_value n5 ty
-                                     (ScalarOperation ty ctx.mode aop [cur; a]) in
-                                   INL ((sr ++ sc ++ ls ++ cr ++ rs ++ step ++
-                                           write_destination (n5 + 1) target v,
-                                         v, ElabType ty), n5 + 2)
+                                   (case operation_value n5 ty ctx.mode aop [cur; a] of
+                                      SOME (us, v) =>
+                                        INL ((sr ++ sc ++ ls ++ cr ++ rs ++ us ++
+                                                write_destination (n5 + 1) target v,
+                                              v, ElabType ty), n5 + 2)
+                                    | NONE => INR [(info.node_id, "unsupported operator type")])
                                | INR why => INR [(expr_id rhs, why)])
                           | NONE => INR [(info.node_id, "unsupported compound assignment")])
                    | INR bs => INR bs)
@@ -2312,6 +2333,8 @@ Definition elab_expr_def:
                         | _ => reject (info.node_id, "unsupported array member call")
                                  (operand_values (elab_arg_values ctx n args)))
                      else if member = "pop" ∧ args = [] ∧ tid = "t_tuple$__$" then
+                       if is_fixed_point_type element
+                       then INR [(info.node_id, "store of a fixed-point value")] else
                        INL ((ss ++ [DefineStmt (AstId n1) (ProductType [])
                                       (ArrayPopOperation ref)],
                              ConstantAtom (BoolValue F), ElabTuple []), n1 + 1)
@@ -2799,6 +2822,11 @@ Definition elab_expr_def:
                            (byte_sequence_type target ∨ vt = ElabType ty)
                        | _ => F)
                   then INR [(info.node_id, "unsupported type conversion")] else
+                  (* the compiler converts a fixed-point value only to itself *)
+                  if (is_fixed_point_type ty ∨
+                      case vt of ElabType src => is_fixed_point_type src | _ => F) ∧
+                     vt ≠ ElabType ty
+                  then INR [(info.node_id, "unsupported type conversion")] else
                   (case (vt, ty, a) of
                      (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]
                    | (ElabRational, _, _) => INR [(expr_id e, "rational number value")]
@@ -3009,6 +3037,7 @@ Definition elab_expr_def:
            case elab_root ctx n root_expr of
            INL ((ss, ref, MappingT key value), n1) =>
              ensure (source_type_matches value tid) (info.node_id, "type annotation mismatch")
+             (ensure (¬is_fixed_point_type key) (info.node_id, "index by a fixed-point key")
              (case elab_expr ctx n1 index of
                 INL ((si, a, vt), n2) =>
                   (case convert_operand n2 (EncodedAs (mapping_key_type key)) a vt of
@@ -3018,7 +3047,7 @@ Definition elab_expr_def:
                                (NavigateOperation value ref (IndexNavigation a'))],
                              BoundAtom (AstId n3), value), n3 + 1)
                    | INR why => INR [(expr_id index, why)])
-              | INR bs => INR bs)
+              | INR bs => INR bs))
          | INL ((ss, ref, ArrayT element _), n1) =>
              ensure (source_type_matches element tid) (info.node_id, "type annotation mismatch")
              (case elab_expr ctx n1 index of
@@ -4768,6 +4797,7 @@ val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
 val () = cv_auto_trans compare_value_def;
 val () = cv_auto_trans negate_value_def;
+val () = cv_auto_trans operation_value_def;
 val () = cv_auto_trans comparison_def;
 val () = cv_auto_trans unary_operator_def;
 val () = cv_auto_trans callee_types_def;

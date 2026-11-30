@@ -329,6 +329,7 @@ End
  * an enum panics with 0x21 when out of range, even in unchecked mode.
  * User-defined value types share their underlying representation, and an
  * external or internal function value keeps its representation under mutability conversion.
+ * A fixed-point value is only ever converted to its own type.
  *)
 Definition convert_scalar_def:
   convert_scalar env dst s =
@@ -352,6 +353,7 @@ Definition convert_scalar_def:
              else ScalarPanic panic_enum_conversion
          | NONE => ScalarInvalid)
     | (UserValueT _, _) => ScalarOk s
+    | (FixedPointT _ _ _, IntegerValue _) => ScalarOk s
     | (BoolT, BoolValue _) => ScalarOk s
     | (FunctionT InternalFn _ _ _, InternalFunctionValue _) => ScalarOk s
     | (FunctionT ExternalFn _ _ _, ExternalFunctionValue _ _) => ScalarOk s
@@ -547,6 +549,13 @@ Proof
   Cases_on ‘v’ >> Cases_on ‘lookup_enum env id’ >>
   Cases_on ‘lookup_user_value env id’ >>
   rw[scalar_has_type_def, elementary_scalar_has_type_def]
+QED
+
+Theorem scalar_has_type_fixed_point:
+  scalar_has_type env (FixedPointT s n d) v ⇔
+    ∃i. v = IntegerValue i ∧ integer_in_range F n i
+Proof
+  Cases_on ‘v’ >> rw[scalar_has_type_def, elementary_scalar_has_type_def]
 QED
 
 Theorem arithmetic_result_not_invalid:
@@ -756,7 +765,7 @@ Proof
   qpat_x_assum ‘implicitly_convertible _ _’ mp_tac >>
   rw[implicitly_convertible_def]
   >- (Cases_on ‘dst’ >>
-      gvs[scalar_has_type_cases, scalar_has_type_def,
+      gvs[scalar_has_type_cases, scalar_has_type_fixed_point, scalar_has_type_def,
           elementary_scalar_has_type_def, convert_scalar_def] >>
       gvs[AllCasePreds()] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
   Cases_on ‘src’ >> Cases_on ‘dst’ >>

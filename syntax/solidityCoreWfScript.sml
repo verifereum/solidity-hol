@@ -86,10 +86,12 @@ Definition is_elementary_type_def[simp]:
   (is_elementary_type _ ⇔ F)
 End
 
-(* A value read or stored as a whole: an elementary type, enum or function type. *)
+(* A value read or stored as a whole: an elementary type, enum, function type
+ * or fixed-point type. *)
 Definition is_stored_scalar_type_def[simp]:
   (is_stored_scalar_type (EnumT _) ⇔ T) ∧
   (is_stored_scalar_type (FunctionT _ _ _ _) ⇔ T) ∧
+  (is_stored_scalar_type (FixedPointT _ _ _) ⇔ T) ∧
   (is_stored_scalar_type ty ⇔ is_elementary_type ty)
 End
 
@@ -129,6 +131,7 @@ Definition storage_bytes_def:
     | IntT n => SOME (n DIV 8)
     | AddressT _ => SOME 20
     | FixedBytesT n => SOME n
+    | FixedPointT _ n _ => SOME (n DIV 8)
     | FunctionT InternalFn _ _ _ => SOME 8
     | FunctionT ExternalFn _ _ _ => SOME 24
     | _ => NONE
@@ -143,6 +146,8 @@ Definition elementary_storage_type_ok_def:
   (elementary_storage_type_ok (IntT n) ⇔ valid_int_width n) ∧
   (elementary_storage_type_ok (AddressT _) ⇔ T) ∧
   (elementary_storage_type_ok (FixedBytesT n) ⇔ valid_fixed_bytes_width n) ∧
+  (elementary_storage_type_ok (FixedPointT _ bits decimals) ⇔
+    valid_fixed_point bits decimals) ∧
   (elementary_storage_type_ok _ ⇔ F)
 End
 
@@ -175,13 +180,22 @@ Definition is_function_type_def[simp]:
   (is_function_type _ ⇔ F)
 End
 
+(* The compiler declares, copies and reads fixed-point values but implements
+ * no operation on them, nor stores, ABI or memory: those uses fail closed. *)
+Definition is_fixed_point_type_def[simp]:
+  (is_fixed_point_type (FixedPointT _ _ _) ⇔ T) ∧
+  (is_fixed_point_type _ ⇔ F)
+End
+
 Definition byte_sequence_type_def:
   byte_sequence_type ty ⇔ ty = BytesT ∨ ty = StringT
 End
 
-(* The ABI has an encoding for external functions and ordinary scalars. *)
+(* The ABI has an encoding for external functions and ordinary scalars, not
+ * for fixed-point types. *)
 Definition abi_scalar_type_def:
   (abi_scalar_type (FunctionT kind _ _ _) ⇔ kind = ExternalFn) ∧
+  (abi_scalar_type (FixedPointT _ _ _) ⇔ F) ∧
   (abi_scalar_type ty ⇔ is_stored_scalar_type ty)
 End
 
@@ -306,6 +320,7 @@ Definition memory_type_ok_def:
             memory_fields_ok env (n - 1) ((id, F) :: seen) (MAP SND fields)
         | NONE => F) ∧
   (memory_type_ok env n seen (EnumT id) ⇔ IS_SOME (lookup_enum env id)) ∧
+  (memory_type_ok env n seen (FixedPointT _ _ _) ⇔ F) ∧
   (memory_type_ok env n seen (FunctionT k m ps rs) ⇔
     function_type_ok (FunctionT k m ps rs) ∧
     valid_type_shape (FunctionT k m ps rs)) ∧
@@ -548,6 +563,9 @@ Definition elementary_scalar_has_type_def:
   (elementary_scalar_has_type (AddressT _) (AddressValue _) ⇔ T) ∧
   (elementary_scalar_has_type (FixedBytesT n) (BytesValue bs) ⇔
     LENGTH bs = n) ∧
+  (* the bits as stored: the compiler masks a signed one too *)
+  (elementary_scalar_has_type (FixedPointT _ n _) (IntegerValue i) ⇔
+    integer_in_range F n i) ∧
   (elementary_scalar_has_type _ _ ⇔ F)
 End
 
