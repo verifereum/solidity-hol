@@ -1175,7 +1175,7 @@ Definition wf_core_operation_def:
             wf_core_atom env ctx (SingleType (LocatedT CalldataLoc BytesT)) data ∨
             wf_core_atom env ctx (SingleType (LocatedT StorageLoc BytesT)) data)) ∧
   (wf_core_operation env ctx annotation (AbiDecodeOperation tys a) ⇔
-    tys ≠ [] ∧ EVERY (decoded_type_ok env) tys ∧
+    EVERY (decoded_type_ok env) tys ∧
     annotation = call_result_type tys ∧
     (wf_core_atom env ctx (SingleType (LocatedT MemoryLoc BytesT)) a ∨
      wf_core_atom env ctx (SingleType (LocatedT CalldataLoc BytesT)) a)) ∧

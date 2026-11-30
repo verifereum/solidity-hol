@@ -2,6 +2,7 @@
 Theory solidityDifferentialCorpus
 Ancestors
   solidityDifferentialCorpus_abi_arrays
+  solidityDifferentialCorpus_abi_decode_operands
   solidityDifferentialCorpus_abi_decode_udvt
   solidityDifferentialCorpus_abi_decodes
   solidityDifferentialCorpus_abi_encoding

@@ -259,8 +259,8 @@ case, rather than guessing. There are ten such cases:
   on an argument before it is read, or a scratch hash on the log's data;
 - an `abi.decode` of memory that reads at or past the free memory pointer,
   where the compiled decoder allocates while it reads;
-- an `abi.decode` of memory whose input covers the free memory pointer's
-  word `[0x40, 0x60)`, which the compiled decoder's allocations rewrite while
+- an `abi.decode` with results whose memory input covers the free memory
+  pointer's word `[0x40, 0x60)`, which the compiled decoder can rewrite while
   it reads;
 - a decoding into memory (from calldata, an `abi.decode` or a call's
   results) that allocates with the free memory pointer below 96, where an
@@ -558,20 +558,18 @@ Parameters use the same ABI types as unpacked encoding, including nested
 arrays and structs. Other receivers of a declared function (a constant, whose
 initializer the compiler evaluates and which may fail, included) are rejected.
 
-`abi.decode(data, (T1, ..., Tk))` decodes memory or calldata `bytes`, or
-storage `bytes` copied to memory first as the compiler does, into values of
-any ABI type (scalars, enums, byte sequences, arrays and structs, nested), as
-the compiler's decoder from memory does: arrays, structs and byte sequences
-are allocated in memory in the compiler's order, an enum out of range reverts
-with no data, and memory running out panics with 0x41. The result keeps the compiler's annotated types:
-a plain `address` target decodes as `address payable`, while a user-defined
+`abi.decode(data, (T1, ..., Tk))` decodes memory and calldata `bytes`,
+including slices, in place. It copies storage bytes to memory and materializes
+byte literals in memory before decoding. It handles ABI scalars, enums, byte
+sequences, arrays and structs, including nested types. Decoded arrays, structs
+and byte sequences are allocated in the compiler's order. Running out of
+memory panics with 0x41. The result keeps the compiler's annotated types.
+A plain `address` target decodes as `address payable`, while a user-defined
 value type backed by nonpayable `address` keeps that underlying type.
-Each result must match its requested elementary type or its payable-address
-decoding variant. Data shorter than the
-encoding, or a word that is not a value of its type, reverts with no data, and
-data after the encoding is ignored. Memory and calldata bytes, including
-slices, decode in place; scalar results allocate no memory. Storage input is
-rejected.
+Data shorter than the encoding, or a word outside its type, reverts with no
+data. Trailing data is ignored. The empty result list `()` still evaluates and
+converts the input and checks its length. It reads no payload and allocates no
+result values.
 
 A type in parentheses, `(T)` or `((T))`, is the type it encloses, here and
 wherever a type is written as an expression: `type((T))`, conversions

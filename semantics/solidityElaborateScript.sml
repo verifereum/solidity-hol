@@ -2707,32 +2707,31 @@ Definition elab_expr_def:
               | _ => INR [(info.node_id, "unsupported low-level call")])
          | INR bs => INR bs)
     | SrcAbiDecode info _ e tns tid =>
-        (* storage bytes are copied to memory first, as the compiler does *)
-        (case (case elab_expr ctx n e of
-                 INL ((ss, a, ElabType (LocatedT StorageLoc BytesT)), n0) =>
-                   (case coerce n0 (LocatedT MemoryLoc BytesT) a
-                           (ElabType (LocatedT StorageLoc BytesT)) of
-                      INL ((cs, a'), n1) =>
-                        INL ((ss ++ cs, a', ElabType (LocatedT MemoryLoc BytesT)), n1)
-                    | INR why => INR [(expr_id e, why)])
-               | r => r) of
-           INL ((ss, a, ElabType (LocatedT loc BytesT)), n1) =>
-             (case normalize_type_names (info.node_id, "unsupported type name") tns of
-                INL tys =>
-                  let out_tys =
-                    (case decode_type_identifier tid of
-                       SOME (SrcType ty) => [ty]
-                     | SOME (SrcTupleType ts) => ts
-                     | _ => []) in
-                  if NULL out_tys ∨ ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
-                     ¬decoded_types_match tys out_tys ∨
-                     decode_type_identifier tid ≠ SOME (call_value_type out_tys)
-                  then INR [(info.node_id, "abi decoding of these types")] else
-                  INL ((ss ++ [DefineStmt (AstId n1) (call_result_type out_tys)
-                                 (AbiDecodeOperation out_tys a)],
-                        BoundAtom (AstId n1), call_value out_tys), n1 + 1)
-              | INR bs => INR bs)
-         | INL _ => INR [(expr_id e, "abi decoding of data not of type bytes")]
+        (* solc decodes calldata in place and converts other inputs to memory. *)
+        (case elab_expr ctx n e of
+           INL ((ss, a, vt), n1) =>
+             let calldata = LocatedT CalldataLoc BytesT in
+             let ty =
+               if vt = ElabType calldata then calldata
+               else LocatedT MemoryLoc BytesT in
+             (case coerce n1 ty a vt of
+                INL ((cs, data), n2) =>
+                  (case normalize_type_names (info.node_id, "unsupported type name") tns of
+                     INL tys =>
+                       let out_tys =
+                         (case decode_type_identifier tid of
+                            SOME (SrcType ty) => [ty]
+                          | SOME (SrcTupleType ts) => ts
+                          | _ => []) in
+                       if ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
+                          ¬decoded_types_match tys out_tys ∨
+                          decode_type_identifier tid ≠ SOME (call_value_type out_tys)
+                       then INR [(info.node_id, "abi decoding of these types")] else
+                       INL ((ss ++ cs ++ [DefineStmt (AstId n2) (call_result_type out_tys)
+                                            (AbiDecodeOperation out_tys data)],
+                             BoundAtom (AstId n2), call_value out_tys), n2 + 1)
+                   | INR bs => INR bs)
+              | INR why => INR [(expr_id e, why)])
          | INR bs => INR bs)
     | SrcTransfer info _ revert_on_failure target value tid =>
         ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
