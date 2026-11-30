@@ -388,6 +388,8 @@ End
 (* Environment-aware type validation: declared ids resolve, and memory and
  * calldata types reach no mapping, including through struct fields.
  * valid_type_shape checks only the type's own structure.
+ * An external function value is an address and selector. Its signature's
+ * memory and calldata layouts are checked when those values cross an ABI.
  *)
 Definition declared_type_ok_def:
   (declared_type_ok env (ArrayT ty _) ⇔ declared_type_ok env ty) ∧
@@ -402,7 +404,9 @@ Definition declared_type_ok_def:
     declared_types_ok env parameters ∧
     declared_types_ok env returns ∧
     EVERY (λty. case ty of
-                  LocatedT loc element => located_layout_ok env loc element
+                  LocatedT loc element =>
+                    (k = InternalFn ∨ loc = StorageLoc) ⇒
+                    located_layout_ok env loc element
                 | _ => T) (parameters ++ returns)) ∧
   (declared_type_ok env (LocatedT loc ty) ⇔
     declared_type_ok env ty ∧
