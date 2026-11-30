@@ -81,6 +81,8 @@ Fuel uses a recursive-depth discipline, not a globally consumed source-step
 budget. Recursive evaluator calls receive a smaller bound; sibling computations
 receive the same available bound rather than threading a remaining-fuel counter.
 Loops and recursive internal calls must pass through fuel-decreasing evaluation.
+Copies of a struct that recurses through a dynamic array follow the data, whose
+depth no type bounds, so they take the evaluator's fuel too.
 Delegated bytecode execution uses Verifereum's execution machinery, not source
 fuel. Fuel is used only where needed to establish termination in HOL, not as a general
 execution-cost budget. Independently terminating helpers, including bounded

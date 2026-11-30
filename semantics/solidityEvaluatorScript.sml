@@ -1306,9 +1306,10 @@ End
 
 (* The selector an ABI encoding starts with: none, or four bytes. *)
 (* A new memory copy of a calldata or storage object, as
- * CopyToMemoryOperation makes it, with the state it leaves on failure. *)
+ * CopyToMemoryOperation makes it, with the state it leaves on failure. The
+ * fuel bounds the nesting of a storage object copied. *)
 Definition copy_to_memory_def:
-  copy_to_memory env v st =
+  copy_to_memory env fuel v st =
     case v of
       ReferenceValue (CalldataReference data n rty) =>
         (case copy_calldata_array env st.frame.call_data rty data n
@@ -1319,8 +1320,7 @@ Definition copy_to_memory_def:
               | INR c => INR (c, st))
          | INR c => INR (c, st))
     | ReferenceValue (StorageReference PersistentStorage addr slot 0 rty _) =>
-        materialize_storage env (LENGTH env.type_declarations)
-          st.world.accounts addr slot rty st
+        materialize_storage env fuel st.world.accounts addr slot rty st
     | _ => INR (InvalidCompletion "bad object copy", st)
 End
 
@@ -1334,7 +1334,8 @@ Definition signature_selector_def:
     let (p, st1) = memory_load 64 st in
     case (case r of
             MemoryReference _ _ => INL (ReferenceValue r, st1)
-          | _ => copy_to_memory env (ReferenceValue r) st1) of
+          | _ => copy_to_memory env (LENGTH env.type_declarations)
+                   (ReferenceValue r) st1) of
       INR (c, st2) => INR (c, if abi_read_failure c then st2 else st)
     | INL (ReferenceValue (MemoryReference q _), st2) =>
         let (bs, st3) = memory_bytes q st2 in
@@ -1488,7 +1489,7 @@ Definition simple_stmt_def:
     | DefineStmt x ty (CopyToMemoryOperation a) =>
         (case eval_atom st.scopes a of
            SOME v =>
-             (case copy_to_memory env v st of
+             (case copy_to_memory env (n + LENGTH env.type_declarations) v st of
                 INL (v', st') => normal_result (define_binding x ty v' st') gas
               | INR (c, st') => abrupt_result c st' gas)
          | NONE => abrupt_result (InvalidCompletion "bad object copy") st gas)
@@ -1641,7 +1642,7 @@ Definition simple_stmt_def:
                     | _ => NONE) of
                 SOME cty =>
                   (* The source is read as the copy reaches it. *)
-                  (case copy_to_storage env cty src dst
+                  (case copy_to_storage env (n + LENGTH env.type_declarations) cty src dst
                           st.frame.static_context st of
                      (INL _, st1) => normal_result st1 gas
                    | (INR c, st1) => abrupt_result c st1 gas)
