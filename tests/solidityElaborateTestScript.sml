@@ -1257,13 +1257,11 @@ Proof
   EVAL_TAC
 QED
 
-(* No operation reaches a fixed-point value: comparisons have no signature,
+(* No operation reaches a fixed-point value: no operator has a signature,
  * and the ABI, memory and inline assembly don't hold one, so public getters
  * reaching one, as a value or a key, have no shape. *)
 Theorem fixed_point_operations_refused:
-  ISR (elab_expr ^fixed_ctx 10
-         (SrcBinaryOperation ^(at 30) SrcEq ^(fixed_id 31 "p" 1) ^(fixed_id 32 "x" 5)
-            "t_ufixed64x10" "t_bool")) ∧
+  (∀op. scalar_operator_signature op ^ufixed = NONE) ∧
   ¬abi_scalar_type ^ufixed ∧
   ¬memory_type_ok env n seen ^ufixed ∧
   ¬assembly_elementary_type ^ufixed ∧
@@ -1271,5 +1269,6 @@ Theorem fixed_point_operations_refused:
   getter_shape [] (MappingT ^ufixed (UintT 256)) = NONE ∧
   getter_shape [] (MappingT (UintT 256) ^ufixed) = NONE
 Proof
+  conj_tac >- (Cases >> simp[solidityCoreWfTheory.scalar_operator_signature_def]) >>
   EVAL_TAC
 QED
