@@ -48,8 +48,8 @@ class ExportTests(unittest.TestCase):
             profile,
         )
 
-    def test_requests_the_ast_outputs(self) -> None:
-        """The ASTs are what is imported, so the artifact must carry them."""
+    def test_requests_the_ast_and_relocation_inputs(self) -> None:
+        """The harness uses the ASTs for code and assembly items for relocations."""
         with tempfile.TemporaryDirectory() as temporary:
             artifact = self.build(Path(temporary), OPTIMIZER_OFF)
         settings = artifact["input"]["settings"]
@@ -57,7 +57,8 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(
             settings["outputSelection"],
             {"*": {"*": ["irAst", "irOptimizedAst", "evm.deployedBytecode.object",
-                           "evm.bytecode.object", "evm.deployedBytecode.immutableReferences"]}},
+                           "evm.bytecode.object", "evm.deployedBytecode.immutableReferences",
+                           "evm.legacyAssembly"]}},
         )
 
     def test_the_profile_is_the_only_other_setting(self) -> None:
