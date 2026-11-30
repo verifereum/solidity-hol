@@ -414,9 +414,11 @@ installs a creation's output; bytes the EVM refuses (a first byte `0xEF`, or
 more than its code size limit) abort the creation. The differential harness compares a creation's table with the
 words the compiler's created code holds at its `immutableReferences` offsets,
 and patches a call case's immutables into the runtime bytecode there. The
-harness encodes no internal function values, so a fixture's function
-immutables are used only during creation, which leaves them out of
-`immutableReferences`. Other immutables are rejected.
+harness encodes no internal function or fixed-point values, so a case gives
+no value to such an immutable: a fixture's function immutables are used only
+during creation, which leaves them out of `immutableReferences`, and a
+fixed-point immutable keeps the zero word the compiled runtime code holds
+there. Other immutables are rejected.
 
 A contract or interface type is read as `address`, which is its value at
 run time, stored and ABI encoded as one: in type names, in the type
