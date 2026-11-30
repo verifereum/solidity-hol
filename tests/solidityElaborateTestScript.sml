@@ -1257,6 +1257,56 @@ Proof
   EVAL_TAC
 QED
 
+(* A signed fixed-point value packed beside another keeps its bits as stored,
+ * with no sign extension, and a write replaces only its bytes. *)
+Theorem fixed_point_storage_keeps_bits:
+  read_storage_word env (n2w (0xFF * 2 ** 64 + 5)) 8 (FixedPointT T 8 0) =
+    SOME (IntegerValue 255) ∧
+  write_storage_word env (n2w 5) 8 (FixedPointT T 8 0) (IntegerValue 255) =
+    SOME (n2w (0xFF * 2 ** 64 + 5))
+Proof
+  EVAL_TAC
+QED
+
+(* Operators on a fixed-point value, a literal for one, its ABI encoding, a
+ * memory array of them and an assembly reference to one fail at their node. *)
+Theorem fixed_point_uses_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcBinaryOperation ^(at 30) SrcAdd ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10" "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcBinaryOperation ^(at 30) SrcEq ^(fixed_id 31 "p" 1) ^(fixed_id 32 "x" 5)
+                  "t_ufixed64x10" "t_bool")”
+     [“(30, "unsupported binary operator")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcNegate T ^(fixed_id 31 "p" 1) "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcIncrement T ^(fixed_id 31 "p" 1) "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) (SOME SrcAdd) ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10")”
+     [“(30, "unsupported operator type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "p" 1) ^(one_at 32) "t_ufixed64x10")”
+     [“(32, "number literal conversion")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAbiEncode ^(at 30) ^(at 31) AbiPlain [^(fixed_id 32 "p" 1)]
+                  "t_bytes_memory_ptr")”
+     [“(32, "abi encoding of this type")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcNew ^(at 30)
+                  (SrcDynamicArrayTypeName ^(at 31) (SrcElementaryTypeName ^(at 32) "ufixed64x10" NONE))
+                  ^(one_at 33) "t_array$_t_ufixed64x10_$dyn_memory_ptr")”
+     [“(30, "unsupported new expression")”]) ∧
+  elab_assembly_reference ^fixed_ctx 10 40 (SrcAssemblyValue 1) =
+    INR [(40, "assembly reference of this type")]
+Proof
+  EVAL_TAC
+QED
+
 (* No operation reaches a fixed-point value: no operator has a signature,
  * and the ABI, memory and inline assembly don't hold one, so public getters
  * reaching one, as a value or a key, have no shape. *)

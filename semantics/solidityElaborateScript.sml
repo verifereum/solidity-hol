@@ -503,10 +503,24 @@ Definition negate_value_def:
     in ((ss ++ ss', a'), n + 1)
 End
 
-(* Comparisons of two operands of type ty, by equality and less-than. *)
+(* The value of op applied to args at type ty, when op has a signature at
+ * ty. The compiler's type checker leaves only fixed-point operations
+ * without one, which its code generator refuses. *)
+Definition operation_value_def:
+  operation_value n ty mode op args =
+    if IS_SOME (scalar_operator_signature op ty)
+    then SOME (bind_value n ty (ScalarOperation ty mode op args))
+    else NONE
+End
+
+(* Comparisons of two operands of type ty, by equality and less-than, when
+ * the comparison has a signature at ty. *)
 Definition comparison_def:
   comparison n ty op al ar =
-    if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
+    if IS_NONE (scalar_operator_signature
+                  (if op = SrcEq ∨ op = SrcNe then EqualOp else LessThanOp) ty)
+    then NONE
+    else if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
     else if op = SrcNe then
       SOME (negate_value (n + 1) (compare_value n ty EqualOp al ar))
     else if op = SrcLt then SOME (compare_value n ty LessThanOp al ar, n + 1)
@@ -2080,13 +2094,14 @@ Definition elab_expr_def:
                let (old, n3) = if prefix then (([], cur), n2)
                                else snapshot n2 cur (ElabType ty) in
                let (ss, old_atom) = old in
-               let (step, new_atom) = bind_value n3 ty
-                 (ScalarOperation ty ctx.mode
-                   (if op = SrcIncrement then AddOp else SubtractOp)
-                   [cur; ConstantAtom (IntegerValue 1)]) in
-               INL ((ls ++ rs ++ ss ++ step ++
-                       write_destination (n3 + 1) target new_atom,
-                     (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+               (case operation_value n3 ty ctx.mode
+                       (if op = SrcIncrement then AddOp else SubtractOp)
+                       [cur; ConstantAtom (IntegerValue 1)] of
+                  SOME (us, new_atom) =>
+                    INL ((ls ++ rs ++ ss ++ us ++
+                            write_destination (n3 + 1) target new_atom,
+                          (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
+                | NONE => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs
          else
            case elab_expr ctx n e of
@@ -2095,9 +2110,9 @@ Definition elab_expr_def:
                   (SOME uop, SOME ty) =>
                     (case coerce n' ty a vt of
                        INL ((cs, a'), n'') =>
-                         let (ss', v) = bind_value n'' ty
-                                          (ScalarOperation ty ctx.mode uop [a']) in
-                         INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                         (case operation_value n'' ty ctx.mode uop [a'] of
+                            SOME (ss', v) => INL ((ss ++ cs ++ ss', v, ElabType ty), n'' + 1)
+                          | NONE => INR [(info.node_id, "unsupported operator type")])
                      | INR why => INR [(expr_id e, why)])
                 | (NONE, _) => INR [(info.node_id, "unsupported unary operator")]
                 | _ => INR [(info.node_id, "unsupported operator type")])
@@ -2158,9 +2173,10 @@ Definition elab_expr_def:
                                  [ValueOf ty; ValueOf (right_operand_type aop ty)]
                                  [INL (al', vl); INL (ar, vr)] of
                             INL (cs, _, [al''; ar'], n5) =>
-                              let (ss, v) = bind_value n5 ty
-                                              (ScalarOperation ty ctx.mode aop [al''; ar']) in
-                              INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                              (case operation_value n5 ty ctx.mode aop [al''; ar'] of
+                                 SOME (ss, v) =>
+                                   INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
+                               | NONE => INR [(info.node_id, "unsupported operator type")])
                           | INL _ => INR [(info.node_id, "value count mismatch")]
                           | INR bs => INR bs)
                      | NONE =>
@@ -2236,11 +2252,12 @@ Definition elab_expr_def:
                                  INL ((cr, a), n4) =>
                                    let (read, n5) = read_destination n4 target in
                                    let (rs, cur) = read in
-                                   let (step, v) = bind_value n5 ty
-                                     (ScalarOperation ty ctx.mode aop [cur; a]) in
-                                   INL ((sr ++ sc ++ ls ++ cr ++ rs ++ step ++
-                                           write_destination (n5 + 1) target v,
-                                         v, ElabType ty), n5 + 2)
+                                   (case operation_value n5 ty ctx.mode aop [cur; a] of
+                                      SOME (us, v) =>
+                                        INL ((sr ++ sc ++ ls ++ cr ++ rs ++ us ++
+                                                write_destination (n5 + 1) target v,
+                                              v, ElabType ty), n5 + 2)
+                                    | NONE => INR [(info.node_id, "unsupported operator type")])
                                | INR why => INR [(expr_id rhs, why)])
                           | NONE => INR [(info.node_id, "unsupported compound assignment")])
                    | INR bs => INR bs)
@@ -4780,6 +4797,7 @@ val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
 val () = cv_auto_trans compare_value_def;
 val () = cv_auto_trans negate_value_def;
+val () = cv_auto_trans operation_value_def;
 val () = cv_auto_trans comparison_def;
 val () = cv_auto_trans unary_operator_def;
 val () = cv_auto_trans callee_types_def;

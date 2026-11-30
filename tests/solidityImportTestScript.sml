@@ -1495,6 +1495,26 @@ val () = import_units_error_with UnsupportedFunction [udvt_types] udvt_contracts
               isSome (JSONUtil.findField v "function")) "overloaded operator"
      (set_field "function" (declaration_id "FunctionDefinition" "bump" udvt_ast)) udvt_ast)
 
+(* wrap/unwrap between a user-defined value type and a fixed-point type,
+ * which the compiler refuses, rejects the function using it. *)
+val () =
+  let
+    fun retype d =
+      case JSONUtil.findField d "underlyingType" of
+        SOME u => set_field "underlyingType"
+                    (type_identifier "t_ufixed64x10"
+                       (set_field "name" (JSON.STRING "ufixed64x10") u)) d
+      | NONE => raise Fail "Code: no underlying type"
+    val edited =
+      edit_first_where (named "UserDefinedValueTypeDefinition" "Code") "Code"
+        retype udvt_ast
+    val reasons =
+      function_reasons (import_source_unit [udvt_types] edited udvt_contracts)
+  in
+    if List.exists (String.isSubstring "wrap/unwrap of a fixed-point type") reasons
+    then () else raise Fail "fixed-point wrap: not refused"
+  end
+
 (* A getter may replace only an external function, and its references must
  * resolve to function declarations. *)
 val override_getters_fixture = "../testdata/differential/expected/override_getters.json"
