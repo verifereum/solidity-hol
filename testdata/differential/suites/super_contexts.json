@@ -1,0 +1,39 @@
+{
+  "name": "super_contexts",
+  "source": "testdata/differential/super_contexts.sol",
+  "contract": "SuperContexts",
+  "artifact": "testdata/differential/expected/super_contexts.json",
+  "cases": [
+    {
+      "name": "inherited_base_argument_and_initializer",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "return": []
+      },
+      "final_storage": {
+        "0": 2,
+        "1": 2
+      }
+    },
+    {
+      "name": "modifier_body_and_argument_have_distinct_scopes",
+      "function": "modifierResult",
+      "args": [],
+      "expect": {
+        "return": [23]
+      },
+      "final_storage": {
+        "2": 23
+      }
+    },
+    {
+      "name": "super_selector_uses_declaration",
+      "function": "selector",
+      "args": [],
+      "expect": {
+        "return": ["0x6b35120d"]
+      }
+    }
+  ]
+}

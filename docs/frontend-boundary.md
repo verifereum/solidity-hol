@@ -157,8 +157,11 @@ the name and parameter types of the declaration the call's
 `referencedDeclaration` names. That declaration is resolved from the caller's
 own contract, so in a diamond it can differ from the function that runs. The
 overridden functions super calls reach are checked and elaborated, but not
-dispatched. `super` in a modifier body, an initializer or a base-constructor
-argument is rejected.
+dispatched. A modifier body looks after the modifier's declaring contract.
+State initializers look after the contract declaring the variable, and
+base-constructor arguments look after the contract supplying the arguments.
+`super.g.selector` uses the named declaration's selector without evaluating
+the receiver or reaching `g`'s implementation.
 
 An explicit `Base.f(...)` call (`qualified_base_calls.sol`) runs the named
 declaration's implementation, including its modifiers, even when a derived
@@ -886,7 +889,7 @@ annotations, at the node whose type it computes:
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  modifier bodies make no super call, and modifier arguments see the
+  modifier arguments see the
   function's parameters and return variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if

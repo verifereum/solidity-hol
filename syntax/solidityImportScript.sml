@@ -301,8 +301,10 @@ End
 Datatype:
   src_modifier = <|
     modifier_info : node_info;
+    modifier_scope : num;
     modifier_parameters_id : num;
     modifier_parameters : src_variable list;
+    modifier_super_calls : num list;
     modifier_body : src_stmt
   |>
 End
@@ -401,6 +403,8 @@ Datatype:
     contract_libraries : num list;
     contract_constants : (src_variable # src_expr) list;
     contract_base_arguments : (num # num # src_expr list) list;
+    (* Super calls in creation expressions, paired with their declaring base. *)
+    contract_super_calls : (num # num) list;
     (* Static calls in initializers and inheritance specifiers. *)
     contract_static_calls : num list;
     contract_storage : src_storage_entry list;
@@ -1554,24 +1558,50 @@ Definition super_target_def:
     | [] => super_target fs d xs)
 End
 
-(* The functions the super calls of f run, by the declaration each names. *)
+Definition super_binding_def:
+  super_binding fs bases scope r =
+    case FILTER (λ(d : src_function). d.fn_info.node_id = r) fs of
+      d :: _ =>
+        OPTION_MAP (λg. (r, g)) (super_target fs d (later_bases scope bases))
+    | [] => NONE
+End
+
+(* The functions the super calls in scope run, by the declarations they name. *)
 Definition super_table_def:
-  super_table fs bases (f : src_function) =
-    all_some (MAP (λr.
-      case FILTER (λ(d : src_function). d.fn_info.node_id = r) fs of
-        d :: _ => OPTION_MAP (λg. (r, g))
-                    (super_target fs d (later_bases f.fn_scope bases))
-      | [] => NONE) f.fn_super_calls)
+  super_table fs bases scope rs =
+    all_some (MAP (super_binding fs bases scope) rs)
+End
+
+(* The functions reached by scoped super calls in creation expressions. *)
+Definition super_creation_targets_def:
+  (super_creation_targets fs bases [] = []) ∧
+  (super_creation_targets fs bases ((scope, r) :: rs) =
+    (case super_binding fs bases scope r of SOME (_, g) => [g] | NONE => []) ++
+    super_creation_targets fs bases rs)
+End
+
+(* The functions reached by super calls in modifiers invoked by a function. *)
+Definition super_invoked_modifier_targets_def:
+  (super_invoked_modifier_targets fs bases modifiers [] = []) ∧
+  (super_invoked_modifier_targets fs bases modifiers ((m, _ : src_expr list) :: ms) =
+    (case FILTER (λ(md : src_modifier). md.modifier_info.node_id = m) modifiers of
+       md :: _ =>
+         (case super_table fs bases md.modifier_scope md.modifier_super_calls of
+            SOME t => MAP SND t
+          | NONE => [])
+     | [] => []) ++ super_invoked_modifier_targets fs bases modifiers ms)
 End
 
 (* The functions super calls reach from rs; an unsupported function never
  * runs, so its super calls reach nothing. *)
 Definition super_targets_def:
-  (super_targets fs bases [] = []) ∧
-  (super_targets fs bases (f :: rs) =
+  (super_targets fs bases modifiers [] = []) ∧
+  (super_targets fs bases modifiers (f :: rs) =
     (if f.fn_unsupported ≠ NONE then [] else
-     case super_table fs bases f of SOME t => MAP SND t | NONE => []) ++
-    super_targets fs bases rs)
+     (case super_table fs bases f.fn_scope f.fn_super_calls of
+        SOME t => MAP SND t | NONE => []) ++
+     super_invoked_modifier_targets fs bases modifiers f.fn_modifiers) ++
+    super_targets fs bases modifiers rs)
 End
 
 Definition add_functions_def:
@@ -1595,27 +1625,31 @@ End
  * them. Each round adds a function or ends, so as many rounds as there are
  * functions suffice. *)
 Definition reached_functions_def:
-  (reached_functions fs bases 0 rs = rs) ∧
-  (reached_functions fs bases (SUC k) rs =
+  (reached_functions fs bases modifiers 0 rs = rs) ∧
+  (reached_functions fs bases modifiers (SUC k) rs =
     let rs' = add_functions rs
-                (super_targets fs bases rs ++ static_targets fs rs) in
-    if LENGTH rs' = LENGTH rs then rs else reached_functions fs bases k rs')
+                (super_targets fs bases modifiers rs ++ static_targets fs rs) in
+    if LENGTH rs' = LENGTH rs then rs else reached_functions fs bases modifiers k rs')
 End
 
 (* The live functions and implementations reached by super or static calls. *)
 Definition checked_functions_def:
   checked_functions fs bases =
-    reached_functions fs bases (LENGTH fs) (live_functions fs)
+    reached_functions fs bases [] (LENGTH fs) (live_functions fs)
 End
 
-(* Initializers also reach static implementations, even without a constructor. *)
+(* Creation expressions also reach static and super implementations. *)
 Definition checked_contract_functions_def:
   checked_contract_functions (c : src_contract) =
     reached_functions c.contract_functions c.contract_bases
+      c.contract_modifiers
       (LENGTH c.contract_functions)
-      (add_functions (live_functions c.contract_functions)
-         (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
-            c.contract_functions))
+      (add_functions
+         (add_functions (live_functions c.contract_functions)
+            (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
+               c.contract_functions))
+         (super_creation_targets c.contract_functions c.contract_bases
+            c.contract_super_calls))
 End
 
 (* The constructor a base declares, if any. *)
@@ -1767,7 +1801,8 @@ End
 (* The super calls of f reach supported functions. *)
 Definition supported_supers_def:
   supported_supers (c : src_contract) (f : src_function) ⇔
-    case super_table c.contract_functions c.contract_bases f of
+    case super_table c.contract_functions c.contract_bases
+              f.fn_scope f.fn_super_calls of
       SOME supers => EVERY (λ(_, g). g.fn_unsupported = NONE) supers
     | NONE => T
 End
@@ -1788,7 +1823,8 @@ Definition check_contract_def:
                f.fn_visibility ≠ ExternalVisibility ∧
                function_header_ok c.contract_libraries f)
       c.contract_library_functions ∧
-    EVERY modifier_header_ok c.contract_modifiers ∧
+    EVERY (λm. MEM m.modifier_scope (c.contract_bases ++ c.contract_libraries) ∧
+               modifier_header_ok m) c.contract_modifiers ∧
     case (all_some (MAP (state_variable c.contract_bases)
                       c.contract_state_variables), constant_table c,
           immutable_table c) of
@@ -1870,7 +1906,10 @@ Definition contract_rejections_def:
                      f.fn_info.node_id "library function visibility" ++
                    function_header_rejections c.contract_libraries f)
             c.contract_library_functions) ++
-    FLAT (MAP (λm. rejected_unless (modifier_header_ok m) m.modifier_info.node_id
+    FLAT (MAP (λm. rejected_unless
+                     (MEM m.modifier_scope (c.contract_bases ++ c.contract_libraries))
+                     m.modifier_info.node_id "modifier scope" ++
+                   rejected_unless (modifier_header_ok m) m.modifier_info.node_id
                      "modifier parameter type") c.contract_modifiers) ++
     rejected_unless
       (IS_SOME (all_some (MAP (state_variable c.contract_bases)
@@ -2095,7 +2134,10 @@ val () = cv_auto_trans constructor_parameters_def;
 val () = cv_auto_trans live_functions_def;
 val () = cv_auto_trans later_bases_def;
 val () = cv_auto_trans super_target_def;
+val () = cv_auto_trans super_binding_def;
 val () = cv_auto_trans super_table_def;
+val () = cv_auto_trans super_creation_targets_def;
+val () = cv_auto_trans super_invoked_modifier_targets_def;
 val () = cv_auto_trans super_targets_def;
 val () = cv_auto_trans add_functions_def;
 val () = cv_auto_trans static_targets_def;
