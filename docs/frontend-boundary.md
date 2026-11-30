@@ -662,9 +662,7 @@ are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
 remaining arguments. A storage-reference return also crosses as its slot word:
 the caller reads it as the reference at that slot, offset zero, in its own
-storage, where the library ran. As for any call, several results that include
-a mapping storage pointer are not admitted; an external or library call gives
-"unsupported call result type". A library call may be caught by `try`, as an
+storage, where the library ran. A library call may be caught by `try`, as an
 external call is; the success clause can't bind a storage return, which the
 compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list
@@ -1050,12 +1048,13 @@ its arity (a call returning several values, a conditional over flat tuples). Par
 a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
-may carry storage pointers such as mappings. Not admitted: a conditional whose
-branches are nested tuples as the source of nested destinations, or under a
-hole; a call or a
-conditional whose several results include a mapping storage pointer (its whole
-tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
-too (an operation that folds to an integer is admitted).
+may carry storage pointers such as mappings. Direct, function-value and library
+calls check the same result annotation against their return types. The compiler
+omits the location from mapping identifiers, so a mapping component of a result
+tuple or function signature denotes a storage reference. A conditional with
+nested tuples still cannot supply nested destinations or sit under a hole. A
+fractional constant cannot supply a right-hand value, even under a hole. An
+operation that folds to an integer is admitted.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed

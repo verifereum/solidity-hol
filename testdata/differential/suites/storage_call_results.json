@@ -1,0 +1,53 @@
+{
+  "name": "storage_call_results",
+  "source": "testdata/differential/storage_call_results.sol",
+  "contract": "StorageCallResults",
+  "artifact": "testdata/differential/expected/storage_call_results.json",
+  "cases": [
+    {
+      "name": "direct",
+      "function": "direct",
+      "args": [
+        7
+      ],
+      "expect": {
+        "return": [
+          17
+        ]
+      },
+      "final_storage": {
+        "111331277850002481537170093658010465215298668903412592399893685634409406864386": 9
+      }
+    },
+    {
+      "name": "indirect",
+      "function": "indirect",
+      "args": [
+        7
+      ],
+      "expect": {
+        "return": [
+          17
+        ]
+      },
+      "final_storage": {
+        "111331277850002481537170093658010465215298668903412592399893685634409406864386": 9
+      }
+    },
+    {
+      "name": "libraryCall",
+      "function": "libraryCall",
+      "args": [
+        7
+      ],
+      "expect": {
+        "return": [
+          17
+        ]
+      },
+      "final_storage": {
+        "111331277850002481537170093658010465215298668903412592399893685634409406864386": 9
+      }
+    }
+  ]
+}
