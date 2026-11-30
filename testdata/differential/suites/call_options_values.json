@@ -1,0 +1,74 @@
+{
+  "name": "call_options_values",
+  "source": "testdata/differential/call_options_values.sol",
+  "contract": "CallOptionsValues",
+  "artifact": "testdata/differential/expected/call_options_values.json",
+  "cases": [
+    {
+      "name": "options_keep_address_and_selector",
+      "calldata": "0x479ac3f5",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000000001"
+      }
+    },
+    {
+      "name": "members_of_option_values",
+      "calldata": "0xbdd4d18d",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000001000e2179b8e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000b8c9d36500000000000000000000000000000000000000000000000000000000b8c9d36500000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "base_then_options_in_source_order",
+      "calldata": "0xbf15071d",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000001000b8c9d3650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004db"
+      },
+      "final_storage": {
+        "0": 1243
+      }
+    },
+    {
+      "name": "options_on_a_function_variable",
+      "calldata": "0xdbd89ce5",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000001000b8c9d3650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a6"
+      },
+      "final_storage": {
+        "0": 678
+      }
+    },
+    {
+      "name": "option_reassigns_the_base_variable",
+      "calldata": "0xf20ae1f2",
+      "expect": {
+        "returned": "0xb8c9d36500000000000000000000000000000000000000000000000000000000b4f40c6100000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "parentheses_keep_options",
+      "calldata": "0xc8fb344e",
+      "value": 5,
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000001000b8c9d36500000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "option_without_overflow",
+      "calldata": "0x019f6dcd0000000000000000000000000000000000000000000000000000000000000005",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000001000"
+      },
+      "final_storage": {
+        "0": 9
+      }
+    },
+    {
+      "name": "option_overflow_panics",
+      "calldata": "0x019f6dcdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "expect": {
+        "panic": "0x11"
+      }
+    }
+  ]
+}

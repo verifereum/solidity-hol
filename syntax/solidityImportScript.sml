@@ -242,6 +242,8 @@ Datatype:
   | SrcExternalFunction node_info src_expr (byte list) string
   | SrcFunctionMember node_info function_member src_expr string
   | SrcExternalFunctionCall node_info src_expr (call_option list) (src_expr list) string
+  (* f{gas: g, value: v} as a value: f, after the option expressions *)
+  | SrcCallOptions node_info src_expr (call_option list) (src_expr list)
   | SrcAbiEncode node_info node_info abi_form (src_expr list) string
   | SrcAbiDecode node_info node_info src_expr (src_type_name list) string
   | SrcLowLevelCall node_info node_info low_level_kind (call_option list)
@@ -1218,6 +1220,8 @@ Definition expr_ids_def:
   (expr_ids (SrcFunctionMember info _ e _) = info.node_id :: expr_ids e) ∧
   (expr_ids (SrcExternalFunctionCall info f _ operands _) =
     info.node_id :: expr_ids f ++ exprs_ids operands) ∧
+  (expr_ids (SrcCallOptions info f _ values) =
+    info.node_id :: expr_ids f ++ exprs_ids values) ∧
   (expr_ids (SrcAbiEncode info callee _ args _) =
     info.node_id :: callee.node_id :: exprs_ids args) ∧
   (expr_ids (SrcLowLevelCall info callee _ _ operands _) =
