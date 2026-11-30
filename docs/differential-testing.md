@@ -241,11 +241,12 @@ high-level calls use; `docs/yul-call-design.md` says how.
 
 A deployment executes the top-level creation code at the created address, with
 empty calldata and the encoded constructor arguments appended to the stage's
-actual initcode. The runtime offset comes from an exact runtime suffix when
-present, otherwise from a unique byte match within the initcode. Missing or
-ambiguous matches are rejected. `yul_creation_execution` checks the recorded
-span's bounds and bytes. `codecopy` reads those bytes, and `setimmutable`
-patches the copied runtime at its emitted offsets.
+actual initcode. The harness reads runtime and child object offsets from the
+compiler's subobject relocation operands and checks the corresponding byte
+slices. Missing or ambiguous relocations are rejected. Each frame's object
+table supplies the child spans used by `dataoffset` and `datasize`. The
+creation frame checks the runtime span's bounds and bytes, then `codecopy`
+reads those bytes and `setimmutable` patches the copy at its emitted offsets.
 The returned bytes must match that runtime with its immutable patches. The
 comparison then observes the immutable words, complete storage and logs, just
 as the source/bytecode deployment comparison does. Unsupported object names and

@@ -8,6 +8,10 @@ sig
   (* Decode the backend's subobject relocations in a frame's bytecode. *)
   val yul_relocations : JSON.value -> string -> (string * int) list -> (IntInf.int * int) list
 
+  val yul_layout : (string * string) list -> JSON.value ->
+    (string * IntInf.int) list -> (unit -> JSON.value) -> string ->
+    (string * int) list -> term -> string list -> (string * int option * string) list
+
   (* Runs the corpus file at the given path, a
    * solidity-hol-differential-corpus-v1 file whose paths are relative to the
    * repository root; root is the path of that root from the current

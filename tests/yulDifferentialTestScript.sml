@@ -1,7 +1,7 @@
 (* Code-reading builtins observe the current stage's runtime image. *)
 Theory yulDifferentialTest
 Ancestors yulDifferential solidityDifferential
-Libs cv_transLib wordsLib intLib solidityDifferentialLib
+Libs cv_transLib wordsLib intLib solidityBytecodeLib solidityDifferentialLib
 
 Definition boolean_literals_def:
   boolean_literals = [LitBool T; LitBool F]
@@ -39,6 +39,32 @@ in
                                    0x50, 0x50, 0, 0xfe, 0x11, 0x22])) [] =
        [(0, 10)] then ()
     else raise ERR "yulDifferentialTest" "wrong relocated child offset"
+end
+
+local
+  fun named name fields = JSON.OBJECT
+    ([("nodeType", JSON.STRING "YulObject"), ("name", JSON.STRING name)] @ fields)
+  val frame = named "parent" [("subObjects", JSON.ARRAY [named "c" []])]
+  val relocation = JSON.OBJECT [("name", JSON.STRING "PUSH [$]"),
+                                ("value", JSON.STRING "00")]
+  val read_offset = “YulBuiltin YDataOffset [YulLit (LitBytes [0x63w])]”
+  val read_size = “YulBuiltin YDataSize [YulLit (LitBytes [0x63w])]”
+  fun layout body hex items =
+    solidityDifferentialLib.yul_layout [("c", "1122")] frame [("c", 0)]
+      (fn () => JSON.OBJECT [(".code", JSON.ARRAY items)]) hex [] body []
+  fun expect_failure expected action =
+    ((ignore (action ()); raise ERR "yulDifferentialTest" "unexpected object span")
+     handle e as solidityBytecodeLib.CorpusError message =>
+       if message = expected then () else raise e)
+in
+  val () =
+    if layout read_offset "6003fe1122" [relocation] = [("c", SOME 3, "1122")] andalso
+       layout read_size "00" [] = [("c", NONE, "1122")] then ()
+    else raise ERR "yulDifferentialTest" "wrong child object layout"
+  val () = expect_failure "ambiguous relocated byte span for Yul object c"
+    (fn () => layout read_offset "60056007fe11221122" [relocation, relocation])
+  val () = expect_failure "no relocated byte span for Yul object c"
+    (fn () => layout read_offset "6003feface" [relocation])
 end
 
 Definition code_reading_case_def:
