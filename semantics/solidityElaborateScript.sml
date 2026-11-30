@@ -160,6 +160,7 @@ Definition expr_id_def:
   (expr_id (SrcSuperCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcBaseCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcStaticFunction info _ _ _) = info.node_id) ∧
+  (expr_id (SrcAttachedFunction info _ _) = info.node_id) ∧
   (expr_id (SrcBuiltinCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcRequireError info _ _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcTypeConversion info _ _ _) = info.node_id) ∧
@@ -578,6 +579,7 @@ Definition expr_assigns_def:
   (expr_assigns (SrcExternalFunctionCall _ f _ operands _) ⇔
     expr_assigns f ∨ exprs_assign operands) ∧
   (expr_assigns (SrcCallOptions _ f _ values) ⇔ expr_assigns f ∨ exprs_assign values) ∧
+  (expr_assigns (SrcAttachedFunction _ receiver _) ⇔ expr_assigns receiver) ∧
   (expr_assigns (SrcSelector _ _ receiver _) ⇔
     case receiver of NONE => F | SOME e => expr_assigns e) ∧
   (expr_assigns (SrcAbiEncode _ _ _ args _) ⇔ exprs_assign args) ∧
@@ -1128,14 +1130,18 @@ End
 (* The function callee as an internal function value, annotated with tid,
  * naming the procedure a call of it would run; bound where it is written, so
  * a discarded one still counts as named (creation_dispatch). *)
+Definition bind_internal_function_def:
+  bind_internal_function n (callee : src_function) ty =
+    bind_value n ty
+      (ConvertOperation ty
+         (ConstantAtom (InternalFunctionValue (INL (AstId callee.fn_info.node_id)))))
+End
+
 Definition function_value_def:
   function_value n id (callee : src_function) tid =
     case function_value_type callee tid of
       SOME ty =>
-        let (ss, a) = bind_value n ty
-              (ConvertOperation ty
-                 (ConstantAtom (InternalFunctionValue
-                    (INL (AstId callee.fn_info.node_id))))) in
+        let (ss, a) = bind_internal_function n callee ty in
         INL ((ss, a, ElabType ty), n + 1)
     | NONE => INR [(id, "unsupported function value")]
 End
@@ -1635,6 +1641,13 @@ End
 
 (* A parenthesized declaration is named as a value, so its constant
  * binding also registers it in the dispatch of the code that names it. *)
+Definition internal_function_type_def:
+  internal_function_type (callee : src_function) params rets =
+    let m = if callee.fn_mutability = PayableMut then NonpayableMut
+            else callee.fn_mutability in
+    FunctionT InternalFn m params rets
+End
+
 Definition bind_call_def:
   bind_call through_value (callee : src_function) params rets r =
     case r of
@@ -1642,16 +1655,58 @@ Definition bind_call_def:
         let f = AstId callee.fn_info.node_id in
         let (ss, op, n2) =
           if through_value then
-            let m = if callee.fn_mutability = PayableMut then NonpayableMut
-                    else callee.fn_mutability in
-            let ty = FunctionT InternalFn m params rets in
-            let (gs, g) = bind_value n1 ty
-                            (ConvertOperation ty (ConstantAtom (InternalFunctionValue (INL f)))) in
+            let ty = internal_function_type callee params rets in
+            let (gs, g) = bind_internal_function n1 callee ty in
               (gs, FunctionValueCallOperation g atoms, n1 + 1)
           else ([], InternalCallOperation f atoms, n1) in
         INL ((ss ++ sa ++ [DefineStmt (AstId n2) (call_result_type rets) op],
               BoundAtom (AstId n2), call_value rets), n2 + 1)
     | INR bs => INR bs
+End
+
+(* The compiler forms the receiver even when the member is discarded. An
+ * internal member also registers its procedure for function-value dispatch. *)
+Definition attached_function_target_def:
+  attached_function_target ctx id target =
+    case target of
+      INL param =>
+        (case call_variable_type param of
+           SOME ty => INL (ty, NONE)
+         | NONE => INR [(id, "unsupported receiver type")])
+    | INR f =>
+        (case ALOOKUP ctx.functions f of
+           NONE => unknown_reference ctx id "unsupported identifier" f
+         | SOME callee =>
+             (case callee_types callee of
+                SOME (ty :: ts, rs) =>
+                  let fn_ty = internal_function_type callee (ty :: ts) rs in
+                  if callee.fn_visibility = ExternalVisibility ∨
+                     ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
+                    INR [(id, "unsupported function value")]
+                  else INL (ty, SOME (callee, fn_ty))
+              | _ => INR [(id, "unsupported function value")]))
+End
+
+Definition finish_attached_function_def:
+  finish_attached_function ctx id target receiver =
+    case receiver of
+      INR bs => INR bs
+    | INL ((ss, a, vt), n) =>
+        case attached_function_target ctx id target of
+          INR bs => INR bs
+        | INL (ty, dispatch) =>
+            if ¬memory_binding_ok ctx.enums ctx.structs ty then
+              INR [(id, "unsupported receiver type")]
+            else
+              case coerce n ty a vt of
+                INR why => INR [(id, why)]
+              | INL ((cs, _), n1) =>
+                  let (fs, n2) = case dispatch of
+                    NONE => ([], n1)
+                  | SOME (callee, fn_ty) =>
+                      let (fs, _) = bind_internal_function n1 callee fn_ty in
+                      (fs, n1 + 1) in
+                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabTuple []), n2)
 End
 
 (* The storage a value points to, as a location: a copy of the reference,
@@ -1967,6 +2022,8 @@ Definition elab_expr_def:
         (case ALOOKUP (if is_super then ctx.supers else ctx.static_functions) r of
            SOME callee => function_value n info.node_id callee tid
          | NONE => INR [(info.node_id, "unsupported function value")])
+    | SrcAttachedFunction info receiver target =>
+        finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
         let r = elab_expr ctx n root_expr in
         (case finish_array_length info.node_id tid r of
@@ -4924,7 +4981,11 @@ Proof
 QED
 
 val () = cv_auto_trans early_call_arguments_def;
+val () = cv_auto_trans bind_internal_function_def;
+val () = cv_auto_trans internal_function_type_def;
 val () = cv_auto_trans bind_call_def;
+val () = cv_auto_trans attached_function_target_def;
+val () = cv_auto_trans finish_attached_function_def;
 val () = cv_auto_trans call_location_def;
 val () = cv_auto_trans create_contract_def;
 

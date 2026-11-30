@@ -973,6 +973,24 @@ fun is_external_library_call callee =
   is_library_member callee andalso
   String.isPrefix "t_function_delegatecall_" (raw_type_id callee)
 
+fun library_function_declaration member =
+  let
+    val d = function_declaration member (int_field member "referencedDeclaration")
+    val scope = int_field d "scope"
+    val () = require member
+      (List.exists (fn (id, c) => id = scope andalso
+         string_field c "contractKind" = "library") (!contract_declarations) andalso
+       List.exists (fn x => x = string_field d "visibility") ["public", "external"])
+      "delegate call must name a public or external library function"
+  in d end
+
+fun is_attached_function v =
+  is_library_member v andalso
+  let val tid = raw_type_id v in
+    (String.isPrefix "t_function_internal_" tid orelse
+     String.isPrefix "t_function_delegatecall_" tid) andalso is_attached v
+  end
+
 (* Expressions *)
 
 (* The kinds of expression node, whose children an unknown one imports. *)
@@ -1045,10 +1063,10 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             | NONE =>
               let
                 val id = JSONUtil.asIntInf declaration
-                val variable = contract_variable_member v id
+                val qualified_variable = contract_variable_member v id
                 val () = Option.app (fn d =>
                   require v (has_external_function_type d = has_external_function_type v)
-                    "contract variable function type annotation mismatch") variable
+                    "contract variable function type annotation mismatch") qualified_variable
               in
                 if is_external_member v then
                   con "SrcExternalFunction"
@@ -1061,13 +1079,21 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                    if List.exists (fn x => x = id) (!super_calls) then ()
                    else super_calls := !super_calls @ [id];
                    con "SrcStaticFunction" [info v, mk_bool true, mk_num id, type_id v])
-                else if is_library_member v orelse isSome variable then
-                  (if is_attached v then
-                     (ignore (expr (field v "expression"));
-                      fail (describe v ^ ": an attached function is supported only as a callee"))
-                   else ();
-                   con "SrcIdentifier"
-                     [info v, mk_str (string_field v "memberName"), mk_num id, type_id v])
+                else if is_attached_function v then
+                  let
+                    val receiver = expr (field v "expression")
+                    val target =
+                      if is_external_library_call v then
+                        let
+                          val d = library_function_declaration v
+                          val param = JSONUtil.get (d,
+                            [JSONUtil.SEL "parameters", JSONUtil.SEL "parameters", JSONUtil.SUB 0])
+                        in sumSyntax.mk_inl (variable param, numSyntax.num) end
+                      else sumSyntax.mk_inr (mk_num id, variable_ty)
+                  in con "SrcAttachedFunction" [info v, receiver, target] end
+                else if is_library_member v orelse isSome qualified_variable then
+                  con "SrcIdentifier"
+                    [info v, mk_str (string_field v "memberName"), mk_num id, type_id v]
                 else
                   con "SrcMemberAccess"
                     [info v, expr (field v "expression"), mk_num id, type_id v]
@@ -1756,15 +1782,10 @@ and function_value_call v callee args =
  * and is converted while the callee is formed, before the other arguments. *)
 and library_call v member args =
   let
-    val d = function_declaration member (int_field member "referencedDeclaration")
     val bound = not (isSome (library_name (field member "expression")))
     val receiver = if bound then [expr (field member "expression")] else []
+    val d = library_function_declaration member
     val scope = int_field d "scope"
-    val () = require member
-      (List.exists (fn (id, c) => id = scope andalso
-         string_field c "contractKind" = "library") (!contract_declarations) andalso
-       List.exists (fn x => x = string_field d "visibility") ["public", "external"])
-      "delegate call must name a public or external library function"
   in
     con "SrcExternalCall"
       [info v, external_function true bound d, listSyntax.mk_nil call_option_ty,
@@ -1880,13 +1901,12 @@ fun inline_assembly v =
     | _ => fail (String.concatWith "\n" failures)
   end
 
-(* An expression with no runtime value: a contract, library, module, magic,
- * super or type name, or a function of a kind other than internal or
- * external (a built-in member such as abi.encode, a.pop or U.wrap, or a
- * library function called by delegatecall). *)
+(* An expression with no standalone value: a contract, library, module,
+ * magic, super or type name, a bound function, or a function of a kind
+ * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
 fun has_no_value v =
   let val t = raw_type_id v in
-    denotes_no_value v orelse
+    denotes_no_value v orelse is_attached_function v orelse
     (String.isPrefix "t_function_" t andalso
      not (String.isPrefix "t_function_internal_" t) andalso
      not (String.isPrefix "t_function_external_" t))
@@ -1904,12 +1924,8 @@ fun statement_expr v =
     case node_type w of
       "IndexAccess" => statement_expr (field w "baseExpression")
     | "MemberAccess" =>
-        let val base = statement_expr (field w "expression") in
-          require w (not (is_attached w andalso
-                          isSome (optional_field w "referencedDeclaration")))
-            "an attached function is supported only as a callee";
-          base
-        end
+        if is_attached_function w then expr w
+        else statement_expr (field w "expression")
     | "Conditional" =>
         con "SrcConditional"
           [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
