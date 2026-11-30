@@ -1,0 +1,32 @@
+{
+  "name": "folded_rationals",
+  "source": "testdata/differential/folded_rationals.sol",
+  "contract": "FoldedRationals",
+  "artifact": "testdata/differential/expected/folded_rationals.json",
+  "cases": [
+    {
+      "name": "discard_fractional_expressions_with_ordered_effects",
+      "function": "discard",
+      "args": [],
+      "expect": {
+        "return": [12]
+      }
+    },
+    {
+      "name": "discard_fractions_in_declaration_and_assignment_holes",
+      "function": "holes",
+      "args": [],
+      "expect": {
+        "return": [3, 8]
+      }
+    },
+    {
+      "name": "fold_negative_fractional_modulo_to_integer",
+      "function": "integralFold",
+      "args": [],
+      "expect": {
+        "return": [11]
+      }
+    }
+  ]
+}

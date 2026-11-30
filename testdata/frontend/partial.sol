@@ -2,7 +2,7 @@
 pragma solidity >=0.8.0;
 
 // The unsupported functions, and those calling them, have no procedure.
-// abi.encodeCall through a computed receiver is unsupported at import.
+// Admission tests inject a blocker at each abi.encodeCall expression.
 // Halting constructor assembly deploys the halt's bytes.
 contract Base {
     function twice(uint256 x) public virtual returns (uint256) {
@@ -89,7 +89,7 @@ contract Partial is Mid {
         return digest(abi.encodePacked(digest(b)));
     }
 
-    // super reaches Mid.twice, which is unsupported, not Base.twice
+    // super reaches Mid.twice, which the admission test marks unsupported
     function twice(uint256 x) public override returns (uint256) {
         return super.twice(x) + 1;
     }

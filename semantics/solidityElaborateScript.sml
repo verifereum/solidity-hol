@@ -1825,9 +1825,8 @@ End
 
 (* Keep higher-order list and option operations outside the expression mutual
  * translation. *)
-(* The value of an expression of rational number type, which the compiler
- * folds: an integer literal, or a placeholder for a fraction, which no value
- * consumer accepts. *)
+(* The compiler's fold gives an integer literal or a compile-time placeholder
+ * for a fraction. Discarding the result needs no runtime conversion. *)
 Definition rational_constant_def:
   rational_constant tid =
     case decode_type_identifier tid of
@@ -2715,32 +2714,31 @@ Definition elab_expr_def:
               | _ => INR [(info.node_id, "unsupported low-level call")])
          | INR bs => INR bs)
     | SrcAbiDecode info _ e tns tid =>
-        (* storage bytes are copied to memory first, as the compiler does *)
-        (case (case elab_expr ctx n e of
-                 INL ((ss, a, ElabType (LocatedT StorageLoc BytesT)), n0) =>
-                   (case coerce n0 (LocatedT MemoryLoc BytesT) a
-                           (ElabType (LocatedT StorageLoc BytesT)) of
-                      INL ((cs, a'), n1) =>
-                        INL ((ss ++ cs, a', ElabType (LocatedT MemoryLoc BytesT)), n1)
-                    | INR why => INR [(expr_id e, why)])
-               | r => r) of
-           INL ((ss, a, ElabType (LocatedT loc BytesT)), n1) =>
-             (case normalize_type_names (info.node_id, "unsupported type name") tns of
-                INL tys =>
-                  let out_tys =
-                    (case decode_type_identifier tid of
-                       SOME (SrcType ty) => [ty]
-                     | SOME (SrcTupleType ts) => ts
-                     | _ => []) in
-                  if NULL out_tys ∨ ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
-                     ¬decoded_types_match tys out_tys ∨
-                     decode_type_identifier tid ≠ SOME (call_value_type out_tys)
-                  then INR [(info.node_id, "abi decoding of these types")] else
-                  INL ((ss ++ [DefineStmt (AstId n1) (call_result_type out_tys)
-                                 (AbiDecodeOperation out_tys a)],
-                        BoundAtom (AstId n1), call_value out_tys), n1 + 1)
-              | INR bs => INR bs)
-         | INL _ => INR [(expr_id e, "abi decoding of data not of type bytes")]
+        (* solc decodes calldata in place and converts other inputs to memory. *)
+        (case elab_expr ctx n e of
+           INL ((ss, a, vt), n1) =>
+             let calldata = LocatedT CalldataLoc BytesT in
+             let ty =
+               if vt = ElabType calldata then calldata
+               else LocatedT MemoryLoc BytesT in
+             (case coerce n1 ty a vt of
+                INL ((cs, data), n2) =>
+                  (case normalize_type_names (info.node_id, "unsupported type name") tns of
+                     INL tys =>
+                       let out_tys =
+                         (case decode_type_identifier tid of
+                            SOME (SrcType ty) => [ty]
+                          | SOME (SrcTupleType ts) => ts
+                          | _ => []) in
+                       if ¬EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∨
+                          ¬decoded_types_match tys out_tys ∨
+                          decode_type_identifier tid ≠ SOME (call_value_type out_tys)
+                       then INR [(info.node_id, "abi decoding of these types")] else
+                       INL ((ss ++ cs ++ [DefineStmt (AstId n2) (call_result_type out_tys)
+                                            (AbiDecodeOperation out_tys data)],
+                             BoundAtom (AstId n2), call_value out_tys), n2 + 1)
+                   | INR bs => INR bs)
+              | INR why => INR [(expr_id e, why)])
          | INR bs => INR bs)
     | SrcTransfer info _ revert_on_failure target value tid =>
         ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
@@ -2947,8 +2945,7 @@ Definition elab_expr_def:
           let (cs, vs, n2) = tuple_components n1 a 0 tys in
           INL ((ss ++ cs, vs), n2)
       | INL ((ss, a, vt), n1) =>
-          if vt = ElabRational then INR [(expr_id e, "rational number value")]
-          else INL ((ss, [(a, vt)]), n1)
+          INL ((ss, [(a, vt)]), n1)
       | INR bs => INR bs) ∧
   (* The components of a tuple, its holes (which it rejects) left out. *)
   (elab_components ctx n [] = INL (([], []), n)) ∧
@@ -2967,9 +2964,6 @@ Definition elab_expr_def:
     else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
-        if vt = ElabRational then
-          INR ((expr_id e, "rational number value") :: blockers (elab_components ctx n cs))
-        else
         let (copied, n2) =
           if components_assign cs then snapshot n1 a vt else (([], a), n1) in
         let (ss1, a1) = copied in
@@ -3602,11 +3596,15 @@ Definition elab_stmts_def:
       INL ((cs, _), n1) => INL ((cs, ctx), n1)
     | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcExpressionStatement _ e) =
-    case elab_expr ctx n e of
-      INL ((ss, _, vt), n1) =>
-        if vt = ElabRational then INR [(expr_id e, "rational number value")]
-        else INL ((ss, ctx), n1)
-    | INR bs => INR bs) ∧
+    (* Discard a tuple's components without converting them to runtime values. *)
+    if tuple_destination e then
+      (case elab_values ctx n e of
+         INL ((ss, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)
+    else
+      (case elab_expr ctx n e of
+         INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
     case try_operation ctx n info.node_id call of
       INR bs =>
