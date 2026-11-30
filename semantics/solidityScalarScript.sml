@@ -540,8 +540,6 @@ Theorem scalar_has_type_cases:
   (scalar_has_type env (AddressT p) v ⇔ ∃a. v = AddressValue a) ∧
   (scalar_has_type env (FixedBytesT n) v ⇔
      ∃bs. v = BytesValue bs ∧ LENGTH bs = n) ∧
-  (scalar_has_type env (FixedPointT s n d) v ⇔
-     ∃i. v = IntegerValue i ∧ integer_in_range F n i) ∧
   (scalar_has_type env (EnumT id) v ⇔
      ∃i k. v = IntegerValue i ∧ lookup_enum env id = SOME k ∧
            0 ≤ i ∧ i < &k) ∧
@@ -551,6 +549,13 @@ Proof
   Cases_on ‘v’ >> Cases_on ‘lookup_enum env id’ >>
   Cases_on ‘lookup_user_value env id’ >>
   rw[scalar_has_type_def, elementary_scalar_has_type_def]
+QED
+
+Theorem scalar_has_type_fixed_point:
+  scalar_has_type env (FixedPointT s n d) v ⇔
+    ∃i. v = IntegerValue i ∧ integer_in_range F n i
+Proof
+  Cases_on ‘v’ >> rw[scalar_has_type_def, elementary_scalar_has_type_def]
 QED
 
 Theorem arithmetic_result_not_invalid:
@@ -760,7 +765,7 @@ Proof
   qpat_x_assum ‘implicitly_convertible _ _’ mp_tac >>
   rw[implicitly_convertible_def]
   >- (Cases_on ‘dst’ >>
-      gvs[scalar_has_type_cases, scalar_has_type_def,
+      gvs[scalar_has_type_cases, scalar_has_type_fixed_point, scalar_has_type_def,
           elementary_scalar_has_type_def, convert_scalar_def] >>
       gvs[AllCasePreds()] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
   Cases_on ‘src’ >> Cases_on ‘dst’ >>
