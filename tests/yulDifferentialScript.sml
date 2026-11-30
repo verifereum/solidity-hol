@@ -45,7 +45,8 @@ Datatype:
     creation_bytes : byte list;
     deployed_bytes : byte list;
     deployed_offset : num;
-    creation_refs : (num # num list) list
+    creation_refs : (num # num list) list;
+    creation_objects : (string # num option # byte list) list
   |>
 End
 
@@ -54,6 +55,7 @@ Datatype:
     runtime_body : yul_stmt list;
     runtime_bytes : byte list;
     runtime_refs : (num # num list) list;
+    runtime_objects : (string # num option # byte list) list;
     creation_program : yul_creation_program option
   |>
 End
@@ -150,21 +152,40 @@ Definition yul_frame_observation_def:
     | YulFrameResourceLimit => (Diagnostic OutOfFuel, NONE, [])
 End
 
+(* A size-only reference does not require the backend to embed the object. *)
+Definition yul_object_layout_def:
+  yul_object_layout (objects : (string # num option # byte list) list) =
+    FEMPTY |++ MAP (λ(name, offset, bytes).
+      (name, ((case offset of NONE => 0 | SOME n => n), LENGTH bytes))) objects
+End
+
+Definition yul_object_spans_match_def:
+  yul_object_spans_match (code : byte list) objects ⇔
+    EVERY (λ(_, offset, bytes).
+      case offset of
+        NONE => T
+      | SOME n =>
+          n + LENGTH bytes ≤ LENGTH code ∧
+          TAKE (LENGTH bytes) (DROP n code) = bytes) objects
+End
+
 (* The creation frame has empty calldata; arguments follow its initcode. *)
 Definition yul_creation_machine_def:
   yul_creation_machine p c data =
+    let address = case_address c in
+    let pre = case_accounts [] c.case_storage c.case_sender
+                c.case_peer_code c.case_peer_storage c.case_libraries in
+    let funded = transfer_value c.case_sender address c.case_value pre in
     (yul_differential_machine [] ([] : (num # scalar # byte list) list) c []) with
-      <| accounts := transfer_value c.case_sender (case_address c) c.case_value
-           (case_accounts [] c.case_storage c.case_sender
-              c.case_peer_code c.case_peer_storage c.case_libraries);
+      <| accounts := update_account address
+           ((lookup_account address funded) with nonce := 1) funded;
          (* the created account is empty in the original accounts, as
           * Verifereum's CREATE marks it *)
-         original := update_account (case_address c) empty_account_state
-           (case_accounts [] c.case_storage c.case_sender
-              c.case_peer_code c.case_peer_storage c.case_libraries);
-         self_address := case_address c;
+         original := update_account address empty_account_state pre;
+         self_address := address;
          code := p.creation_bytes ++ data;
-         objects := FEMPTY |+ (p.creation_name, (0, LENGTH p.creation_bytes))
+         objects := yul_object_layout p.creation_objects
+           |+ (p.creation_name, (0, LENGTH p.creation_bytes))
            |+ (p.deployed_name,
                 (p.deployed_offset, LENGTH p.deployed_bytes));
          immutables := FEMPTY;
@@ -188,7 +209,8 @@ Definition yul_creation_frame_def:
   yul_creation_frame p c data fuel =
     if p.deployed_offset + LENGTH p.deployed_bytes > LENGTH p.creation_bytes ∨
        TAKE (LENGTH p.deployed_bytes) (DROP p.deployed_offset p.creation_bytes)
-         ≠ p.deployed_bytes then
+         ≠ p.deployed_bytes ∨
+       ¬yul_object_spans_match p.creation_bytes p.creation_objects then
       ((Diagnostic InvalidCompletion, NONE, []), NONE)
     else
       let m = yul_creation_machine p c data in
@@ -229,11 +251,15 @@ Definition yul_case_frame_def:
                 NONE => ((Diagnostic InvalidCompletion, NONE, []), NONE)
               | SOME p => yul_creation_frame p c data fuel)
          | _ =>
-             let m = yul_differential_machine ycode.runtime_bytes imm
-                       (c with case_immutable_refs := ycode.runtime_refs) data in
-             let r = run_yul fuel ycode.runtime_body m in
-             (yul_frame_observation (yul_transaction_frame m r.machine r.completion),
-              SOME r.machine.memory_size))
+             if ¬yul_object_spans_match ycode.runtime_bytes ycode.runtime_objects then
+               ((Diagnostic InvalidCompletion, NONE, []), NONE)
+             else
+               let m = (yul_differential_machine ycode.runtime_bytes imm
+                         (c with case_immutable_refs := ycode.runtime_refs) data)
+                         with objects := yul_object_layout ycode.runtime_objects in
+               let r = run_yul fuel ycode.runtime_body m in
+               (yul_frame_observation (yul_transaction_frame m r.machine r.completion),
+                SOME r.machine.memory_size))
 End
 
 Definition yul_case_execution_def:
@@ -337,6 +363,8 @@ QED
 val () = cv_auto_trans yul_transaction_frame_def;
 val () = cv_auto_trans yul_differential_machine_def;
 val () = cv_auto_trans yul_frame_observation_def;
+val () = cv_auto_trans yul_object_layout_def;
+val () = cv_auto_trans yul_object_spans_match_def;
 val () = cv_auto_trans yul_creation_machine_def;
 val () = cv_auto_trans yul_created_code_def;
 val () = cv_auto_trans yul_creation_frame_def;

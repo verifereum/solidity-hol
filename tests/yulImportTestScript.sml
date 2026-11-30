@@ -69,31 +69,21 @@ fun call name args =
 fun expression_statement e = obj [("nodeType", str "YulExpressionStatement"),
                                   ("expression", e)]
 
-fun object_node statements subobjects =
-  obj [("nodeType", str "YulObject"),
-       ("code", obj [("nodeType", str "YulCode"),
-                     ("block", obj [("nodeType", str "YulBlock"),
-                                    ("statements", arr statements)])]),
+fun block statements = obj [("nodeType", str "YulBlock"), ("statements", arr statements)]
+
+fun object_node name statements subobjects =
+  obj [("nodeType", str "YulObject"), ("name", str name),
+       ("code", obj [("nodeType", str "YulCode"), ("block", block statements)]),
        ("subObjects", arr subobjects)]
 
-(* An admitted runtime object: one statement, pop(0), and one data section.
- * The creation object's own code is not read, as yulImportLib says.
- *)
-val data_section = obj [("nodeType", str "YulData"), ("name", str "d")]
+val data_section = obj [("nodeType", str "YulData"), ("value", str "")]
 val creation_code = [expression_statement (call "pop" [number "0"])]
 
 fun output_with subobjects code =
-  obj [("contracts",
-        obj [("s.sol",
-              obj [("C",
-                    obj [("irAst",
-                          obj [("nodeType", str "YulObject"),
-                               ("code", obj [("nodeType", str "YulCode"),
-                                             ("block", obj [("nodeType", str "YulBlock"),
-                                                            ("statements", arr code)])]),
-                               ("subObjects", arr subobjects)])])])])]
+  obj [("contracts", obj [("s.sol", obj [("C", obj
+    [("irAst", object_node "C" code subobjects)])])])]
 
-fun runtime_object statements = object_node statements [data_section]
+fun runtime_object statements = object_node "C_deployed" statements [data_section]
 
 fun minimal_output () = output_with [runtime_object creation_code] creation_code
 
@@ -158,13 +148,13 @@ val () = expect_unknown "call to an undefined function"
   (output_with
      [runtime_object [expression_statement (call "helper" [])]] creation_code)
 
-(* A runtime object's subobjects are its data sections and nothing else. *)
-val () = expect_unknown "object nested in the runtime object"
-  (output_with
-     [object_node creation_code [data_section, object_node creation_code []]]
-     creation_code)
+(* The runtime is selected by name, independent of child position. *)
+val () = ignore (import (output_with
+  [object_node "Child" [] [],
+   object_node "C_deployed" creation_code [object_node "Other" [] []]]
+  creation_code))
 
-val () = expect_unknown "two subobjects at the top level"
+val () = expect_unknown "duplicate runtime object"
   (output_with [runtime_object creation_code, runtime_object creation_code]
      creation_code)
 
@@ -205,31 +195,6 @@ val () =
          else raise ERR "yulImportTest" ("three unknown calls: " ^ msg)
      | _ => raise ERR "yulImportTest" ("three unknown calls: " ^ msg))
 
-(* A function defined inside a nested block is refused, and the blockers in
- * its body are lines of the refusal too; its call to itself is not one. *)
-val () =
-  (ignore (import
-     (output_with
-        [runtime_object
-           [obj [("nodeType", str "YulBlock"),
-                 ("statements", arr
-                    [obj [("nodeType", str "YulFunctionDefinition"),
-                          ("name", str "inner"),
-                          ("body", obj [("nodeType", str "YulBlock"),
-                                        ("statements", arr
-                                           [expression_statement (call "inner_unknown" []),
-                                            expression_statement (call "inner" [])])])]])]]]
-        creation_code));
-   raise ERR "yulImportTest" "nested function definition: admitted")
-  handle yulImportLib.ImportError msg =>
-    (case String.fields (fn c => c = #"\n") msg of
-       [a, b] =>
-         if String.isSubstring "call to inner_unknown" a andalso
-            String.isSubstring "unsupported statement YulFunctionDefinition" b
-         then ()
-         else raise ERR "yulImportTest" ("nested function definition: " ^ msg)
-     | _ => raise ERR "yulImportTest" ("nested function definition: " ^ msg))
-
 (* The refusal of v, line by line, each with the text expected in it. *)
 fun expect_lines what v expected =
   (ignore (import v); raise ERR "yulImportTest" (what ^ ": admitted"))
@@ -241,7 +206,37 @@ fun expect_lines what v expected =
       else raise ERR "yulImportTest" (what ^ ": " ^ msg)
     end
 
-fun block statements = obj [("nodeType", str "YulBlock"), ("statements", arr statements)]
+fun function name body = obj [("nodeType", str "YulFunctionDefinition"),
+  ("name", str name), ("body", block body)]
+
+fun stmt_call name args = expression_statement (call name args)
+
+val () = expect_lines "nested blockers and out-of-scope function"
+  (output_with [runtime_object
+    [block [function "inner" [stmt_call "inner_unknown" [], stmt_call "inner" []]],
+     stmt_call "inner" []]] creation_code)
+  ["call to inner_unknown", "call to inner,"]
+
+(* Two sibling declarations with the same source name bind independently.
+ * Calls precede the declarations and the first helper calls a sibling. *)
+val scoped_functions = import (output_with [runtime_object
+  [block [stmt_call "helper" [],
+          function "helper" [stmt_call "later" []],
+          function "later" [stmt_call "sstore" [number "0", number "41"]]],
+   block [stmt_call "helper" [],
+          function "helper" [stmt_call "sstore" [number "1", number "42"]]]]]
+  creation_code)
+
+val scoped_execution = “run_yul 100 ^scoped_functions
+  <| accounts := empty_accounts; self_address := 0w; scopes := [] |>”
+
+Theorem nested_functions_resolve_forward_and_in_sibling_blocks:
+  (^scoped_execution).completion = YulNormal ∧
+  yul_sload (^scoped_execution).machine 0w = 41w ∧
+  yul_sload (^scoped_execution).machine 1w = 42w
+Proof
+  EVAL_TAC
+QED
 
 (* A case literal the importer refuses does not hide the blockers of the
  * cases after it. *)
@@ -259,14 +254,9 @@ val () = expect_lines "refused case literal"
      creation_code)
   ["invalid boolean literal maybe", "call to case_unknown"]
 
-(* An object nested in the runtime object does not hide the blockers of
- * its code. *)
-val () = expect_lines "nested object and unknown call"
-  (output_with
-     [object_node [expression_statement (call "code_unknown" [])]
-        [data_section, object_node creation_code []]]
-     creation_code)
-  ["call to code_unknown", "expected YulData"]
+val () = expect_unknown "unknown subobject kind"
+  (output_with [object_node "C_deployed" creation_code
+     [obj [("nodeType", str "YulNonsense")]]] creation_code)
 
 (* The same artifact's creation code must be imported, not its runtime body. *)
 val () =

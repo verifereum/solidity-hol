@@ -429,65 +429,230 @@ val yul_fuel = 1000000;
 val yul_encoding_conv =
   EVAL THENC PURE_REWRITE_CONV [cv_primTheory.cv_rep_T, cv_primTheory.cv_rep_F];
 
-(* The backend can append creation data after the runtime object. *)
-fun deployed_code_offset artifact source contract =
+(* Decode the actual offset operands; the same byte sequence can occur
+ * inside the executable code or inside a larger object.
+ *)
+fun yul_relocations assembly image immutables =
   let
-    fun bytes kind = String.implode (map chr (hex_bytes ("0x" ^
-      JSONUtil.asString (JSONUtil.get (artifact,
-        map JSONUtil.SEL ["output", "contracts", source, contract, "evm",
-                          kind, "object"])))))
-    val creation = bytes "bytecode"
-    val deployed = bytes "deployedBytecode"
-  in
-    if String.isSuffix deployed creation then size creation - size deployed
-    else
+    fun instruction_width pc =
+      if pc >= size image then fail "assembly extends past the frame bytecode"
+      else
+        let val opcode = ord (String.sub (image, pc)) in
+          if 0x60 <= opcode andalso opcode <= 0x7F then opcode - 0x5E else 1
+        end
+    fun skip n pc = if n = 0 then pc else skip (n - 1) (pc + instruction_width pc)
+    fun read (item, (pc, offsets)) =
+      case string_field item "name" of
+        "tag" => (pc, offsets) (* assemblyJSON includes its JUMPDEST separately *)
+      | "ASSIGNIMMUTABLE" =>
+          let
+            val id = string_field item "value"
+            val count = case AList.lookup (op =) immutables id of NONE => 0 | SOME n => n
+          in (skip (if count = 0 then 2 else 5 * count - 2) pc, offsets) end
+      | "VERBATIM" => fail "verbatim in compiler Yul assembly"
+      | "PUSH [$]" =>
+          let
+            val next = pc + instruction_width pc
+            val () = if pc + 1 < next andalso next <= size image then ()
+                     else fail "subobject relocation is not a PUSH operand"
+            val id = integer (JSON.STRING ("0x" ^ string_field item "value"))
+            val argument = String.substring (image, pc + 1, next - (pc + 1))
+            val offset = CharVector.foldl
+              (fn (byte, n) => n * 256 + IntInf.fromInt (ord byte)) 0 argument
+            val () = if offset < IntInf.fromInt (size image) then ()
+                     else fail "subobject relocation is outside the frame bytecode"
+          in (next, (id, IntInf.toInt offset) :: offsets) end
+      | _ => (pc + instruction_width pc, offsets)
+    val (end_of_code, offsets) = List.foldl read (0, []) (array_field assembly ".code")
+    val () = if null offsets orelse
+                (end_of_code < size image andalso
+                 String.sub (image, end_of_code) = Char.chr 0xFE andalso
+                 List.all (fn (_, off) => off > end_of_code) offsets)
+             then () else fail "subobject relocations do not follow the code separator"
+  in Lib.mk_set offsets end
+
+fun yul_code_hex evm kind = string_field (field evm kind) "object"
+fun byte_image hex = String.implode (map chr (hex_bytes ("0x" ^ hex)))
+
+(* Offsets matter for dataoffset; datasize also works on an unembedded object. *)
+fun yul_object_references code =
+  let
+    val size_pat = “YulBuiltin YDataSize [YulLit (LitBytes bs)]”
+    val offset_pat = “YulBuiltin YDataOffset [YulLit (LitBytes bs)]”
+    fun matches pat t = can (match_term pat) t
+    fun read pat t =
       let
-        val (prefix, suffix) = Substring.position deployed (Substring.full creation)
-      in
-        if Substring.isEmpty suffix then
-          fail "runtime bytecode is not present in initcode"
-        else if String.isSubstring deployed
-                  (Substring.string (Substring.triml 1 suffix)) then
-          fail "runtime bytecode has ambiguous locations in initcode"
-        else Substring.size prefix
-      end
+        val (bindings, _) = match_term pat t
+        val bytes = fst (listSyntax.dest_list (#residue (hd bindings)))
+      in String.implode (map (Char.chr o wordsSyntax.uint_of_word) bytes) end
+    val sizes = map (read size_pat) (find_terms (matches size_pat) code)
+    val offsets = map (read offset_pat) (find_terms (matches offset_pat) code)
+  in (Lib.mk_set sizes, Lib.mk_set offsets) end
+
+fun yul_object_name node = string_field node "name"
+
+fun indexed_yul_objects frame =
+  let val names = map yul_object_name (yulImportLib.child_objects frame)
+  in ListPair.zip (names, List.tabulate (length names, IntInf.fromInt)) end
+
+fun yul_object_images output =
+  let
+    fun images (_, contract) =
+      case JSONUtil.findField contract "irOptimizedAst" of
+        SOME (ast as JSON.OBJECT _) =>
+          let
+            val evm = field contract "evm"
+            val name = yul_object_name ast
+            fun image (kind, key) =
+              Option.map (fn bytes => (key, string_field bytes "object"))
+                (JSONUtil.findField evm kind)
+          in
+            List.mapPartial image
+              [("bytecode", name), ("deployedBytecode", name ^ "_deployed")]
+          end
+      | _ => []
+    val contracts = List.concat
+      (map (object o #2) (object (field output "contracts")))
+  in List.concat (map images contracts) end
+
+(* Data builtins resolve within the importing frame, never by a global
+ * short-name lookup. Only the resolved leaf's bytes come from the artifact's
+ * per-contract code images.
+ *)
+fun yul_layout images frame indexed assembly hex immutables body required =
+  let
+    val (sizes, offsets) = yul_object_references body
+    val offsets = Lib.mk_set (required @ offsets)
+    val name = yul_object_name frame
+    val image = byte_image hex
+    val relocations =
+      if List.exists (fn key => key <> name) offsets then
+        yul_relocations (assembly ()) image immutables
+      else []
+    fun layout key =
+      if key = name then (key, SOME 0, hex)
+      else
+        let
+          val prefix = name ^ "."
+          val path = String.fields (fn c => c = #".")
+            (if String.isPrefix prefix key then String.extract (key, size prefix, NONE)
+             else key)
+          fun descend node [] = yul_object_name node
+            | descend node (part :: rest) =
+                (case List.find (fn child => yul_object_name child = part)
+                        (yulImportLib.child_objects node) of
+                   NONE => fail ("unknown Yul object " ^ key)
+                 | SOME child => descend child rest)
+          val leaf = descend frame path
+          val expected = case AList.lookup (op =) images leaf of
+                           NONE => fail ("no bytecode for Yul object " ^ key)
+                         | SOME code => code
+          val offset =
+            if List.exists (fn n => n = key) offsets then
+              let
+                val bytes = byte_image expected
+                fun matches offset =
+                  size bytes > 0 andalso offset + size bytes <= size image andalso
+                  String.substring (image, offset, size bytes) = bytes
+                fun refers id =
+                  case path of
+                    [_] => AList.lookup (op =) indexed leaf = SOME id
+                  | _ => id >= IntInf.fromInt (length indexed)
+              in
+                case Lib.mk_set (List.mapPartial (fn (id, offset) =>
+                       if refers id andalso matches offset then SOME offset else NONE)
+                       relocations) of
+                  [offset] => SOME offset
+                | [] => fail ("no relocated byte span for Yul object " ^ key)
+                | _ => fail ("ambiguous relocated byte span for Yul object " ^ key)
+              end
+            else NONE
+        in (key, offset, expected) end
+  in map layout (Lib.mk_set (sizes @ offsets)) end
+
+fun yul_object_terms prefix entries =
+  let
+    fun entry ((name, offset, hex), index) =
+      let
+        val encoded_name = stringSyntax.fromMLstring name
+        val bytes = code_definition (prefix ^ "_object_" ^ Int.toString index) hex
+        val encoded_offset =
+          case offset of
+            NONE => optionSyntax.mk_none numSyntax.num
+          | SOME n => optionSyntax.mk_some (num_term (IntInf.fromInt n))
+      in “(^encoded_name, ^encoded_offset, ^bytes)” end
+  in
+    listSyntax.mk_list
+      (map entry (ListPair.zip (entries, List.tabulate (length entries, I))),
+       “:string # num option # byte list”)
   end
 
 fun yul_code_constant name path source contract stage unit deploy =
   let
-    val artifact = JSONParser.parseFile path
-    val () = if string_field artifact "format" = "solidity-hol-solc-artifact-v1"
-             then () else fail "unsupported Yul artifact format"
+    val artifact = read_bytecode_artifact path
     val output = field artifact "output"
-    val runtime_def = define (name ^ "_runtime")
-                (yulImportLib.import_runtime output source contract stage)
+    val body = yulImportLib.import_runtime output source contract stage
+    val runtime_def = define (name ^ "_runtime") body
     val () = cv_trans_deep_embedding yul_encoding_conv runtime_def
     val runtime = lhs (concl runtime_def)
-    val deployed = code_constant (name ^ "_deployed") "deployedBytecode"
-                     artifact source contract
+    val (creation_ast, runtime_ast) =
+      yulImportLib.contract_objects output source contract stage
+    val (backend_creation, backend_runtime) =
+      yulImportLib.contract_objects output source contract yulImportLib.IrOptimized
+    val evm = field (artifact_contract artifact source contract) "evm"
+    val backend_objects = indexed_yul_objects backend_creation
+    val deployed_name = yul_object_name runtime_ast
+    val runtime_id =
+      case AList.lookup (op =) backend_objects deployed_name of
+        SOME id => id
+      | NONE => fail ("no backend sub-assembly for " ^ deployed_name)
+    fun creation_assembly () = field evm "legacyAssembly"
+    fun runtime_assembly () = field (field (creation_assembly ()) ".data")
+      (String.map Char.toLower (IntInf.fmt StringCvt.HEX runtime_id))
+    val deployed_hex = yul_code_hex evm "deployedBytecode"
+    val deployed = code_definition (name ^ "_deployed") deployed_hex
+    val images = yul_object_images output
+    val runtime_layout = yul_object_terms (name ^ "_runtime")
+      (yul_layout images runtime_ast (indexed_yul_objects backend_runtime)
+        runtime_assembly deployed_hex [] body [])
     val refs = #refs (unit_immutables unit artifact source contract)
     val creation =
       if not deploy then optionSyntax.mk_none “:yul_creation_program”
       else
         let
-          val (obj_name, deployed_name, body) =
+          val (obj_name, _, body) =
             yulImportLib.import_creation output source contract stage
           val body_def = define (name ^ "_creation") body
           val () = cv_trans_deep_embedding yul_encoding_conv body_def
-          val initcode = code_constant (name ^ "_initcode") "bytecode"
-                           artifact source contract
+          val initcode_hex = yul_code_hex evm "bytecode"
+          val initcode = code_definition (name ^ "_initcode") initcode_hex
+          val immutable_counts =
+            case JSONUtil.findField (field evm "deployedBytecode") "immutableReferences" of
+              NONE => []
+            | SOME counts =>
+                map (fn (id, offsets) => (id, Vector.length (JSONUtil.asArray offsets)))
+                  (object counts)
+          val entries = yul_layout images creation_ast backend_objects
+            creation_assembly initcode_hex immutable_counts body [deployed_name]
+          val offset =
+            case List.find (fn (key, _, _) => key = deployed_name) entries of
+              SOME (_, SOME n, _) => n
+            | _ => fail ("no deployment relocation for " ^ deployed_name)
+          val objects = yul_object_terms (name ^ "_creation")
+            (List.filter (fn (key, _, _) => key <> deployed_name andalso key <> obj_name)
+              entries)
           val program =
             “<| creation_body := ^(lhs (concl body_def));
                 creation_name := ^(stringSyntax.fromMLstring obj_name);
                 deployed_name := ^(stringSyntax.fromMLstring deployed_name);
                 creation_bytes := ^initcode; deployed_bytes := ^deployed;
-                deployed_offset := ^(num_term (IntInf.fromInt
-                  (deployed_code_offset artifact source contract)));
-                creation_refs := ^refs |>”
+                deployed_offset := ^(num_term (IntInf.fromInt offset));
+                creation_refs := ^refs; creation_objects := ^objects |>”
         in optionSyntax.mk_some program end
     val def = define name
       “<| runtime_body := ^runtime; runtime_bytes := ^deployed;
-          runtime_refs := ^refs; creation_program := ^creation |>”
+          runtime_refs := ^refs; runtime_objects := ^runtime_layout;
+          creation_program := ^creation |>”
     val () = cv_auto_trans def
   in lhs (concl def) end
 

@@ -25,9 +25,14 @@ sig
   val import_creation : JSON.value -> string -> string -> stage ->
                         string * string * term
 
-  (* A YulBlock as a yul_stmt list term: an inline assembly block's AST, or
-   * an object's code block. Function definitions are read at its top level
-   * only.
+  (* The compiler's creation and deployed nodes, and an object's children
+   * in backend sub-assembly order. Data sections are omitted.
+   *)
+  val contract_objects : JSON.value -> string -> string -> stage -> JSON.value * JSON.value
+  val child_objects : JSON.value -> JSON.value list
+
+  (* An object or inline assembly block, with lexically resolved functions
+   * hoisted to the top level.
    *)
   val import_code : JSON.value -> term
 
