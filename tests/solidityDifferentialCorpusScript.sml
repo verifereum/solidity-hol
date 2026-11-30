@@ -2,6 +2,7 @@
 Theory solidityDifferentialCorpus
 Ancestors
   solidityDifferentialCorpus_abi_arrays
+  solidityDifferentialCorpus_abi_decode_operands
   solidityDifferentialCorpus_abi_decode_udvt
   solidityDifferentialCorpus_abi_decodes
   solidityDifferentialCorpus_abi_encoding
@@ -61,6 +62,7 @@ Ancestors
   solidityDifferentialCorpus_dynamic_bytes
   solidityDifferentialCorpus_dynamic_storage_arrays
   solidityDifferentialCorpus_ecrecovers
+  solidityDifferentialCorpus_encode_call_receivers
   solidityDifferentialCorpus_encode_calls
   solidityDifferentialCorpus_encoder_reach
   solidityDifferentialCorpus_enum_bounds
@@ -74,6 +76,7 @@ Ancestors
   solidityDifferentialCorpus_external_function_values
   solidityDifferentialCorpus_fallback
   solidityDifferentialCorpus_fixed_point
+  solidityDifferentialCorpus_folded_rationals
   solidityDifferentialCorpus_free_pointer_moves
   solidityDifferentialCorpus_function_references
   solidityDifferentialCorpus_function_types
@@ -113,6 +116,7 @@ Ancestors
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
   solidityDifferentialCorpus_no_value_statements
+  solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
   solidityDifferentialCorpus_partial_encodings
@@ -124,6 +128,7 @@ Ancestors
   solidityDifferentialCorpus_read_failure_guards
   solidityDifferentialCorpus_receive
   solidityDifferentialCorpus_recursive_memory_structs
+  solidityDifferentialCorpus_recursive_storage_delete
   solidityDifferentialCorpus_reference_forms
   solidityDifferentialCorpus_revert_arguments
   solidityDifferentialCorpus_revert_payloads

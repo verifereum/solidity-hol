@@ -97,8 +97,10 @@ Numeric literals retain solc's exact rational type annotation, including the
 scale of `wei`, `gwei`, `ether`, `seconds`, `minutes`, `hours`, `days` and
 `weeks`. Elaboration uses that annotation for decimal, hexadecimal and
 scientific notation and folded integer expressions; it does not round through
-floating point or multiply a unit literal a second time. Fractional literals
-are admitted as operands of supported expressions folded to integers.
+floating point or multiply a unit literal a second time. A fractional
+rational can be an intermediate of an integral fold or can be discarded in
+an expression statement or tuple hole. A runtime value requires a
+conversion, which still rejects fractions.
 Address literals have the distinct `t_address` annotation. The importer
 validates their 40 hexadecimal digits and normalizes their value to decimal;
 elaboration checks the 160-bit bound and produces an address value.
@@ -257,8 +259,8 @@ case, rather than guessing. There are ten such cases:
   on an argument before it is read, or a scratch hash on the log's data;
 - an `abi.decode` of memory that reads at or past the free memory pointer,
   where the compiled decoder allocates while it reads;
-- an `abi.decode` of memory whose input covers the free memory pointer's
-  word `[0x40, 0x60)`, which the compiled decoder's allocations rewrite while
+- an `abi.decode` with results whose memory input covers the free memory
+  pointer's word `[0x40, 0x60)`, which the compiled decoder can rewrite while
   it reads;
 - a decoding into memory (from calldata, an `abi.decode` or a call's
   results) that allocates with the free memory pointer below 96, where an
@@ -517,8 +519,11 @@ Indirect calls capture both components before evaluating the options and
 arguments, using the same external call as a direct member call. The
 function type controls payability and whether the call is static. The ABI
 encodes the value as `bytes24`, including when a getter returns it or an
-event indexes it. `try` takes an external call, through a member or a
-function value, or a creation.
+event indexes it. Encoding a function value can use a signature with
+fixed-point arrays because only the address and selector enter the payload.
+Calling through the value checks the argument and result layouts.
+`try` takes an external call, through a member or a function value, or a
+creation.
 
 `abi.encode`, `abi.encodePacked`, `abi.encodeWithSelector` and
 `abi.encodeWithSignature` give a new memory `bytes`, allocated as the
@@ -546,30 +551,28 @@ the compiler rejects too) are rejected.
 `abi.encodeCall(f, (a, b))` gives `f`'s selector followed by the standard ABI
 encoding of the arguments, each converted to its parameter's type as an
 internal call's argument is; a single argument may stand without parentheses.
-`f` is either a member access naming a declared function of a contract or
-interface, whose receiver is one the compiler does not evaluate (as for
-`x.f.selector`) or a variable other than a constant, which is not read
-(reading it has no effect); or an external function value (a local, a state
-variable, a struct field), which is evaluated for its selector before the
-arguments, as the compiler does, with the parameters of its function type.
-Parameters use the same ABI types as unpacked encoding, including nested
-arrays and structs. Other receivers of a declared function (a constant, whose
-initializer the compiler evaluates and which may fail, included) are rejected.
+A declared function or public getter supplies the selector from its
+declaration. Its receiver is evaluated as for `x.f.selector`, so a computed
+receiver can have effects and a constant's checked initializer can panic.
+For a getter, the compiler's member type supplies the parameter types,
+including mapping keys and array indices. An external function value is
+evaluated to read its selector and supplies the parameter types from its
+function type. In each case the receiver or function value is evaluated before
+the encoding arguments. Parameters use the same ABI types as unpacked
+encoding, including nested arrays and structs.
 
-`abi.decode(data, (T1, ..., Tk))` decodes memory or calldata `bytes`, or
-storage `bytes` copied to memory first as the compiler does, into values of
-any ABI type (scalars, enums, byte sequences, arrays and structs, nested), as
-the compiler's decoder from memory does: arrays, structs and byte sequences
-are allocated in memory in the compiler's order, an enum out of range reverts
-with no data, and memory running out panics with 0x41. The result keeps the compiler's annotated types:
-a plain `address` target decodes as `address payable`, while a user-defined
+`abi.decode(data, (T1, ..., Tk))` decodes memory and calldata `bytes`,
+including slices, in place. It copies storage bytes to memory and materializes
+byte literals in memory before decoding. It handles ABI scalars, enums, byte
+sequences, arrays and structs, including nested types. Decoded arrays, structs
+and byte sequences are allocated in the compiler's order. Running out of
+memory panics with 0x41. The result keeps the compiler's annotated types.
+A plain `address` target decodes as `address payable`, while a user-defined
 value type backed by nonpayable `address` keeps that underlying type.
-Each result must match its requested elementary type or its payable-address
-decoding variant. Data shorter than the
-encoding, or a word that is not a value of its type, reverts with no data, and
-data after the encoding is ignored. Memory and calldata bytes, including
-slices, decode in place; scalar results allocate no memory. Storage input is
-rejected.
+Data shorter than the encoding, or a word outside its type, reverts with no
+data. Trailing data is ignored. The empty result list `()` still evaluates and
+converts the input and checks its length. It reads no payload and allocates no
+result values.
 
 A type in parentheses, `(T)` or `((T))`, is the type it encloses, here and
 wherever a type is written as an expression: `type((T))`, conversions
@@ -884,7 +887,8 @@ annotations, at the node whose type it computes:
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  modifier bodies make no super call, and modifier arguments see the
+  modifier bodies use resolved static calls for analysed `super` references.
+  A raw `SrcSuperCall` in a modifier body fails closed. Modifier arguments see the
   function's parameters and return variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if
@@ -1052,8 +1056,8 @@ may carry storage pointers such as mappings. Not admitted: a conditional whose
 branches are nested tuples as the source of nested destinations, or under a
 hole; a call or a
 conditional whose several results include a mapping storage pointer (its whole
-tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
-too (an operation that folds to an integer is admitted).
+tuple type must decode). A fractional constant on the right can be discarded
+under a hole, with the rest of its subtree still evaluated in order.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
