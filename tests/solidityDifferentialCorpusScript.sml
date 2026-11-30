@@ -61,6 +61,7 @@ Ancestors
   solidityDifferentialCorpus_dynamic_bytes
   solidityDifferentialCorpus_dynamic_storage_arrays
   solidityDifferentialCorpus_ecrecovers
+  solidityDifferentialCorpus_encode_call_receivers
   solidityDifferentialCorpus_encode_calls
   solidityDifferentialCorpus_encoder_reach
   solidityDifferentialCorpus_enum_bounds
