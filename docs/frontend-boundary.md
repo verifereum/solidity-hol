@@ -517,7 +517,8 @@ Indirect calls capture both components before evaluating the options and
 arguments, using the same external call as a direct member call. The
 function type controls payability and whether the call is static. The ABI
 encodes the value as `bytes24`, including when a getter returns it or an
-event indexes it. `try` requires a named external member or creation.
+event indexes it. `try` takes an external call, through a member or a
+function value, or a creation.
 
 `abi.encode`, `abi.encodePacked`, `abi.encodeWithSelector` and
 `abi.encodeWithSignature` give a new memory `bytes`, allocated as the
