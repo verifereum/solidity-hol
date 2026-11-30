@@ -503,7 +503,8 @@ val empty_contract =
       contract_bases := []; contract_state_variables := [];
       contract_immutables := []; contract_initializers := [];
       contract_libraries := []; contract_constants := [];
-      contract_base_arguments := []; contract_static_calls := []; contract_storage := [];
+      contract_base_arguments := []; contract_super_calls := [];
+      contract_static_calls := []; contract_storage := [];
       contract_structs := []; contract_enums := []; contract_events := [];
       contract_modifiers := []; contract_functions := [];
       contract_library_functions := []; contract_getters := [];
