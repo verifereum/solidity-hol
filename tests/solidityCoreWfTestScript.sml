@@ -1388,6 +1388,18 @@ Proof
   simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
 QED
 
+(* Both byte sequences slice in calldata; a value type does not. *)
+Theorem calldata_slice_byte_sequences:
+  MAP (λty. wf_core_operation test_env
+    <| bindings := [(AstId 1, SingleType (LocatedT CalldataLoc ty))];
+       targets := []; returns := []; in_loop := F |>
+    (SingleType (LocatedT CalldataLoc ty))
+    (CalldataSliceOperation (BoundAtom (AstId 1)) (ConstantAtom (IntegerValue 0)) NONE))
+    [BytesT; StringT; UintT 256] = [T; T; F]
+Proof
+  simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
+QED
+
 Theorem calldata_slice_rejects_dynamic_elements:
   ¬wf_core_operation test_env
     <| bindings := [(AstId 1, SingleType (LocatedT CalldataLoc (ArrayT BytesT NONE)))];

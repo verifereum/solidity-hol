@@ -1088,7 +1088,7 @@ Definition wf_core_operation_def:
     case annotation of
       SingleType (LocatedT CalldataLoc ty) =>
         located_type_ok env CalldataLoc ty ∧
-        (ty = BytesT ∨ case ty of ArrayT element NONE =>
+        (byte_sequence_type ty ∨ case ty of ArrayT element NONE =>
            static_object_type env (LENGTH env.type_declarations) element | _ => F) ∧
         wf_core_atom env ctx annotation a ∧
         wf_core_atom env ctx (SingleType (UintT 256)) start ∧

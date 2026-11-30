@@ -417,6 +417,25 @@ Proof
   EVAL_TAC
 QED
 
+val array_context =
+  “^ctx0 with variables := [(1, LocatedT CalldataLoc (ArrayT (UintT 256) NONE))]”;
+fun to_uint_array tid =
+  “SrcTypeConversion ^info0
+     (SrcDynamicArrayTypeName ^info0 (SrcElementaryTypeName ^info0 "uint256" NONE))
+     (SrcIdentifier ^info0 "x" 1 "t_array$_t_uint256_$dyn_calldata_ptr") ^tid”;
+
+(* A conversion to an array type is the identity on the operand's reference;
+ * one whose result would change the operand's type is refused. *)
+Theorem array_conversion_is_identity:
+  ISL (elab_expr ^array_context 3
+    ^(to_uint_array “"t_array$_t_uint256_$dyn_calldata_ptr"”)) ∧
+  elab_expr ^array_context 3
+    ^(to_uint_array “"t_array$_t_uint256_$dyn_memory_ptr"”) =
+    INR [(0, "unsupported type conversion")]
+Proof
+  EVAL_TAC
+QED
+
 (* Rejection reasons: a list of statements reports every statement that
  * fails, and a statement after a failed declaration only its own blockers.
  * The declared variable is bound if its type is supported, and otherwise
