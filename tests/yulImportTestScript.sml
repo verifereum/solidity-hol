@@ -227,12 +227,13 @@ val scoped_functions = import (output_with [runtime_object
           function "helper" [stmt_call "sstore" [number "1", number "42"]]]]]
   creation_code)
 
+val scoped_execution = “run_yul 100 ^scoped_functions
+  <| accounts := empty_accounts; self_address := 0w; scopes := [] |>”
+
 Theorem nested_functions_resolve_forward_and_in_sibling_blocks:
-  let m = <| accounts := empty_accounts; self_address := 0w; scopes := [] |> in
-  let r = run_yul 100 ^scoped_functions m in
-    r.completion = YulNormal ∧
-    yul_sload r.machine 0w = 41w ∧
-    yul_sload r.machine 1w = 42w
+  (^scoped_execution).completion = YulNormal ∧
+  yul_sload (^scoped_execution).machine 0w = 41w ∧
+  yul_sload (^scoped_execution).machine 1w = 42w
 Proof
   EVAL_TAC
 QED

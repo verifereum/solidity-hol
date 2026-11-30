@@ -74,8 +74,7 @@ Proof
   CONV_TAC cv_eval
 QED
 
-Theorem runtime_copies_child_object_span:
-  let p = code_reading_program with
+val child_object_program = “code_reading_program with
     <| runtime_body :=
          [YulExprStmt (YulBuiltin YDataCopy
             [YulLit (LitNumber 0w);
@@ -84,10 +83,13 @@ Theorem runtime_copies_child_object_span:
           YulExprStmt (YulBuiltin YReturn
             [YulLit (LitNumber 0w); YulLit (LitNumber 2w)])];
        runtime_bytes := [0xFEw; 0x11w; 0x22w];
-       runtime_objects := [("c", SOME 1, [0x11w; 0x22w])] |> in
-  FST (yul_case_execution [] p u code_reading_case 20) = Returned [0x11w; 0x22w] ∧
+       runtime_objects := [("c", SOME 1, [0x11w; 0x22w])] |>”
+
+Theorem runtime_copies_child_object_span:
+  FST (yul_case_execution [] ^child_object_program u code_reading_case 20) =
+    Returned [0x11w; 0x22w] ∧
   FST (yul_case_execution []
-    (p with runtime_objects := [("c", SOME 0, [0x11w; 0x22w])])
+    (^child_object_program with runtime_objects := [("c", SOME 0, [0x11w; 0x22w])])
     u code_reading_case 20) = Diagnostic InvalidCompletion
 Proof
   simp[yul_case_execution_def, yul_case_frame_def, code_reading_case_def,
