@@ -1329,11 +1329,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
               external_call v callee args
             else if has_external_function_type (unparenthesized (options_target callee)) then
               (positional ();
-               (* (f{value: v})(args) keeps the options on the call *)
-               let
-                 val callee = unparenthesized callee
-                 val options = call_options false callee
-               in
+               let val options = call_options false callee in
                  con "SrcExternalFunctionCall"
                    [info v, expr (unparenthesized (options_target callee)),
                     listSyntax.mk_list (map #1 options, call_option_ty),
