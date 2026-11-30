@@ -1,0 +1,3131 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/encode_call_receivers.sol": {
+        "content": "// SPDX-License-Identifier: GPL-3.0\npragma solidity >=0.8.0;\n\ninterface IEncodeTarget {\n    function t(uint8) external;\n}\n\ntype Key is uint16;\n\ncontract EncodeCallReceivers {\n    uint256 public order;\n    uint256 public x;\n    mapping(Key key => uint256[]) public entries;\n    mapping(string key => uint256) public labels;\n\n    IEncodeTarget constant TARGET = IEncodeTarget(address(0x1234));\n    uint160 constant ZERO = 0;\n    IEncodeTarget constant BAD = IEncodeTarget(address(uint160(1) / ZERO));\n\n    function computed(address a) external pure returns (bytes memory) {\n        return abi.encodeCall(IEncodeTarget(a).t, (1));\n    }\n\n    function receiver(address a) internal returns (IEncodeTarget) {\n        order = 1;\n        return IEncodeTarget(a);\n    }\n\n    function argument() internal returns (uint8) {\n        order = order * 10 + 2;\n        return uint8(order);\n    }\n\n    function ordered(address a) external returns (bytes memory) {\n        return abi.encodeCall(receiver(a).t, (argument()));\n    }\n\n    function constantReceiver() external pure returns (bytes memory) {\n        return abi.encodeCall(TARGET.t, (1));\n    }\n\n    function panickingConstant(uint8 n) external pure returns (bytes memory) {\n        return abi.encodeCall(BAD.t, (n + 1));\n    }\n\n    function getter() external view returns (bytes memory) {\n        return abi.encodeCall(this.x, ());\n    }\n\n    function indexedGetter(Key k, uint256 i) external view returns (bytes memory) {\n        return abi.encodeCall(this.entries, (k, i));\n    }\n\n    function stringKeyGetter(string memory k) external view returns (bytes memory) {\n        return abi.encodeCall(this.labels, (k));\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/encode_call_receivers.sol": {
+        "EncodeCallReceivers": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "address",
+                  "name": "a",
+                  "type": "address"
+                }
+              ],
+              "name": "computed",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "constantReceiver",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "Key",
+                  "name": "key",
+                  "type": "uint16"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "name": "entries",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "getter",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "Key",
+                  "name": "k",
+                  "type": "uint16"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "i",
+                  "type": "uint256"
+                }
+              ],
+              "name": "indexedGetter",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "key",
+                  "type": "string"
+                }
+              ],
+              "name": "labels",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "order",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "address",
+                  "name": "a",
+                  "type": "address"
+                }
+              ],
+              "name": "ordered",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint8",
+                  "name": "n",
+                  "type": "uint8"
+                }
+              ],
+              "name": "panickingConstant",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "string",
+                  "name": "k",
+                  "type": "string"
+                }
+              ],
+              "name": "stringKeyGetter",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "x",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b610dfa61002b8239610dfa90f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61079c565b61001d5f356100cc565b80630c55699c146100c75780631bdc16e6146100c257806366beae0d146100bd5780636a336b33146100b8578063993a04b7146100b35780639da753ef146100ae5780639f42ceb9146100a9578063a7310a1f146100a4578063bf15071d1461009f578063cbfd53a51461009a5763d369f1ef0361000e57610767565b610731565b610649565b610606565b6105d1565b61059c565b61050f565b6104d9565b61042a565b61023b565b610150565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ea57565b6100dc565b1c90565b90565b61010690600861010b93026100ef565b6100f3565b90565b9061011991546100f6565b90565b61012860015f9061010e565b90565b90565b6101379061012b565b9052565b919061014e905f6020850194019061012e565b565b34610180576101603660046100e0565b61017c61016b61011c565b6101736100d2565b9182918261013b565b0390f35b6100d8565b5f80fd5b60ff1690565b61019881610189565b0361019f57565b5f80fd5b905035906101b08261018f565b565b906020828203126101cb576101c8915f016101a3565b90565b6100dc565b5190565b60209181520190565b90825f9392825e0152565b601f801991011690565b61021161021a60209361021f93610208816101d0565b938480936101d4565b958691016101dd565b6101e8565b0190565b6102389160208201915f8184039101526101f2565b90565b3461026b576102676102566102513660046101b2565b61093f565b61025e6100d2565b91829182610223565b0390f35b6100d8565b5f80fd5b5f80fd5b634e487b7160e01b5f52604160045260245ffd5b90610296906101e8565b810190811067ffffffffffffffff8211176102b057604052565b610278565b906102c86102c16100d2565b928361028c565b565b67ffffffffffffffff81116102e8576102e46020916101e8565b0190565b610278565b90825f939282370152565b9092919261030d610308826102ca565b6102b5565b9381855260208501908284011161032957610327926102ed565b565b610274565b9080601f8301121561034c57816020610349933591016102f8565b90565b610270565b90602082820312610381575f82013567ffffffffffffffff811161037c57610379920161032e565b90565b610185565b6100dc565b5190565b905090565b6103b46103ab926020926103a281610386565b9485809361038a565b938491016101dd565b0190565b90565b6103c76103cc9161012b565b6103b8565b9052565b6103e06103e7916020949361038f565b80926103bb565b0190565b6103ff6103f66100d2565b928392836103d0565b03902090565b61040e916103eb565b90565b610427906104226003915f92610405565b61010e565b90565b3461045a57610456610445610440366004610351565b610411565b61044d6100d2565b9182918261013b565b0390f35b6100d8565b61ffff1690565b61046f8161045f565b0361047657565b5f80fd5b9050359061048782610466565b565b6104928161012b565b0361049957565b5f80fd5b905035906104aa82610489565b565b91906040838203126104d457806104c86104d1925f860161047a565b9360200161049d565b90565b6100dc565b3461050a576105066104f56104ef3660046104ac565b906109d7565b6104fd6100d2565b91829182610223565b0390f35b6100d8565b3461053f5761051f3660046100e0565b61053b61052a610a2a565b6105326100d2565b91829182610223565b0390f35b6100d8565b60018060a01b031690565b61055890610544565b90565b6105648161054f565b0361056b57565b5f80fd5b9050359061057c8261055b565b565b9060208282031261059757610594915f0161056f565b90565b6100dc565b346105cc576105c86105b76105b236600461057e565b610a94565b6105bf6100d2565b91829182610223565b0390f35b6100d8565b34610601576105fd6105ec6105e736600461057e565b610ae1565b6105f46100d2565b91829182610223565b0390f35b6100d8565b34610636576106163660046100e0565b610632610621610b3d565b6106296100d2565b91829182610223565b0390f35b6100d8565b6106465f5f9061010e565b90565b34610679576106593660046100e0565b61067561066461063b565b61066c6100d2565b9182918261013b565b0390f35b6100d8565b90565b61069561069061069a9261045f565b61067e565b61045f565b90565b906106a790610681565b5f5260205260405f2090565b634e487b7160e01b5f52603260045260245ffd5b5490565b5f5260205f2090565b6106dd816106c7565b8210156106f7576106ef6001916106cb565b910201905f90565b6106b3565b61070790600261069d565b610710816106c7565b82101561072d5761072a91610724916106d4565b9061010e565b90565b5f80fd5b346107625761075e61074d6107473660046104ac565b906106fc565b6107556100d2565b9182918261013b565b0390f35b6100d8565b346107975761079361078261077d366004610351565b610bdb565b61078a6100d2565b91829182610223565b0390f35b6100d8565b5f80fd5b606090565b90565b6107bc6107b76107c1926107a5565b61067e565b610544565b90565b90565b6107db6107d66107e0926107c4565b61067e565b610544565b90565b6107ec5f6107c7565b90565b634e487b7160e01b5f52601260045260245ffd5b634e487b7160e01b5f52601160045260245ffd5b61082361082991610544565b91610544565b908115610834570490565b6107ef565b61084d61084861085292610544565b61067e565b610544565b90565b61085e90610839565b90565b61086a90610839565b90565b61087690610861565b90565b6108a461089f61089a61088c60016107a8565b6108946107e3565b90610817565b610855565b61086d565b90565b6108bb6108b66108c0926107a5565b61067e565b610189565b90565b6108cf6108d591610189565b91610189565b019060ff82116108e157565b610803565b63ffffffff1690565b63ffffffff60e01b1690565b60e01b90565b61091561091061091a926108e6565b6108fb565b6108ef565b90565b61092690610189565b9052565b919061093d905f6020850194019061091d565b565b6109a460049161094d6107a0565b50610956610879565b5061099561097c61097663771551d49361097060016108a7565b906108c3565b92610901565b916109856100d2565b948593602085019081520161092a565b6020820181038252038261028c565b90565b6109b090610681565b9052565b9160206109d59294936109ce60408201965f8301906109a7565b019061012e565b565b600491610a13610a22926109e96107a0565b506109fa63cbfd53a5919391610901565b92610a036100d2565b95869460208601908152016109b4565b6020820181038252038261028c565b90565b5f0190565b610a326107a0565b506004610a6f610a45630c55699c610901565b610a60610a506100d2565b9384926020840190815201610a25565b6020820181038252038261028c565b90565b610a7b906108a7565b9052565b9190610a92905f60208501940190610a72565b565b50610a9d6107a0565b506004610ade63771551d4610acf610ab6600192610901565b91610abf6100d2565b9485936020850190815201610a7f565b6020820181038252038261028c565b90565b610af390610aed6107a0565b50610c9f565b506004610b3a63771551d4610b2b610b12610b0c610da5565b92610901565b91610b1b6100d2565b948593602085019081520161092a565b6020820181038252038261028c565b90565b610b456107a0565b506004610b8663771551d4610b77610b5e600192610901565b91610b676100d2565b9485936020850190815201610a7f565b6020820181038252038261028c565b90565b60209181520190565b610bb1610bba602093610bbf93610ba881610386565b93848093610b89565b958691016101dd565b6101e8565b0190565b610bd89160208201915f818403910152610b92565b90565b610c22600491610be96107a0565b50610c13610bfa6366beae0d610901565b91610c036100d2565b9485936020850190815201610bc3565b6020820181038252038261028c565b90565b5f90565b610c3d610c38610c42926107a5565b61067e565b61012b565b90565b5f1b90565b90610c565f1991610c45565b9181191691161790565b610c74610c6f610c799261012b565b61067e565b61012b565b90565b90565b90610c94610c8f610c9b92610c60565b610c7c565b8254610c4a565b9055565b610cc490610cab610c25565b50610cbf610cb96001610c29565b5f610c7f565b61086d565b90565b5f90565b5f1c90565b610cdc610ce191610ccb565b6100f3565b90565b610cee9054610cd0565b90565b90565b610d08610d03610d0d92610cf1565b61067e565b61012b565b90565b610d1f610d259193929361012b565b9261012b565b91610d3183820261012b565b928184041490151715610d4057565b610803565b90565b610d5c610d57610d6192610d45565b61067e565b61012b565b90565b610d73610d799193929361012b565b9261012b565b8201809211610d8457565b610803565b610d9d610d98610da29261012b565b61067e565b610189565b90565b610dad610cc7565b50610de6610de0610dd0610dc05f610ce4565b610dca600a610cf4565b90610d10565b610dda6002610d48565b90610d64565b5f610c7f565b610df7610df25f610ce4565b610d89565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b61079c565b61001d5f356100cc565b80630c55699c146100c75780631bdc16e6146100c257806366beae0d146100bd5780636a336b33146100b8578063993a04b7146100b35780639da753ef146100ae5780639f42ceb9146100a9578063a7310a1f146100a4578063bf15071d1461009f578063cbfd53a51461009a5763d369f1ef0361000e57610767565b610731565b610649565b610606565b6105d1565b61059c565b61050f565b6104d9565b61042a565b61023b565b610150565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ea57565b6100dc565b1c90565b90565b61010690600861010b93026100ef565b6100f3565b90565b9061011991546100f6565b90565b61012860015f9061010e565b90565b90565b6101379061012b565b9052565b919061014e905f6020850194019061012e565b565b34610180576101603660046100e0565b61017c61016b61011c565b6101736100d2565b9182918261013b565b0390f35b6100d8565b5f80fd5b60ff1690565b61019881610189565b0361019f57565b5f80fd5b905035906101b08261018f565b565b906020828203126101cb576101c8915f016101a3565b90565b6100dc565b5190565b60209181520190565b90825f9392825e0152565b601f801991011690565b61021161021a60209361021f93610208816101d0565b938480936101d4565b958691016101dd565b6101e8565b0190565b6102389160208201915f8184039101526101f2565b90565b3461026b576102676102566102513660046101b2565b61093f565b61025e6100d2565b91829182610223565b0390f35b6100d8565b5f80fd5b5f80fd5b634e487b7160e01b5f52604160045260245ffd5b90610296906101e8565b810190811067ffffffffffffffff8211176102b057604052565b610278565b906102c86102c16100d2565b928361028c565b565b67ffffffffffffffff81116102e8576102e46020916101e8565b0190565b610278565b90825f939282370152565b9092919261030d610308826102ca565b6102b5565b9381855260208501908284011161032957610327926102ed565b565b610274565b9080601f8301121561034c57816020610349933591016102f8565b90565b610270565b90602082820312610381575f82013567ffffffffffffffff811161037c57610379920161032e565b90565b610185565b6100dc565b5190565b905090565b6103b46103ab926020926103a281610386565b9485809361038a565b938491016101dd565b0190565b90565b6103c76103cc9161012b565b6103b8565b9052565b6103e06103e7916020949361038f565b80926103bb565b0190565b6103ff6103f66100d2565b928392836103d0565b03902090565b61040e916103eb565b90565b610427906104226003915f92610405565b61010e565b90565b3461045a57610456610445610440366004610351565b610411565b61044d6100d2565b9182918261013b565b0390f35b6100d8565b61ffff1690565b61046f8161045f565b0361047657565b5f80fd5b9050359061048782610466565b565b6104928161012b565b0361049957565b5f80fd5b905035906104aa82610489565b565b91906040838203126104d457806104c86104d1925f860161047a565b9360200161049d565b90565b6100dc565b3461050a576105066104f56104ef3660046104ac565b906109d7565b6104fd6100d2565b91829182610223565b0390f35b6100d8565b3461053f5761051f3660046100e0565b61053b61052a610a2a565b6105326100d2565b91829182610223565b0390f35b6100d8565b60018060a01b031690565b61055890610544565b90565b6105648161054f565b0361056b57565b5f80fd5b9050359061057c8261055b565b565b9060208282031261059757610594915f0161056f565b90565b6100dc565b346105cc576105c86105b76105b236600461057e565b610a94565b6105bf6100d2565b91829182610223565b0390f35b6100d8565b34610601576105fd6105ec6105e736600461057e565b610ae1565b6105f46100d2565b91829182610223565b0390f35b6100d8565b34610636576106163660046100e0565b610632610621610b3d565b6106296100d2565b91829182610223565b0390f35b6100d8565b6106465f5f9061010e565b90565b34610679576106593660046100e0565b61067561066461063b565b61066c6100d2565b9182918261013b565b0390f35b6100d8565b90565b61069561069061069a9261045f565b61067e565b61045f565b90565b906106a790610681565b5f5260205260405f2090565b634e487b7160e01b5f52603260045260245ffd5b5490565b5f5260205f2090565b6106dd816106c7565b8210156106f7576106ef6001916106cb565b910201905f90565b6106b3565b61070790600261069d565b610710816106c7565b82101561072d5761072a91610724916106d4565b9061010e565b90565b5f80fd5b346107625761075e61074d6107473660046104ac565b906106fc565b6107556100d2565b9182918261013b565b0390f35b6100d8565b346107975761079361078261077d366004610351565b610bdb565b61078a6100d2565b91829182610223565b0390f35b6100d8565b5f80fd5b606090565b90565b6107bc6107b76107c1926107a5565b61067e565b610544565b90565b90565b6107db6107d66107e0926107c4565b61067e565b610544565b90565b6107ec5f6107c7565b90565b634e487b7160e01b5f52601260045260245ffd5b634e487b7160e01b5f52601160045260245ffd5b61082361082991610544565b91610544565b908115610834570490565b6107ef565b61084d61084861085292610544565b61067e565b610544565b90565b61085e90610839565b90565b61086a90610839565b90565b61087690610861565b90565b6108a461089f61089a61088c60016107a8565b6108946107e3565b90610817565b610855565b61086d565b90565b6108bb6108b66108c0926107a5565b61067e565b610189565b90565b6108cf6108d591610189565b91610189565b019060ff82116108e157565b610803565b63ffffffff1690565b63ffffffff60e01b1690565b60e01b90565b61091561091061091a926108e6565b6108fb565b6108ef565b90565b61092690610189565b9052565b919061093d905f6020850194019061091d565b565b6109a460049161094d6107a0565b50610956610879565b5061099561097c61097663771551d49361097060016108a7565b906108c3565b92610901565b916109856100d2565b948593602085019081520161092a565b6020820181038252038261028c565b90565b6109b090610681565b9052565b9160206109d59294936109ce60408201965f8301906109a7565b019061012e565b565b600491610a13610a22926109e96107a0565b506109fa63cbfd53a5919391610901565b92610a036100d2565b95869460208601908152016109b4565b6020820181038252038261028c565b90565b5f0190565b610a326107a0565b506004610a6f610a45630c55699c610901565b610a60610a506100d2565b9384926020840190815201610a25565b6020820181038252038261028c565b90565b610a7b906108a7565b9052565b9190610a92905f60208501940190610a72565b565b50610a9d6107a0565b506004610ade63771551d4610acf610ab6600192610901565b91610abf6100d2565b9485936020850190815201610a7f565b6020820181038252038261028c565b90565b610af390610aed6107a0565b50610c9f565b506004610b3a63771551d4610b2b610b12610b0c610da5565b92610901565b91610b1b6100d2565b948593602085019081520161092a565b6020820181038252038261028c565b90565b610b456107a0565b506004610b8663771551d4610b77610b5e600192610901565b91610b676100d2565b9485936020850190815201610a7f565b6020820181038252038261028c565b90565b60209181520190565b610bb1610bba602093610bbf93610ba881610386565b93848093610b89565b958691016101dd565b6101e8565b0190565b610bd89160208201915f818403910152610b92565b90565b610c22600491610be96107a0565b50610c13610bfa6366beae0d610901565b91610c036100d2565b9485936020850190815201610bc3565b6020820181038252038261028c565b90565b5f90565b610c3d610c38610c42926107a5565b61067e565b61012b565b90565b5f1b90565b90610c565f1991610c45565b9181191691161790565b610c74610c6f610c799261012b565b61067e565b61012b565b90565b90565b90610c94610c8f610c9b92610c60565b610c7c565b8254610c4a565b9055565b610cc490610cab610c25565b50610cbf610cb96001610c29565b5f610c7f565b61086d565b90565b5f90565b5f1c90565b610cdc610ce191610ccb565b6100f3565b90565b610cee9054610cd0565b90565b90565b610d08610d03610d0d92610cf1565b61067e565b61012b565b90565b610d1f610d259193929361012b565b9261012b565b91610d3183820261012b565b928184041490151715610d4057565b610803565b90565b610d5c610d57610d6192610d45565b61067e565b61012b565b90565b610d73610d799193929361012b565b9261012b565b8201809211610d8457565b610803565b610d9d610d98610da29261012b565b61067e565b610189565b90565b610dad610cc7565b50610de6610de0610dd0610dc05f610ce4565b610dca600a610cf4565b90610d10565b610dda6002610d48565b90610d64565b5f610c7f565b610df7610df25f610ce4565b610d89565b9056"
+            },
+            "methodIdentifiers": {
+              "computed(address)": "9da753ef",
+              "constantReceiver()": "a7310a1f",
+              "entries(uint16,uint256)": "cbfd53a5",
+              "getter()": "993a04b7",
+              "indexedGetter(uint16,uint256)": "6a336b33",
+              "labels(string)": "66beae0d",
+              "order()": "bf15071d",
+              "ordered(address)": "9f42ceb9",
+              "panickingConstant(uint8)": "1bdc16e6",
+              "stringKeyGetter(string)": "d369f1ef",
+              "x()": "0c55699c"
+            }
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 11,
+                "contract": "testdata/differential/encode_call_receivers.sol:EncodeCallReceivers",
+                "label": "order",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_uint256"
+              },
+              {
+                "astId": 13,
+                "contract": "testdata/differential/encode_call_receivers.sol:EncodeCallReceivers",
+                "label": "x",
+                "offset": 0,
+                "slot": "1",
+                "type": "t_uint256"
+              },
+              {
+                "astId": 19,
+                "contract": "testdata/differential/encode_call_receivers.sol:EncodeCallReceivers",
+                "label": "entries",
+                "offset": 0,
+                "slot": "2",
+                "type": "t_mapping(t_userDefinedValueType(Key)9,t_array(t_uint256)dyn_storage)"
+              },
+              {
+                "astId": 23,
+                "contract": "testdata/differential/encode_call_receivers.sol:EncodeCallReceivers",
+                "label": "labels",
+                "offset": 0,
+                "slot": "3",
+                "type": "t_mapping(t_string_memory_ptr,t_uint256)"
+              }
+            ],
+            "types": {
+              "t_array(t_uint256)dyn_storage": {
+                "base": "t_uint256",
+                "encoding": "dynamic_array",
+                "label": "uint256[]",
+                "numberOfBytes": "32"
+              },
+              "t_mapping(t_string_memory_ptr,t_uint256)": {
+                "encoding": "mapping",
+                "key": "t_string_memory_ptr",
+                "label": "mapping(string => uint256)",
+                "numberOfBytes": "32",
+                "value": "t_uint256"
+              },
+              "t_mapping(t_userDefinedValueType(Key)9,t_array(t_uint256)dyn_storage)": {
+                "encoding": "mapping",
+                "key": "t_userDefinedValueType(Key)9",
+                "label": "mapping(Key => uint256[])",
+                "numberOfBytes": "32",
+                "value": "t_array(t_uint256)dyn_storage"
+              },
+              "t_string_memory_ptr": {
+                "encoding": "bytes",
+                "label": "string",
+                "numberOfBytes": "32"
+              },
+              "t_uint256": {
+                "encoding": "inplace",
+                "label": "uint256",
+                "numberOfBytes": "32"
+              },
+              "t_userDefinedValueType(Key)9": {
+                "encoding": "inplace",
+                "label": "Key",
+                "numberOfBytes": "2"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "IEncodeTarget": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint8",
+                  "name": "",
+                  "type": "uint8"
+                }
+              ],
+              "name": "t",
+              "outputs": [],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": ""
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": ""
+            },
+            "methodIdentifiers": {
+              "t(uint8)": "771551d4"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/differential/encode_call_receivers.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/encode_call_receivers.sol",
+          "exportedSymbols": {
+            "EncodeCallReceivers": [
+              204
+            ],
+            "IEncodeTarget": [
+              7
+            ],
+            "Key": [
+              9
+            ]
+          },
+          "id": 205,
+          "license": "GPL-3.0",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "36:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "IEncodeTarget",
+              "contractDependencies": [],
+              "contractKind": "interface",
+              "fullyImplemented": false,
+              "id": 7,
+              "linearizedBaseContracts": [
+                7
+              ],
+              "name": "IEncodeTarget",
+              "nameLocation": "72:13:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "functionSelector": "771551d4",
+                  "id": 6,
+                  "implemented": false,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "t",
+                  "nameLocation": "101:1:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 4,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 3,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 6,
+                        "src": "103:5:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 2,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "103:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "102:7:0"
+                  },
+                  "returnParameters": {
+                    "id": 5,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "118:0:0"
+                  },
+                  "scope": 7,
+                  "src": "92:27:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 205,
+              "src": "62:59:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "canonicalName": "Key",
+              "id": 9,
+              "name": "Key",
+              "nameLocation": "128:3:0",
+              "nodeType": "UserDefinedValueTypeDefinition",
+              "src": "123:19:0",
+              "underlyingType": {
+                "id": 8,
+                "name": "uint16",
+                "nodeType": "ElementaryTypeName",
+                "src": "135:6:0",
+                "typeDescriptions": {
+                  "typeIdentifier": "t_uint16",
+                  "typeString": "uint16"
+                }
+              }
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "EncodeCallReceivers",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 204,
+              "linearizedBaseContracts": [
+                204
+              ],
+              "name": "EncodeCallReceivers",
+              "nameLocation": "153:19:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "functionSelector": "bf15071d",
+                  "id": 11,
+                  "mutability": "mutable",
+                  "name": "order",
+                  "nameLocation": "194:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "179:20:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 10,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "179:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "visibility": "public"
+                },
+                {
+                  "constant": false,
+                  "functionSelector": "0c55699c",
+                  "id": 13,
+                  "mutability": "mutable",
+                  "name": "x",
+                  "nameLocation": "220:1:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "205:16:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 12,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "205:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "visibility": "public"
+                },
+                {
+                  "constant": false,
+                  "functionSelector": "cbfd53a5",
+                  "id": 19,
+                  "mutability": "mutable",
+                  "name": "entries",
+                  "nameLocation": "264:7:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "227:44:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_mapping$_t_userDefinedValueType$_Key_$9_$_t_array$_t_uint256_$dyn_storage_$",
+                    "typeString": "mapping(Key => uint256[])"
+                  },
+                  "typeName": {
+                    "id": 18,
+                    "keyName": "key",
+                    "keyNameLocation": "239:3:0",
+                    "keyType": {
+                      "id": 15,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 14,
+                        "name": "Key",
+                        "nameLocations": [
+                          "235:3:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 9,
+                        "src": "235:3:0"
+                      },
+                      "referencedDeclaration": 9,
+                      "src": "235:3:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_userDefinedValueType$_Key_$9",
+                        "typeString": "Key"
+                      }
+                    },
+                    "nodeType": "Mapping",
+                    "src": "227:29:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_mapping$_t_userDefinedValueType$_Key_$9_$_t_array$_t_uint256_$dyn_storage_$",
+                      "typeString": "mapping(Key => uint256[])"
+                    },
+                    "valueName": "",
+                    "valueNameLocation": "-1:-1:-1",
+                    "valueType": {
+                      "baseType": {
+                        "id": 16,
+                        "name": "uint256",
+                        "nodeType": "ElementaryTypeName",
+                        "src": "246:7:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        }
+                      },
+                      "id": 17,
+                      "nodeType": "ArrayTypeName",
+                      "src": "246:9:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_array$_t_uint256_$dyn_storage_ptr",
+                        "typeString": "uint256[]"
+                      }
+                    }
+                  },
+                  "visibility": "public"
+                },
+                {
+                  "constant": false,
+                  "functionSelector": "66beae0d",
+                  "id": 23,
+                  "mutability": "mutable",
+                  "name": "labels",
+                  "nameLocation": "315:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "277:44:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_mapping$_t_string_memory_ptr_$_t_uint256_$",
+                    "typeString": "mapping(string => uint256)"
+                  },
+                  "typeName": {
+                    "id": 22,
+                    "keyName": "key",
+                    "keyNameLocation": "292:3:0",
+                    "keyType": {
+                      "id": 20,
+                      "name": "string",
+                      "nodeType": "ElementaryTypeName",
+                      "src": "285:6:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_string_storage_ptr",
+                        "typeString": "string"
+                      }
+                    },
+                    "nodeType": "Mapping",
+                    "src": "277:30:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_mapping$_t_string_memory_ptr_$_t_uint256_$",
+                      "typeString": "mapping(string => uint256)"
+                    },
+                    "valueName": "",
+                    "valueNameLocation": "-1:-1:-1",
+                    "valueType": {
+                      "id": 21,
+                      "name": "uint256",
+                      "nodeType": "ElementaryTypeName",
+                      "src": "299:7:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      }
+                    }
+                  },
+                  "visibility": "public"
+                },
+                {
+                  "constant": true,
+                  "id": 32,
+                  "mutability": "constant",
+                  "name": "TARGET",
+                  "nameLocation": "351:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "328:62:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                    "typeString": "contract IEncodeTarget"
+                  },
+                  "typeName": {
+                    "id": 25,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 24,
+                      "name": "IEncodeTarget",
+                      "nameLocations": [
+                        "328:13:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 7,
+                      "src": "328:13:0"
+                    },
+                    "referencedDeclaration": 7,
+                    "src": "328:13:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                      "typeString": "contract IEncodeTarget"
+                    }
+                  },
+                  "value": {
+                    "arguments": [
+                      {
+                        "arguments": [
+                          {
+                            "hexValue": "307831323334",
+                            "id": 29,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "382:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_4660_by_1",
+                              "typeString": "int_const 4660"
+                            },
+                            "value": "0x1234"
+                          }
+                        ],
+                        "expression": {
+                          "argumentTypes": [
+                            {
+                              "typeIdentifier": "t_rational_4660_by_1",
+                              "typeString": "int_const 4660"
+                            }
+                          ],
+                          "id": 28,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "lValueRequested": false,
+                          "nodeType": "ElementaryTypeNameExpression",
+                          "src": "374:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_type$_t_address_$",
+                            "typeString": "type(address)"
+                          },
+                          "typeName": {
+                            "id": 27,
+                            "name": "address",
+                            "nodeType": "ElementaryTypeName",
+                            "src": "374:7:0",
+                            "typeDescriptions": {}
+                          }
+                        },
+                        "id": 30,
+                        "isConstant": false,
+                        "isLValue": false,
+                        "isPure": true,
+                        "kind": "typeConversion",
+                        "lValueRequested": false,
+                        "nameLocations": [],
+                        "names": [],
+                        "nodeType": "FunctionCall",
+                        "src": "374:15:0",
+                        "tryCall": false,
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        }
+                      }
+                    ],
+                    "expression": {
+                      "argumentTypes": [
+                        {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        }
+                      ],
+                      "id": 26,
+                      "name": "IEncodeTarget",
+                      "nodeType": "Identifier",
+                      "overloadedDeclarations": [],
+                      "referencedDeclaration": 7,
+                      "src": "360:13:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_type$_t_contract$_IEncodeTarget_$7_$",
+                        "typeString": "type(contract IEncodeTarget)"
+                      }
+                    },
+                    "id": 31,
+                    "isConstant": false,
+                    "isLValue": false,
+                    "isPure": true,
+                    "kind": "typeConversion",
+                    "lValueRequested": false,
+                    "nameLocations": [],
+                    "names": [],
+                    "nodeType": "FunctionCall",
+                    "src": "360:30:0",
+                    "tryCall": false,
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                      "typeString": "contract IEncodeTarget"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": true,
+                  "id": 35,
+                  "mutability": "constant",
+                  "name": "ZERO",
+                  "nameLocation": "413:4:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "396:25:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint160",
+                    "typeString": "uint160"
+                  },
+                  "typeName": {
+                    "id": 33,
+                    "name": "uint160",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "396:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint160",
+                      "typeString": "uint160"
+                    }
+                  },
+                  "value": {
+                    "hexValue": "30",
+                    "id": 34,
+                    "isConstant": false,
+                    "isLValue": false,
+                    "isPure": true,
+                    "kind": "number",
+                    "lValueRequested": false,
+                    "nodeType": "Literal",
+                    "src": "420:1:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_rational_0_by_1",
+                      "typeString": "int_const 0"
+                    },
+                    "value": "0"
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": true,
+                  "id": 49,
+                  "mutability": "constant",
+                  "name": "BAD",
+                  "nameLocation": "450:3:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 204,
+                  "src": "427:70:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                    "typeString": "contract IEncodeTarget"
+                  },
+                  "typeName": {
+                    "id": 37,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 36,
+                      "name": "IEncodeTarget",
+                      "nameLocations": [
+                        "427:13:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 7,
+                      "src": "427:13:0"
+                    },
+                    "referencedDeclaration": 7,
+                    "src": "427:13:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                      "typeString": "contract IEncodeTarget"
+                    }
+                  },
+                  "value": {
+                    "arguments": [
+                      {
+                        "arguments": [
+                          {
+                            "commonType": {
+                              "typeIdentifier": "t_uint160",
+                              "typeString": "uint160"
+                            },
+                            "id": 46,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "arguments": [
+                                {
+                                  "hexValue": "31",
+                                  "id": 43,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "486:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  }
+                                ],
+                                "id": 42,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "nodeType": "ElementaryTypeNameExpression",
+                                "src": "478:7:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_uint160_$",
+                                  "typeString": "type(uint160)"
+                                },
+                                "typeName": {
+                                  "id": 41,
+                                  "name": "uint160",
+                                  "nodeType": "ElementaryTypeName",
+                                  "src": "478:7:0",
+                                  "typeDescriptions": {}
+                                }
+                              },
+                              "id": 44,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "typeConversion",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "478:10:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint160",
+                                "typeString": "uint160"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "/",
+                            "rightExpression": {
+                              "id": 45,
+                              "name": "ZERO",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 35,
+                              "src": "491:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint160",
+                                "typeString": "uint160"
+                              }
+                            },
+                            "src": "478:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint160",
+                              "typeString": "uint160"
+                            }
+                          }
+                        ],
+                        "expression": {
+                          "argumentTypes": [
+                            {
+                              "typeIdentifier": "t_uint160",
+                              "typeString": "uint160"
+                            }
+                          ],
+                          "id": 40,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "lValueRequested": false,
+                          "nodeType": "ElementaryTypeNameExpression",
+                          "src": "470:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_type$_t_address_$",
+                            "typeString": "type(address)"
+                          },
+                          "typeName": {
+                            "id": 39,
+                            "name": "address",
+                            "nodeType": "ElementaryTypeName",
+                            "src": "470:7:0",
+                            "typeDescriptions": {}
+                          }
+                        },
+                        "id": 47,
+                        "isConstant": false,
+                        "isLValue": false,
+                        "isPure": true,
+                        "kind": "typeConversion",
+                        "lValueRequested": false,
+                        "nameLocations": [],
+                        "names": [],
+                        "nodeType": "FunctionCall",
+                        "src": "470:26:0",
+                        "tryCall": false,
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        }
+                      }
+                    ],
+                    "expression": {
+                      "argumentTypes": [
+                        {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        }
+                      ],
+                      "id": 38,
+                      "name": "IEncodeTarget",
+                      "nodeType": "Identifier",
+                      "overloadedDeclarations": [],
+                      "referencedDeclaration": 7,
+                      "src": "456:13:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_type$_t_contract$_IEncodeTarget_$7_$",
+                        "typeString": "type(contract IEncodeTarget)"
+                      }
+                    },
+                    "id": 48,
+                    "isConstant": false,
+                    "isLValue": false,
+                    "isPure": true,
+                    "kind": "typeConversion",
+                    "lValueRequested": false,
+                    "nameLocations": [],
+                    "names": [],
+                    "nodeType": "FunctionCall",
+                    "src": "456:41:0",
+                    "tryCall": false,
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                      "typeString": "contract IEncodeTarget"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 66,
+                    "nodeType": "Block",
+                    "src": "570:63:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "arguments": [
+                                  {
+                                    "id": 59,
+                                    "name": "a",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 51,
+                                    "src": "616:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_address",
+                                      "typeString": "address"
+                                    }
+                                  }
+                                ],
+                                "expression": {
+                                  "argumentTypes": [
+                                    {
+                                      "typeIdentifier": "t_address",
+                                      "typeString": "address"
+                                    }
+                                  ],
+                                  "id": 58,
+                                  "name": "IEncodeTarget",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 7,
+                                  "src": "602:13:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_contract$_IEncodeTarget_$7_$",
+                                    "typeString": "type(contract IEncodeTarget)"
+                                  }
+                                },
+                                "id": 60,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "kind": "typeConversion",
+                                "lValueRequested": false,
+                                "nameLocations": [],
+                                "names": [],
+                                "nodeType": "FunctionCall",
+                                "src": "602:16:0",
+                                "tryCall": false,
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                                  "typeString": "contract IEncodeTarget"
+                                }
+                              },
+                              "id": 61,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "619:1:0",
+                              "memberName": "t",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 6,
+                              "src": "602:18:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "hexValue": "31",
+                                  "id": 62,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "623:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                }
+                              ],
+                              "id": 63,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "622:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              },
+                              {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              }
+                            ],
+                            "expression": {
+                              "id": 56,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "587:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 57,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "591:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "587:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 64,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "587:39:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 55,
+                        "id": 65,
+                        "nodeType": "Return",
+                        "src": "580:46:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "9da753ef",
+                  "id": 67,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "computed",
+                  "nameLocation": "513:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 52,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 51,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "530:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 67,
+                        "src": "522:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        },
+                        "typeName": {
+                          "id": 50,
+                          "name": "address",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "522:7:0",
+                          "stateMutability": "nonpayable",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_address",
+                            "typeString": "address"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "521:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 55,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 54,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 67,
+                        "src": "556:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 53,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "556:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "555:14:0"
+                  },
+                  "scope": 204,
+                  "src": "504:129:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 83,
+                    "nodeType": "Block",
+                    "src": "701:59:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 77,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "id": 75,
+                            "name": "order",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 11,
+                            "src": "711:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "31",
+                            "id": 76,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "719:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_1_by_1",
+                              "typeString": "int_const 1"
+                            },
+                            "value": "1"
+                          },
+                          "src": "711:9:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 78,
+                        "nodeType": "ExpressionStatement",
+                        "src": "711:9:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 80,
+                              "name": "a",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 69,
+                              "src": "751:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_address",
+                                "typeString": "address"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_address",
+                                "typeString": "address"
+                              }
+                            ],
+                            "id": 79,
+                            "name": "IEncodeTarget",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 7,
+                            "src": "737:13:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_contract$_IEncodeTarget_$7_$",
+                              "typeString": "type(contract IEncodeTarget)"
+                            }
+                          },
+                          "id": 81,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "typeConversion",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "737:16:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                            "typeString": "contract IEncodeTarget"
+                          }
+                        },
+                        "functionReturnParameters": 74,
+                        "id": 82,
+                        "nodeType": "Return",
+                        "src": "730:23:0"
+                      }
+                    ]
+                  },
+                  "id": 84,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "receiver",
+                  "nameLocation": "648:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 70,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 69,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "665:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 84,
+                        "src": "657:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        },
+                        "typeName": {
+                          "id": 68,
+                          "name": "address",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "657:7:0",
+                          "stateMutability": "nonpayable",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_address",
+                            "typeString": "address"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "656:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 74,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 73,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 84,
+                        "src": "686:13:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                          "typeString": "contract IEncodeTarget"
+                        },
+                        "typeName": {
+                          "id": 72,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 71,
+                            "name": "IEncodeTarget",
+                            "nameLocations": [
+                              "686:13:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 7,
+                            "src": "686:13:0"
+                          },
+                          "referencedDeclaration": 7,
+                          "src": "686:13:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                            "typeString": "contract IEncodeTarget"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "685:15:0"
+                  },
+                  "scope": 204,
+                  "src": "639:121:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 102,
+                    "nodeType": "Block",
+                    "src": "811:68:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 95,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "id": 89,
+                            "name": "order",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 11,
+                            "src": "821:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "commonType": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "id": 94,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "commonType": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              },
+                              "id": 92,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "leftExpression": {
+                                "id": 90,
+                                "name": "order",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 11,
+                                "src": "829:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "nodeType": "BinaryOperation",
+                              "operator": "*",
+                              "rightExpression": {
+                                "hexValue": "3130",
+                                "id": 91,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "837:2:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_10_by_1",
+                                  "typeString": "int_const 10"
+                                },
+                                "value": "10"
+                              },
+                              "src": "829:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "+",
+                            "rightExpression": {
+                              "hexValue": "32",
+                              "id": 93,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "842:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_2_by_1",
+                                "typeString": "int_const 2"
+                              },
+                              "value": "2"
+                            },
+                            "src": "829:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "821:22:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 96,
+                        "nodeType": "ExpressionStatement",
+                        "src": "821:22:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 99,
+                              "name": "order",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 11,
+                              "src": "866:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            ],
+                            "id": 98,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "nodeType": "ElementaryTypeNameExpression",
+                            "src": "860:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_uint8_$",
+                              "typeString": "type(uint8)"
+                            },
+                            "typeName": {
+                              "id": 97,
+                              "name": "uint8",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "860:5:0",
+                              "typeDescriptions": {}
+                            }
+                          },
+                          "id": 100,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "typeConversion",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "860:12:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "functionReturnParameters": 88,
+                        "id": 101,
+                        "nodeType": "Return",
+                        "src": "853:19:0"
+                      }
+                    ]
+                  },
+                  "id": 103,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "argument",
+                  "nameLocation": "775:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 85,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "783:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 88,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 87,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 103,
+                        "src": "804:5:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 86,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "804:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "803:7:0"
+                  },
+                  "scope": 204,
+                  "src": "766:113:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 121,
+                    "nodeType": "Block",
+                    "src": "945:67:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "arguments": [
+                                  {
+                                    "id": 113,
+                                    "name": "a",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 105,
+                                    "src": "986:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_address",
+                                      "typeString": "address"
+                                    }
+                                  }
+                                ],
+                                "expression": {
+                                  "argumentTypes": [
+                                    {
+                                      "typeIdentifier": "t_address",
+                                      "typeString": "address"
+                                    }
+                                  ],
+                                  "id": 112,
+                                  "name": "receiver",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 84,
+                                  "src": "977:8:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_function_internal_nonpayable$_t_address_$returns$_t_contract$_IEncodeTarget_$7_$",
+                                    "typeString": "function (address) returns (contract IEncodeTarget)"
+                                  }
+                                },
+                                "id": 114,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "kind": "functionCall",
+                                "lValueRequested": false,
+                                "nameLocations": [],
+                                "names": [],
+                                "nodeType": "FunctionCall",
+                                "src": "977:11:0",
+                                "tryCall": false,
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                                  "typeString": "contract IEncodeTarget"
+                                }
+                              },
+                              "id": 115,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "989:1:0",
+                              "memberName": "t",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 6,
+                              "src": "977:13:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "arguments": [],
+                                  "expression": {
+                                    "argumentTypes": [],
+                                    "id": 116,
+                                    "name": "argument",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 103,
+                                    "src": "993:8:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_function_internal_nonpayable$__$returns$_t_uint8_$",
+                                      "typeString": "function () returns (uint8)"
+                                    }
+                                  },
+                                  "id": 117,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": false,
+                                  "kind": "functionCall",
+                                  "lValueRequested": false,
+                                  "nameLocations": [],
+                                  "names": [],
+                                  "nodeType": "FunctionCall",
+                                  "src": "993:10:0",
+                                  "tryCall": false,
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint8",
+                                    "typeString": "uint8"
+                                  }
+                                }
+                              ],
+                              "id": 118,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "992:12:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              },
+                              {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            ],
+                            "expression": {
+                              "id": 110,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "962:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 111,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "966:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "962:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 119,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "962:43:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 109,
+                        "id": 120,
+                        "nodeType": "Return",
+                        "src": "955:50:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "9f42ceb9",
+                  "id": 122,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "ordered",
+                  "nameLocation": "894:7:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 106,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 105,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "910:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 122,
+                        "src": "902:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        },
+                        "typeName": {
+                          "id": 104,
+                          "name": "address",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "902:7:0",
+                          "stateMutability": "nonpayable",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_address",
+                            "typeString": "address"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "901:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 109,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 108,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 122,
+                        "src": "931:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 107,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "931:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "930:14:0"
+                  },
+                  "scope": 204,
+                  "src": "885:127:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 135,
+                    "nodeType": "Block",
+                    "src": "1083:53:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "id": 129,
+                                "name": "TARGET",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 32,
+                                "src": "1115:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                                  "typeString": "contract IEncodeTarget"
+                                }
+                              },
+                              "id": 130,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1122:1:0",
+                              "memberName": "t",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 6,
+                              "src": "1115:8:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "hexValue": "31",
+                                  "id": 131,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "1126:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                }
+                              ],
+                              "id": 132,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1125:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              },
+                              {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              }
+                            ],
+                            "expression": {
+                              "id": 127,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1100:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 128,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1104:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "1100:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 133,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1100:29:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 126,
+                        "id": 134,
+                        "nodeType": "Return",
+                        "src": "1093:36:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "a7310a1f",
+                  "id": 136,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "constantReceiver",
+                  "nameLocation": "1027:16:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 123,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1043:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 126,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 125,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 136,
+                        "src": "1069:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 124,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1069:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1068:14:0"
+                  },
+                  "scope": 204,
+                  "src": "1018:118:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 153,
+                    "nodeType": "Block",
+                    "src": "1215:54:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "id": 145,
+                                "name": "BAD",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 49,
+                                "src": "1247:3:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_IEncodeTarget_$7",
+                                  "typeString": "contract IEncodeTarget"
+                                }
+                              },
+                              "id": 146,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1251:1:0",
+                              "memberName": "t",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 6,
+                              "src": "1247:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "commonType": {
+                                    "typeIdentifier": "t_uint8",
+                                    "typeString": "uint8"
+                                  },
+                                  "id": 149,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "leftExpression": {
+                                    "id": 147,
+                                    "name": "n",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 138,
+                                    "src": "1255:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint8",
+                                      "typeString": "uint8"
+                                    }
+                                  },
+                                  "nodeType": "BinaryOperation",
+                                  "operator": "+",
+                                  "rightExpression": {
+                                    "hexValue": "31",
+                                    "id": 148,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "1259:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_1_by_1",
+                                      "typeString": "int_const 1"
+                                    },
+                                    "value": "1"
+                                  },
+                                  "src": "1255:5:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint8",
+                                    "typeString": "uint8"
+                                  }
+                                }
+                              ],
+                              "id": 150,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1254:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_nonpayable$_t_uint8_$returns$__$",
+                                "typeString": "function (uint8) external"
+                              },
+                              {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            ],
+                            "expression": {
+                              "id": 143,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1232:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 144,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1236:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "1232:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 151,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1232:30:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 142,
+                        "id": 152,
+                        "nodeType": "Return",
+                        "src": "1225:37:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "1bdc16e6",
+                  "id": 154,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "panickingConstant",
+                  "nameLocation": "1151:17:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 139,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 138,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "1175:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 154,
+                        "src": "1169:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 137,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1169:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1168:9:0"
+                  },
+                  "returnParameters": {
+                    "id": 142,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 141,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 154,
+                        "src": "1201:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 140,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1201:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1200:14:0"
+                  },
+                  "scope": 204,
+                  "src": "1142:127:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 166,
+                    "nodeType": "Block",
+                    "src": "1330:50:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "id": 161,
+                                "name": "this",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": -28,
+                                "src": "1362:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_EncodeCallReceivers_$204",
+                                  "typeString": "contract EncodeCallReceivers"
+                                }
+                              },
+                              "id": 162,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1367:1:0",
+                              "memberName": "x",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 13,
+                              "src": "1362:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_view$__$returns$_t_uint256_$",
+                                "typeString": "function () view external returns (uint256)"
+                              }
+                            },
+                            {
+                              "components": [],
+                              "id": 163,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1370:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_view$__$returns$_t_uint256_$",
+                                "typeString": "function () view external returns (uint256)"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$__$",
+                                "typeString": "tuple()"
+                              }
+                            ],
+                            "expression": {
+                              "id": 159,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1347:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 160,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1351:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "1347:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 164,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1347:26:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 158,
+                        "id": 165,
+                        "nodeType": "Return",
+                        "src": "1340:33:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "993a04b7",
+                  "id": 167,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "getter",
+                  "nameLocation": "1284:6:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 155,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1290:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 158,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 157,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 167,
+                        "src": "1316:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 156,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1316:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1315:14:0"
+                  },
+                  "scope": 204,
+                  "src": "1275:105:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 186,
+                    "nodeType": "Block",
+                    "src": "1464:60:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "id": 179,
+                                "name": "this",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": -28,
+                                "src": "1496:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_EncodeCallReceivers_$204",
+                                  "typeString": "contract EncodeCallReceivers"
+                                }
+                              },
+                              "id": 180,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1501:7:0",
+                              "memberName": "entries",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 19,
+                              "src": "1496:12:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_view$_t_userDefinedValueType$_Key_$9_$_t_uint256_$returns$_t_uint256_$",
+                                "typeString": "function (Key,uint256) view external returns (uint256)"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "id": 181,
+                                  "name": "k",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 170,
+                                  "src": "1511:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_userDefinedValueType$_Key_$9",
+                                    "typeString": "Key"
+                                  }
+                                },
+                                {
+                                  "id": 182,
+                                  "name": "i",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 172,
+                                  "src": "1514:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                }
+                              ],
+                              "id": 183,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1510:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$_t_userDefinedValueType$_Key_$9_$_t_uint256_$",
+                                "typeString": "tuple(Key,uint256)"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_view$_t_userDefinedValueType$_Key_$9_$_t_uint256_$returns$_t_uint256_$",
+                                "typeString": "function (Key,uint256) view external returns (uint256)"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$_t_userDefinedValueType$_Key_$9_$_t_uint256_$",
+                                "typeString": "tuple(Key,uint256)"
+                              }
+                            ],
+                            "expression": {
+                              "id": 177,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1481:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 178,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1485:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "1481:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 184,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1481:36:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 176,
+                        "id": 185,
+                        "nodeType": "Return",
+                        "src": "1474:43:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "6a336b33",
+                  "id": 187,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "indexedGetter",
+                  "nameLocation": "1395:13:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 173,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 170,
+                        "mutability": "mutable",
+                        "name": "k",
+                        "nameLocation": "1413:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 187,
+                        "src": "1409:5:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_userDefinedValueType$_Key_$9",
+                          "typeString": "Key"
+                        },
+                        "typeName": {
+                          "id": 169,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 168,
+                            "name": "Key",
+                            "nameLocations": [
+                              "1409:3:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 9,
+                            "src": "1409:3:0"
+                          },
+                          "referencedDeclaration": 9,
+                          "src": "1409:3:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_userDefinedValueType$_Key_$9",
+                            "typeString": "Key"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 172,
+                        "mutability": "mutable",
+                        "name": "i",
+                        "nameLocation": "1424:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 187,
+                        "src": "1416:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 171,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1416:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1408:18:0"
+                  },
+                  "returnParameters": {
+                    "id": 176,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 175,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 187,
+                        "src": "1450:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 174,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1450:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1449:14:0"
+                  },
+                  "scope": 204,
+                  "src": "1386:138:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 202,
+                    "nodeType": "Block",
+                    "src": "1609:56:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "expression": {
+                                "id": 196,
+                                "name": "this",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": -28,
+                                "src": "1641:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_contract$_EncodeCallReceivers_$204",
+                                  "typeString": "contract EncodeCallReceivers"
+                                }
+                              },
+                              "id": 197,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1646:6:0",
+                              "memberName": "labels",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 23,
+                              "src": "1641:11:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_external_view$_t_string_memory_ptr_$returns$_t_uint256_$",
+                                "typeString": "function (string memory) view external returns (uint256)"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "id": 198,
+                                  "name": "k",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 189,
+                                  "src": "1655:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_string_memory_ptr",
+                                    "typeString": "string memory"
+                                  }
+                                }
+                              ],
+                              "id": 199,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "1654:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_string_memory_ptr",
+                                "typeString": "string memory"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_function_external_view$_t_string_memory_ptr_$returns$_t_uint256_$",
+                                "typeString": "function (string memory) view external returns (uint256)"
+                              },
+                              {
+                                "typeIdentifier": "t_string_memory_ptr",
+                                "typeString": "string memory"
+                              }
+                            ],
+                            "expression": {
+                              "id": 194,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1626:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 195,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1630:10:0",
+                            "memberName": "encodeCall",
+                            "nodeType": "MemberAccess",
+                            "src": "1626:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodecall_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 200,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1626:32:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 193,
+                        "id": 201,
+                        "nodeType": "Return",
+                        "src": "1619:39:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "d369f1ef",
+                  "id": 203,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "stringKeyGetter",
+                  "nameLocation": "1539:15:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 190,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 189,
+                        "mutability": "mutable",
+                        "name": "k",
+                        "nameLocation": "1569:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 203,
+                        "src": "1555:15:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_string_memory_ptr",
+                          "typeString": "string"
+                        },
+                        "typeName": {
+                          "id": 188,
+                          "name": "string",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1555:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_string_storage_ptr",
+                            "typeString": "string"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1554:17:0"
+                  },
+                  "returnParameters": {
+                    "id": 193,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 192,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 203,
+                        "src": "1595:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 191,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1595:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1594:14:0"
+                  },
+                  "scope": 204,
+                  "src": "1530:135:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 205,
+              "src": "144:1523:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "36:1632:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

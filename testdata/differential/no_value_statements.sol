@@ -10,6 +10,19 @@ library Lib {
     function twice(uint256 x) public pure returns (uint256) {
         return 2 * x;
     }
+
+    function increment(uint256 x) internal pure returns (uint256) {
+        require(x == 6);
+        return x + 1;
+    }
+
+    function measure(bytes calldata x) external pure returns (uint256) {
+        return x.length;
+    }
+
+    function lookup(mapping(uint256 => uint256) storage x) internal view returns (uint256) {
+        return x[0];
+    }
 }
 
 type Wrapped is uint256;
@@ -23,9 +36,24 @@ contract Base {
 // Expression statements whose expression has no value: only their value
 // operands run.
 contract NoValueStatements is Base {
+    using Lib for uint256;
+    using Lib for bytes;
+    using Lib for mapping(uint256 => uint256);
+
     uint256[] data;
     bytes raw;
     uint256 calls;
+    uint256 dispatchResult;
+    mapping(uint256 => uint256) values;
+
+    constructor() {
+        uint256 x = 6;
+        x.increment;
+        function(uint256) internal pure returns (uint256) selected;
+        // increment is the only internal function named as a value in creation.
+        assembly { selected := 1 }
+        dispatchResult = selected(x);
+    }
 
     function rooted() internal returns (uint256[] storage) {
         calls += 1;
@@ -77,6 +105,33 @@ contract NoValueStatements is Base {
         new Base;
         new uint256[];
         return 3;
+    }
+
+    function next() internal returns (uint256) {
+        return ++calls;
+    }
+
+    function mappingRoot() internal returns (mapping(uint256 => uint256) storage) {
+        ++calls;
+        return values;
+    }
+
+    function attachedMembers() external returns (uint256) {
+        (next().increment);
+        for (uint256 i; i < 2; next().increment) {
+            ++i;
+        }
+        mappingRoot().lookup;
+        return calls;
+    }
+
+    function attachedMemory(bytes calldata input) external pure returns (uint256 size) {
+        uint256 beforeCopy;
+        uint256 afterCopy;
+        assembly { beforeCopy := mload(0x40) }
+        input.measure;
+        assembly { afterCopy := mload(0x40) }
+        return afterCopy - beforeCopy;
     }
 
     function loop() external pure returns (uint256 i) {
