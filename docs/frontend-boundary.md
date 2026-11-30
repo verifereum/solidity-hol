@@ -1052,12 +1052,11 @@ its arity (a call returning several values, a conditional over flat tuples). Par
 a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
-may carry storage pointers such as mappings. Not admitted: a conditional whose
-branches are nested tuples as the source of nested destinations, or under a
-hole; a call or a
-conditional whose several results include a mapping storage pointer (its whole
-tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
-too (an operation that folds to an integer is admitted).
+can carry storage pointers such as mappings, as can the components of a
+decoded call or flat conditional result. A conditional with nested tuple
+branches is unsupported as the source of nested destinations or under a hole.
+A fractional constant on the right fails even under a hole. An operation that
+folds to an integer is admitted.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed

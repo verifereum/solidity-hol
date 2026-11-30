@@ -17,6 +17,8 @@ contract BindingLayoutLimits {
         return p.count;
     }
 
+    function fixedAbi(ufixed64x10[] calldata) external pure {}
+
     function length(ufixed64x10[] memory items) internal pure returns (uint256) {
         return items.length;
     }
