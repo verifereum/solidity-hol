@@ -1,7 +1,7 @@
 (* Positive and negative well-formedness witnesses. *)
 Theory solidityCoreWfTest
 Ancestors
-  solidityCoreWf
+  solidityCoreWf yulEvaluator
 Libs
   intLib wordsLib cv_transLib
 
@@ -1516,9 +1516,76 @@ QED
  * them at run time). *)
 Theorem assembly_code_builtins_are_supported:
   assembly_expr_ok assembly_unsupported (YulBuiltin YCodeSize []) ∧
-  assembly_expr_ok assembly_unsupported
-    (YulBuiltin YCodeCopy
-      [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 32w)])
+  assembly_stmt_ok assembly_unsupported
+    (YulExprStmt
+      (YulBuiltin YCodeCopy
+        [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 32w)]))
 Proof
   EVAL_TAC
+QED
+
+Theorem yul_call_eval_values[local]:
+  yul_call m static delegate g callee value i isz o_off osz = EvalValues vs m' ⇒
+  LENGTH vs = 1
+Proof
+  rw[yulEvaluatorTheory.yul_call_def] >>
+  pairarg_tac >> gvs[AllCaseEqs()]
+QED
+
+Theorem yul_create_eval_values[local]:
+  yul_create m salt value i isz = EvalValues vs m' ⇒
+  LENGTH vs = 1
+Proof
+  rw[yulEvaluatorTheory.yul_create_def] >>
+  pairarg_tac >> gvs[AllCaseEqs()]
+QED
+
+Theorem yul_return_data_copy_eval_values[local]:
+  yul_return_data_copy m d s z = EvalValues vs m' ⇒
+  LENGTH vs = 0
+Proof
+  rw[yulEvaluatorTheory.yul_return_data_copy_def, AllCaseEqs()]
+QED
+
+Theorem eval_yul_builtin_arity[local]:
+  ∀b ws m vs m'.
+    eval_yul_builtin b ws m = EvalValues vs m' ⇒
+    builtin_arity b = (LENGTH ws, LENGTH vs)
+Proof
+  Cases >>
+  rw[solidityCoreWfTheory.builtin_arity_def,
+     yulEvaluatorTheory.eval_yul_builtin_def] >>
+  gvs[AllCaseEqs()] >>
+  imp_res_tac yul_call_eval_values >>
+  imp_res_tac yul_create_eval_values >>
+  imp_res_tac yul_return_data_copy_eval_values >>
+  gvs[] >>
+  gvs[pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem builtin_arity_matches_evaluator:
+  (∀b ws m vs m'.
+     eval_yul_builtin b ws m = EvalValues vs m' ⇒
+     builtin_arity b = (LENGTH ws, LENGTH vs)) ∧
+  (∀b args vs m ws m'.
+     LENGTH vs = LENGTH (yul_builtin_value_args b args) ∧
+     eval_yul_builtin_call b args vs m = EvalValues ws m' ⇒
+     builtin_arity b = (LENGTH args, LENGTH ws))
+Proof
+  conj_tac >- ACCEPT_TAC eval_yul_builtin_arity >>
+  rpt strip_tac >>
+  Cases_on ‘yul_call_budget b args’ >>
+  gvs[yulEvaluatorTheory.eval_yul_builtin_call_def]
+  >- (drule eval_yul_builtin_arity >>
+      Cases_on ‘args’ >>
+      gvs[yulEvaluatorTheory.yul_builtin_value_args_def,
+          yulEvaluatorTheory.yul_call_budget_def, AllCaseEqs()]) >>
+  Cases_on ‘b’ >>
+  gvs[solidityCoreWfTheory.builtin_arity_def,
+      yulEvaluatorTheory.yul_builtin_value_args_def] >>
+  gvs[AllCaseEqs()] >>
+  drule eval_yul_builtin_arity >>
+  TRY (Cases_on ‘args’) >>
+  gvs[solidityCoreWfTheory.builtin_arity_def] >>
+  gvs[yulEvaluatorTheory.eval_yul_builtin_def]
 QED
