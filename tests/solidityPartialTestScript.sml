@@ -77,12 +77,15 @@ val () =
      List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
      length (reasons "digestTwice") = 1 andalso
      (case reasons "computedCallee" of
-        [SOME m] => computed_receiver_failure (SOME m) andalso
-                    not (String.isSubstring "unsupported callee" m)
+        [SOME m] =>
+          let val lines = String.tokens (fn c => c = #"\n") m in
+            length (List.filter (computed_receiver_failure o SOME) lines) = 2 andalso
+            not (String.isSubstring "unsupported callee" m)
+          end
       | _ => false) andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
      length (reasons "callsTwice") = 1 andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "twice") andalso
+     List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
      length (reasons "twice") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
