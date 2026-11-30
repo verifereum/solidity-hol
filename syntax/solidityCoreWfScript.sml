@@ -1088,7 +1088,7 @@ Definition wf_core_operation_def:
     case annotation of
       SingleType (LocatedT CalldataLoc ty) =>
         located_type_ok env CalldataLoc ty ∧
-        (ty = BytesT ∨ case ty of ArrayT element NONE =>
+        (byte_sequence_type ty ∨ case ty of ArrayT element NONE =>
            static_object_type env (LENGTH env.type_declarations) element | _ => F) ∧
         wf_core_atom env ctx annotation a ∧
         wf_core_atom env ctx (SingleType (UintT 256)) start ∧
@@ -1241,8 +1241,10 @@ Definition wf_core_operation_def:
     LIST_REL (wf_abi_atom env ctx) params args ∧
     annotation = ProductType
       (MAP SingleType (BoolT :: rets) ++ [RevertDataType])) ∧
-  (wf_core_operation env ctx annotation (TransferOperation target value) ⇔
-    annotation = ProductType [] ∧
+  (wf_core_operation env ctx annotation
+     (TransferOperation revert_on_failure target value) ⇔
+    annotation =
+      (if revert_on_failure then ProductType [] else SingleType BoolT) ∧
     wf_core_atom env ctx (SingleType (AddressT PayableAddress)) target ∧
     wf_core_atom env ctx (SingleType (UintT 256)) value) ∧
   (wf_core_operation env ctx annotation (SelfDestructOperation target) ⇔

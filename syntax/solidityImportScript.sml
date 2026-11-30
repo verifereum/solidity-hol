@@ -248,7 +248,7 @@ Datatype:
   | SrcAbiDecode node_info node_info src_expr (src_type_name list) string
   | SrcLowLevelCall node_info node_info low_level_kind (call_option list)
       (src_expr list) string
-  | SrcTransfer node_info node_info src_expr src_expr string
+  | SrcTransfer node_info node_info bool src_expr src_expr string
   | SrcUnsupportedExpr node_info string (src_expr list)
 End
 
@@ -1226,7 +1226,7 @@ Definition expr_ids_def:
     info.node_id :: callee.node_id :: exprs_ids args) ∧
   (expr_ids (SrcLowLevelCall info callee _ _ operands _) =
     info.node_id :: callee.node_id :: exprs_ids operands) ∧
-  (expr_ids (SrcTransfer info callee target value _) =
+  (expr_ids (SrcTransfer info callee _ target value _) =
     info.node_id :: callee.node_id :: expr_ids target ++ expr_ids value) ∧
   (expr_ids (SrcAbiDecode info callee e tns _) =
     info.node_id :: callee.node_id :: expr_ids e ++ FLAT (MAP type_name_ids tns)) ∧

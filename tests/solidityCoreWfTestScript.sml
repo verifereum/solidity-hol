@@ -452,6 +452,23 @@ Proof
   EVAL_TAC
 QED
 
+(* transfer gives nothing; send gives its success flag. *)
+Definition value_send_def:
+  value_send revert_on_failure ty = [
+    DefineStmt (AstId 82) ty
+      (TransferOperation revert_on_failure (ConstantAtom (AddressValue 0x5000w))
+         (ConstantAtom (IntegerValue 1)))]
+End
+
+Theorem transfer_unit_send_bool:
+  wf_core_procedure test_env (with_body (value_send T (ProductType []))) ∧
+  wf_core_procedure test_env (with_body (value_send F (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send T (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send F (ProductType [])))
+Proof
+  EVAL_TAC
+QED
+
 Theorem unknown_procedure_rejected:
   ¬wf_core_procedure test_env (with_body [
      DefineStmt (AstId 82) (SingleType u256)
@@ -1367,6 +1384,18 @@ Theorem calldata_slice_locations:
     (SingleType (LocatedT loc BytesT))
     (CalldataSliceOperation (BoundAtom (AstId 1)) (ConstantAtom (IntegerValue 0)) NONE))
     [StorageLoc; MemoryLoc; CalldataLoc] = [F; F; T]
+Proof
+  simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
+QED
+
+(* Both byte sequences slice in calldata; a value type does not. *)
+Theorem calldata_slice_byte_sequences:
+  MAP (λty. wf_core_operation test_env
+    <| bindings := [(AstId 1, SingleType (LocatedT CalldataLoc ty))];
+       targets := []; returns := []; in_loop := F |>
+    (SingleType (LocatedT CalldataLoc ty))
+    (CalldataSliceOperation (BoundAtom (AstId 1)) (ConstantAtom (IntegerValue 0)) NONE))
+    [BytesT; StringT; UintT 256] = [T; T; F]
 Proof
   simp_tac std_ss [listTheory.MAP] >> CONV_TAC cv_eval
 QED

@@ -1344,13 +1344,15 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 builtin_operation v (SOME callee) name args
               end
             else if node_type callee = "MemberAccess" andalso
-                    string_field callee "memberName" = "transfer" andalso
+                    mem (string_field callee "memberName") ["transfer", "send"] andalso
                     not (isSome (optional_field callee "referencedDeclaration")) andalso
                     raw_type_id (field callee "expression") = "t_address_payable" then
               (positional ();
-               require v (length args = 1) "transfer takes one argument";
+               require v (length args = 1) "transfer and send take one argument";
                con "SrcTransfer"
-                 [info v, info callee, expr (field callee "expression"), hd args, type_id v])
+                 [info v, info callee,
+                  mk_bool (string_field callee "memberName" = "transfer"),
+                  expr (field callee "expression"), hd args, type_id v])
             else if abi_decode then
               (positional (); abi_decode_call v callee args)
             else if node_type callee = "Identifier" andalso
@@ -1462,21 +1464,10 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             let val callee = unparenthesized callee in
             (positional ();
              require v (length args = 1) "a conversion takes one argument";
-             if String.isPrefix "t_type$_t_contract$_" (raw_type_id callee) then
-               (* I(a), a conversion to a contract type *)
-               con "SrcTypeConversion" [info v, address_type_name callee, hd args, type_id v]
-             else if String.isPrefix "t_type$_t_enum$_" (raw_type_id callee) then
-               (* E(x), with E named by an identifier or a member access *)
-               con "SrcTypeConversion"
-                 [info v,
-                  con "SrcEnumTypeName"
-                    [info callee, mk_num (int_field callee "referencedDeclaration")],
-                  hd args, type_id v]
-             else
-               (within callee (fn c => expect c "ElementaryTypeNameExpression");
-                con "SrcTypeConversion"
-                  [info v, type_name (field callee "typeName"), hd args,
-                   type_id v]))
+             (* T(x), with T an elementary, array, enum or contract type *)
+             case type_expression callee of
+               SOME target => con "SrcTypeConversion" [info v, target, hd args, type_id v]
+             | NONE => fail (describe callee ^ ": expected a type expression"))
             end
         | "structConstructorCall" =>
             let val s = int_field (unparenthesized callee) "referencedDeclaration" in
@@ -1530,6 +1521,40 @@ and abi_encode v callee args =
       [info v, info callee, form, listSyntax.mk_list (args, expr_ty), type_id v]
   end
 
+(* A type written as an expression: an elementary type, a struct, enum,
+ * contract or user-defined value type name, or an array of one. *)
+and type_expression c =
+  case c of
+    JSON.NULL => NONE
+  | _ =>
+    let val c = unparenthesized c in
+    case node_type c of
+      "ElementaryTypeNameExpression" => SOME (type_name (field c "typeName"))
+    | "IndexAccess" =>
+        Option.map (fn base =>
+            case optional_field c "indexExpression" of
+              NONE => con "SrcDynamicArrayTypeName" [info c, base]
+            | SOME length =>
+                con "SrcArrayTypeName" [info c, base, mk_num (array_dimension c length)])
+          (type_expression (field c "baseExpression"))
+    | _ =>
+      case value_type_expression c of
+        SOME (_, ty) => SOME (type_name (type_at c ty))
+      | NONE =>
+        let val tid = raw_type_id c in
+          if String.isPrefix "t_type$_t_struct$_" tid then
+            SOME (con "SrcStructTypeName"
+                    [info c, mk_num (int_field c "referencedDeclaration"),
+                     mk_str (String.substring (tid, 8, size tid - 10))])
+          else if String.isPrefix "t_type$_t_enum$_" tid then
+            SOME (con "SrcEnumTypeName"
+                    [info c, mk_num (int_field c "referencedDeclaration")])
+          else if String.isPrefix "t_type$_t_contract$_" tid then
+            SOME (address_type_name c)
+          else NONE
+        end
+    end
+
 (* abi.decode(data, (T1, ..., Tk)) of elementary types; the parenthesised
  * types are a tuple expression even for one type. *)
 and abi_decode_call v callee args =
@@ -1542,40 +1567,7 @@ and abi_decode_call v callee args =
           then JSONUtil.arrayMap I (field types "components")
           else [types]
       | _ => fail (describe v ^ ": abi.decode takes data and a list of types")
-    (* A type written as an expression: an elementary type, a struct, enum,
-     * contract or user-defined value type name, or an array of one. *)
-    fun decoded_type c =
-      case c of
-        JSON.NULL => NONE
-      | _ =>
-        let val c = unparenthesized c in
-        case node_type c of
-          "ElementaryTypeNameExpression" => SOME (type_name (field c "typeName"))
-        | "IndexAccess" =>
-            Option.map (fn base =>
-                case optional_field c "indexExpression" of
-                  NONE => con "SrcDynamicArrayTypeName" [info c, base]
-                | SOME length =>
-                    con "SrcArrayTypeName" [info c, base, mk_num (array_dimension c length)])
-              (decoded_type (field c "baseExpression"))
-        | _ =>
-          case value_type_expression c of
-            SOME (_, ty) => SOME (type_name (type_at c ty))
-          | NONE =>
-            let val tid = raw_type_id c in
-              if String.isPrefix "t_type$_t_struct$_" tid then
-                SOME (con "SrcStructTypeName"
-                        [info c, mk_num (int_field c "referencedDeclaration"),
-                         mk_str (String.substring (tid, 8, size tid - 10))])
-              else if String.isPrefix "t_type$_t_enum$_" tid then
-                SOME (con "SrcEnumTypeName"
-                        [info c, mk_num (int_field c "referencedDeclaration")])
-              else if String.isPrefix "t_type$_t_contract$_" tid then
-                SOME (address_type_name c)
-              else NONE
-            end
-        end
-    val types = map decoded_type components
+    val types = map type_expression components
   in
     require v (List.all isSome types)
       "abi.decode of this type is not supported";
