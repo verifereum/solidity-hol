@@ -21,13 +21,37 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/helper_contracts.json"
 ]
 
-val prepared = #prepared (solidityPrepareLib.prepare_artifact
-  {root = "..", path = "../testdata/frontend/expected/partial.json",
-   source = "testdata/frontend/partial.sol"});
+(* Exercise per-function admission with an unsupported expression in
+ * Mid.twice, digest and the fallback. Keep using this fixture when the
+ * language features in it become supported. *)
+val prepared =
+  let
+    val path = "../testdata/frontend/expected/partial.json"
+    val source = "testdata/frontend/partial.sol"
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unit = solidityPrepareLib.import_unit artifact source
+    val abi_encode = prim_mk_const {Thy = "solidityImport", Name = "SrcAbiEncode"}
+    val abi_call = prim_mk_const {Thy = "solidityImport", Name = "AbiCall"}
+    val unsupported = prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"}
+    fun is_encode_call t =
+      case strip_comb t of
+        (ctor, [_, _, form, _, _]) =>
+          aconv ctor abi_encode andalso aconv (#1 (strip_comb form)) abi_call
+      | _ => false
+    fun block e =
+      let val [info, _, _, operands, _] = #2 (strip_comb e) in
+        e |-> list_mk_comb (unsupported,
+          [info, stringSyntax.fromMLstring "fixture expression is unsupported", operands])
+      end
+    val calls = find_terms is_encode_call unit
+  in
+    if length calls = 3 then
+      solidityPrepareLib.prepare_unit (subst (map block calls) unit)
+    else raise Fail "partial fixture: expected three encodeCall expressions"
+  end;
 
-(* add is supported; digest, the fallback and Mid.twice use abi.encodeCall
- * through a computed receiver. Partial.twice reaches Mid.twice by super,
- * so Partial.twice, digestTwice and callsTwice call unsupported functions,
+(* add is supported. Partial.twice reaches Mid.twice by super, so
+ * Partial.twice, digestTwice and callsTwice call unsupported functions,
  * which their reasons name.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its super calls
@@ -62,17 +86,14 @@ fun elaboration_failure r =
   | NONE => false;
 fun elaboration_failure_with tag r =
   elaboration_failure r andalso String.isSubstring tag (valOf r);
-fun computed_receiver_failure r =
-  case r of
-    SOME m => String.isSubstring "abi.encodeCall through a computed receiver is not supported" m
-  | NONE => false;
+val fixture_failure = elaboration_failure_with "fixture expression is unsupported";
 val () =
   if reasons "add" = [NONE] andalso
      reasons "total" = [] andalso
-     List.all computed_receiver_failure (reasons "digest") andalso
+     List.all fixture_failure (reasons "digest") andalso
      length (reasons "digest") = 1 andalso
      length (reasons "") = 2 andalso
-     List.exists computed_receiver_failure (reasons "") andalso
+     List.exists fixture_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
      length (reasons "digestTwice") = 1 andalso

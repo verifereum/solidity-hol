@@ -1602,13 +1602,10 @@ and abi_decode_call v callee args =
        listSyntax.mk_list (map valOf types, type_name_ty), type_id v]
   end
 
-(* abi.encodeCall(f, (a, b)): f's selector, then the arguments, which the
- * elaborator converts to the types of f's parameters, given by their type
- * identifiers. A single argument may stand without parentheses. A function
- * value f is evaluated, before the arguments, for its selector. A declared
- * f's receiver is one the compiler does not evaluate, or a variable other
- * than a constant, whose read has no effect and is left out (a constant's
- * initializer is evaluated, and may fail). *)
+(* abi.encodeCall(f, args) encodes the selector and converts the arguments
+ * to f's parameter types. A single argument may stand without parentheses.
+ * Like .selector, it evaluates the function value or the declared member's
+ * receiver before the arguments, even if the selector is known. *)
 and abi_encode_call v callee =
   let
     val (f, values) =
@@ -1621,15 +1618,20 @@ and abi_encode_call v callee =
       else [values]
     val imported = map expr arguments
     val f = unparenthesized f
-    val (selector, parameters) =
+    val (selector, declared_parameters) =
       if has_dynamic_selector f then
         (con "SrcFunctionMember"
            [fresh_info v, prim_mk_const {Thy = "solidityCore", Name = "FunctionSelector"},
             expr f, mk_str "t_bytes4"],
-         case function_parameter_ids (normalize_type_id (raw_type_id f)) of
-           SOME ids => ids
-         | NONE => fail (describe v ^ ": abi.encodeCall of a function of this type"))
+         NONE)
       else declared_encode_call v f
+    val parameters =
+      case declared_parameters of
+        SOME ids => ids
+      | NONE =>
+          (case function_parameter_ids (normalize_type_id (raw_type_id f)) of
+             SOME ids => ids
+           | NONE => fail (describe v ^ ": abi.encodeCall of a function of this type"))
     val () = require v (length arguments = length parameters)
                "abi.encodeCall takes one argument per parameter"
   in
@@ -1644,20 +1646,7 @@ and abi_encode_call v callee =
 and declared_encode_call v f =
   let
     val () = require v (node_type f = "MemberAccess") "abi.encodeCall of an unnamed function"
-    val receiver = field f "expression"
-    val () =
-      if unevaluated_receiver receiver orelse
-         (node_type receiver = "Identifier" andalso
-          int_field receiver "referencedDeclaration" > 0) then ()
-      else (ignore (expr receiver);
-            fail (describe v ^ ": abi.encodeCall through a computed receiver is not supported"))
-    val () =
-      require v (unevaluated_receiver receiver orelse
-                 (case List.find (fn (i, _) => i = int_field receiver "referencedDeclaration")
-                                 (!selector_declarations) of
-                    SOME (_, rdecl) => not (bool_field rdecl "constant")
-                  | NONE => true))
-        "abi.encodeCall through a constant receiver is not supported"
+    val receiver = Option.map expr (selector_receiver f)
     val d =
       case optional_field f "referencedDeclaration" of
         SOME id =>
@@ -1665,12 +1654,22 @@ and declared_encode_call v f =
              SOME (_, d) => d
            | NONE => fail (describe v ^ ": encodeCall of a function outside the compilation"))
       | NONE => fail (describe v ^ ": unsupported encodeCall function")
-    val () = require v (node_type d = "FunctionDefinition") "abi.encodeCall of a getter is not supported"
+    val parameters =
+      case node_type d of
+        "FunctionDefinition" =>
+          SOME (JSONUtil.arrayMap (normalize_type_id o raw_type_id)
+                  (field (field d "parameters") "parameters"))
+      | "VariableDeclaration" =>
+          (* solc annotates the member with the getter's synthesized signature. *)
+          (require v (is_external_member f andalso
+                      isSome (optional_field d "functionSelector"))
+             "unsupported encodeCall function";
+           NONE)
+      | _ => fail (describe v ^ ": unsupported encodeCall function")
   in
     (con "SrcSelector" [info f, mk_bytes d (string_field d "functionSelector"),
-                        mk_opt expr_ty NONE, mk_str "t_bytes4"],
-     JSONUtil.arrayMap (normalize_type_id o raw_type_id)
-       (field (field d "parameters") "parameters"))
+                        mk_opt expr_ty receiver, mk_str "t_bytes4"],
+     parameters)
   end
 
 (* A callee's call options {value: v, gas: g}, in source order. Their
