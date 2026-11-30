@@ -310,6 +310,22 @@ fun type_at v ty =
                     | ("src", _) => ("src", field v "src")
                     | kv => kv) (object ty))
 
+(* f{gas: g, value: v} has f's function type, its identifier marked with
+ * the options set ("$gas", "$value", "$gasvalue", ...); the options don't
+ * change the value, so the mark is dropped. *)
+fun without_call_options s =
+  if String.isPrefix "t_function_external" s then
+    let
+      val fields = String.fields (fn c => c = #"$") s
+      val mark = List.last fields
+    in
+      if List.exists (fn m => m = mark)
+           ["gas", "value", "salt", "gasvalue", "gassalt", "valuesalt", "gasvaluesalt"]
+      then String.substring (s, 0, size s - size mark)
+      else s
+    end
+  else s
+
 (* A contract or interface type is an address at run time, stored and ABI
  * encoded as one: its type identifier, t_contract$_C_$n in the AST and
  * t_contract(C)n in a storage layout, is read as t_address. An enum's,
@@ -318,6 +334,7 @@ fun type_at v ty =
  * inside array, mapping and tuple identifiers. *)
 fun normalize_type_id s =
   let
+    val s = without_call_options s
     val n = size s
     fun at i p = String.isPrefix p (String.extract (s, i, NONE))
     fun digits i =
@@ -1312,7 +1329,11 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
               external_call v callee args
             else if has_external_function_type (unparenthesized (options_target callee)) then
               (positional ();
-               let val options = call_options false callee in
+               (* (f{value: v})(args) keeps the options on the call *)
+               let
+                 val callee = unparenthesized callee
+                 val options = call_options false callee
+               in
                  con "SrcExternalFunctionCall"
                    [info v, expr (unparenthesized (options_target callee)),
                     listSyntax.mk_list (map #1 options, call_option_ty),

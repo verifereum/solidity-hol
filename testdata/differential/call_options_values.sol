@@ -60,6 +60,18 @@ contract CallOptionsValues {
 
     function k() external payable {}
 
+    function paid() external payable returns (uint256) {
+        return msg.value;
+    }
+
+    // Parentheses around a value with options change nothing: a call
+    // through them still sends the options, and its members read through them.
+    function parenthesized() external payable returns (uint256 sent, address a, bytes4 s) {
+        sent = (this.paid{value: 3})();
+        a = (this.h{gas: 1}).address;
+        s = (this.h{value: 2}).selector;
+    }
+
     function optionReverts(uint256 x) external returns (address) {
         bump(9);
         return this.g{gas: x + 1}.address;
