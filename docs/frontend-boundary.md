@@ -665,9 +665,8 @@ are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
 remaining arguments. A storage-reference return also crosses as its slot word:
 the caller reads it as the reference at that slot, offset zero, in its own
-storage, where the library ran. As for any call, several results that include
-a mapping storage pointer are not admitted; an external or library call gives
-"unsupported call result type". A library call may be caught by `try`, as an
+storage, where the library ran. A storage mapping can be the sole return or a
+component of multiple results. A library call may be caught by `try`, as an
 external call is; the success clause can't bind a storage return, which the
 compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list

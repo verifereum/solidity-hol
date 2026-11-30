@@ -803,14 +803,16 @@ Proof
   EVAL_TAC
 QED
 
-Theorem external_function_abi_checks_the_value:
+Theorem function_values_do_not_need_parameter_layouts:
   abi_type_ok struct_env
     (FunctionT ExternalFn NonpayableMut
       [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
   ¬abi_type_ok struct_env (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)) ∧
-  ¬declared_type_ok struct_env
+  core_binding_type struct_env
     (FunctionT InternalFn NonpayableMut
-      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] [])
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
+  ¬core_binding_type struct_env
+    (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE))
 Proof
   EVAL_TAC
 QED
