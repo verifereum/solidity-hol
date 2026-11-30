@@ -11,10 +11,12 @@ fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
   "../testdata/frontend/expected/pure_core.json",
+  "../testdata/frontend/expected/interface_only.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
   "../testdata/frontend/expected/external_library.json",
   "../testdata/frontend/expected/library_mapping_results.json",
   "../testdata/differential/expected/contract_creation.json",
+  "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
   "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
@@ -88,15 +90,54 @@ QED
 val () = rejects solidityPrepareLib.InvalidCore
   (fn () => ignore (solidityPrepareLib.prepare_unit “invalid_generated_layout”));
 
-(* A unit with no contract is refused as a whole, with that reason. *)
-val () =
-  (ignore (solidityPrepareLib.prepare_unit
-     “pure_core with unit_contracts := []”);
-   raise Fail "preparation unexpectedly accepted input")
+fun rejects_unselected source path expected =
+  (ignore (solidityPrepareLib.prepare_artifact
+     {root = "..", path = path, source = source});
+   raise Fail (source ^ ": preparation unexpectedly accepted unselected input"))
   handle solidityPrepareLib.PreparationError
            (solidityPrepareLib.UnsupportedLowering, msg) =>
-    if String.isSubstring ": no contract" msg then ()
-    else raise Fail ("unit-level reason missing: " ^ msg);
+    if List.exists (String.isSuffix (": " ^ expected))
+         (String.fields (fn c => c = #"\n") msg) then ()
+    else raise Fail (source ^ ": wrong unit-level reason: " ^ msg);
+
+val () = rejects_unselected "testdata/frontend/interface_only.sol"
+  "../testdata/frontend/expected/interface_only.json" "no contract";
+
+val () =
+  let
+    val source = "testdata/differential/contract_selection.sol"
+    val path = "../testdata/differential/expected/contract_selection.json"
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unselected = solidityPrepareLib.import_unit artifact source
+    (* The combined preparation error also gets this reason from the
+     * per-contract failure scan. Check the unit-level guard directly. *)
+    val unit_reasons = rhs (concl (EVAL
+      “LENGTH (^unselected).unit_contracts = 3 ∧
+       elaborate_unit_reason ^unselected =
+         INR (MAP (λc. (c.contract_info.node_id, "more than one contract"))
+                  (^unselected).unit_contracts)”))
+    fun check_target name =
+      let
+        val {unit, program, functions, creation, ...} =
+          #prepared (solidityPrepareLib.prepare_contract_artifact
+            {root = "..", path = path, source = source, contract = SOME name})
+        val names = rhs (concl (EVAL
+          “MAP (λc. c.contract_name) (^unit).unit_contracts”))
+        val expected_names =
+          listSyntax.mk_list ([stringSyntax.fromMLstring name], stringSyntax.string_ty)
+        val has_creation = rhs (concl (EVAL “IS_SOME (^program).creation_procedure”))
+      in
+        if names ~~ expected_names andalso has_creation ~~ boolSyntax.T
+           andalso null creation andalso not (null functions)
+           andalso List.all (fn {reason, ...} => reason = NONE) functions
+        then () else raise Fail (name ^ ": selected contract did not prepare completely")
+      end
+  in
+    if unit_reasons ~~ boolSyntax.T then ()
+    else raise Fail (source ^ ": wrong elaborator reasons for unselected contracts");
+    rejects_unselected source path "more than one contract";
+    List.app check_target ["SelectionStub", "SelectionProxy", "SelectionOther"]
+  end;
 
 (* A function header the source check rejects (here a parameter's scope or
  * type) rejects the unit: only a body is confined to its function. *)
