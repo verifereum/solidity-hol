@@ -1,0 +1,87 @@
+{
+  "name": "encode_call_receivers",
+  "source": "testdata/differential/encode_call_receivers.sol",
+  "contract": "EncodeCallReceivers",
+  "artifact": "testdata/differential/expected/encode_call_receivers.json",
+  "cases": [
+    {
+      "name": "computed_cast",
+      "function": "computed",
+      "args": [
+        "0x000000000000000000000000000000000000abcd"
+      ],
+      "expect": {
+        "return": [
+          "0x771551d40000000000000000000000000000000000000000000000000000000000000001"
+        ]
+      }
+    },
+    {
+      "name": "receiver_before_argument",
+      "function": "ordered",
+      "args": [
+        "0x000000000000000000000000000000000000abcd"
+      ],
+      "expect": {
+        "return": [
+          "0x771551d4000000000000000000000000000000000000000000000000000000000000000c"
+        ]
+      },
+      "final_storage": {
+        "0": 12
+      }
+    },
+    {
+      "name": "checked_constant",
+      "function": "constantReceiver",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x771551d40000000000000000000000000000000000000000000000000000000000000001"
+        ]
+      }
+    },
+    {
+      "name": "constant_panic_before_argument_overflow",
+      "function": "panickingConstant",
+      "args": [
+        255
+      ],
+      "expect": {
+        "revert": "0x4e487b710000000000000000000000000000000000000000000000000000000000000012"
+      }
+    },
+    {
+      "name": "zero_parameter_getter",
+      "function": "getter",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x0c55699c"
+        ]
+      }
+    },
+    {
+      "name": "mapping_key_and_array_index",
+      "function": "indexedGetter",
+      "args": [
+        48879,
+        5
+      ],
+      "expect": {
+        "return": [
+          "0xcbfd53a5000000000000000000000000000000000000000000000000000000000000beef0000000000000000000000000000000000000000000000000000000000000005"
+        ]
+      }
+    },
+    {
+      "name": "dynamic_mapping_key",
+      "expect": {
+        "return": [
+          "0x66beae0d000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000036b65790000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "calldata": "0xd369f1ef000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000036b65790000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}
