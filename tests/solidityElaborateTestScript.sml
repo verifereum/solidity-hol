@@ -1179,3 +1179,80 @@ Theorem modifier_argument_assigning_return_elaborates:
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED
+
+(* A fixed-point value is declared, copied and read, as the compiler does, and
+ * the uses its code generator does not implement fail closed: a store to
+ * storage, a delete or pop there, indexing a mapping by a fixed-point key, and
+ * any conversion to or from one other than the identity. *)
+val ufixed = “FixedPointT F 64 10”;
+val fixed_ctx =
+  “^ctx0 with <| variables := [(1, ^ufixed); (2, UintT 64); (3, FixedPointT F 128 18)];
+                 state := [(5, ^ufixed); (6, ArrayT ^ufixed NONE);
+                           (7, MappingT (FixedPointT F 128 18) (UintT 256))] |>”;
+fun fixed_id id x n = “SrcIdentifier ^(at id) ^(stringSyntax.fromMLstring x)
+                         ^(numSyntax.term_of_int n) "t_ufixed64x10"”;
+fun convert_to name tid e =
+  “SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) ^name NONE) ^e ^tid”;
+
+Theorem fixed_point_conversions_only_identity:
+  ISL (elab_expr ^fixed_ctx 10
+         ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"” (fixed_id 32 "p" 1))) ∧
+  elab_expr ^fixed_ctx 10 ^(convert_to “"uint64"” “"t_uint64"” (fixed_id 32 "p" 1)) =
+    INR [(30, "unsupported type conversion")] ∧
+  elab_expr ^fixed_ctx 10
+    ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"”
+        “SrcIdentifier ^(at 32) "u" 2 "t_uint64"”) =
+    INR [(30, "unsupported type conversion")] ∧
+  elab_expr ^fixed_ctx 10
+    ^(convert_to “"ufixed64x10"” “"t_ufixed64x10"” (one_at 32)) =
+    INR [(30, "unsupported type conversion")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_reads_and_local_writes_admitted:
+  ISL (elab_expr ^fixed_ctx 10 ^(fixed_id 32 "x" 5)) ∧
+  ISL (elab_expr ^fixed_ctx 10
+         (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "p" 1) ^(fixed_id 32 "x" 5)
+            "t_ufixed64x10")) ∧
+  ISL (elab_expr ^fixed_ctx 10
+         (SrcUnaryOperation ^(at 30) SrcDelete T ^(fixed_id 31 "p" 1) "t_tuple$__$"))
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_stores_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE ^(fixed_id 31 "x" 5) ^(fixed_id 32 "p" 1)
+                  "t_ufixed64x10")”
+     [“(32, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcAssignment ^(at 30) NONE
+                  (SrcTupleExpression ^(at 31) [SOME ^(fixed_id 32 "x" 5); SOME ^(fixed_id 33 "p" 1)]
+                     "t_tuple$_t_ufixed64x10_$_t_ufixed64x10_$")
+                  (SrcTupleExpression ^(at 34) [SOME ^(fixed_id 35 "p" 1); SOME ^(fixed_id 36 "x" 5)]
+                     "t_tuple$_t_ufixed64x10_$_t_ufixed64x10_$")
+                  "t_tuple$__$")”
+     [“(31, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcUnaryOperation ^(at 30) SrcDelete T ^(fixed_id 31 "x" 5) "t_tuple$__$")”
+     [“(30, "store of a fixed-point value")”]) ∧
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcFunctionCall ^(at 30) F
+                  (SrcArrayMember ^(at 31) "pop"
+                     (SrcIdentifier ^(at 35) "a" 6 "t_array$_t_ufixed64x10_$dyn_storage")
+                     "t_function") [] [] "t_tuple$__$")”
+     [“(30, "store of a fixed-point value")”])
+Proof
+  EVAL_TAC
+QED
+
+Theorem fixed_point_mapping_key_index_refused:
+  ^(reports “elab_expr ^fixed_ctx 10
+               (SrcIndexAccess ^(at 30)
+                  (SrcIdentifier ^(at 31) "m" 7 "t_mapping$_t_ufixed128x18_$_t_uint256_$")
+                  (SrcIdentifier ^(at 32) "k" 3 "t_ufixed128x18") "t_uint256")”
+     [“(30, "index by a fixed-point key")”])
+Proof
+  EVAL_TAC
+QED

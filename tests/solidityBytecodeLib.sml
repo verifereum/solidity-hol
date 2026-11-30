@@ -493,8 +493,10 @@ fun artifact_immutables artifact source contract =
             SOME d => field d "underlyingType"
           | NONE => v
         val text = string_field (field type_node "typeDescriptions") "typeString"
-        (* an internal function immutable has no ABI word *)
-        val ty = if String.isPrefix "function " text then NONE
+        (* an internal function or fixed-point immutable has no ABI word *)
+        val ty = if String.isPrefix "function " text orelse
+                    String.isPrefix "fixed" text orelse String.isPrefix "ufixed" text
+                 then NONE
                  else if String.isPrefix "contract " text orelse text = "address payable"
                  then SOME (contractABISyntax.parse_abi_type "address")
                  else if String.isPrefix "enum " text then SOME “Uint 8”

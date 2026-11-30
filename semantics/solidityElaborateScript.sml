@@ -444,6 +444,7 @@ Definition plain_assignment_def:
                let (ds, dst) = bind_value n1 dst_ty (ReadOperation ty ref) in
                INL ((cs ++ ds ++ [CopyContentsStmt source_ty dst_ty src dst],
                      dst, dst_ty), n1 + 1))
+        else if is_fixed_point_type ty then INR "store of a fixed-point value"
         else (case coerce n ty a vt of
            INL ((cs, value), n1) =>
              INL ((cs ++ write_destination n1 target value, value, ty), n1 + 1)
@@ -660,6 +661,7 @@ Definition tuple_write_def:
           (case plain_assignment n target a vt of
              INL ((ss, _, _), n1) => INL (ss, n1)
            | INR why => INR [(id, why)])
+        else if is_fixed_point_type ty then INR [(id, "store of a fixed-point value")]
         else
           (case coerce n ty a vt of
              INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
@@ -1488,6 +1490,8 @@ Definition finish_delete_def:
              (located_object_shape StorageLoc ty ∧
               memory_binding_ok ctx.enums ctx.structs (LocatedT StorageLoc ty)) in
     if ¬allowed then INR [(id, "delete of this type or location")] else
+    if is_fixed_point_type ty ∧ (case target of ReferenceDestination _ _ => T | _ => F)
+    then INR [(id, "store of a fixed-point value")] else
     INL ((ss ++ capture_destination n target ++
             [ResetTargetStmt (AstId n) ty],
           ConstantAtom (BoolValue F), ElabTuple []), n + 1)
@@ -2312,6 +2316,8 @@ Definition elab_expr_def:
                         | _ => reject (info.node_id, "unsupported array member call")
                                  (operand_values (elab_arg_values ctx n args)))
                      else if member = "pop" ∧ args = [] ∧ tid = "t_tuple$__$" then
+                       if is_fixed_point_type element
+                       then INR [(info.node_id, "store of a fixed-point value")] else
                        INL ((ss ++ [DefineStmt (AstId n1) (ProductType [])
                                       (ArrayPopOperation ref)],
                              ConstantAtom (BoolValue F), ElabTuple []), n1 + 1)
@@ -2799,6 +2805,11 @@ Definition elab_expr_def:
                            (byte_sequence_type target ∨ vt = ElabType ty)
                        | _ => F)
                   then INR [(info.node_id, "unsupported type conversion")] else
+                  (* the compiler converts a fixed-point value only to itself *)
+                  if (is_fixed_point_type ty ∨
+                      case vt of ElabType src => is_fixed_point_type src | _ => F) ∧
+                     vt ≠ ElabType ty
+                  then INR [(info.node_id, "unsupported type conversion")] else
                   (case (vt, ty, a) of
                      (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]
                    | (ElabRational, _, _) => INR [(expr_id e, "rational number value")]
@@ -3009,6 +3020,7 @@ Definition elab_expr_def:
            case elab_root ctx n root_expr of
            INL ((ss, ref, MappingT key value), n1) =>
              ensure (source_type_matches value tid) (info.node_id, "type annotation mismatch")
+             (ensure (¬is_fixed_point_type key) (info.node_id, "index by a fixed-point key")
              (case elab_expr ctx n1 index of
                 INL ((si, a, vt), n2) =>
                   (case convert_operand n2 (EncodedAs (mapping_key_type key)) a vt of
@@ -3018,7 +3030,7 @@ Definition elab_expr_def:
                                (NavigateOperation value ref (IndexNavigation a'))],
                              BoundAtom (AstId n3), value), n3 + 1)
                    | INR why => INR [(expr_id index, why)])
-              | INR bs => INR bs)
+              | INR bs => INR bs))
          | INL ((ss, ref, ArrayT element _), n1) =>
              ensure (source_type_matches element tid) (info.node_id, "type annotation mismatch")
              (case elab_expr ctx n1 index of

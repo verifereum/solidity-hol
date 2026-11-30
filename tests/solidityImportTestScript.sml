@@ -129,6 +129,31 @@ Proof
   EVAL_TAC
 QED
 
+(* Fixed-point type names, with solc's widths and decimals; "fixed" and
+ * "ufixed" are 128x18, and type identifiers always spell the canonical form. *)
+Theorem fixed_point_type_names:
+  normalize_type_name (SrcElementaryTypeName i "fixed" NONE) =
+    SOME (FixedPointT T 128 18) ∧
+  normalize_type_name (SrcElementaryTypeName i "ufixed" NONE) =
+    SOME (FixedPointT F 128 18) ∧
+  normalize_type_name (SrcElementaryTypeName i "fixed8x0" NONE) =
+    SOME (FixedPointT T 8 0) ∧
+  normalize_type_name (SrcElementaryTypeName i "ufixed256x80" NONE) =
+    SOME (FixedPointT F 256 80) ∧
+  normalize_type_name (SrcElementaryTypeName i "ufixed64x81" NONE) = NONE ∧
+  normalize_type_name (SrcElementaryTypeName i "fixed7x1" NONE) = NONE ∧
+  normalize_type_name (SrcElementaryTypeName i "fixed128" NONE) = NONE ∧
+  decode_type_identifier "t_fixed128x18" = SOME (SrcType (FixedPointT T 128 18)) ∧
+  decode_type_identifier "t_ufixed64x10" = SOME (SrcType (FixedPointT F 64 10)) ∧
+  decode_type_identifier "t_fixed" = NONE ∧
+  decode_type_identifier "t_ufixed" = NONE ∧
+  storage_type_identifier (FixedPointT T 128 18) = "t_fixed128x18" ∧
+  storage_type_identifier (MappingT (FixedPointT F 64 10) (UintT 256)) =
+    "t_mapping$_t_ufixed64x10_$_t_uint256_$"
+Proof
+  EVAL_TAC
+QED
+
 Theorem array_identifier_locations:
   decode_type_identifier "t_tuple$_t_array$_t_enum_37_$dyn_storage_$_t_rational_7_by_1_$" =
     SOME (SrcTupleType [ArrayT (EnumT (AstId 37)) NONE; UintT 256]) ∧

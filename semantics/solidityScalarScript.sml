@@ -329,6 +329,7 @@ End
  * an enum panics with 0x21 when out of range, even in unchecked mode.
  * User-defined value types share their underlying representation, and an
  * external or internal function value keeps its representation under mutability conversion.
+ * A fixed-point value is only ever converted to its own type.
  *)
 Definition convert_scalar_def:
   convert_scalar env dst s =
@@ -352,6 +353,7 @@ Definition convert_scalar_def:
              else ScalarPanic panic_enum_conversion
          | NONE => ScalarInvalid)
     | (UserValueT _, _) => ScalarOk s
+    | (FixedPointT _ _ _, IntegerValue _) => ScalarOk s
     | (BoolT, BoolValue _) => ScalarOk s
     | (FunctionT InternalFn _ _ _, InternalFunctionValue _) => ScalarOk s
     | (FunctionT ExternalFn _ _ _, ExternalFunctionValue _ _) => ScalarOk s
@@ -538,6 +540,8 @@ Theorem scalar_has_type_cases:
   (scalar_has_type env (AddressT p) v ⇔ ∃a. v = AddressValue a) ∧
   (scalar_has_type env (FixedBytesT n) v ⇔
      ∃bs. v = BytesValue bs ∧ LENGTH bs = n) ∧
+  (scalar_has_type env (FixedPointT s n d) v ⇔
+     ∃i. v = IntegerValue i ∧ integer_in_range F n i) ∧
   (scalar_has_type env (EnumT id) v ⇔
      ∃i k. v = IntegerValue i ∧ lookup_enum env id = SOME k ∧
            0 ≤ i ∧ i < &k) ∧

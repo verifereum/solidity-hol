@@ -392,6 +392,7 @@ Definition default_elementary_def:
     | IntT _ => SOME (IntegerValue 0)
     | AddressT _ => SOME (AddressValue 0w)
     | FixedBytesT n => SOME (BytesValue (REPLICATE n 0w))
+    | FixedPointT _ _ _ => SOME (IntegerValue 0)
     | EnumT _ => SOME (IntegerValue 0)
     | FunctionT InternalFn _ _ _ => SOME (InternalFunctionValue (INR 0))
     | FunctionT ExternalFn _ _ _ => SOME (ExternalFunctionValue 0w (REPLICATE 4 0w))
