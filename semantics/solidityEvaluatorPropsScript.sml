@@ -156,7 +156,7 @@ Proof
     IF_CASES_TAC >> simp[] >>
     Cases_on ‘byte_sequence_type dst’ >> simp[] >>
     Cases_on ‘dst’ >> simp[] >> Cases_on ‘src’ >> simp[LET_THM] >>
-    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
     imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
@@ -164,13 +164,15 @@ Proof
   >~ [‘store_storage_elements env _ addr data layout src dst v i n st = _’] >-
    (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
     Cases_on ‘n = 0’ >> simp[] >>
-    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
     imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
     rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
   once_rewrite_tac[solidityABITheory.store_storage_value_def] >> simp[LET_THM] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  qmatch_goalsub_rename_tac ‘is_stored_scalar_type field_ty’ >>
+  Cases_on ‘is_stored_scalar_type field_ty’ >> simp[] >>
+  rpt BasicProvers.CASE_TAC >> gvs[] >>
   rpt strip_tac >> gvs[] >>
   spose_not_then strip_assume_tac >> gvs[] >>
   rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
@@ -192,6 +194,12 @@ Proof
   simp[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   rpt strip_tac >> irule (cj 1 store_storage_value_fuel_stable) >> simp[]
 QED
+
+val unfold_simple_stmt_tac = PURE_ONCE_REWRITE_TAC [simple_stmt_def];
+val reduce_simple_stmt_cases_tac = GEN_REWRITE_TAC
+  (fn rewrite => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV, rewrite]))
+  Rewrite.empty_rewrites
+  [TypeBase.case_def_of “:core_stmt”, TypeBase.case_def_of “:core_operation”];
 
 Theorem simple_stmt_fuel_stable[local]:
   (simple_stmt n env s st gas).completion <> FuelExhausted /\ n <= m ==>
@@ -220,7 +228,9 @@ Proof
     irule copy_to_storage_fuel_stable >> simp[] >> strip_tac >>
     Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’ >>
     gvs[abrupt_result_def]) >>
-  simp[simple_stmt_def, pop_storage_array_fuel_stable, reset_target_fuel_stable]
+  unfold_simple_stmt_tac >>
+  reduce_simple_stmt_cases_tac >>
+  simp[pop_storage_array_fuel_stable, reset_target_fuel_stable]
 QED
 
 Theorem eval_fuel_stable[local]:
