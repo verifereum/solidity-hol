@@ -177,6 +177,7 @@ Definition expr_id_def:
   (expr_id (SrcExternalFunction info _ _ _) = info.node_id) ∧
   (expr_id (SrcFunctionMember info _ _ _) = info.node_id) ∧
   (expr_id (SrcExternalFunctionCall info _ _ _ _) = info.node_id) ∧
+  (expr_id (SrcCallOptions info _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiEncode info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiDecode info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcTransfer info _ _ _ _) = info.node_id) ∧
@@ -561,6 +562,7 @@ Definition expr_assigns_def:
   (expr_assigns (SrcFunctionMember _ _ e _) ⇔ expr_assigns e) ∧
   (expr_assigns (SrcExternalFunctionCall _ f _ operands _) ⇔
     expr_assigns f ∨ exprs_assign operands) ∧
+  (expr_assigns (SrcCallOptions _ f _ values) ⇔ expr_assigns f ∨ exprs_assign values) ∧
   (expr_assigns (SrcSelector _ _ receiver _) ⇔
     case receiver of NONE => F | SOME e => expr_assigns e) ∧
   (expr_assigns (SrcAbiEncode _ _ _ args _) ⇔ exprs_assign args) ∧
@@ -2461,6 +2463,23 @@ Definition elab_expr_def:
          | r => INR ((case r of INR bs => bs
                          | INL _ => [(info.node_id, "unsupported external function callee")]) ++
                      blockers (operand_values (elab_arg_values ctx n operands))))
+    (* f{gas: g, value: v} as a value: f, then the options in source order,
+       which leave the function value as it is *)
+    | SrcCallOptions info f opts values =>
+        (case elab_expr ctx n f of
+           INL ((ss, a, ElabType (FunctionT ExternalFn m params rets)), n1) =>
+             if ¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
+                LENGTH opts = LENGTH values
+             then
+               (case operand_values (elab_arg_values ctx n1 values) of
+                  INL ((oss, _), n2) =>
+                    INL ((ss ++ oss, a, ElabType (FunctionT ExternalFn m params rets)), n2)
+                | INR bs => INR bs)
+             else reject (info.node_id, "unsupported call options")
+                    (operand_values (elab_arg_values ctx n1 values))
+         | r => INR ((case r of INR bs => bs
+                         | INL _ => [(info.node_id, "call options on a non-external function")]) ++
+                     blockers (operand_values (elab_arg_values ctx n values))))
     | SrcCreate info callee opts operands order tid =>
         create_contract F ctx info callee opts operands order tid
           (operand_values (elab_arg_values ctx n operands))

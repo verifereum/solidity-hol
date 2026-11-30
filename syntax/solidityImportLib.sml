@@ -1212,6 +1212,15 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
         con "SrcIndexAccess"
           [info v, base, expr (field v "indexExpression"), type_id v]
       end
+  | "FunctionCallOptions" =>
+      let
+        val f = expr (field v "expression")
+        val options = call_options false v
+      in
+        con "SrcCallOptions"
+          [info v, f, listSyntax.mk_list (map #1 options, call_option_ty),
+           listSyntax.mk_list (map #2 options, expr_ty)]
+      end
   | "IndexRangeAccess" =>
       con "SrcIndexRangeAccess"
         [info v, expr (field v "baseExpression"),
