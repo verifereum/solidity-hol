@@ -1818,9 +1818,8 @@ End
 
 (* Keep higher-order list and option operations outside the expression mutual
  * translation. *)
-(* The value of an expression of rational number type, which the compiler
- * folds: an integer literal, or a placeholder for a fraction, which no value
- * consumer accepts. *)
+(* The compiler's fold gives an integer literal or a compile-time placeholder
+ * for a fraction. Discarding the result needs no runtime conversion. *)
 Definition rational_constant_def:
   rational_constant tid =
     case decode_type_identifier tid of
@@ -2938,8 +2937,7 @@ Definition elab_expr_def:
           let (cs, vs, n2) = tuple_components n1 a 0 tys in
           INL ((ss ++ cs, vs), n2)
       | INL ((ss, a, vt), n1) =>
-          if vt = ElabRational then INR [(expr_id e, "rational number value")]
-          else INL ((ss, [(a, vt)]), n1)
+          INL ((ss, [(a, vt)]), n1)
       | INR bs => INR bs) ∧
   (* The components of a tuple, its holes (which it rejects) left out. *)
   (elab_components ctx n [] = INL (([], []), n)) ∧
@@ -2958,9 +2956,6 @@ Definition elab_expr_def:
     else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
-        if vt = ElabRational then
-          INR ((expr_id e, "rational number value") :: blockers (elab_components ctx n cs))
-        else
         let (copied, n2) =
           if components_assign cs then snapshot n1 a vt else (([], a), n1) in
         let (ss1, a1) = copied in
@@ -3593,11 +3588,15 @@ Definition elab_stmts_def:
       INL ((cs, _), n1) => INL ((cs, ctx), n1)
     | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcExpressionStatement _ e) =
-    case elab_expr ctx n e of
-      INL ((ss, _, vt), n1) =>
-        if vt = ElabRational then INR [(expr_id e, "rational number value")]
-        else INL ((ss, ctx), n1)
-    | INR bs => INR bs) ∧
+    (* Discard a tuple's components without converting them to runtime values. *)
+    if tuple_destination e then
+      (case elab_values ctx n e of
+         INL ((ss, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)
+    else
+      (case elab_expr ctx n e of
+         INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
+       | INR bs => INR bs)) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
     case try_operation ctx n info.node_id call of
       INR bs =>

@@ -97,8 +97,10 @@ Numeric literals retain solc's exact rational type annotation, including the
 scale of `wei`, `gwei`, `ether`, `seconds`, `minutes`, `hours`, `days` and
 `weeks`. Elaboration uses that annotation for decimal, hexadecimal and
 scientific notation and folded integer expressions; it does not round through
-floating point or multiply a unit literal a second time. Fractional literals
-are admitted as operands of supported expressions folded to integers.
+floating point or multiply a unit literal a second time. A fractional
+rational can be an intermediate of an integral fold or can be discarded in
+an expression statement or tuple hole. A runtime value requires a
+conversion, which still rejects fractions.
 Address literals have the distinct `t_address` annotation. The importer
 validates their 40 hexadecimal digits and normalizes their value to decimal;
 elaboration checks the 160-bit bound and produces an address value.
@@ -1055,8 +1057,8 @@ may carry storage pointers such as mappings. Not admitted: a conditional whose
 branches are nested tuples as the source of nested destinations, or under a
 hole; a call or a
 conditional whose several results include a mapping storage pointer (its whole
-tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
-too (an operation that folds to an integer is admitted).
+tuple type must decode). A fractional constant on the right can be discarded
+under a hole, with the rest of its subtree still evaluated in order.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
