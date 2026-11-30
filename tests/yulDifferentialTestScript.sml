@@ -1,7 +1,7 @@
 (* Code-reading builtins observe the current stage's runtime image. *)
 Theory yulDifferentialTest
 Ancestors yulDifferential solidityDifferential
-Libs cv_transLib wordsLib intLib solidityDifferentialLib
+Libs cv_transLib wordsLib intLib solidityBytecodeLib solidityDifferentialLib
 
 Definition boolean_literals_def:
   boolean_literals = [LitBool T; LitBool F]
@@ -22,36 +22,49 @@ Proof
   EVAL_TAC
 QED
 
-(* Exercise offset discovery on artifact bytes, before HOL checks the span. *)
+(* The relocation points into the data region. The same bytes also occur
+ * inside the leading PUSH, before the backend's INVALID separator.
+ *)
 local
-  fun obj fields = JSON.OBJECT fields
-  fun image bytes = obj [("object", JSON.STRING bytes)]
-  fun offset creation runtime =
-    solidityDifferentialLib.deployed_code_offset
-      (obj [("output", obj [("contracts", obj [("s.sol", obj [("C", obj
-        [("evm", obj [("bytecode", image creation),
-                      ("deployedBytecode", image runtime)])])])])])])
-      "s.sol" "C"
-  fun expect_offset creation runtime expected =
-    if offset creation runtime = expected then ()
-    else raise ERR "yulDifferentialTest" "wrong runtime offset"
-  fun expect_rejection creation runtime expected =
-    (ignore (offset creation runtime);
-     raise ERR "yulDifferentialTest" "accepted invalid runtime layout")
-    handle solidityBytecodeLib.CorpusError msg =>
-      if msg = expected then ()
-      else raise ERR "yulDifferentialTest" ("wrong layout rejection: " ^ msg)
+  fun item name fields =
+    JSON.OBJECT (("name", JSON.STRING name) :: fields)
+  val assembly = JSON.OBJECT [(".code", JSON.ARRAY
+    [item "PUSH" [], item "PUSH [$]" [("value", JSON.STRING "00")],
+     item "tag" [], item "JUMPDEST" [], item "ASSIGNIMMUTABLE"
+       [("value", JSON.STRING "9")], item "STOP" []])]
 in
-  val () = expect_offset "ff1122aa" "1122" 1
-  val () = expect_offset "11221122" "1122" 2
-  val () = expect_rejection "ff11aa" "1122"
-    "runtime bytecode is not present in initcode"
-  val () = expect_rejection "1122aa1122ff" "1122"
-    "runtime bytecode has ambiguous locations in initcode"
-  val () = expect_rejection "111111ff" "1111"
-    "runtime bytecode has ambiguous locations in initcode"
-  val () = expect_rejection "f1122f" "1122"
-    "runtime bytecode is not present in initcode"
+  val () =
+    if solidityDifferentialLib.yul_relocations assembly
+         (String.implode (map chr [0x61, 0x11, 0x22, 0x60, 10, 0x5b,
+                                   0x50, 0x50, 0, 0xfe, 0x11, 0x22])) [] =
+       [(0, 10)] then ()
+    else raise ERR "yulDifferentialTest" "wrong relocated child offset"
+end
+
+local
+  fun named name fields = JSON.OBJECT
+    ([("nodeType", JSON.STRING "YulObject"), ("name", JSON.STRING name)] @ fields)
+  val frame = named "parent" [("subObjects", JSON.ARRAY [named "c" []])]
+  val relocation = JSON.OBJECT [("name", JSON.STRING "PUSH [$]"),
+                                ("value", JSON.STRING "00")]
+  val read_offset = “YulBuiltin YDataOffset [YulLit (LitBytes [0x63w])]”
+  val read_size = “YulBuiltin YDataSize [YulLit (LitBytes [0x63w])]”
+  fun layout body hex items =
+    solidityDifferentialLib.yul_layout [("c", "1122")] frame [("c", 0)]
+      (fn () => JSON.OBJECT [(".code", JSON.ARRAY items)]) hex [] body []
+  fun expect_failure expected action =
+    ((ignore (action ()); raise ERR "yulDifferentialTest" "unexpected object span")
+     handle e as solidityBytecodeLib.CorpusError message =>
+       if message = expected then () else raise e)
+in
+  val () =
+    if layout read_offset "6003fe1122" [relocation] = [("c", SOME 3, "1122")] andalso
+       layout read_size "00" [] = [("c", NONE, "1122")] then ()
+    else raise ERR "yulDifferentialTest" "wrong child object layout"
+  val () = expect_failure "ambiguous relocated byte span for Yul object c"
+    (fn () => layout read_offset "60056007fe11221122" [relocation, relocation])
+  val () = expect_failure "no relocated byte span for Yul object c"
+    (fn () => layout read_offset "6003feface" [relocation])
 end
 
 Definition code_reading_case_def:
@@ -71,7 +84,7 @@ Definition code_reading_program_def:
              YulBuiltin YCodeSize []]);
           YulExprStmt (YulBuiltin YReturn
             [YulLit (LitNumber 0w); YulBuiltin YCodeSize []])];
-       runtime_bytes := [0x11w; 0x22w]; runtime_refs := [];
+       runtime_bytes := [0x11w; 0x22w]; runtime_refs := []; runtime_objects := [];
        creation_program := NONE |>
 End
 
@@ -84,6 +97,29 @@ Theorem runtime_reads_its_stage_code:
 Proof
   simp[yul_case_execution_def, yul_case_frame_def, code_reading_case_def,
        input_call_def, case_immutable_values_def] >>
+  CONV_TAC cv_eval
+QED
+
+val child_object_program = “code_reading_program with
+    <| runtime_body :=
+         [YulExprStmt (YulBuiltin YDataCopy
+            [YulLit (LitNumber 0w);
+             YulBuiltin YDataOffset [YulLit (LitBytes [0x63w])];
+             YulBuiltin YDataSize [YulLit (LitBytes [0x63w])]]);
+          YulExprStmt (YulBuiltin YReturn
+            [YulLit (LitNumber 0w); YulLit (LitNumber 2w)])];
+       runtime_bytes := [0xFEw; 0x11w; 0x22w];
+       runtime_objects := [("c", SOME 1, [0x11w; 0x22w])] |>”
+
+Theorem runtime_copies_child_object_span:
+  FST (yul_case_execution [] ^child_object_program u code_reading_case 20) =
+    Returned [0x11w; 0x22w] ∧
+  FST (yul_case_execution []
+    (^child_object_program with runtime_objects := [("c", SOME 0, [0x11w; 0x22w])])
+    u code_reading_case 20) = Diagnostic InvalidCompletion
+Proof
+  simp[yul_case_execution_def, yul_case_frame_def, code_reading_case_def,
+       input_call_def, case_immutable_values_def, code_reading_program_def] >>
   CONV_TAC cv_eval
 QED
 
@@ -112,7 +148,7 @@ Definition creation_copy_program_def:
        creation_bytes := [0xFFw; 0x11w] ++ REPLICATE 32 0w ++ [0x22w];
        deployed_bytes := [0x11w] ++ REPLICATE 32 0w ++ [0x22w];
        deployed_offset := 1;
-       creation_refs := [(3, [1])] |>
+       creation_refs := [(3, [1])]; creation_objects := [] |>
 End
 
 Definition creation_copy_case_def:

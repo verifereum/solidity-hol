@@ -48,9 +48,9 @@ and update the rows the test reports.
 ## Summary
 
 - Solidity node kinds: 23 imported, 34 partial, 1 rejected
-- Yul node kinds: 13 imported, 6 partial, 0 rejected
+- Yul node kinds: 15 imported, 4 partial, 0 rejected
 - attribute values: 85 imported, 15 partial, 7 rejected
-- importer reasons: 184
+- importer reasons: 185
 
 ## Solidity node kinds
 
@@ -128,13 +128,13 @@ and update the rows the test reports.
 | `YulData` | imported | | IR objects only; its payload is not read, so code that refers to a data section fails as an unknown object |
 | `YulExpressionStatement` | imported | | |
 | `YulForLoop` | imported | | |
-| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function the object defines` | |
-| `YulFunctionDefinition` | partial | `unsupported statement YulFunctionDefinition` | below the top level of a code block |
+| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope` | |
+| `YulFunctionDefinition` | imported | | Nested definitions are hoisted after resolving lexical calls |
 | `YulIdentifier` | imported | | |
 | `YulIf` | imported | | |
 | `YulLeave` | imported | | |
 | `YulLiteral` | partial | `invalid boolean literal …`, `unsupported literal kind …`, `not a hex digit: …`, `empty hex literal …`, `not an integer: …`, `literal does not fit 256 bits: …`, `odd number of hex digits: …` | |
-| `YulObject` | partial | `expected exactly one subobject, the runtime object`, `the runtime object's code block is empty`, `duplicate object name`, `expected …` | IR objects only; `expected …` is `expected YulData`, for an object nested in the runtime object, as solc nests the contracts a contract creates |
+| `YulObject` | imported | | The runtime is selected by name. Child code references use the compiled object extents in each frame |
 | `YulSwitch` | partial | `more than one default case` | |
 | `YulTypedName` | imported | | |
 | `YulVariableDeclaration` | imported | | |
@@ -255,6 +255,10 @@ and update the rows the test reports.
 
 Malformed or missing compiler output, the artifact readers, and the parts of the reasons above that the rows leave general:
 
+- `duplicate function name …`
+- `duplicate object name …`
+- `missing runtime object …`
+- `unsupported subobject …`
 - `malformed src`
 - `negative number …`
 - `malformed type identifier …`

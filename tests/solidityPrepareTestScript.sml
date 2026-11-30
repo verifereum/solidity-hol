@@ -159,7 +159,7 @@ val () =
       String.concatWith "; "
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
-(* A library call can return a storage mapping alone or among other results. *)
+(* A library call can return a mapping alone or among several results. *)
 val mapping_results = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
    source = "testdata/frontend/library_mapping_results.sol"});
