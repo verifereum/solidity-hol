@@ -1177,9 +1177,8 @@ Definition callee_failure_def:
     | _ => (id, "unsupported callee")
 End
 
-(* Whether a call's type annotation is the type of its returns. A lone
- * storage return's annotation names the storage pointer, which the type
- * decoder does not read for every type (a mapping), so it is matched. *)
+(* Match the annotated result against the callee's return types. A lone
+ * storage return is matched directly against its declared storage type. *)
 Definition call_type_ok_def:
   call_type_ok rets tid ⇔
     case rets of
@@ -2416,7 +2415,7 @@ Definition elab_expr_def:
                       (case function_signature vt of
                          SOME (gty, ps, rs) =>
                            if order ≠ [] ∨ LENGTH args ≠ LENGTH ps ∨
-                              decode_type_identifier tid ≠ SOME (call_value_type rs)
+                              ¬call_type_ok rs tid
                            then reject (info.node_id, "unsupported call of a function value")
                                   (operand_values (elab_arg_values ctx n args)) else
                            let (gs, g') = bind_value n1 gty (ConvertOperation gty g) in
@@ -2517,7 +2516,7 @@ Definition elab_expr_def:
              if ¬MEM SaltOption opts ∧
                 (MEM ValueOption opts ⇒ m = PayableMut) ∧
                 LENGTH operands = LENGTH opts + LENGTH params ∧
-                decode_type_identifier tid = SOME (call_value_type rets) ∧
+                call_type_ok rets tid ∧
                 EVERY (abi_binding_ok ctx.enums ctx.structs) (params ++ rets)
              then
                external_function_call n1 m params rets ss a opts

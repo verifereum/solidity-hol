@@ -603,12 +603,12 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct or function adds a level to a delimited
- * type identifier. An array dimension, struct id, or function's final
- * delimiter closes that level. *)
+(* An array, struct, mapping or function adds a level to a delimited type
+ * identifier. An array dimension, struct id, or closing delimiter of a
+ * mapping or function closes that level. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
@@ -702,9 +702,9 @@ QED
 (* The components of a tuple identifier from its `$`-separated fields,
  * rejoining an array's or a struct's fields: "_t_array" or "_t_struct"
  * opens one, and the field without a leading "_" (a dimension, or a struct's
- * id and location) closes it. A function type's fields are rejoined
- * likewise: the function kind and mutability open it, "returns" stays
- * inside, and the field "_" (its closing "$" then "_") closes it. *)
+ * id and location) closes it. A mapping or function ends at the field
+ * "_" (its closing "$" then "_"). The "returns" field stays inside
+ * a function component. *)
 Definition tuple_identifier_components_def:
   (tuple_identifier_components (depth : num) acc [] =
     if depth = 0 ∧ acc = "" then SOME [] else NONE) ∧
@@ -726,8 +726,8 @@ Definition component_identifier_def:
     else NONE
 End
 
-Definition function_type_components_def:
-  function_type_components fs =
+Definition type_identifier_components_def:
+  type_identifier_components fs =
     if fs = ["__"] then SOME [] else
     case tuple_identifier_components 0 "" fs of
       SOME (c :: cs) => all_some (MAP component_identifier (c :: cs))
@@ -770,13 +770,20 @@ Definition function_identifier_parts_def:
            (SOME (k, m), SOME (ps, rs)) =>
              (case REVERSE rs of
                 [] :: rev_rs =>
-                  (case (function_type_components ps,
-                         function_type_components (REVERSE rev_rs)) of
+                  (case (type_identifier_components ps,
+                         type_identifier_components (REVERSE rev_rs)) of
                      (SOME params, SOME rets) => SOME (k, m, params, rets)
                    | _ => NONE)
               | _ => NONE)
          | _ => NONE)
     | [] => NONE
+End
+
+(* Mapping identifiers omit a location. In a value position the mapping
+ * can only be a storage reference. Its key and element types stay bare. *)
+Definition identifier_value_type_def:
+  (identifier_value_type (MappingT k v) = LocatedT StorageLoc (MappingT k v)) ∧
+  (identifier_value_type ty = ty)
 End
 
 (* Each recursive step consumes a constructor and decodes its component
@@ -789,9 +796,26 @@ Definition decode_identifier_fuel_def:
       (case function_identifier_parts s of
          SOME (k, m, ps, rs) =>
            (case (decode_identifiers_fuel n ps, decode_identifiers_fuel n rs) of
-              (SOME params, SOME rets) => SOME (FunctionT k m params rets)
+              (SOME params, SOME rets) =>
+                SOME (FunctionT k m (MAP identifier_value_type params)
+                                    (MAP identifier_value_type rets))
             | _ => NONE)
        | NONE => NONE)
+    else if isPREFIX "t_mapping$" s then
+      (case REVERSE (type_identifier_fields (DROP 10 s)) of
+         [] :: fs =>
+           (case type_identifier_components (REVERSE fs) of
+              SOME [k; v] =>
+                (case (decode_identifier_fuel n k, decode_identifier_fuel n v) of
+                   (SOME key, SOME value) =>
+                     let key = case key of
+                         LocatedT MemoryLoc BytesT => BytesT
+                       | LocatedT MemoryLoc StringT => StringT
+                       | _ => key in
+                     SOME (MappingT key value)
+                 | _ => NONE)
+            | _ => NONE)
+       | _ => NONE)
     else if isPREFIX "t_array$_" s then
       let loc =
         if isPREFIX (REVERSE "_storage") (REVERSE s) ∨
@@ -877,16 +901,16 @@ End
  * itself to its destination's type. *)
 Definition tuple_component_def:
   tuple_component p =
-    if 2 ≤ LENGTH p ∧ isPREFIX "_" p ∧ isPREFIX "_" (REVERSE p) then
-      let tid = TAKE (LENGTH p - 2) (DROP 1 p) in
+    case component_identifier p of
+      SOME tid =>
       if isPREFIX "t_stringliteral_" tid then SOME StringT
       else if isPREFIX "t_rational_" tid then
         case decode_rational (DROP 11 tid) of
           SOME (SrcRational i d) =>
             if d = 1 then SOME (if i < 0 then IntT 256 else UintT 256) else NONE
         | _ => NONE
-      else decode_elementary_identifier tid
-    else NONE
+      else OPTION_MAP identifier_value_type (decode_elementary_identifier tid)
+    | NONE => NONE
 End
 
 Definition decode_type_identifier_def:
@@ -959,6 +983,14 @@ Theorem normalize_type_name_valid:
   normalize_type_name tn = SOME ty ⇒ valid_type_shape ty
 Proof
   metis_tac[normalize_type_name_shape]
+QED
+
+Theorem identifier_value_type_valid[local,simp]:
+  valid_type_shape (identifier_value_type ty) ⇔ valid_type_shape ty
+Proof
+  Cases_on ‘ty’ >> simp[identifier_value_type_def, valid_type_shape_def,
+    location_shape_ok_def, is_reference_type_def, outer_location_free_def] >>
+  metis_tac[]
 QED
 
 Theorem tuple_component_valid[local]:
