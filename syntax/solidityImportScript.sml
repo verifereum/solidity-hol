@@ -1628,7 +1628,8 @@ End
 
 (* What a getter returns of a struct member: nothing for a mapping or an
  * array other than a byte sequence, as the compiler's getters skip them, or
- * the member, which must be a value, a byte sequence or a struct.
+ * the member, which must be a value the ABI encodes, a byte sequence or a
+ * struct.
  *)
 Definition getter_member_def:
   getter_member (v : src_variable) =
@@ -1637,7 +1638,7 @@ Definition getter_member_def:
     | SOME (ArrayT _ _) => SOME []
     | SOME (StructT s) => SOME [(SOME v.var_info.node_id, StructT s)]
     | SOME ty =>
-        if is_stored_scalar_type ty ∨ byte_sequence_type ty
+        if abi_scalar_type ty ∨ byte_sequence_type ty
         then SOME [(SOME v.var_info.node_id, ty)] else NONE
     | NONE => NONE
 End
@@ -1654,13 +1655,14 @@ Definition getter_results_def:
                 SOME ms => if FLAT ms = [] then NONE else SOME (FLAT ms)
               | NONE => NONE)
          | NONE => NONE)
-    | _ => if is_stored_scalar_type ty ∨ byte_sequence_type ty then SOME [(NONE, ty)]
+    | _ => if abi_scalar_type ty ∨ byte_sequence_type ty then SOME [(NONE, ty)]
            else NONE
 End
 
 (* The parameter types and the results of the getter of a public state
  * variable of type ty: a key for each mapping and an index for each array
- * along its type, down to a value, a byte sequence or a struct.
+ * along its type, down to a value the ABI encodes, a byte sequence or a
+ * struct; each key needs an ABI type too.
  *)
 Definition getter_shape_def:
   getter_shape structs ty =
