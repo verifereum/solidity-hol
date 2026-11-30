@@ -156,6 +156,7 @@ Ancestors
   solidityDifferentialCorpus_transfers
   solidityDifferentialCorpus_transient_values
   solidityDifferentialCorpus_try_calls
+  solidityDifferentialCorpus_try_function_values
   solidityDifferentialCorpus_try_success
   solidityDifferentialCorpus_tuple_destructuring
   solidityDifferentialCorpus_tuple_literals

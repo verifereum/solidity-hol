@@ -1328,13 +1328,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             else if is_external_member (unparenthesized (options_target callee)) then
               external_call v callee args
             else if has_external_function_type (unparenthesized (options_target callee)) then
-              (positional ();
-               let val options = call_options false callee in
-                 con "SrcExternalFunctionCall"
-                   [info v, expr (unparenthesized (options_target callee)),
-                    listSyntax.mk_list (map #1 options, call_option_ty),
-                    listSyntax.mk_list (map #2 options @ args, expr_ty), type_id v]
-               end)
+              function_value_call v callee args
             else if node_type callee = "FunctionCallOptions" then
               external_call v callee args
             else if isSome (builtin_function callee) then
@@ -1725,10 +1719,7 @@ and external_call v callee args =
     val direct = is_external_member member
     val target = expr (if direct then field member "expression" else member)
     val options = call_options false callee
-    val () = require member direct
-               (if has_external_function_type member andalso bool_field v "tryCall"
-                then "try/catch through an external function value"
-                else "unsupported call options")
+    val () = require member direct "unsupported call options"
   in
     con "SrcExternalCall"
       [info v,
@@ -1741,6 +1732,19 @@ and external_call v callee args =
        listSyntax.mk_list (target :: map #2 options @ args, expr_ty),
        argument_order v (int_field member "referencedDeclaration") 0,
        type_id v]
+  end
+
+(* f{value: v, gas: g}(args), with f a value of an external function type. *)
+and function_value_call v callee args =
+  let
+    val () = require v (null (JSONUtil.arrayMap I (field v "names")))
+               "named arguments are not supported here"
+    val options = call_options false callee
+  in
+    con "SrcExternalFunctionCall"
+      [info v, expr (unparenthesized (options_target callee)),
+       listSyntax.mk_list (map #1 options, call_option_ty),
+       listSyntax.mk_list (map #2 options @ args, expr_ty), type_id v]
   end
 
 (* Library bodies execute as linked bytecode. A bound receiver is argument 0
@@ -1975,6 +1979,9 @@ fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within 
               then creation_call call callee args
               else if is_external_library_call callee
               then library_call call callee args
+              else if not (is_external_member (unparenthesized (options_target callee))) andalso
+                      has_external_function_type (unparenthesized (options_target callee))
+              then function_value_call call callee args
               else external_call call callee args
             end)
           else (NONE, [])

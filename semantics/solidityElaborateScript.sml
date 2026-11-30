@@ -1665,12 +1665,12 @@ Definition external_operand_order_def:
     GENLIST I prefix ++ MAP (λi. prefix + i) order
 End
 
-(* An external call, caught or not, from its elaborated operands r: the
- * target, the call options in source order and the arguments. Value only for
+(* An external call from its elaborated operands r: the target, the call
+ * options in source order and the arguments. Value only for
  * a payable callee, as the compiler requires. Only a library (delegate) call
  * takes or returns storage references. *)
 Definition external_call_def:
-  external_call catching ctx (info : node_info) callee opts operands order tid r =
+  external_call ctx (info : node_info) callee opts operands order tid r =
     let shape =
       (case external_types ctx.structs callee.ext_signature of
          SOME (params, rets) =>
@@ -1694,20 +1694,10 @@ Definition external_call_def:
       (INR b, r) => reject b r
     | (INL _, INR bs) => INR bs
     | (INL (params, rets), INL ((ss, t :: atoms), next)) =>
-        let options = TAKE (LENGTH opts) atoms in
-        let args = DROP (LENGTH opts) atoms in
-        if catching then
-          let value = option_value opts options in
-          let gas = option_atom GasOption opts options in
-          INL ((ss ++ [DefineStmt (AstId next)
-                  (ProductType (MAP SingleType (BoolT :: rets) ++ [RevertDataType]))
-                  (TryExternalCallOperation callee.ext_kind callee.ext_selector
-                     params rets t value gas args)],
-                BoundAtom (AstId next), call_value rets), next + 1)
-        else
-          INL (external_call_value next callee.ext_kind
-                 (ConstantAtom (BytesValue callee.ext_selector))
-                 params rets ss t opts options args)
+        INL (external_call_value next callee.ext_kind
+               (ConstantAtom (BytesValue callee.ext_selector))
+               params rets ss t opts (TAKE (LENGTH opts) atoms)
+               (DROP (LENGTH opts) atoms))
     | _ => INR [(info.node_id, "unsupported external call")]
 End
 
@@ -1727,11 +1717,9 @@ Definition external_function_call_def:
     | INR bs => INR bs
 End
 
-(* Creation shares external-call argument conversion and ABI admission. A
- * caught creation binds its success flag, the new address and the raw revert
- * data, as a caught call does. *)
+(* Creation shares external-call argument conversion and ABI admission. *)
 Definition create_contract_def:
-  create_contract catching ctx (info : node_info) callee opts operands order tid r =
+  create_contract ctx (info : node_info) callee opts operands order tid r =
     let shape =
       case all_some (MAP call_variable_type callee.create_parameters) of
         NONE => NONE
@@ -1760,14 +1748,8 @@ Definition create_contract_def:
                   let salt = option_atom SaltOption opts options in
                   let args = DROP (LENGTH opts) atoms in
                   INL ((ss ++ cs ++
-                        [if catching then
-                           DefineStmt (AstId n1)
-                             (ProductType [SingleType BoolT; SingleType address;
-                                           RevertDataType])
-                             (TryCreateContractOperation code params value salt args)
-                         else
-                           DefineStmt (AstId n1) (SingleType address)
-                             (CreateContractOperation code params value salt args)],
+                        [DefineStmt (AstId n1) (SingleType address)
+                           (CreateContractOperation code params value salt args)],
                         BoundAtom (AstId n1), ElabType address), n1 + 1)
               | INR bs => INR bs)
          | _ => INR [(info.node_id, "argument order")])
@@ -2446,7 +2428,7 @@ Definition elab_expr_def:
                 | INL _ => INR [(expr_id condition, "condition not a bool")]
                 | INR bs => INR bs))
     | SrcExternalCall info callee opts operands order tid =>
-        external_call F ctx info callee opts operands order tid
+        external_call ctx info callee opts operands order tid
           (elab_args ctx n info.node_id (if callee.ext_bound then 2 else 0)
              (external_operand_order opts order)
              (external_operand_targets ctx.structs callee opts) operands)
@@ -2489,7 +2471,7 @@ Definition elab_expr_def:
                          | INL _ => [(info.node_id, "call options on a non-external function")]) ++
                      blockers (operand_values (elab_arg_values ctx n values))))
     | SrcCreate info callee opts operands order tid =>
-        create_contract F ctx info callee opts operands order tid
+        create_contract ctx info callee opts operands order tid
           (operand_values (elab_arg_values ctx n operands))
     (* S(args): the arguments in the call's order, then the struct is
        allocated, and each field converted and written in declaration order *)
@@ -3442,40 +3424,67 @@ Definition elab_assembly_references_def:
     | INR bs => INR (bs ++ blockers (elab_assembly_references ctx n id refs)))
 End
 
-(* The caught operation of a try statement: an external call or a creation.
- * Kept out of elab_stmt, whose termination proof the case split on the
- * call's form would multiply. *)
-Definition try_operation_def:
-  try_operation ctx n id call =
-    case call of
-      SrcExternalCall info callee opts operands order tid =>
-        external_call T ctx info callee opts operands order tid
-          (elab_args ctx n info.node_id (if callee.ext_bound then 2 else 0)
-             (external_operand_order opts order)
-             (external_operand_targets ctx.structs callee opts) operands)
-    | SrcCreate info callee opts operands order tid =>
-        create_contract T ctx info callee opts operands order tid
-          (operand_values (elab_arg_values ctx n operands))
-    | _ => INR [(id, "unsupported try statement")]
-End
-
-(* The results of a caught call: the callee's returns, or a creation's new
- * address. *)
-Definition try_results_def:
-  try_results structs call =
-    case call of
-      SrcExternalCall _ callee _ _ _ _ =>
-        OPTION_MAP SND (external_types structs callee.ext_signature)
-    | SrcCreate _ _ _ _ _ _ => SOME [AddressT NonpayableAddress]
+(* A call operation caught: it binds the success flag, the results and the
+ * raw revert data instead of forwarding a failure. *)
+Definition caught_operation_def:
+  caught_operation op =
+    case op of
+      ExternalCallOperation kind selector params rets target value gas args =>
+        SOME (ProductType (MAP SingleType (BoolT :: rets) ++ [RevertDataType]),
+              TryExternalCallOperation kind selector params rets target value gas
+                args)
+    | CreateContractOperation code params value salt args =>
+        SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
+                           RevertDataType],
+              TryCreateContractOperation code params value salt args)
     | _ => NONE
 End
 
+(* The call r elaborates, caught: its value is defined by its last statement,
+ * whose call operation is caught. *)
+Definition caught_call_def:
+  caught_call id r =
+    case r of
+      INL ((ss, BoundAtom x, vt), n) =>
+        (case REVERSE ss of
+           DefineStmt y _ op :: rest =>
+             (case caught_operation op of
+                SOME (ty, caught) =>
+                  if y = x then
+                    INL ((REVERSE rest ++ [DefineStmt x ty caught], BoundAtom x, vt), n)
+                  else INR [(id, "unsupported try statement")]
+              | NONE => INR [(id, "unsupported try statement")])
+         | _ => INR [(id, "unsupported try statement")])
+    | INL _ => INR [(id, "unsupported try statement")]
+    | INR bs => INR bs
+End
+
+(* The caught operation of a try statement: an external call, through a
+ * declaration or a function value, or a creation, elaborated as it is
+ * outside a try and caught. Kept out of elab_stmt, whose termination proof
+ * the case split on the call's form would multiply. *)
+Definition try_operation_def:
+  try_operation ctx n id call =
+    case call of
+      SrcExternalCall _ _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | SrcExternalFunctionCall _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | SrcCreate _ _ _ _ _ _ => caught_call id (elab_expr ctx n call)
+    | _ => INR [(id, "unsupported try statement")]
+End
+
+(* The results of a call, from the type of its value. *)
+Definition call_types_def:
+  (call_types (ElabType ty) = SOME [ty]) ∧
+  (call_types (ElabTuple tys) = SOME tys) ∧
+  (call_types _ = NONE)
+End
+
 (* A caught call's success flag, results and raw revert data, projected from
- * its result r after its statements ss. All callee returns are decoded even
- * when the success clause binds none of them. *)
+ * its result r, of value type vt, after its statements ss. All callee returns
+ * are decoded even when the success clause binds none of them. *)
 Definition try_call_def:
-  try_call structs n call ok ps body ss r =
-    case (try_results structs call, all_some (MAP (scoped_variable ok) ps)) of
+  try_call n vt ok ps body ss r =
+    case (call_types vt, all_some (MAP (scoped_variable ok) ps)) of
       (SOME rets, SOME locals) =>
         if ¬((ps = [] ∨ rets = MAP SND locals) ∧
              ¬is_declaration body)
@@ -3566,8 +3575,8 @@ Definition elab_stmts_def:
       INR bs =>
         INR (bs ++ blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
              blockers (elab_catches ctx n (ConstantAtom (BytesValue [])) T handlers))
-    | INL ((ss, r, _), n1) =>
-    case try_call ctx.structs n1 call ok.node_id ps body ss r of
+    | INL ((ss, r, vt), n1) =>
+    case try_call n1 vt ok.node_id ps body ss r of
       NONE =>
         INR ((case variables_blockers (MAP SOME ps) of
                 [] => [(info.node_id, "unsupported try statement")]
@@ -5088,7 +5097,9 @@ QED
 val () = cv_auto_trans flag_def;
 val () = cv_auto_trans set_flag_def;
 
-val () = cv_auto_trans try_results_def;
+val () = cv_auto_trans caught_operation_def;
+val () = cv_auto_trans caught_call_def;
+val () = cv_auto_trans call_types_def;
 val () = cv_auto_trans try_call_def;
 val () = cv_auto_trans catch_binding_def;
 val bind_failed_pre_def = cv_auto_trans_pre "bind_failed_pre" bind_failed_def;

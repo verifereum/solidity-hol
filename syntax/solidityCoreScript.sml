@@ -226,7 +226,7 @@ Datatype:
   | SelfDestructOperation core_atom
   (* success flag, scalar returns, RevertDataType; only a failed EVM call
    * is caught. Operand and return-decoding failures still propagate. *)
-  | TryExternalCallOperation external_kind (byte list) (sol_type list)
+  | TryExternalCallOperation external_kind core_atom (sol_type list)
       (sol_type list) core_atom core_atom (core_atom option) (core_atom list)
   | EnvironmentOperation environment_field
 End
