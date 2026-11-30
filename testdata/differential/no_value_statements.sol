@@ -118,7 +118,9 @@ contract NoValueStatements is Base {
 
     function attachedMembers() external returns (uint256) {
         (next().increment);
-        for (; calls < 3; next().increment) {}
+        for (uint256 i; i < 2; next().increment) {
+            ++i;
+        }
         mappingRoot().lookup;
         return calls;
     }
