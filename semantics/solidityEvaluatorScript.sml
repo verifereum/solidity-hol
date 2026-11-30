@@ -1210,10 +1210,11 @@ Definition try_decode_error_def:
     | GenericCatch => INR (InvalidCompletion "generic catch decoder")
 End
 
-(* transfer requests gas only when value is zero: the EVM adds the stipend
- * for nonzero value. Returndata is forwarded on failure and never allocated. *)
+(* transfer and send request gas only when value is zero: the EVM adds the
+ * stipend for nonzero value. Returndata is never allocated. On failure,
+ * transfer forwards it; send keeps the caller's world and binds false. *)
 Definition call_transfer_def:
-  call_transfer x ty target value (st : source_state) gas =
+  call_transfer revert_on_failure x ty target value (st : source_state) gas =
     case (eval_atom st.scopes target, eval_atom st.scopes value) of
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v))) =>
@@ -1227,8 +1228,13 @@ Definition call_transfer_def:
             NONE => abrupt_result (InvalidCompletion "call outside the model") st gas
           | SOME res =>
               if ¬res.call_success then
-                abrupt_result (RevertCompletion res.call_return)
-                  (forward_revert res.call_return st) gas
+                if revert_on_failure then
+                  abrupt_result (RevertCompletion res.call_return)
+                    (forward_revert res.call_return st) gas
+                else
+                  normal_result
+                    (define_binding x ty (ScalarValue (BoolValue F))
+                       (st with return_data := SOME res.call_return)) gas
               else
                 let st' = st with
                   <| world := st.world with <| accounts := res.call_accounts;
@@ -1237,7 +1243,10 @@ Definition call_transfer_def:
                                  original := res.call_original;
                                  to_delete := st.world.to_delete ++ res.call_to_delete |>;
                      return_data := SOME res.call_return |> in
-                normal_result (define_binding x ty (TupleValue []) st') gas)
+                normal_result
+                  (define_binding x ty
+                     (if revert_on_failure then TupleValue []
+                      else ScalarValue (BoolValue T)) st') gas)
     | _ => abrupt_result (InvalidCompletion "bad transfer operands") st gas
 End
 
@@ -1297,9 +1306,10 @@ End
 
 (* The selector an ABI encoding starts with: none, or four bytes. *)
 (* A new memory copy of a calldata or storage object, as
- * CopyToMemoryOperation makes it, with the state it leaves on failure. *)
+ * CopyToMemoryOperation makes it, with the state it leaves on failure. The
+ * fuel bounds the nesting of a storage object copied. *)
 Definition copy_to_memory_def:
-  copy_to_memory env v st =
+  copy_to_memory env fuel v st =
     case v of
       ReferenceValue (CalldataReference data n rty) =>
         (case copy_calldata_array env st.frame.call_data rty data n
@@ -1310,8 +1320,7 @@ Definition copy_to_memory_def:
               | INR c => INR (c, st))
          | INR c => INR (c, st))
     | ReferenceValue (StorageReference PersistentStorage addr slot 0 rty _) =>
-        materialize_storage env (LENGTH env.type_declarations)
-          st.world.accounts addr slot rty st
+        materialize_storage env fuel st.world.accounts addr slot rty st
     | _ => INR (InvalidCompletion "bad object copy", st)
 End
 
@@ -1325,7 +1334,8 @@ Definition signature_selector_def:
     let (p, st1) = memory_load 64 st in
     case (case r of
             MemoryReference _ _ => INL (ReferenceValue r, st1)
-          | _ => copy_to_memory env (ReferenceValue r) st1) of
+          | _ => copy_to_memory env (LENGTH env.type_declarations)
+                   (ReferenceValue r) st1) of
       INR (c, st2) => INR (c, if abi_read_failure c then st2 else st)
     | INL (ReferenceValue (MemoryReference q _), st2) =>
         let (bs, st3) = memory_bytes q st2 in
@@ -1479,7 +1489,7 @@ Definition simple_stmt_def:
     | DefineStmt x ty (CopyToMemoryOperation a) =>
         (case eval_atom st.scopes a of
            SOME v =>
-             (case copy_to_memory env v st of
+             (case copy_to_memory env (n + LENGTH env.type_declarations) v st of
                 INL (v', st') => normal_result (define_binding x ty v' st') gas
               | INR (c, st') => abrupt_result c st' gas)
          | NONE => abrupt_result (InvalidCompletion "bad object copy") st gas)
@@ -1561,8 +1571,8 @@ Definition simple_stmt_def:
                 INL (v, st1) => normal_result (define_binding x ty v st1) gas
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad catch data") st gas)
-    | DefineStmt x ty (TransferOperation target value) =>
-        call_transfer x ty target value st gas
+    | DefineStmt x ty (TransferOperation revert_on_failure target value) =>
+        call_transfer revert_on_failure x ty target value st gas
     | DefineStmt x ty (SelfDestructOperation target) =>
         self_destruct_stmt target st gas
     | DefineStmt x ty (TryExternalCallOperation kind selector params rets target
@@ -1632,7 +1642,7 @@ Definition simple_stmt_def:
                     | _ => NONE) of
                 SOME cty =>
                   (* The source is read as the copy reaches it. *)
-                  (case copy_to_storage env cty src dst
+                  (case copy_to_storage env (n + LENGTH env.type_declarations) cty src dst
                           st.frame.static_context st of
                      (INL _, st1) => normal_result st1 gas
                    | (INR c, st1) => abrupt_result c st1 gas)

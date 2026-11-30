@@ -853,7 +853,8 @@ End
  * recursively. A struct copies its fields the same way, overwriting scalar
  * members, preserving scalar-slot padding and mappings. A byte sequence is
  * copied by copy_byte_contents. The state reached is returned on a failure
- * too. The fuel bounds the struct nesting. *)
+ * too. The fuel bounds the nesting of the data copied, which a recursive
+ * struct leaves unbounded: running out is FuelExhausted. *)
 Definition store_storage_value_def:
   (store_storage_value env (fuel : num) addr slot layout src dst v st =
     if same_storage v addr slot then (INL (), st)
@@ -877,7 +878,7 @@ Definition store_storage_value_def:
                  let accounts1 = if l = NONE then
                                    set_storage_word st1.world.accounts addr slot (n2w length)
                                  else st1.world.accounts in
-                 case shrink_storage_array env (LENGTH env.type_declarations) accounts1 addr
+                 case shrink_storage_array env fuel accounts1 addr
                         data e' old_length length of
                    INR c => (INR c, st1 with world := st1.world with accounts := accounts1)
                  | INL (accounts2, cleared) =>
@@ -890,7 +891,7 @@ Definition store_storage_value_def:
     | (StructT _, StructT s) =>
         (case (lookup_struct env s, lookup_struct_layout env s) of
            (SOME fields, SOME l) =>
-             if fuel = 0 then (INR (InvalidCompletion "struct nesting"), st) else
+             if fuel = 0 then (INR FuelExhausted, st) else
              store_storage_fields env (fuel - 1) addr slot layout l.struct_fields
                fields v 0 st
          | _ => (INR (InvalidCompletion "missing struct layout"), st))
@@ -937,14 +938,15 @@ Termination
 End
 
 (* Copy the source v of type src into the storage reference dst; outside a
- * copy onto itself, a static frame can't write storage. *)
+ * copy onto itself, a static frame can't write storage. The fuel bounds the
+ * nesting of the data copied, which a recursive struct makes unbounded. *)
 Definition copy_to_storage_def:
-  copy_to_storage env src v dst static st =
+  copy_to_storage env fuel src v dst static st =
     case dst of
       StorageReference PersistentStorage addr slot 0 ty layout =>
         if static ∧ ¬same_storage v addr slot then
           (INR (InvalidCompletion "array copy in static frame"), st)
-        else store_storage_value env (LENGTH env.type_declarations) addr slot layout src ty v st
+        else store_storage_value env fuel addr slot layout src ty v st
     | _ => (INR (InvalidCompletion "bad storage array reference"), st)
 End
 
@@ -1543,7 +1545,8 @@ End
  * encodes first it is unsupported, as the compiled encoder has no length
  * check (it runs out of gas, or panics cleaning an element). A failure keeps
  * the state it reached, with the memory written before it. The fuel bounds
- * the struct nesting. *)
+ * the nesting of the data copied, which a recursive struct leaves
+ * unbounded: running out is FuelExhausted. *)
 Definition materialize_storage_def:
   (materialize_storage env (fuel : num) accounts addr slot ty st =
     if byte_sequence_type ty then
@@ -1591,7 +1594,7 @@ Definition materialize_storage_def:
     | StructT s =>
         (case (lookup_struct env s, lookup_struct_layout env s) of
            (SOME fields, SOME layout) =>
-             if fuel = 0 then INR (InvalidCompletion "struct nesting", st) else
+             if fuel = 0 then INR (FuelExhausted, st) else
              (case allocate_memory (32 * LENGTH fields) st of
                 INR c => INR (c, st)
               | INL (p, st1) =>

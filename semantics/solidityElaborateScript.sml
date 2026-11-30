@@ -179,7 +179,7 @@ Definition expr_id_def:
   (expr_id (SrcExternalFunctionCall info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiEncode info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcAbiDecode info _ _ _ _) = info.node_id) ∧
-  (expr_id (SrcTransfer info _ _ _ _) = info.node_id) ∧
+  (expr_id (SrcTransfer info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcLowLevelCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcUnsupportedExpr info _ _) = info.node_id)
 End
@@ -565,7 +565,7 @@ Definition expr_assigns_def:
     case receiver of NONE => F | SOME e => expr_assigns e) ∧
   (expr_assigns (SrcAbiEncode _ _ _ args _) ⇔ exprs_assign args) ∧
   (expr_assigns (SrcAbiDecode _ _ e _ _) ⇔ expr_assigns e) ∧
-  (expr_assigns (SrcTransfer _ _ target value _) ⇔ expr_assigns target ∨ expr_assigns value) ∧
+  (expr_assigns (SrcTransfer _ _ _ target value _) ⇔ expr_assigns target ∨ expr_assigns value) ∧
   (expr_assigns (SrcLowLevelCall _ _ _ _ operands _) ⇔ exprs_assign operands) ∧
   (expr_assigns (SrcSuperCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
   (expr_assigns (SrcBaseCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
@@ -1492,16 +1492,21 @@ Definition finish_delete_def:
 End
 
 Definition finish_transfer_def:
-  finish_transfer (id : num) (value_id : num) ss vs n =
+  finish_transfer revert_on_failure (id : num) (value_id : num) ss vs n =
     case vs of
       [(target, target_type); (value, value_type)] =>
         if target_type ≠ ElabType (AddressT PayableAddress)
         then INR [(id, "transfer operands")] else
         (case coerce n (UintT 256) value value_type of
            INL ((cs, value'), n1) =>
-             INL ((ss ++ cs ++ [DefineStmt (AstId n1) (ProductType [])
-                               (TransferOperation target value')],
-                   BoundAtom (AstId n1), ElabTuple []), n1 + 1)
+             INL ((ss ++ cs ++
+                   [DefineStmt (AstId n1)
+                      (if revert_on_failure then ProductType []
+                       else SingleType BoolT)
+                      (TransferOperation revert_on_failure target value')],
+                   BoundAtom (AstId n1),
+                   if revert_on_failure then ElabTuple []
+                   else ElabType BoolT), n1 + 1)
          | INR why => INR [(value_id, why)])
     | _ => INR [(id, "transfer operands")]
 End
@@ -2702,8 +2707,9 @@ Definition elab_expr_def:
               | INR bs => INR bs)
          | INL _ => INR [(expr_id e, "abi decoding of data not of type bytes")]
          | INR bs => INR bs)
-    | SrcTransfer info _ target value tid =>
-        ensure (tid = "t_tuple$__$") (info.node_id, "type annotation mismatch")
+    | SrcTransfer info _ revert_on_failure target value tid =>
+        ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
+          (info.node_id, "type annotation mismatch")
         (case elab_expr ctx n target of
            INL ((ss, target_atom, target_type), n1) =>
              let (captured, n2) =
@@ -2712,7 +2718,7 @@ Definition elab_expr_def:
              let (saved, target') = captured in
              (case elab_expr ctx n2 value of
                 INL ((vs, value_atom, value_type), n3) =>
-                  finish_transfer info.node_id (expr_id value)
+                  finish_transfer revert_on_failure info.node_id (expr_id value)
                     (ss ++ saved ++ vs)
                     [(target', target_type); (value_atom, value_type)] n3
               | INR bs => INR bs)

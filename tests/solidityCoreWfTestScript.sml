@@ -452,6 +452,23 @@ Proof
   EVAL_TAC
 QED
 
+(* transfer gives nothing; send gives its success flag. *)
+Definition value_send_def:
+  value_send revert_on_failure ty = [
+    DefineStmt (AstId 82) ty
+      (TransferOperation revert_on_failure (ConstantAtom (AddressValue 0x5000w))
+         (ConstantAtom (IntegerValue 1)))]
+End
+
+Theorem transfer_unit_send_bool:
+  wf_core_procedure test_env (with_body (value_send T (ProductType []))) ∧
+  wf_core_procedure test_env (with_body (value_send F (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send T (SingleType BoolT))) ∧
+  ¬wf_core_procedure test_env (with_body (value_send F (ProductType [])))
+Proof
+  EVAL_TAC
+QED
+
 Theorem unknown_procedure_rejected:
   ¬wf_core_procedure test_env (with_body [
      DefineStmt (AstId 82) (SingleType u256)
@@ -794,6 +811,27 @@ QED
 Theorem memory_struct_admitted:
   declared_type_ok struct_env (LocatedT MemoryLoc (StructT (AstId 912))) ∧
   declared_type_ok struct_env (LocatedT CalldataLoc (StructT (AstId 913)))
+Proof
+  EVAL_TAC
+QED
+
+(* A memory struct may reach itself only through a dynamic array: 920 and
+ * 921 reach each other through one, 922 reaches itself through a static
+ * array and 923 and 924 through fields. *)
+Definition recursion_env_def:
+  recursion_env = core_program_environment
+    (test_program with type_declarations := [
+     (AstId 920, StructDeclaration [(AstId 1, ArrayT (StructT (AstId 921)) NONE)]);
+     (AstId 921, StructDeclaration [(AstId 1, StructT (AstId 920))]);
+     (AstId 922, StructDeclaration [(AstId 1, ArrayT (StructT (AstId 922)) (SOME 2))]);
+     (AstId 923, StructDeclaration [(AstId 1, StructT (AstId 924))]);
+     (AstId 924, StructDeclaration [(AstId 1, StructT (AstId 923))])])
+End
+
+Theorem memory_recursion_only_through_dynamic_arrays:
+  declared_type_ok struct_env (LocatedT MemoryLoc (StructT (AstId 913))) ∧
+  EVERY (λid. memory_type_ok recursion_env 5 [] (StructT (AstId id))) [920; 921] ∧
+  EVERY (λid. ¬memory_type_ok recursion_env 5 [] (StructT (AstId id))) [922; 923; 924]
 Proof
   EVAL_TAC
 QED
@@ -1329,8 +1367,8 @@ Theorem memory_enum_arrays_abi_boundary:
     (LocatedT MemoryLoc (ArrayT (EnumT (AstId 900)) NONE)) ∧
   ¬core_binding_type test_env
     (LocatedT MemoryLoc (ArrayT (EnumT (AstId 901)) NONE)) ∧
-  memory_fields_ok test_env 1 [EnumT (AstId 900)] ∧
-  ¬memory_fields_ok test_env 1 [EnumT (AstId 901)] ∧
+  memory_fields_ok test_env 1 [] [EnumT (AstId 900)] ∧
+  ¬memory_fields_ok test_env 1 [] [EnumT (AstId 901)] ∧
   abi_type_ok test_env (LocatedT MemoryLoc (ArrayT (EnumT (AstId 900)) NONE)) ∧
   abi_type_ok test_env
     (LocatedT MemoryLoc (ArrayT (ArrayT (EnumT (AstId 900)) NONE) NONE)) ∧

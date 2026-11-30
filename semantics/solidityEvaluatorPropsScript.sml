@@ -78,14 +78,149 @@ Proof
   simp[]
 QED
 
+(* Copies between storage and memory follow the data, whose nesting a
+ * recursive struct leaves unbounded, so they take the evaluator's fuel. *)
+Theorem materialize_storage_fuel_stable[local]:
+  (∀env fuel accounts addr slot ty st m.
+     (∀st'. materialize_storage env fuel accounts addr slot ty st ≠
+            INR (FuelExhausted, st')) ∧ fuel ≤ m ⇒
+     materialize_storage env m accounts addr slot ty st =
+       materialize_storage env fuel accounts addr slot ty st) ∧
+  (∀env fuel accounts addr data element i n q st m.
+     (∀st'. materialize_storage_elements env fuel accounts addr data element i n q st ≠
+            INR (FuelExhausted, st')) ∧ fuel ≤ m ⇒
+     materialize_storage_elements env m accounts addr data element i n q st =
+       materialize_storage_elements env fuel accounts addr data element i n q st) ∧
+  (∀env fuel accounts addr slot layout fields q st m.
+     (∀st'. materialize_storage_fields env fuel accounts addr slot layout fields q st ≠
+            INR (FuelExhausted, st')) ∧ fuel ≤ m ⇒
+     materialize_storage_fields env m accounts addr slot layout fields q st =
+       materialize_storage_fields env fuel accounts addr slot layout fields q st)
+Proof
+  ho_match_mp_tac solidityABITheory.materialize_storage_ind >> rpt strip_tac >>
+  qpat_x_assum ‘∀st'. _ ≠ INR (FuelExhausted, st')’ mp_tac
+  >~ [‘materialize_storage env _ accounts addr slot ty st = _’] >-
+   (Cases_on ‘byte_sequence_type ty’
+    >- (once_rewrite_tac[solidityABITheory.materialize_storage_def] >> simp[]) >>
+    Cases_on ‘ty’ >>
+    once_rewrite_tac[solidityABITheory.materialize_storage_def] >> simp[LET_THM]
+    >~ [‘ArrayT element l’] >-
+     (Cases_on ‘storage_array_data accounts addr slot (ArrayT element l)’ >>
+      simp[] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+      rpt strip_tac >> gvs[] >>
+      spose_not_then strip_assume_tac >> gvs[] >>
+      rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
+    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt strip_tac >> gvs[] >>
+    spose_not_then strip_assume_tac >> gvs[] >>
+    rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[])
+  >~ [‘materialize_storage_elements env _ accounts addr data element i n q st = _’] >-
+   (once_rewrite_tac[solidityABITheory.materialize_storage_def] >>
+    Cases_on ‘n = 0’ >> simp[] >>
+    Cases_on ‘storage_element_location env data element i’ >> simp[] >>
+    rename1 ‘SOME loc’ >> PairCases_on ‘loc’ >> simp[LET_THM] >>
+    Cases_on ‘is_stored_scalar_type element’ >> simp[] >>
+    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt strip_tac >> gvs[] >>
+    spose_not_then strip_assume_tac >> gvs[] >>
+    rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
+  once_rewrite_tac[solidityABITheory.materialize_storage_def] >> simp[LET_THM] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rpt strip_tac >> gvs[] >>
+  spose_not_then strip_assume_tac >> gvs[] >>
+  rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
+QED
+
+Theorem store_storage_value_fuel_stable[local]:
+  (∀env fuel addr slot layout src dst v st m.
+     FST (store_storage_value env fuel addr slot layout src dst v st) ≠
+       INR FuelExhausted ∧ fuel ≤ m ⇒
+     store_storage_value env m addr slot layout src dst v st =
+       store_storage_value env fuel addr slot layout src dst v st) ∧
+  (∀env fuel addr data layout src dst v i n st m.
+     FST (store_storage_elements env fuel addr data layout src dst v i n st) ≠
+       INR FuelExhausted ∧ fuel ≤ m ⇒
+     store_storage_elements env m addr data layout src dst v i n st =
+       store_storage_elements env fuel addr data layout src dst v i n st) ∧
+  (∀env fuel addr slot layout field_layout fields v j st m.
+     FST (store_storage_fields env fuel addr slot layout field_layout fields v j st) ≠
+       INR FuelExhausted ∧ fuel ≤ m ⇒
+     store_storage_fields env m addr slot layout field_layout fields v j st =
+       store_storage_fields env fuel addr slot layout field_layout fields v j st)
+Proof
+  ho_match_mp_tac solidityABITheory.store_storage_value_ind >> rpt strip_tac >>
+  qpat_x_assum ‘FST _ ≠ INR FuelExhausted’ mp_tac
+  >~ [‘store_storage_value env _ addr slot layout src dst v st = _’] >-
+   (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
+    Cases_on ‘same_storage v addr slot’ >> simp[] >>
+    IF_CASES_TAC >> simp[] >>
+    Cases_on ‘byte_sequence_type dst’ >> simp[] >>
+    Cases_on ‘dst’ >> simp[] >> Cases_on ‘src’ >> simp[LET_THM] >>
+    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt strip_tac >> gvs[] >>
+    spose_not_then strip_assume_tac >> gvs[] >>
+    imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
+    rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[])
+  >~ [‘store_storage_elements env _ addr data layout src dst v i n st = _’] >-
+   (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
+    Cases_on ‘n = 0’ >> simp[] >>
+    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt strip_tac >> gvs[] >>
+    spose_not_then strip_assume_tac >> gvs[] >>
+    imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
+    rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
+  once_rewrite_tac[solidityABITheory.store_storage_value_def] >> simp[LET_THM] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rpt strip_tac >> gvs[] >>
+  spose_not_then strip_assume_tac >> gvs[] >>
+  rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
+QED
+
+Theorem copy_to_memory_fuel_stable[local]:
+  (∀st'. copy_to_memory env n v st ≠ INR (FuelExhausted, st')) ∧ n ≤ m ⇒
+  copy_to_memory env m v st = copy_to_memory env n v st
+Proof
+  simp[copy_to_memory_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rpt strip_tac >> irule (cj 1 materialize_storage_fuel_stable) >> simp[]
+QED
+
+Theorem copy_to_storage_fuel_stable[local]:
+  FST (copy_to_storage env n src v dst static st) ≠ INR FuelExhausted ∧ n ≤ m ⇒
+  copy_to_storage env m src v dst static st =
+  copy_to_storage env n src v dst static st
+Proof
+  simp[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rpt strip_tac >> irule (cj 1 store_storage_value_fuel_stable) >> simp[]
+QED
+
 Theorem simple_stmt_fuel_stable[local]:
   (simple_stmt n env s st gas).completion <> FuelExhausted /\ n <= m ==>
   simple_stmt m env s st gas = simple_stmt n env s st gas
 Proof
-  Cases_on ‘s’
-  >~ [‘DefineStmt x ty op’] >-
-    (Cases_on ‘op’ >> simp[simple_stmt_def, pop_storage_array_fuel_stable]) >>
-  simp[simple_stmt_def, reset_target_fuel_stable]
+  Cases_on ‘s’ >> TRY (rename1 ‘DefineStmt x ty op’ >> Cases_on ‘op’)
+  >~ [‘DefineStmt x ty (CopyToMemoryOperation a)’] >-
+   (simp[simple_stmt_def] >> rpt strip_tac >>
+    Cases_on ‘eval_atom st.scopes a’ >> gvs[] >>
+    rename1 ‘copy_to_memory env (n + _) v st’ >>
+    ‘copy_to_memory env (m + LENGTH env.type_declarations) v st =
+     copy_to_memory env (n + LENGTH env.type_declarations) v st’
+      suffices_by simp[] >>
+    irule copy_to_memory_fuel_stable >> simp[] >> rpt strip_tac >>
+    gvs[abrupt_result_def])
+  >~ [‘CopyContentsStmt sty _ a b’] >-
+   (simp[simple_stmt_def] >> rpt strip_tac >>
+    Cases_on ‘eval_atom st.scopes a’ >> gvs[] >>
+    Cases_on ‘eval_atom st.scopes b’ >> gvs[] >>
+    rename1 ‘eval_atom st.scopes b = SOME w’ >> Cases_on ‘w’ >> gvs[] >>
+    Cases_on ‘sty’ >> gvs[] >> BasicProvers.TOP_CASE_TAC >> gvs[] >>
+    qmatch_goalsub_abbrev_tac ‘copy_to_storage env (m + _) cty src dst sc st’ >>
+    ‘copy_to_storage env (m + LENGTH env.type_declarations) cty src dst sc st =
+     copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’
+      suffices_by simp[] >>
+    irule copy_to_storage_fuel_stable >> simp[] >> strip_tac >>
+    Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’ >>
+    gvs[abrupt_result_def]) >>
+  simp[simple_stmt_def, pop_storage_array_fuel_stable, reset_target_fuel_stable]
 QED
 
 Theorem eval_fuel_stable[local]:

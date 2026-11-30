@@ -121,6 +121,7 @@ Ancestors
   solidityDifferentialCorpus_qualified_events
   solidityDifferentialCorpus_read_failure_guards
   solidityDifferentialCorpus_receive
+  solidityDifferentialCorpus_recursive_memory_structs
   solidityDifferentialCorpus_reference_forms
   solidityDifferentialCorpus_revert_arguments
   solidityDifferentialCorpus_revert_payloads
