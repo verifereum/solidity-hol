@@ -19,7 +19,7 @@ abstract contract FixedPointBase {
 contract CallableTypeShapes is FixedPointBase {
     ufixed64x10 private immutable initialPrice = storedPrice;
     function(ufixed64x10[] memory) internal opaqueCallback;
-    mapping(bytes => uint256[])[2] rows;
+    mapping(bytes => mapping(uint256 => uint256[]))[2] rows;
     uint256 private initialized;
 
     constructor() FixedPointBase(seedPrice()) {
@@ -33,22 +33,25 @@ contract CallableTypeShapes is FixedPointBase {
         return storedPrice;
     }
 
-    function second(mapping(bytes => uint256[])[2] storage data)
-        internal view returns (mapping(bytes => uint256[]) storage)
+    function second(mapping(bytes => mapping(uint256 => uint256[]))[2] storage data)
+        internal
+        view
+        returns (mapping(bytes => mapping(uint256 => uint256[])) storage)
     {
         return data[1];
     }
 
-    function count(mapping(bytes => uint256[]) storage row)
+    function count(mapping(bytes => mapping(uint256 => uint256[])) storage row)
         internal view returns (uint256)
     {
-        return row["key"].length;
+        return row["key"][17].length;
     }
 
     function mappingCallbacks() external view returns (uint256) {
-        function(mapping(bytes => uint256[])[2] storage)
-            internal view returns (mapping(bytes => uint256[]) storage) pick = second;
-        function(mapping(bytes => uint256[]) storage)
+        function(mapping(bytes => mapping(uint256 => uint256[]))[2] storage)
+            internal view returns (mapping(bytes => mapping(uint256 => uint256[])) storage)
+            pick = second;
+        function(mapping(bytes => mapping(uint256 => uint256[])) storage)
             internal view returns (uint256) size = count;
         return size(pick(rows));
     }

@@ -484,6 +484,7 @@ val () =
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
      binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
+     binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
      binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
      binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
      List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes

@@ -32,6 +32,15 @@ contract BindingLayoutLimits {
         return f(new ufixed64x10[](2));
     }
 
+    function fixedResult() internal pure returns (ufixed64x10[] memory) {
+        return new ufixed64x10[](2);
+    }
+
+    function indirectFixedReturn() external pure returns (uint256) {
+        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;
+        return f().length;
+    }
+
     function calldataFunctions() internal pure returns (function() internal[] calldata a) {
         assembly { a.offset := 0 a.length := 0 }
     }

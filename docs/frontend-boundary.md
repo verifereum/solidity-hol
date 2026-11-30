@@ -862,6 +862,12 @@ Admitted: one contract, flattened along its bases, with
   arguments (inheritance specifiers or constructor modifiers), which form one
   creation procedure.
 
+The selected contract's constructor decodes its parameters from the creation
+input using the ABI. Base constructors take internal bindings. The pinned
+compiler's via-IR creation decoder copies constructor arguments into memory
+and cannot decode fixed-point leaves. A base constructor can still take a
+fixed-point scalar from an internal binding.
+
 Event arrays use their existing memory, calldata or storage references until
 serialization, so later argument side effects are visible in the log. Data
 uses standard ABI encoding. Indexed arrays hash concatenated element encodings
