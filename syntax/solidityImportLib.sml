@@ -1318,13 +1318,15 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                 builtin_operation v (SOME callee) name args
               end
             else if node_type callee = "MemberAccess" andalso
-                    string_field callee "memberName" = "transfer" andalso
+                    mem (string_field callee "memberName") ["transfer", "send"] andalso
                     not (isSome (optional_field callee "referencedDeclaration")) andalso
                     raw_type_id (field callee "expression") = "t_address_payable" then
               (positional ();
-               require v (length args = 1) "transfer takes one argument";
+               require v (length args = 1) "transfer and send take one argument";
                con "SrcTransfer"
-                 [info v, info callee, expr (field callee "expression"), hd args, type_id v])
+                 [info v, info callee,
+                  mk_bool (string_field callee "memberName" = "transfer"),
+                  expr (field callee "expression"), hd args, type_id v])
             else if abi_decode then
               (positional (); abi_decode_call v callee args)
             else if node_type callee = "Identifier" andalso

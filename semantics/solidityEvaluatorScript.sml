@@ -1210,10 +1210,11 @@ Definition try_decode_error_def:
     | GenericCatch => INR (InvalidCompletion "generic catch decoder")
 End
 
-(* transfer requests gas only when value is zero: the EVM adds the stipend
- * for nonzero value. Returndata is forwarded on failure and never allocated. *)
+(* transfer and send request gas only when value is zero: the EVM adds the
+ * stipend for nonzero value. Returndata is never allocated. On failure,
+ * transfer forwards it; send keeps the caller's world and binds false. *)
 Definition call_transfer_def:
-  call_transfer x ty target value (st : source_state) gas =
+  call_transfer revert_on_failure x ty target value (st : source_state) gas =
     case (eval_atom st.scopes target, eval_atom st.scopes value) of
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v))) =>
@@ -1227,8 +1228,13 @@ Definition call_transfer_def:
             NONE => abrupt_result (InvalidCompletion "call outside the model") st gas
           | SOME res =>
               if ¬res.call_success then
-                abrupt_result (RevertCompletion res.call_return)
-                  (forward_revert res.call_return st) gas
+                if revert_on_failure then
+                  abrupt_result (RevertCompletion res.call_return)
+                    (forward_revert res.call_return st) gas
+                else
+                  normal_result
+                    (define_binding x ty (ScalarValue (BoolValue F))
+                       (st with return_data := SOME res.call_return)) gas
               else
                 let st' = st with
                   <| world := st.world with <| accounts := res.call_accounts;
@@ -1237,7 +1243,10 @@ Definition call_transfer_def:
                                  original := res.call_original;
                                  to_delete := st.world.to_delete ++ res.call_to_delete |>;
                      return_data := SOME res.call_return |> in
-                normal_result (define_binding x ty (TupleValue []) st') gas)
+                normal_result
+                  (define_binding x ty
+                     (if revert_on_failure then TupleValue []
+                      else ScalarValue (BoolValue T)) st') gas)
     | _ => abrupt_result (InvalidCompletion "bad transfer operands") st gas
 End
 
@@ -1562,8 +1571,8 @@ Definition simple_stmt_def:
                 INL (v, st1) => normal_result (define_binding x ty v st1) gas
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad catch data") st gas)
-    | DefineStmt x ty (TransferOperation target value) =>
-        call_transfer x ty target value st gas
+    | DefineStmt x ty (TransferOperation revert_on_failure target value) =>
+        call_transfer revert_on_failure x ty target value st gas
     | DefineStmt x ty (SelfDestructOperation target) =>
         self_destruct_stmt target st gas
     | DefineStmt x ty (TryExternalCallOperation kind selector params rets target
