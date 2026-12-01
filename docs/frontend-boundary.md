@@ -145,10 +145,12 @@ Elaboration checks a node's type annotation in one of two ways.
   `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
   `decode_type_identifier` accepts each: byte sequences and structs by name
   and location suffix, arrays by their location suffix and decoded base type,
-  tuples component by component, and the two literal forms as literal types.
-  There `type annotation mismatch` means the importer has no source type for
-  the compiler's identifier, which is a missing type form, not a typing
-  disagreement.
+  and the two literal forms as literal types. A tuple decodes component by
+  component, but only where each component is a decodable type, a string
+  literal or an integer literal: a fractional literal component
+  (`t_rational_3_by_2`) doesn't decode. There `type annotation mismatch` means
+  the importer has no source type for the compiler's identifier, which is a
+  missing type form, not a typing disagreement.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.
