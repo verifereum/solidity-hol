@@ -76,6 +76,7 @@ Ancestors
   solidityDifferentialCorpus_enums
   solidityDifferentialCorpus_environment_code
   solidityDifferentialCorpus_errors
+  solidityDifferentialCorpus_event_scopes
   solidityDifferentialCorpus_expression_members
   solidityDifferentialCorpus_external
   solidityDifferentialCorpus_external_function_values

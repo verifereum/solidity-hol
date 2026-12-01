@@ -182,6 +182,32 @@ are declaration names with no runtime evaluation; event arguments retain their
 written order, including named arguments. Log encoding and transaction rollback
 use the ordinary event semantics.
 
+The elaborator still rejects an emit whose event is not in the contract's
+event table with `unknown event`, but no source the pinned compiler accepts
+reaches that rejection:
+
+- solc declares events only at file level or in a contract, interface or
+  library body, and the emit's event name carries the declaration's
+  `referencedDeclaration`, which the importer keeps as the emitted event.
+- The importer's event table holds every event of the contract's bases and
+  every event of the compilation that the reachable base members (functions
+  no other overrides, closed under super and static calls; the modifiers they
+  invoke; initializers and base arguments) or the reached library and free
+  members refer to. One context carries that table into runtime functions,
+  library functions and creation.
+- Elaboration reaches only those bodies: it elaborates the functions no
+  other overrides, closed under the same static calls. solc rejects overriding
+  an implemented function with an unimplemented one
+  (`OverrideChecker::checkOverride`), so the importer, which also sees
+  bodyless declarations, counts no live implementation as overridden.
+- An event the importer cannot represent rejects the unit at import.
+
+The `qualified_events` and `event_scopes` differential suites cover these
+paths: creation through base constructor modifiers, base arguments in the
+constructor and in the inheritance list, and initializers, super chains across a diamond, static calls in modifiers and as
+function values, library chains and library modifiers, free and globally
+attached functions, and overloaded file-level and interface events.
+
 Inline assembly writes a scalar local back only if decoding its word and
 encoding the resulting value reproduces that exact word. Non-canonical
 `uintN`, `intN`, `bool`, address and `bytesN` words fail closed with
