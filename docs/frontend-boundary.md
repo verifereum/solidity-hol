@@ -119,19 +119,36 @@ The AST already supplies useful analyzed annotations:
 
 Elaboration checks a node's type annotation in one of two ways.
 
-- Most checks compare the annotation with a type (`source_type_matches`, and
-  `annotation_matches` on a stored scalar). That type is either the result
-  type the compiler fixes for the node (`delete`, `push(x)`, `transfer` and
-  `send`, the built-in functions, `abi.encode*`, environment members and
-  `type(T)` members), or the one the compiler's rule gives from the operands
-  that elaborated. It never comes from an operand that failed. `ensure` can
-  run the check beside a failed operand and keep both reasons. An index
-  access does this: it compares its annotation with its base's element type,
-  whatever happens to the index.
-- `annotation_matches` on a reference, tuple or function value only checks
-  that the identifier decodes. There `type annotation mismatch` means the
-  importer has no source type for the compiler's identifier, which is a
-  missing type form, not a typing disagreement.
+- Most checks compare the annotation with a type (`source_type_matches`, or
+  `annotation_matches` on a stored scalar or storage reference):
+  - a stored scalar, function values included, with its own type, so a
+    `t_function_internal...` or `t_function_external...` annotation must
+    decode to the value's function type;
+  - a storage reference other than `bytes` or `string` with either the
+    storage pointer (`..._storage_ptr`) or the storage it refers to
+    (`..._storage`), since the compiler annotates storage expressions both
+    ways;
+  - otherwise the result type the compiler fixes for the node (`delete`,
+    `push(x)`, `transfer` and `send`, the built-in functions, `abi.encode*`,
+    environment members and `type(T)` members), or the one the compiler's
+    rule gives from the operands that elaborated.
+
+  The type never comes from an operand that failed. `ensure` can run the
+  check beside a failed operand and keep both reasons. An index access does
+  this: it compares its annotation with its base's element type, whatever
+  happens to the index.
+- On memory and calldata references, storage `bytes` and `string`, tuples and
+  literals, `annotation_matches` only checks that the identifier decodes. The
+  compiler annotates these as `t_bytes_memory_ptr`, `t_string_calldata_ptr`,
+  `t_bytes_storage` and the like, `t_array$..._memory_ptr` or
+  `..._calldata_ptr`, `t_struct$_..._memory_ptr` or `..._calldata_ptr`,
+  `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
+  `decode_type_identifier` accepts each: byte sequences and structs by name
+  and location suffix, arrays by their location suffix and decoded base type,
+  tuples component by component, and the two literal forms as literal types.
+  There `type annotation mismatch` means the importer has no source type for
+  the compiler's identifier, which is a missing type form, not a typing
+  disagreement.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.
