@@ -1020,10 +1020,38 @@ forms continue to fail closed.
 Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
-Slices support `bytes` and dynamic calldata arrays with statically encoded
-elements, including fixed-size arrays. Slicing again adds to the existing
-offset, using each element's ABI stride. The importer normalizes solc's slice
-identifier suffix to the existing calldata-reference type.
+Slices support `bytes`, `string` and dynamic calldata arrays with statically
+encoded elements, including fixed-size arrays and structs. Slicing again adds
+to the existing offset, using each element's ABI stride. The importer
+normalizes solc's slice identifier suffix to the existing calldata-reference
+type.
+
+The elaborator still rejects any other slice with `unsupported calldata slice
+type`, but no source the pinned compiler accepts reaches that rejection:
+
+- solc's `TypeChecker::visit(IndexRangeAccess)` accepts only a dynamically
+  sized calldata array or a slice of one, whose base type is not dynamically
+  encoded, and annotates the result as a slice of that array type. The
+  sliced expression's own elaboration checks its annotation, so it arrives as
+  a calldata `bytes`, `string` or `T[]` reference, with `T` statically
+  encoded.
+- The slice's annotation is the base's array type with the
+  `_calldata_ptr_slice` suffix, which the importer's type normalization maps
+  to `_calldata_ptr`. A slice of a slice and a slice of a `bytes(s)`
+  conversion have such annotations too, so the annotation check holds.
+- `static_object_type` agrees with solc's `isDynamicallyEncoded` on calldata
+  types: fixed-size arrays and structs are static when their components are,
+  dynamic arrays, `bytes` and `string` are dynamic, and every other leaf is
+  static. Its fuel, the number of declarations, bounds the nesting of static
+  structs, because solc rejects a struct cycle that does not pass through a
+  dynamic array (`DeclarationTypeChecker::visit(StructDefinition)`), and a
+  path through one is dynamic anyway.
+- When the contract's struct declarations do not elaborate, the whole
+  contract is rejected with those declarations' reasons before any slice
+  decides admission.
+
+The `calldata_slices` and `calldata_slice_elements` differential suites cover
+these forms.
 
 `bytesN(data)` reads the first N bytes of a dynamic `bytes` reference in
 memory, calldata or storage, right-padding shorter inputs with zeros. It

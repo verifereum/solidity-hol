@@ -66,6 +66,22 @@ contract CalldataSliceElements {
         return x[1][s:][0];
     }
 
+    function conditionalBase(bool c, uint8[2][] calldata x, uint8[2][] calldata y, uint256 s) external pure returns (uint8) {
+        return (c ? x : y)[s:][0][1];
+    }
+
+    function _same(Pair[] calldata x) internal pure returns (Pair[] calldata) {
+        return x;
+    }
+
+    function calledBase(Pair[] calldata x, uint256 s) external pure returns (address) {
+        return _same(x)[s:][0].c;
+    }
+
+    function convertedBase(string calldata t, uint256 s) external pure returns (bytes memory, bytes1) {
+        return (bytes(t)[s:], bytes(t)[s:][0]);
+    }
+
     function _last(Pair[] calldata x) internal pure returns (address) {
         return x[x.length - 1].c;
     }
