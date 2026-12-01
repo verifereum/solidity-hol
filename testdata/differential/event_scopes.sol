@@ -8,6 +8,8 @@ type Amount is uint256;
 
 event Constructed(uint256 seed);
 event ArgumentEvaluated(uint256 value);
+event ListedArgument(uint256 value);
+event SeededWith(uint256 seed);
 event Initialized(uint256 value);
 event RootF();
 event LeftF();
@@ -108,6 +110,18 @@ abstract contract Root {
     }
 }
 
+abstract contract Seeded {
+    constructor(uint256 s) {
+        emit SeededWith(s);
+    }
+
+    // Overridden below: reached only through the inheritance list's argument.
+    function listed() internal virtual returns (uint256) {
+        emit ListedArgument(3);
+        return 3;
+    }
+}
+
 abstract contract Left is Root {
     function f() public virtual override {
         emit LeftF();
@@ -132,7 +146,7 @@ abstract contract Right is Root {
     }
 }
 
-contract EventScopes is Left, Right {
+contract EventScopes is Left, Right, Seeded(Seeded.listed()) {
     uint256 public seeded = Root.init();
 
     constructor() Root(Root.arg()) {
@@ -144,6 +158,10 @@ contract EventScopes is Left, Right {
     }
 
     function init() internal pure override returns (uint256) {
+        return 0;
+    }
+
+    function listed() internal pure override returns (uint256) {
         return 0;
     }
 

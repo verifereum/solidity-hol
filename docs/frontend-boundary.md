@@ -203,8 +203,8 @@ reaches that rejection:
 - An event the importer cannot represent rejects the unit at import.
 
 The `qualified_events` and `event_scopes` differential suites cover these
-paths: creation through base constructor modifiers, base arguments and
-initializers, super chains across a diamond, static calls in modifiers and as
+paths: creation through base constructor modifiers, base arguments in the
+constructor and in the inheritance list, and initializers, super chains across a diamond, static calls in modifiers and as
 function values, library chains and library modifiers, free and globally
 attached functions, and overloaded file-level and interface events.
 
