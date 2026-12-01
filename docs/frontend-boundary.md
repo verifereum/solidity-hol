@@ -1100,7 +1100,7 @@ annotations, at the node whose type it computes:
 - declaration statements are statements of a block or a `for` initializer,
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
-  list; `break` and `continue` occur in loop bodies; conditions are boolean;
+  list; `break` and `continue` occur in loop bodies; conditions are boolean.
   Modifier arguments see the function's parameters and return
   variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
