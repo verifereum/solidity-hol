@@ -191,6 +191,42 @@
       }
     },
     {
+      "name": "external_library_receiver",
+      "function": "externalLibraryReceiver",
+      "args": [
+        5
+      ],
+      "expect": {
+        "return": [
+          2,
+          5,
+          6
+        ]
+      },
+      "final_storage": {
+        "0": 2,
+        "18569430475105882587588266137607568536673111973893317399460219858819262702947": 5,
+        "18569430475105882587588266137607568536673111973893317399460219858819262702948": 6
+      }
+    },
+    {
+      "name": "bytes_call_receiver",
+      "function": "bytesCallReceiver",
+      "args": [
+        "0x41"
+      ],
+      "expect": {
+        "return": [
+          2,
+          "0x41",
+          "0x07"
+        ]
+      },
+      "final_storage": {
+        "5": 29412703087365763934573153494867364532980124431288428795850378432918241411076
+      }
+    },
+    {
       "name": "returned_pointer_receiver",
       "function": "returnedPointer",
       "args": [],

@@ -6,18 +6,23 @@ library ArrayMemberLib {
         return p;
     }
 
+    function aliasOf(uint256[] storage p) public pure returns (uint256[] storage) {
+        return p;
+    }
+
     function pushTwice(uint256[] storage p, uint256 x) internal {
         p.push(x);
         p.push() = x + 1;
     }
 }
 
-// push and pop through every storage receiver the compiler accepts:
+// push and pop through the storage receiver forms the compiler accepts:
 // parenthesized receivers and parenthesized pushed elements as locations,
-// conditionals, internal calls, function values, attached library calls,
-// returned storage pointers, byte views of strings, mappings, assembly-set
-// pointers, empty named-argument lists, tuple destinations, and pushed
-// elements of struct, nested, fixed-array, user-defined and enum types.
+// conditionals, internal calls returning arrays and bytes, function values,
+// attached internal and external library calls, returned storage pointers,
+// byte views of strings, mappings, assembly-set pointers, empty
+// named-argument lists, tuple destinations, and pushed elements of struct,
+// nested, fixed-array, user-defined and enum types.
 contract ArrayMemberReceivers {
     using ArrayMemberLib for uint256[];
 
@@ -48,6 +53,10 @@ contract ArrayMemberReceivers {
 
     function textRef() internal view returns (string storage) {
         return text;
+    }
+
+    function dataRef() internal view returns (bytes storage) {
+        return data;
     }
 
     function lastNested() internal returns (uint256[] storage r) {
@@ -115,6 +124,22 @@ contract ArrayMemberReceivers {
         a.self().pushTwice(v + 2);
         a.self().pop();
         return (a.length, a[1], a[2]);
+    }
+
+    function externalLibraryReceiver(uint256 v) external returns (uint256, uint256, uint256) {
+        a.aliasOf().push(v);
+        (a.aliasOf()).push() = v + 1;
+        ArrayMemberLib.aliasOf(a).push() = v + 2;
+        a.aliasOf().pop();
+        return (a.length, a[0], a[1]);
+    }
+
+    function bytesCallReceiver(bytes1 v) external returns (uint256, bytes1, bytes1) {
+        dataRef().push(v);
+        (dataRef()).push() = 0x07;
+        dataRef().push() = 0x08;
+        dataRef().pop();
+        return (data.length, data[0], data[1]);
     }
 
     function returnedPointer() external returns (uint256, uint256) {
