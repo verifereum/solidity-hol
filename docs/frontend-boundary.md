@@ -117,20 +117,29 @@ The AST already supplies useful analyzed annotations:
   `lValueRequested`; and
 - calls record positional arguments, optional argument names, and `tryCall`.
 
-Elaboration compares a node's type annotation with a type that the
-compiler's typing rule for that node gives from the operands that have
-elaborated, or with the fixed result type the compiler gives the node
-(`delete`, `push(x)`, `transfer` and `send`, the built-in functions,
-`abi.encode*`, environment members and `type(T)` members). Some sites check
-it beside an operand that failed (`ensure` keeps both reasons), and there the
-compared type never depends on the failed operand: an index access compares
-its annotation with its base's element type, whatever happens to the index.
-Each operand checks its own annotation, so a compiled source reaches no
-`type annotation mismatch`, and a failing operand reports its own reasons.
-The compiler gives `.length` only to arrays and `bytes` in any location
-(not `string`) and to fixed-size byte arrays. A receiver of such a type either elaborates to
-a value of that type, which `.length` reads (storage arrays as located
-references), or fails and reports its own reasons.
+Elaboration checks a node's type annotation in one of two ways.
+
+- Most checks compare the annotation with a type (`source_type_matches`, and
+  `annotation_matches` on a stored scalar). That type is either the result
+  type the compiler fixes for the node (`delete`, `push(x)`, `transfer` and
+  `send`, the built-in functions, `abi.encode*`, environment members and
+  `type(T)` members), or the one the compiler's rule gives from the operands
+  that elaborated. It never comes from an operand that failed. `ensure` can
+  run the check beside a failed operand and keep both reasons. An index
+  access does this: it compares its annotation with its base's element type,
+  whatever happens to the index.
+- `annotation_matches` on a reference, tuple or function value only checks
+  that the identifier decodes. There `type annotation mismatch` means the
+  importer has no source type for the compiler's identifier, which is a
+  missing type form, not a typing disagreement.
+
+The coverage census of the compiler's semantic, syntax and SMT-checker tests
+reports no `type annotation mismatch`.
+
+The compiler gives `.length` only to arrays and `bytes` in any location (not
+`string`) and to fixed-size byte arrays. A receiver of such a type either
+elaborates to a value of that type, which `.length` reads (storage arrays as
+located references), or fails and reports its own reasons.
 
 Not every builtin member operation has a declaration ID. In the corpus,
 array `push` and `pop` are member accesses with no `referencedDeclaration` and
