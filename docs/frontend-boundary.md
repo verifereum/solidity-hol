@@ -384,12 +384,15 @@ struct with no member to return has no getter here, and neither has a mapping
 whose key is neither an elementary value type, an enum nor bytes/string.
 
 The elaborator still rejects a getter it cannot lower with `unsupported
-getter`, but no contract the pinned compiler generates code for reaches that
-rejection:
+getter`, but no contract that has bytecode and passes the source check is
+rejected that way:
 
-- The source check already requires a getter shape for every getter and a
-  lowered type for every struct member, so the shape exists and the type
-  declarations lower.
+- The source check requires a getter shape for every getter and a lowered
+  type for every struct member, so the shape exists and the type
+  declarations lower. A shape needs every mapping key to be an ABI scalar or
+  a byte sequence: solc's keys are value types, contracts, enums,
+  user-defined value types, `bytes` and `string`, which lower to those, and
+  code generation stops on a fixed-point key.
 - solc builds a getter's type (`FunctionType(VariableDeclaration)`) as the
   getter shape does, and its type checker requires every result to have an
   interface type. That rejects member structs that are recursive or hold
@@ -401,12 +404,14 @@ rejection:
   member struct from storage to memory at the same type, which is always an
   admitted copy.
 
-An abstract contract with a fixed-point getter compiles, since solc generates
-no code for it, and its rejection diagnostics list `unsupported getter`
-beside the source check's `getter type`; the importer has already rejected the
-contract for having no bytecode. Suite `getter_shapes` pins getters over
-user-defined value types, contract types, external function types and nested
-structs declared in libraries, interfaces and at file level.
+The rejection diagnostics of a unit the importer or the source check already
+rejected can still list `unsupported getter`, since they elaborate it anyway.
+The one compiler-accepted case is an abstract contract with a fixed-point
+getter result or key: solc generates no code for it, the importer rejects it
+for having no bytecode, and the source check's `getter type` stands beside
+the reason. Suite `getter_shapes` pins getters over user-defined value types,
+contract types, external function types and nested structs declared in
+libraries, interfaces and at file level.
 
 Constants of elementary value types, enums, `string` and `bytes`, declared in the
 contract, a base, a reached library or at file level are imported with their

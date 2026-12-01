@@ -44,6 +44,7 @@ contract GetterShapes {
     Wrapped public wrapped;
     mapping(Price => Shapes.Delta) public deltas;
     mapping(GetterShapes => Price) public prices;
+    mapping(Shapes.Kind => Price) public kindPrices;
     mapping(Shapes.Kind => mapping(Price => Root[])) public roots;
     mapping(uint256 => function() external view returns (uint256)) public hooks;
     GetterShapes[] public owners;
@@ -65,6 +66,7 @@ contract GetterShapes {
         wrapped.skippedSelf.push();
         deltas[Price.wrap(3)] = Shapes.Delta.wrap(-300);
         prices[this] = Price.wrap(12);
+        kindPrices[Shapes.Kind.Large] = Price.wrap(21);
         roots[Shapes.Kind.Small][Price.wrap(3)].push(root);
         hooks[4] = this.answer;
         owners.push(this);
