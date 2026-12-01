@@ -89,6 +89,12 @@ contract Partial is Mid {
         return digest(abi.encodePacked(digest(b)));
     }
 
+    function computedCallee(uint256 x, bytes memory data) internal returns (uint256) {
+        return (bytes4(uint32(abi.decode(data, (ufixed128x18)))).length == 0
+            ? add
+            : add)((new ufixed64x10[](x)).length);
+    }
+
     // super reaches Mid.twice, which the admission test marks unsupported
     function twice(uint256 x) public override returns (uint256) {
         return super.twice(x) + 1;
@@ -96,6 +102,17 @@ contract Partial is Mid {
 
     function callsTwice(uint256 x) public returns (uint256) {
         return twice(x);
+    }
+
+    // Mid.twice, taken as a value through its base and through super
+    function twiceValue(uint256 x) public returns (uint256) {
+        function(uint256) returns (uint256) f = Mid.twice;
+        return f(x);
+    }
+
+    function superTwiceValue(uint256 x) public returns (uint256) {
+        function(uint256) returns (uint256) f = super.twice;
+        return f(x);
     }
 
     function digits() public pure returns (bytes16) {

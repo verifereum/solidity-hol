@@ -152,18 +152,17 @@ contract's linearization; explicitly qualified `Base.modifier` invocations
 keep their declared target (`virtual_modifiers.sol`). Only invoked modifier
 implementations are imported, so overridden bodyless declarations do not
 reject a concrete contract. A bodyless modifier still reached by an invocation
-makes that function unsupported. A `super.f(...)` call
-(`super_calls.sol`) runs what the compiler's lookup finds in the deployed
-contract's linearization: the first function after the caller's contract with
-the name and parameter types of the declaration the call's
-`referencedDeclaration` names. That declaration is resolved from the caller's
-own contract, so in a diamond it can differ from the function that runs. The
-overridden functions super calls reach are checked and elaborated, but not
-dispatched. A modifier body looks after the modifier's declaring contract.
-State initializers look after the contract declaring the variable, and
-base-constructor arguments look after the contract supplying the arguments.
-`super.g.selector` uses the named declaration's selector without evaluating
-the receiver or reaching `g`'s implementation.
+makes that function unsupported. The importer resolves `super.f` to the first
+implemented function in the deployed contract's linearization after the
+contract that contains the expression, matching the analysed declaration's
+name and parameter types. Named arguments use the analysed declaration's
+parameter names. This lookup also applies in modifier bodies, initializers and
+base-constructor arguments (`super_contexts.sol`, `super_dispatch.sol`).
+A reference to `super.f` as a function value retains the same implementation
+as a call. Overridden implementations reached this way are checked and
+elaborated without entering virtual dispatch. `super.g.selector` uses the
+named declaration's selector without evaluating the receiver or reaching
+`g`'s implementation.
 
 An explicit `Base.f(...)` call (`qualified_base_calls.sol`) runs the named
 declaration's implementation, including its modifiers, even when a derived
@@ -540,7 +539,8 @@ expression first and copies its value, then the arguments in order; the zero
 value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
-`!=`. Mapping keys exclude function types. ABI encodings exclude internal
+`!=`. Calling through the value checks the argument and result layouts.
+Mapping keys exclude function types. ABI encodings exclude internal
 function types. Calldata objects require an ABI representation for every
 field and array element, including when a local calldata reference is set
 in assembly.
@@ -893,6 +893,12 @@ Admitted: one contract, flattened along its bases, with
   arguments (inheritance specifiers or constructor modifiers), which form one
   creation procedure.
 
+The selected contract's constructor decodes its parameters from the creation
+input using the ABI. Base constructors take internal bindings. The pinned
+compiler's via-IR creation decoder copies constructor arguments into memory
+and cannot decode fixed-point leaves. A base constructor can still take a
+fixed-point scalar from an internal binding.
+
 Event arrays use their existing memory, calldata or storage references until
 serialization, so later argument side effects are visible in the log. Data
 uses standard ABI encoding. Indexed arrays hash concatenated element encodings
@@ -919,8 +925,9 @@ annotations, at the node whose type it computes:
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  modifier arguments see the
-  function's parameters and return variables; an argument may write either,
+  raw `SrcSuperCall` nodes use the enclosing lexical scope and require matching
+  super metadata. Modifier arguments see the function's parameters and return
+  variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if
   the placeholder never runs;
@@ -1049,10 +1056,52 @@ forms continue to fail closed.
 Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
-Slices support `bytes` and dynamic calldata arrays with statically encoded
-elements, including fixed-size arrays. Slicing again adds to the existing
-offset, using each element's ABI stride. The importer normalizes solc's slice
-identifier suffix to the existing calldata-reference type.
+Slices support `bytes`, `string` and dynamic calldata arrays with statically
+encoded elements, including fixed-size arrays and structs. Slicing again adds
+to the existing offset, using each element's ABI stride. The importer
+normalizes solc's slice identifier suffix to the existing calldata-reference
+type.
+
+The elaborator still rejects any other slice with `unsupported calldata slice
+type`, but no source the pinned compiler accepts reaches that rejection:
+
+- solc's `TypeChecker::visit(IndexRangeAccess)` accepts only a dynamically
+  sized calldata array or a slice of one, whose base type is not dynamically
+  encoded, and annotates the result as a slice of that array type. The
+  sliced expression's own elaboration checks its annotation, so it arrives as
+  a calldata `bytes`, `string` or `T[]` reference, with `T` statically
+  encoded.
+- The slice's annotation is the base's array type with the
+  `_calldata_ptr_slice` suffix, which the importer's type normalization maps
+  to `_calldata_ptr`. A slice of a slice and a slice of a `bytes(s)`
+  conversion have such annotations too, so the annotation check holds.
+- `static_object_type` agrees with solc's `isDynamicallyEncoded` on calldata
+  types: fixed-size arrays and structs are static when their components are,
+  dynamic arrays, `bytes` and `string` are dynamic, and every other leaf is
+  static. Its fuel, the number of declarations, bounds the nesting of static
+  structs, because solc rejects a struct cycle that does not pass through a
+  dynamic array (`DeclarationTypeChecker::visit(StructDefinition)`), and a
+  path through one is dynamic anyway.
+- The declarations `static_binding_ok` checks against hold every struct the
+  slice can name. The importer keeps exactly the structs whose members all
+  have a core type (`importable_structs`, using the same
+  `field_variable_type` as `elab_type_declarations`), so an imported unit's
+  declarations always elaborate. A struct it leaves out has a member with no
+  core type, such as a mapping with an enum or `string` key; structs with
+  the member kinds solc allows in calldata (value types, enums, UDVTs,
+  contracts, fixed-point and external function types) are kept. Even if
+  one were left out, its slice would not be admitted: a calldata reference comes
+  from a parameter, return or local variable, a modifier parameter or a call
+  result, and each of their types must pass `memory_binding_ok`, which
+  rejects a type naming a missing struct (`memory_type_ok`). A function
+  whose signature fails is rejected before its body is elaborated; a failing
+  local declaration or function value is rejected, and so is a call to a
+  rejected function. A modifier's body is still elaborated after its
+  parameter check fails, so there the slice could only add a second reason
+  beside `unsupported modifier parameter type`.
+
+The `calldata_slices` and `calldata_slice_elements` differential suites cover
+these forms.
 
 `bytesN(data)` reads the first N bytes of a dynamic `bytes` reference in
 memory, calldata or storage, right-padding shorter inputs with zeros. It

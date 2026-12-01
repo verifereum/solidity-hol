@@ -36,9 +36,11 @@ Ancestors
   solidityDifferentialCorpus_call_calldata
   solidityDifferentialCorpus_call_locations
   solidityDifferentialCorpus_call_options_values
+  solidityDifferentialCorpus_callable_type_shapes
   solidityDifferentialCorpus_calldata_arrays
   solidityDifferentialCorpus_calldata_bytes
   solidityDifferentialCorpus_calldata_fixed_dynamic
+  solidityDifferentialCorpus_calldata_slice_elements
   solidityDifferentialCorpus_calldata_slices
   solidityDifferentialCorpus_calls
   solidityDifferentialCorpus_code_hashes
@@ -67,6 +69,7 @@ Ancestors
   solidityDifferentialCorpus_encoder_reach
   solidityDifferentialCorpus_enum_bounds
   solidityDifferentialCorpus_enum_errors
+  solidityDifferentialCorpus_enum_imports
   solidityDifferentialCorpus_enum_keys_getters
   solidityDifferentialCorpus_enums
   solidityDifferentialCorpus_environment_code
@@ -161,6 +164,7 @@ Ancestors
   solidityDifferentialCorpus_struct_getters
   solidityDifferentialCorpus_super_calls
   solidityDifferentialCorpus_super_contexts
+  solidityDifferentialCorpus_super_dispatch
   solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transfers
   solidityDifferentialCorpus_transient_values

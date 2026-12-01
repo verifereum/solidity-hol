@@ -388,8 +388,9 @@ End
 (* Environment-aware type validation: declared ids resolve, and memory and
  * calldata types reach no mapping, including through struct fields.
  * valid_type_shape checks only the type's own structure.
- * An external function value is an address and selector. Its signature's
- * memory and calldata layouts are checked when those values cross an ABI.
+ * A function value is a dispatch id or an address and selector. The
+ * memory and calldata layouts of its arguments and results are
+ * checked when a call uses them.
  *)
 Definition declared_type_ok_def:
   (declared_type_ok env (ArrayT ty _) ⇔ declared_type_ok env ty) ∧
@@ -405,8 +406,7 @@ Definition declared_type_ok_def:
     declared_types_ok env returns ∧
     EVERY (λty. case ty of
                   LocatedT loc element =>
-                    (k = InternalFn ∨ loc = StorageLoc) ⇒
-                    located_layout_ok env loc element
+                    loc = StorageLoc ⇒ located_layout_ok env loc element
                 | _ => T) (parameters ++ returns)) ∧
   (declared_type_ok env (LocatedT loc ty) ⇔
     declared_type_ok env ty ∧
@@ -1235,6 +1235,7 @@ Definition wf_core_operation_def:
       BoundAtom x =>
         (case ALOOKUP ctx.bindings x of
            SOME (SingleType (FunctionT InternalFn _ ps rs)) =>
+             EVERY (core_binding_type env) (ps ++ rs) ∧
              wf_core_atoms env ctx (MAP SingleType ps) args ∧
              annotation = call_result_type rs
          | _ => F)
