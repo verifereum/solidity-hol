@@ -53,7 +53,9 @@ val prepared =
 
 (* add is supported. Partial.twice reaches Mid.twice by super, so
  * Partial.twice, digestTwice and callsTwice call unsupported functions,
- * which their reasons name.
+ * which their reasons name. twiceValue and superTwiceValue take Mid.twice
+ * as a value, through its base and through super; a value naming an
+ * unsupported function is unsupported too, and their reasons say so.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -108,6 +110,10 @@ val () =
      length (reasons "callsTwice") = 1 andalso
      List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
      length (reasons "twice") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "twiceValue") andalso
+     length (reasons "twiceValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "superTwiceValue") andalso
+     length (reasons "superTwiceValue") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -121,7 +127,7 @@ val () =
      reasons "grantParam" = [NONE] andalso
      reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
-     length outcomes = 21
+     length outcomes = 23
   then ()
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
@@ -264,6 +270,19 @@ QED
 
 Theorem partial_calls_twice_refused:
   partial_call ^(with_word "b8afe286" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+(* Neither value of Mid.twice runs as Base.twice or another procedure. *)
+Theorem partial_twice_value_refused:
+  partial_call ^(with_word "2b2ed440" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+Theorem partial_super_twice_value_refused:
+  partial_call ^(with_word "44b6cff6" 5) = ContractInvalid "unknown procedure"
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED

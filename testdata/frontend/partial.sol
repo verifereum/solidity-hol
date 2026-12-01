@@ -104,6 +104,17 @@ contract Partial is Mid {
         return twice(x);
     }
 
+    // Mid.twice, taken as a value through its base and through super
+    function twiceValue(uint256 x) public returns (uint256) {
+        function(uint256) returns (uint256) f = Mid.twice;
+        return f(x);
+    }
+
+    function superTwiceValue(uint256 x) public returns (uint256) {
+        function(uint256) returns (uint256) f = super.twice;
+        return f(x);
+    }
+
     function digits() public pure returns (bytes16) {
         return DIGITS;
     }
