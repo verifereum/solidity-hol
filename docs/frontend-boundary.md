@@ -1046,9 +1046,23 @@ type`, but no source the pinned compiler accepts reaches that rejection:
   structs, because solc rejects a struct cycle that does not pass through a
   dynamic array (`DeclarationTypeChecker::visit(StructDefinition)`), and a
   path through one is dynamic anyway.
-- When the contract's struct declarations do not elaborate, the whole
-  contract is rejected with those declarations' reasons before any slice
-  decides admission.
+- The declarations `static_binding_ok` checks against hold every struct the
+  slice can name. The importer keeps exactly the structs whose members all
+  have a core type (`importable_structs`, using the same
+  `field_variable_type` as `elab_type_declarations`), so an imported unit's
+  declarations always elaborate. A struct it leaves out has a member with no
+  core type, such as a mapping with an enum or `string` key; structs with
+  the member kinds solc allows in calldata (value types, enums, UDVTs,
+  contracts, fixed-point and external function types) are kept. Even if
+  one were left out, its slice would not be admitted: a calldata reference comes
+  from a parameter, return or local variable, a modifier parameter or a call
+  result, and each of their types must pass `memory_binding_ok`, which
+  rejects a type naming a missing struct (`memory_type_ok`). A function
+  whose signature fails is rejected before its body is elaborated; a failing
+  local declaration or function value is rejected, and so is a call to a
+  rejected function. A modifier's body is still elaborated after its
+  parameter check fails, so there the slice could only add a second reason
+  beside `unsupported modifier parameter type`.
 
 The `calldata_slices` and `calldata_slice_elements` differential suites cover
 these forms.

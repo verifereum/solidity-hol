@@ -40,6 +40,14 @@ contract CalldataSliceElements {
         return x[s:][i][2][1];
     }
 
+    function regrid(uint8[2][3][] calldata x, uint256 s, uint256 t, uint256 i) external pure returns (uint8) {
+        return x[s:][t:][i][2][1];
+    }
+
+    function repairs(Pair[] calldata x, uint256 s, uint256 t, uint256 i) external pure returns (address) {
+        return x[s:][t:][i].c;
+    }
+
     function pairs(Pair[] calldata x, uint256 s, uint256 i) external pure returns (uint8, bool, address) {
         Pair calldata p = x[s:][i];
         return (p.a, p.b, p.c);
