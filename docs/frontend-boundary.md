@@ -174,6 +174,48 @@ reach. Calls through bodyless declarations use the same transitive
 `baseFunctions` table as other virtual calls; an unsupported most-derived
 override remains unsupported rather than falling back to a base body.
 
+The elaborator still rejects an invocation whose modifier was not imported
+with `unknown modifier`, but no source the pinned compiler accepts reaches
+that rejection:
+
+- A contract's function may invoke only a modifier of its own contract or a
+  base (solc: "Can only use modifiers defined in the current contract or in
+  base contracts"), and the importer resolves every invocation to one of
+  those: a qualified name to its own declaration, an unqualified one to the
+  most derived override along `baseModifiers`. A library function invokes its
+  library's modifiers, which it references, so they come with it as library
+  members.
+- The importer imports the modifier every invocation of a reachable function
+  resolves to. Reachable functions are the ones no function overrides and,
+  transitively, the implementations that `Base.f` and `super.f` name (the
+  importer resolves a super member to the implementation it runs) in
+  initializers, base-constructor arguments, functions and the modifiers they
+  invoke. The elaborator checks the functions `checked_contract_functions`
+  gives, from the same roots by the same steps, but it stops at unsupported
+  functions, so it reaches no more. Both agree on what is overridden: solc
+  rejects an unimplemented function that overrides an implemented one, and a
+  function without a body takes no modifiers.
+- Every reached modifier is imported, also on the compiler's partially
+  supported input. Unsupported parameter types and statements become
+  placeholders with their reasons, so a modifier whose body has blockers is
+  imported and makes the functions invoking it unsupported. What can still
+  stop a modifier's or a function's import, dropping it with a blocker that
+  rejects the unit, are checks on the shape of the AST (node kinds, type
+  identifiers, storage locations), which the compiler's output meets.
+  Input of another shape would be rejected with the importer's reason; the
+  diagnostic elaboration of that partial unit could then add `unknown
+  modifier` beside it.
+
+The `modifier_reach` differential suite covers modifiers reached through a
+super call, a static call in a modifier body and one in a state variable
+initializer, a library modifier named by its qualified name, and a modifier
+whose only invoker is overridden, which the importer test checks is not
+imported. The preparation test of `failed_modifier_invoker.sol` checks that
+unsupported functions invoking modifiers, one whose body fails to elaborate
+among them, report their own reasons and no `unknown modifier`; for a
+modifier body with an importer blocker, the preparation test edits the AST
+and checks the same of its invoker.
+
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module
 (`qualified_events.sol`). Referenced events from outside the contract's bases,
@@ -408,6 +450,40 @@ member is returned whole as a copy in memory. Every result must be a type the
 ABI encodes, so a getter whose struct member holds a mapping fails closed. A
 struct with no member to return has no getter here, and neither has a mapping
 whose key is neither an elementary value type, an enum nor bytes/string.
+
+The elaborator still rejects a getter it cannot lower with `unsupported
+getter`, but no contract that has bytecode and passes the source check is
+rejected that way:
+
+- The source check requires a getter shape for every state-variable and
+  immutable getter (a constant's getter returns the constant and has no
+  shape) and a lowered type for every struct member, so the shape exists
+  and the type declarations lower. A shape needs every mapping key to be an
+  ABI scalar or a byte sequence: solc's keys are value types, contracts, enums,
+  user-defined value types, `bytes` and `string`, which lower to those, and
+  code generation stops on a fixed-point key.
+- solc builds a getter's type (`FunctionType(VariableDeclaration)`) as the
+  getter shape does, and its type checker requires every result to have an
+  interface type. That rejects member structs that are recursive or hold
+  mappings or internal functions, and internal function results; code
+  generation stops on fixed-point results. What is left is ABI scalars, byte
+  sequences and non-recursive member structs of ABI leaves, which the ABI
+  check admits.
+- Reading a result converts a scalar to itself, and copies a byte sequence or
+  member struct from storage to memory at the same type, which is always an
+  admitted copy.
+
+The rejection diagnostics of a unit the importer or the source check already
+rejected can still list `unsupported getter`, since they elaborate it anyway.
+The compiler-accepted cases are abstract contracts with a fixed-point type in
+a getter, which solc generates no code for and the importer rejects for having
+no bytecode. A fixed-point getter result or key has no getter shape, so the
+source check's `getter type` stands beside the reason. A fixed-point leaf in a
+member struct (`struct I { ufixed128x18 a; } struct S { I i; } S public s;`)
+has one, since the shape takes a member struct whole, so only the ABI check
+rejects it. Suite `getter_shapes` pins getters over user-defined value types,
+contract types, external function types and nested structs declared in
+libraries, interfaces and at file level.
 
 Constants of elementary value types, enums, `string` and `bytes`, declared in the
 contract, a base, a reached library or at file level are imported with their
