@@ -9,11 +9,12 @@ abstract contract FailedModifierBase {
     uint256 internal log;
 
     modifier mark() { log = log * 10 + 1; _; }
+    modifier baseOnly() { log = log * 10 + 3; _; }
     modifier fixedBody() { ufixed128x18 z = 1.5; z = z + z; _; }
 
     function doubled(ufixed128x18 a) internal mark returns (ufixed128x18) { return a + a; }
     function failedModifier() internal fixedBody { log = log * 10 + 2; }
-    function base() internal virtual mark returns (uint256) {
+    function base() internal virtual baseOnly returns (uint256) {
         doubled(1.5);
         return 1;
     }

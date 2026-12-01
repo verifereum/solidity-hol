@@ -4,7 +4,13 @@ pragma solidity ^0.8.37;
 // Modifiers whose only invokers calls reach indirectly: an overridden
 // implementation a super call runs, one a modifier body names statically, one
 // a state variable initializer names statically, and a modifier whose only
-// invoker is overridden, so it never runs.
+// invoker is overridden, so it never runs. A library modifier named by its
+// qualified name comes with the internal library function that invokes it.
+library ReachLib {
+    modifier positive(uint256 x) { require(x > 0); _; }
+    function twice(uint256 x) internal pure ReachLib.positive(x) returns (uint256) { return 2 * x; }
+}
+
 abstract contract ReachBase {
     uint256 internal trace;
     uint256 internal initialized = ReachBase.initial();
@@ -36,4 +42,5 @@ contract ModifierReach is ReachBase {
         hook();
         return trace;
     }
+    function libraryTwice(uint256 x) public pure returns (uint256) { return ReachLib.twice(x); }
 }

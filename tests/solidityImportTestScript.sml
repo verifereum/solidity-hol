@@ -48,7 +48,8 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/type_members.json",
   "../testdata/differential/expected/immutable_kinds.json",
-  "../testdata/differential/expected/modifier_reach.json"
+  "../testdata/differential/expected/modifier_reach.json",
+  "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
 val fixture = "../testdata/frontend/expected/pure_core.json"
@@ -1218,20 +1219,6 @@ val () =
     | _ => raise Fail "super selector imported an unused modifier"
   end
 
-(* Of modifier_reach's five modifiers, neverRuns is invoked only by an
- * overridden function that no call reaches, so it is not imported. *)
-val () =
-  let
-    fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
-    fun items name t = fst (listSyntax.dest_list (field name t))
-    val unit = import_artifact "../testdata/differential/expected/modifier_reach.json"
-      "testdata/differential/modifier_reach.sol"
-    val [contract] = items "unit_contracts" unit
-  in
-    if length (items "contract_modifiers" contract) = 4 then ()
-    else raise Fail "modifier_reach: imported a modifier only an overridden function invokes"
-  end
-
 val () =
   case import_rejection []
     (edit_first_where
@@ -1389,6 +1376,36 @@ fun declaration_id ty name v =
   in
     valOf (find v)
   end
+
+(* The modifiers each fixture imports, by name. modifier_reach leaves out
+ * neverRuns, which only an overridden function no call reaches invokes, and
+ * brings the library modifier the reached library function names qualified.
+ * failed_modifier_invoker imports baseOnly, which only the base implementation
+ * that the override's super call runs invokes. *)
+local
+  fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+  fun items name t = fst (listSyntax.dest_list (field name t))
+  fun node_id m = numSyntax.int_of_term (field "node_id" (field "modifier_info" m))
+  fun imports fixture source expected =
+    let
+      val ast = artifact_part fixture ["sources", source, "ast"]
+      val unit = import_artifact fixture source
+      val imported = List.concat
+        (map (map node_id o items "contract_modifiers") (items "unit_contracts" unit))
+      val wanted = map (fn name =>
+        JSONUtil.asInt (declaration_id "ModifierDefinition" name ast)) expected
+    in
+      if length imported = length wanted andalso
+         List.all (fn i => mem i imported) wanted then ()
+      else raise Fail (source ^ ": imported modifiers differ")
+    end
+in
+  val () = imports "../testdata/differential/expected/modifier_reach.json"
+    "testdata/differential/modifier_reach.sol"
+    ["viaSuper", "viaStatic", "viaInitializer", "callsStatic", "positive"]
+  val () = imports "../testdata/frontend/expected/failed_modifier_invoker.json"
+    "testdata/frontend/failed_modifier_invoker.sol" ["mark", "baseOnly", "fixedBody"]
+end
 
 fun hashes_error name v = import_units_error_with UnsupportedFunction [hashes_base] hashes_contracts name v
 

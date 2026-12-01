@@ -51,6 +51,28 @@
           2
         ]
       }
+    },
+    {
+      "name": "qualified_library_modifier_passes",
+      "function": "libraryTwice",
+      "args": [
+        3
+      ],
+      "expect": {
+        "return": [
+          6
+        ]
+      }
+    },
+    {
+      "name": "qualified_library_modifier_reverts",
+      "function": "libraryTwice",
+      "args": [
+        0
+      ],
+      "expect": {
+        "revert": "0x"
+      }
     }
   ]
 }

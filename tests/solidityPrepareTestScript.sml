@@ -181,14 +181,18 @@ val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit
                       (edited_unit "declaration_type_mismatch")));
 
-(* A modifier whose body fails import makes its invokers unsupported, but its
- * header is still checked with the unit. *)
+(* A modifier whose body fails import makes its invokers unsupported with the
+ * importer's reason, but its header is still checked with the unit. Elaborating
+ * the invoker for further reasons finds the modifier imported. *)
 val modifier_failed = solidityPrepareLib.prepare_unit
   (edited_unit "modifier_failed_body");
 val () =
   case List.find (fn {name, ...} => name = "inverse")
          (#functions modifier_failed) of
-    SOME {reason = SOME _, ...} => ()
+    SOME {reason = SOME r, ...} =>
+      if String.isSubstring "unsupported statement UnknownStatement" r andalso
+         not (String.isSubstring "unknown modifier" r)
+      then () else raise Fail ("inverse: " ^ r)
   | _ => raise Fail "inverse: not marked unsupported";
 val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit

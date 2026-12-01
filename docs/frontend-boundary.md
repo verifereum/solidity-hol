@@ -207,11 +207,13 @@ that rejection:
 
 The `modifier_reach` differential suite covers modifiers reached through a
 super call, a static call in a modifier body and one in a state variable
-initializer, and a modifier whose only invoker is overridden, which the
-importer test checks is not imported. The preparation test of
-`failed_modifier_invoker.sol` checks that unsupported functions invoking
-modifiers, one whose body has blockers among them, report their own
-reasons and no `unknown modifier`.
+initializer, a library modifier named by its qualified name, and a modifier
+whose only invoker is overridden, which the importer test checks is not
+imported. The preparation test of `failed_modifier_invoker.sol` checks that
+unsupported functions invoking modifiers, one whose body fails to elaborate
+among them, report their own reasons and no `unknown modifier`; for a
+modifier body with an importer blocker, the preparation test edits the AST
+and checks the same of its invoker.
 
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module
