@@ -152,18 +152,17 @@ contract's linearization; explicitly qualified `Base.modifier` invocations
 keep their declared target (`virtual_modifiers.sol`). Only invoked modifier
 implementations are imported, so overridden bodyless declarations do not
 reject a concrete contract. A bodyless modifier still reached by an invocation
-makes that function unsupported. A `super.f(...)` call
-(`super_calls.sol`) runs what the compiler's lookup finds in the deployed
-contract's linearization: the first function after the caller's contract with
-the name and parameter types of the declaration the call's
-`referencedDeclaration` names. That declaration is resolved from the caller's
-own contract, so in a diamond it can differ from the function that runs. The
-overridden functions super calls reach are checked and elaborated, but not
-dispatched. A modifier body looks after the modifier's declaring contract.
-State initializers look after the contract declaring the variable, and
-base-constructor arguments look after the contract supplying the arguments.
-`super.g.selector` uses the named declaration's selector without evaluating
-the receiver or reaching `g`'s implementation.
+makes that function unsupported. The importer resolves `super.f` to the first
+implemented function in the deployed contract's linearization after the
+contract that contains the expression, matching the analysed declaration's
+name and parameter types. Named arguments use the analysed declaration's
+parameter names. This lookup also applies in modifier bodies, initializers and
+base-constructor arguments (`super_contexts.sol`, `super_dispatch.sol`).
+A reference to `super.f` as a function value retains the same implementation
+as a call. Overridden implementations reached this way are checked and
+elaborated without entering virtual dispatch. `super.g.selector` uses the
+named declaration's selector without evaluating the receiver or reaching
+`g`'s implementation.
 
 An explicit `Base.f(...)` call (`qualified_base_calls.sol`) runs the named
 declaration's implementation, including its modifiers, even when a derived
@@ -890,8 +889,9 @@ annotations, at the node whose type it computes:
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  modifier arguments see the
-  function's parameters and return variables; an argument may write either,
+  raw `SrcSuperCall` nodes use the enclosing lexical scope and require matching
+  super metadata. Modifier arguments see the function's parameters and return
+  variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if
   the placeholder never runs;

@@ -89,6 +89,12 @@ contract Partial is Mid {
         return digest(abi.encodePacked(digest(b)));
     }
 
+    function computedCallee(uint256 x, bytes memory data) internal returns (uint256) {
+        return (bytes4(uint32(abi.decode(data, (ufixed128x18)))).length == 0
+            ? add
+            : add)((new ufixed64x10[](x)).length);
+    }
+
     // super reaches Mid.twice, which the admission test marks unsupported
     function twice(uint256 x) public override returns (uint256) {
         return super.twice(x) + 1;

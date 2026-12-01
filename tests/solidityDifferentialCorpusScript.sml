@@ -160,6 +160,7 @@ Ancestors
   solidityDifferentialCorpus_struct_getters
   solidityDifferentialCorpus_super_calls
   solidityDifferentialCorpus_super_contexts
+  solidityDifferentialCorpus_super_dispatch
   solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transfers
   solidityDifferentialCorpus_transient_values
