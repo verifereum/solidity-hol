@@ -13,10 +13,13 @@ abstract contract FailedModifierBase {
 
     function doubled(ufixed128x18 a) internal mark returns (ufixed128x18) { return a + a; }
     function failedModifier() internal fixedBody { log = log * 10 + 2; }
-    function base() internal virtual mark returns (ufixed128x18) { return doubled(1.5); }
+    function base() internal virtual mark returns (uint256) {
+        doubled(1.5);
+        return 1;
+    }
 }
 
 contract FailedModifierInvoker is FailedModifierBase {
-    function base() internal override mark returns (ufixed128x18) { return super.base(); }
+    function base() internal override mark returns (uint256) { return super.base(); }
     function supported() public mark returns (uint256) { return log; }
 }

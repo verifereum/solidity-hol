@@ -220,6 +220,15 @@ val () =
     | NONE => raise Fail (name ^ ": not marked unsupported"))
   [("failedModifier", "unsupported operator type"),
    ("doubled", "unsupported operator type")];
+(* The override's super call runs the unsupported base implementation, so
+ * the override reports that call. The base implementation, reached only
+ * from the now unsupported override, is not among the reached functions. *)
+val () =
+  case List.filter (fn {name, ...} => name = "base") failed_invoker_functions of
+    [{reason = SOME r, ...}] =>
+      if String.isSubstring "static call of an unsupported function" r then ()
+      else raise Fail ("base: " ^ r)
+  | _ => raise Fail "base: not one unsupported override";
 
 val bad_artifact_path = OS.FileSys.tmpName ();
 val bad_artifact_stream = TextIO.openOut bad_artifact_path;
