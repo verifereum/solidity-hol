@@ -1327,8 +1327,11 @@ the pinned compiler, only one family reaches them: fixed-point conversions.
   and gives mapping keys a memory location (`DeclarationTypeChecker`). As
   above, a memory target needs the same element type. The exception is a
   library function's storage parameter, a storage pointer, which needs the
-  same type; `abi.encodeCall` refuses library functions. A literal operand
-  follows the string literal rule above.
+  same type; `abi.encodeCall` refuses library functions. A call through an
+  external function value keeps the value's parameter types, so a `calldata`
+  parameter stays a calldata target, which accepts only a calldata operand of
+  the same type (as above, nothing converts into calldata from another
+  location). A literal operand follows the string literal rule above.
 
 So the guards can be reached only by a conversion of a value to a fixed-point
 type, such as `ufixed128x18 x = a` with `a` a `uint8`, or a comparison whose
