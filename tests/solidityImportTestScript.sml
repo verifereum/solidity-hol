@@ -1199,7 +1199,7 @@ val modifiers_contracts = artifact_part modifiers_fixture ["contracts", modifier
 val () = ignore (import_source_unit [] modifiers_ast modifiers_contracts)
 
 (* Root.selected has a modifier used only by its overridden body.
- * The declaration selector should record no super call and leave that
+ * The declaration selector should record no static call and leave that
  * modifier out of the import. *)
 val () =
   let
@@ -1214,8 +1214,8 @@ val () =
   in
     case (selectors, items "contract_modifiers" contract) of
       ([f], [_]) =>
-        if null (items "fn_super_calls" f) then ()
-        else raise Fail "super selector recorded a call"
+        if null (items "fn_static_calls" f) then ()
+        else raise Fail "super selector recorded a static call"
     | _ => raise Fail "super selector imported an unused modifier"
   end
 

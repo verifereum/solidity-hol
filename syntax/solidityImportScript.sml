@@ -20,7 +20,7 @@
  * A function whose body, modifiers or header fall outside the subset is kept
  * with the reasons (fn_unsupported, one line per unsupported node), and with
  * placeholders for the nodes the importer could not represent: dropping it
- * would let a lookup or a super call fall through to a function it overrides,
+ * would let a virtual lookup fall through to a function it overrides,
  * and its selector to the fallback. Calls of unsupported functions resolve
  * to nothing (function_table), and elaboration skips them.
  *
@@ -116,8 +116,8 @@ End
  * sides.
  * TupleExpression: components, NONE for a hole.
  * FunctionCall (kind functionCall): callee, positional arguments.
- * SuperCall (super.f(args)): the declaration of f the compiler resolved
- * from the caller's contract, positional arguments.
+ * BaseCall: the declaration already selected for Base.f or super.f,
+ * and the call arguments.
  * FunctionCall (kind typeConversion): target type name, argument.
  * Environment: a member of msg, tx or block, or this.
  * New (new T(n)): the type name of T, the length.
@@ -210,11 +210,10 @@ Datatype:
   (* The flag preserves a parenthesized callee's use of the internal
    * dispatch when the importer resolves the declaration. *)
   | SrcFunctionCall node_info bool src_expr (src_expr list) (num list) string
-  | SrcSuperCall node_info bool num (src_expr list) (num list) string
+  (* A call of the resolved declaration of Base.f or super.f. *)
   | SrcBaseCall node_info bool num (src_expr list) (num list) string
-  (* Base.f, or super.f when the flag is set, named as a value: the function
-   * declaration (Base's, or the one a super call of it would call) *)
-  | SrcStaticFunction node_info bool num string
+  (* The resolved declaration of Base.f or super.f, named as a value. *)
+  | SrcStaticFunction node_info num string
   (* Form a bound function for its effects. The target is a linked
    * library's receiver parameter or an internal function's declaration ID. *)
   | SrcAttachedFunction node_info src_expr (src_variable + num)
@@ -307,7 +306,6 @@ Datatype:
     modifier_scope : num;
     modifier_parameters_id : num;
     modifier_parameters : src_variable list;
-    modifier_super_calls : num list;
     modifier_body : src_stmt
   |>
 End
@@ -317,10 +315,9 @@ End
  * public function. The base functions are the declarations it overrides,
  * directly or through other overridden declarations (the closure of the
  * compiler's baseFunctions). The modifiers are the modifier invocations, in
- * order: the modifier's id and the arguments. The super calls are the
- * declarations the body's super calls name. An unsupported function is one
- * the frontend could not model, with the reason: it keeps its place, so that
- * overrides and super calls resolve as the compiler resolves them, but it is
+ * order: the modifier's id and the arguments. An unsupported function is one
+ * the frontend could not model, with the reason: it keeps its place for
+ * virtual dispatch and statically resolved references, but it is
  * neither checked nor elaborated, and nothing may call it; the reason has a
  * line for each node the importer could not represent, which may be left in
  * the body, modifiers and header as placeholders.
@@ -337,12 +334,9 @@ Datatype:
     fn_base_functions : num list;
     fn_parameters_id : num;
     fn_parameters : src_variable list;
-    (* Nominal compiler types, before runtime erasure, for super lookup. *)
-    fn_nominal_parameters : string list;
     fn_returns_id : num;
     fn_returns : src_variable list;
     fn_modifiers : (num # src_expr list) list;
-    fn_super_calls : num list;
     fn_static_calls : num list;
     fn_body : src_stmt;
     fn_unsupported : string option
@@ -406,8 +400,6 @@ Datatype:
     contract_libraries : num list;
     contract_constants : (src_variable # src_expr) list;
     contract_base_arguments : (num # num # src_expr list) list;
-    (* Super calls in creation expressions, paired with their declaring base. *)
-    contract_super_calls : (num # num) list;
     (* Static calls in initializers and inheritance specifiers. *)
     contract_static_calls : num list;
     contract_storage : src_storage_entry list;
@@ -1255,9 +1247,8 @@ Definition expr_ids_def:
   (expr_ids (SrcInlineArray info es _) = info.node_id :: exprs_ids es) ∧
   (expr_ids (SrcFunctionCall info _ f args _ _) =
     info.node_id :: expr_ids f ++ exprs_ids args) ∧
-  (expr_ids (SrcSuperCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
   (expr_ids (SrcBaseCall info _ _ args _ _) = info.node_id :: exprs_ids args) ∧
-  (expr_ids (SrcStaticFunction info _ _ _) = [info.node_id]) ∧
+  (expr_ids (SrcStaticFunction info _ _) = [info.node_id]) ∧
   (expr_ids (SrcAttachedFunction info receiver _) =
     info.node_id :: expr_ids receiver) ∧
   (expr_ids (SrcBuiltinCall info callee _ condition message _) =
@@ -1572,75 +1563,6 @@ Definition live_functions_def:
                 (ALOOKUP table f.fn_info.node_id) = SOME f.fn_info.node_id) fs
 End
 
-(* The bases after x in the linearization, where a super call from a
- * function of x looks. *)
-Definition later_bases_def:
-  (later_bases (x : num) [] = []) ∧
-  (later_bases x (y :: ys) = if x = y then ys else later_bases x ys)
-End
-
-(* The function a super call naming d runs: the first function, along the
- * bases given, with d's name and parameter types (the compiler's lookup,
- * from the deployed contract's linearization). *)
-Definition super_target_def:
-  (super_target fs (d : src_function) [] = NONE) ∧
-  (super_target fs d (x :: xs) =
-    case FILTER (λ(g : src_function).
-                   g.fn_scope = x ∧ g.fn_kind = FunctionKind ∧
-                   g.fn_name = d.fn_name ∧
-                   g.fn_nominal_parameters = d.fn_nominal_parameters ∧
-                   MAP variable_type g.fn_parameters =
-                   MAP variable_type d.fn_parameters) fs of
-      g :: _ => SOME g
-    | [] => super_target fs d xs)
-End
-
-Definition super_binding_def:
-  super_binding fs bases scope r =
-    case FILTER (λ(d : src_function). d.fn_info.node_id = r) fs of
-      d :: _ =>
-        OPTION_MAP (λg. (r, g)) (super_target fs d (later_bases scope bases))
-    | [] => NONE
-End
-
-(* The functions the super calls in scope run, by the declarations they name. *)
-Definition super_table_def:
-  super_table fs bases scope rs =
-    all_some (MAP (super_binding fs bases scope) rs)
-End
-
-(* The functions reached by scoped super calls in creation expressions. *)
-Definition super_creation_targets_def:
-  (super_creation_targets fs bases [] = []) ∧
-  (super_creation_targets fs bases ((scope, r) :: rs) =
-    (case super_binding fs bases scope r of SOME (_, g) => [g] | NONE => []) ++
-    super_creation_targets fs bases rs)
-End
-
-(* The functions reached by super calls in modifiers invoked by a function. *)
-Definition super_invoked_modifier_targets_def:
-  (super_invoked_modifier_targets fs bases modifiers [] = []) ∧
-  (super_invoked_modifier_targets fs bases modifiers ((m, _ : src_expr list) :: ms) =
-    (case FILTER (λ(md : src_modifier). md.modifier_info.node_id = m) modifiers of
-       md :: _ =>
-         (case super_table fs bases md.modifier_scope md.modifier_super_calls of
-            SOME t => MAP SND t
-          | NONE => [])
-     | [] => []) ++ super_invoked_modifier_targets fs bases modifiers ms)
-End
-
-(* The functions super calls reach from rs; an unsupported function never
- * runs, so its super calls reach nothing. *)
-Definition super_targets_def:
-  (super_targets fs bases modifiers [] = []) ∧
-  (super_targets fs bases modifiers (f :: rs) =
-    (if f.fn_unsupported ≠ NONE then [] else
-     (case super_table fs bases f.fn_scope f.fn_super_calls of
-        SOME t => MAP SND t | NONE => []) ++
-     super_invoked_modifier_targets fs bases modifiers f.fn_modifiers) ++
-    super_targets fs bases modifiers rs)
-End
-
 Definition add_functions_def:
   (add_functions rs [] = rs) ∧
   (add_functions rs ((g : src_function) :: gs) =
@@ -1658,35 +1580,29 @@ Definition static_targets_def:
     static_targets fs rs)
 End
 
-(* The functions calls reach: the live ones and those super calls reach from
- * them. Each round adds a function or ends, so as many rounds as there are
- * functions suffice. *)
+(* Close a set of reachable functions under static calls. Each round adds a
+ * function or ends, so as many rounds as there are functions suffice. *)
 Definition reached_functions_def:
-  (reached_functions fs bases modifiers 0 rs = rs) ∧
-  (reached_functions fs bases modifiers (SUC k) rs =
-    let rs' = add_functions rs
-                (super_targets fs bases modifiers rs ++ static_targets fs rs) in
-    if LENGTH rs' = LENGTH rs then rs else reached_functions fs bases modifiers k rs')
+  (reached_functions fs 0 rs = rs) ∧
+  (reached_functions fs (SUC k) rs =
+    let rs' = add_functions rs (static_targets fs rs) in
+    if LENGTH rs' = LENGTH rs then rs else reached_functions fs k rs')
 End
 
-(* The live functions and implementations reached by super or static calls. *)
+(* The live functions and implementations reached by static calls. *)
 Definition checked_functions_def:
-  checked_functions fs bases =
-    reached_functions fs bases [] (LENGTH fs) (live_functions fs)
+  checked_functions fs =
+    reached_functions fs (LENGTH fs) (live_functions fs)
 End
 
-(* Creation expressions also reach static and super implementations. *)
+(* Creation expressions also reach static implementations. *)
 Definition checked_contract_functions_def:
   checked_contract_functions (c : src_contract) =
-    reached_functions c.contract_functions c.contract_bases
-      c.contract_modifiers
-      (LENGTH c.contract_functions)
+    reached_functions c.contract_functions (LENGTH c.contract_functions)
       (add_functions
-         (add_functions (live_functions c.contract_functions)
-            (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
-               c.contract_functions))
-         (super_creation_targets c.contract_functions c.contract_bases
-            c.contract_super_calls))
+         (live_functions c.contract_functions)
+         (FILTER (λf. MEM f.fn_info.node_id c.contract_static_calls)
+            c.contract_functions))
 End
 
 (* The constructor a base declares, if any. *)
@@ -1833,15 +1749,6 @@ Definition check_event_def:
   check_event (e : src_event) ⇔
     EVERY (λp. (FST p).var_scope = e.event_info.node_id)
       e.event_parameters
-End
-
-(* The super calls of f reach supported functions. *)
-Definition supported_supers_def:
-  supported_supers (c : src_contract) (f : src_function) ⇔
-    case super_table c.contract_functions c.contract_bases
-              f.fn_scope f.fn_super_calls of
-      SOME supers => EVERY (λ(_, g). g.fn_unsupported = NONE) supers
-    | NONE => T
 End
 
 Definition check_contract_def:
@@ -2169,13 +2076,6 @@ val () = cv_auto_trans function_table_def;
 val () = cv_auto_trans contract_constructor_def;
 val () = cv_auto_trans constructor_parameters_def;
 val () = cv_auto_trans live_functions_def;
-val () = cv_auto_trans later_bases_def;
-val () = cv_auto_trans super_target_def;
-val () = cv_auto_trans super_binding_def;
-val () = cv_auto_trans super_table_def;
-val () = cv_auto_trans super_creation_targets_def;
-val () = cv_auto_trans super_invoked_modifier_targets_def;
-val () = cv_auto_trans super_targets_def;
 val () = cv_auto_trans add_functions_def;
 val () = cv_auto_trans static_targets_def;
 val () = cv_auto_trans reached_functions_def;
@@ -2186,7 +2086,6 @@ val () = cv_auto_trans function_header_ok_def;
 val () = cv_auto_trans modifier_header_ok_def;
 val () = cv_auto_trans check_struct_def;
 val () = cv_auto_trans check_event_def;
-val () = cv_auto_trans supported_supers_def;
 val () = cv_auto_trans check_contract_def;
 val () = cv_auto_trans rejected_unless_def;
 val () = cv_auto_trans function_header_rejections_def;
