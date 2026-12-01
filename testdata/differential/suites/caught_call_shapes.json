@@ -1,0 +1,180 @@
+{
+  "name": "caught_call_shapes",
+  "source": "testdata/differential/caught_call_shapes.sol",
+  "contract": "CaughtCallShapes",
+  "artifact": "testdata/differential/expected/caught_call_shapes.json",
+  "cases": [
+    {
+      "name": "library_storage",
+      "function": "libraryStorage",
+      "args": [
+        4
+      ],
+      "expect": {
+        "return": [
+          16011306
+        ]
+      },
+      "final_storage": {
+        "0": 1,
+        "1": 13,
+        "83924299613623144815152306351111586190008510169577290076514507543974912713605": 7,
+        "107821513206200585392426575313805028948795513055703644743081881714272112120208": 6
+      }
+    },
+    {
+      "name": "caught_library_success",
+      "function": "caughtLibrary",
+      "args": [
+        9,
+        4
+      ],
+      "expect": {
+        "return": [
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "name": "caught_library_revert",
+      "function": "caughtLibrary",
+      "args": [
+        4,
+        9
+      ],
+      "expect": {
+        "return": [
+          1005,
+          2100
+        ]
+      }
+    },
+    {
+      "name": "caught_getters",
+      "function": "caughtGetters",
+      "args": [
+        5,
+        0
+      ],
+      "expect": {
+        "return": [
+          15006115
+        ]
+      },
+      "final_storage": {
+        "29108233919041165417866754592891403930451358533855363273668774462626511200848": 1,
+        "46839791381569940994641407155178154830894360530210280810045325298491024920011": 6,
+        "109435678539706299527933337610258114678477109509240083453278475939798324567174": 17596280341661,
+        "109435678539706299527933337610258114678477109509240083453278475939798324567175": 5
+      }
+    },
+    {
+      "name": "caught_getter_out_of_range",
+      "function": "caughtGetters",
+      "args": [
+        5,
+        1
+      ],
+      "expect": {
+        "return": [
+          999006115
+        ]
+      },
+      "final_storage": {
+        "29108233919041165417866754592891403930451358533855363273668774462626511200848": 1,
+        "46839791381569940994641407155178154830894360530210280810045325298491024920011": 6,
+        "109435678539706299527933337610258114678477109509240083453278475939798324567174": 17596280341661,
+        "109435678539706299527933337610258114678477109509240083453278475939798324567175": 5
+      }
+    },
+    {
+      "name": "caught_create",
+      "function": "caughtCreate",
+      "args": [
+        6,
+        false
+      ],
+      "expect": {
+        "return": [
+          930006
+        ]
+      }
+    },
+    {
+      "name": "caught_create_value",
+      "function": "caughtCreate",
+      "args": [
+        6,
+        true
+      ],
+      "value": 1,
+      "expect": {
+        "return": [
+          940006
+        ]
+      }
+    },
+    {
+      "name": "caught_create_unfunded",
+      "function": "caughtCreate",
+      "args": [
+        6,
+        true
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    },
+    {
+      "name": "caught_create_revert",
+      "function": "caughtCreate",
+      "args": [
+        13,
+        false
+      ],
+      "expect": {
+        "return": [
+          10080006
+        ]
+      }
+    },
+    {
+      "name": "options_named",
+      "function": "optionsNamed",
+      "args": [
+        4
+      ],
+      "value": 3,
+      "expect": {
+        "return": [
+          43036007
+        ]
+      }
+    },
+    {
+      "name": "caught_returns_low",
+      "function": "caughtReturns",
+      "args": [
+        0
+      ],
+      "expect": {
+        "return": [
+          40960030
+        ]
+      }
+    },
+    {
+      "name": "caught_returns_high",
+      "function": "caughtReturns",
+      "args": [
+        258
+      ],
+      "expect": {
+        "return": [
+          40987624
+        ]
+      }
+    }
+  ]
+}

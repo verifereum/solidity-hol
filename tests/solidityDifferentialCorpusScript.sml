@@ -43,6 +43,7 @@ Ancestors
   solidityDifferentialCorpus_calldata_slice_elements
   solidityDifferentialCorpus_calldata_slices
   solidityDifferentialCorpus_calls
+  solidityDifferentialCorpus_caught_call_shapes
   solidityDifferentialCorpus_code_hashes
   solidityDifferentialCorpus_code_lengths
   solidityDifferentialCorpus_concats
