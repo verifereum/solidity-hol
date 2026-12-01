@@ -1561,30 +1561,32 @@ Definition finish_selfdestruct_def:
     | INR bs => INR bs
 End
 
-(* The length of an elaborated receiver. A receiver that failed keeps its own
- * reasons: its annotation is checked only once it elaborated. Storage arrays
- * read as located values, so their locations need no separate case. *)
+(* NONE: the receiver elaborated to a value with no length. A receiver that
+ * failed keeps its own reasons; its annotation is checked only once it
+ * elaborated. Storage arrays read as located values, so their locations need
+ * no separate case. *)
 Definition finish_array_length_def:
   finish_array_length (id : num) tid r =
     case r of
-      INL ((ss, _, ElabType (FixedBytesT k)), n) =>
-        if tid ≠ "t_uint8" then INR [(id, "type annotation mismatch")] else
-        let (rs, a) = bind_value n (UintT 8)
-          (ConvertOperation (UintT 8) (ConstantAtom (IntegerValue (&k)))) in
-        INL ((ss ++ rs, a, ElabType (UintT 8)), n + 1)
-    | INR bs => INR bs
-    | INL ((ss, ref, vt), n) =>
-      if tid ≠ "t_uint256" then INR [(id, "type annotation mismatch")] else
-      case vt of
-        ElabType (LocatedT _ BytesT) =>
+      INR bs => SOME (INR bs)
+    | INL ((ss, _, ElabType (FixedBytesT k)), n) =>
+        SOME (if tid ≠ "t_uint8" then INR [(id, "type annotation mismatch")] else
+          let (rs, a) = bind_value n (UintT 8)
+            (ConvertOperation (UintT 8) (ConstantAtom (IntegerValue (&k)))) in
+          INL ((ss ++ rs, a, ElabType (UintT 8)), n + 1))
+    | _ =>
+      if tid ≠ "t_uint256" then SOME (INR [(id, "type annotation mismatch")]) else
+      case r of
+        INL ((ss, ref, ElabType (LocatedT _ BytesT)), n) =>
           let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-          INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
-      | ElabType (LocatedT _ (ArrayT _ (SOME length))) =>
-          INL ((ss, ConstantAtom (IntegerValue (&length)), ElabType (UintT 256)), n)
-      | ElabType (LocatedT _ (ArrayT _ NONE)) =>
+          SOME (INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1))
+      | INL ((ss, _, ElabType (LocatedT _ (ArrayT _ (SOME length)))), n) =>
+          SOME (INL ((ss, ConstantAtom (IntegerValue (&length)),
+                      ElabType (UintT 256)), n))
+      | INL ((ss, ref, ElabType (LocatedT _ (ArrayT _ NONE))), n) =>
           let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-          INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
-      | _ => INR [(id, ".length of this expression")]
+          SOME (INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1))
+      | _ => NONE
 End
 
 Definition finish_selector_def:
@@ -2023,7 +2025,9 @@ Definition elab_expr_def:
     | SrcAttachedFunction info receiver target =>
         finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
-        finish_array_length info.node_id tid (elab_expr ctx n root_expr)
+        (case finish_array_length info.node_id tid (elab_expr ctx n root_expr) of
+           SOME result => result
+         | NONE => INR [(info.node_id, ".length of this expression")])
     | SrcLiteral info kind value tid =>
         (if kind = BoolLiteral then
            if (value = "true" ∨ value = "false") ∧ tid = "t_bool" then
