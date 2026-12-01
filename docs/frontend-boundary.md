@@ -195,13 +195,23 @@ that rejection:
   functions, so it reaches no more. Both agree on what is overridden: solc
   rejects an unimplemented function that overrides an implemented one, and a
   function without a body takes no modifiers.
-- A modifier the importer cannot represent at all records a blocker that
-  rejects the unit before elaboration. One whose body has blockers is still
-  imported and makes the functions invoking it unsupported.
+- Every reached modifier is imported, also on the compiler's partially
+  supported input. Unsupported parameter types and statements become
+  placeholders with their reasons, so a modifier whose body has blockers is
+  imported and makes the functions invoking it unsupported. What can still
+  stop a modifier's import are checks on the shape of the AST (node kinds,
+  type identifiers, storage locations), which the compiler's output meets.
+  Input of another shape would be rejected with the importer's reason; the
+  diagnostic elaboration of that partial unit could then add `unknown
+  modifier` beside it.
 
 The `modifier_reach` differential suite covers modifiers reached through a
 super call, a static call in a modifier body and one in a state variable
-initializer, and a modifier whose only invoker is overridden.
+initializer, and a modifier whose only invoker is overridden, which the
+importer test checks is not imported. The preparation test of
+`failed_modifier_invoker.sol` checks that unsupported functions invoking
+modifiers, one whose body has blockers among them, report their own
+reasons and no `unknown modifier`.
 
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module

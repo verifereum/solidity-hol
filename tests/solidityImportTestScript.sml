@@ -47,7 +47,8 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/abstract_child_unit.json",
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/type_members.json",
-  "../testdata/differential/expected/immutable_kinds.json"
+  "../testdata/differential/expected/immutable_kinds.json",
+  "../testdata/differential/expected/modifier_reach.json"
 ]
 
 val fixture = "../testdata/frontend/expected/pure_core.json"
@@ -1215,6 +1216,20 @@ val () =
         if null (items "fn_super_calls" f) then ()
         else raise Fail "super selector recorded a call"
     | _ => raise Fail "super selector imported an unused modifier"
+  end
+
+(* Of modifier_reach's five modifiers, neverRuns is invoked only by an
+ * overridden function that no call reaches, so it is not imported. *)
+val () =
+  let
+    fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+    fun items name t = fst (listSyntax.dest_list (field name t))
+    val unit = import_artifact "../testdata/differential/expected/modifier_reach.json"
+      "testdata/differential/modifier_reach.sol"
+    val [contract] = items "unit_contracts" unit
+  in
+    if length (items "contract_modifiers" contract) = 4 then ()
+    else raise Fail "modifier_reach: imported a modifier only an overridden function invokes"
   end
 
 val () =

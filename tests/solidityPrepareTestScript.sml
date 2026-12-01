@@ -20,7 +20,8 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
   "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
-  "../testdata/frontend/expected/stack_depth.json"
+  "../testdata/frontend/expected/stack_depth.json",
+  "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
 val checked_artifact = solidityPrepareLib.prepare_artifact
@@ -192,6 +193,33 @@ val () =
 val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit
                       (edited_unit "modifier_failed_body_wrong_scope")));
+
+(* Compiled unsupported functions invoking modifiers are elaborated for their
+ * reasons with every invoked modifier imported: each reports its own reason,
+ * never an unknown modifier. *)
+val failed_invoker_functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/failed_modifier_invoker.json",
+   source = "testdata/frontend/failed_modifier_invoker.sol"}));
+fun failed_invoker_reason name =
+  case List.find (fn {name = n, ...} => n = name) failed_invoker_functions of
+    SOME {reason, ...} => reason
+  | NONE => raise Fail (name ^ ": not prepared");
+val () =
+  if List.exists (fn {reason = SOME r, ...} => String.isSubstring "unknown modifier" r
+                   | _ => false) failed_invoker_functions
+  then raise Fail "failed_modifier_invoker: unknown modifier" else ();
+val () =
+  case failed_invoker_reason "supported" of
+    NONE => ()
+  | SOME r => raise Fail ("supported: " ^ r);
+val () =
+  List.app (fn (name, expected) =>
+    case failed_invoker_reason name of
+      SOME r => if String.isSubstring expected r then ()
+                else raise Fail (name ^ ": " ^ r)
+    | NONE => raise Fail (name ^ ": not marked unsupported"))
+  [("failedModifier", "unsupported operator type"),
+   ("doubled", "unsupported operator type")];
 
 val bad_artifact_path = OS.FileSys.tmpName ();
 val bad_artifact_stream = TextIO.openOut bad_artifact_path;
