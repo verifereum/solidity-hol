@@ -158,9 +158,9 @@ contract that contains the expression, matching the analysed declaration's
 name and parameter types. Named arguments use the analysed declaration's
 parameter names. This lookup also applies in modifier bodies, initializers and
 base-constructor arguments (`super_contexts.sol`, `super_dispatch.sol`).
-A reference to `super.f` as a function value retains the same implementation
-as a call. Overridden implementations reached this way are checked and
-elaborated without entering virtual dispatch. `super.g.selector` uses the
+The importer writes the selected declaration into `SrcBaseCall` for a call
+and `SrcStaticFunction` for a function value. Overridden implementations reached
+this way are checked and elaborated without entering virtual dispatch. `super.g.selector` uses the
 named declaration's selector without evaluating the receiver or reaching
 `g`'s implementation.
 
@@ -538,8 +538,8 @@ bytecode from the compiler's output, copied as solc's `datacopy` does: the
 code's bytes only, the rest of the last word left as memory held it.
 `type(I).interfaceId` is below. External calls admit public getters and
 function values with the same argument and return codec.
-Nominal parameter type identifiers keep overloads distinct for `super`
-lookup even when their runtime representations agree.
+The importer compares nominal parameter type identifiers during `super` lookup
+to distinguish overloads whose runtime representations agree.
 
 Enums, declared at file level, in a contract or in a library, are read by
 their declaration id: type identifiers `t_enum$_E_$n` and storage-layout
@@ -835,8 +835,7 @@ ABI signatures, event topics and error selectors use the compiler's underlying
 types. Constants and reachable free functions accompany their callers; a
 resolved user-defined operator is an internal call of its pure free function,
 with operands evaluated left to right. Its checked arithmetic context belongs
-to the callee. Raw parameter type identifiers are retained separately for
-nominal `super` overload lookup after runtime type erasure.
+to the callee.
 
 Named arguments, `f({b: y, a: x})`, are implemented for internal, bound
 library, `super` and external calls, `emit` and `revert` with a custom error.
@@ -1004,7 +1003,8 @@ Admitted: one contract, flattened along its bases, with
   and `x.f(args)` through a using directive) and library constants (`L.c`),
   `super` and explicit base calls, external calls of contract types with
   `value` and `gas` options; low-level `call`, `staticcall` and `delegatecall`
-  of addresses;
+  of addresses. Raw HOL inputs use `SrcBaseCall` and `SrcStaticFunction` directly
+  with the resolved declaration id for a static call or function value;
 - `require`, `assert` and `revert` with boolean conditions and computed string
   messages; reads of `msg`, `tx` and `block` members and `address(this)`;
   emits of events with scalar, byte-sequence and array parameters (including
@@ -1047,8 +1047,7 @@ annotations, at the node whose type it computes:
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
   list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  raw `SrcSuperCall` nodes use the enclosing lexical scope and require matching
-  super metadata. Modifier arguments see the function's parameters and return
+  Modifier arguments see the function's parameters and return
   variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if

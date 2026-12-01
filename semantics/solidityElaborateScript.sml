@@ -12,10 +12,10 @@
  * (solidityPrepareLib) turns into marking that function unsupported.
  *
  * One contract is elaborated, flattened along its bases. An internal call
- * runs the most derived override of the function it names (call_table), and
- * a super call the function super_table finds along the bases after the
- * caller's; the functions no other overrides are elaborated, and the external
- * and public ones among them, receive and fallback form the dispatch table.
+ * runs the most derived override (call_table) or the statically resolved
+ * declaration. The functions no other overrides and those they reach
+ * statically are elaborated. The public and external entry points, receive
+ * and fallback form the dispatch table.
  * Each constant is two procedures that return its value converted to its
  * type, one with checked and one with wrapping arithmetic, and a reference
  * to it calls the one of its own arithmetic, as the compiler's IR calls a
@@ -61,9 +61,9 @@ Libs
    contractABI's, so every descendant sees one translation. *)
 val () = cv_rep_delete "solidityImport.cv_num_to_dec_string_thm";
 
-(* What an expression or statement sees: the functions callable by id, and
- * those super calls run, by the declaration they name; the struct, enum
- * (member count) and event declarations; the variables in lexical scope; the
+(* What an expression or statement sees: virtual and static function targets
+ * by declaration id; the struct, enum (member count) and event declarations;
+ * the variables in lexical scope; the
  * state variables it may read and write (none in a pure or library
  * function), and those inline assembly may name by slot and offset; the
  * immutables and constants (with the id of the constant's wrapping
@@ -79,7 +79,6 @@ Datatype:
   elab_ctx = <|
     functions : (num # src_function) list;
     static_functions : (num # src_function) list;
-    supers : (num # src_function) list;
     structs : src_struct list;
     enums : (num # num) list;
     events : (num # src_event) list;
@@ -157,9 +156,8 @@ Definition expr_id_def:
   (expr_id (SrcTupleExpression info _ _) = info.node_id) ∧
   (expr_id (SrcInlineArray info _ _) = info.node_id) ∧
   (expr_id (SrcFunctionCall info _ _ _ _ _) = info.node_id) ∧
-  (expr_id (SrcSuperCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcBaseCall info _ _ _ _ _) = info.node_id) ∧
-  (expr_id (SrcStaticFunction info _ _ _) = info.node_id) ∧
+  (expr_id (SrcStaticFunction info _ _) = info.node_id) ∧
   (expr_id (SrcAttachedFunction info _ _) = info.node_id) ∧
   (expr_id (SrcBuiltinCall info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcRequireError info _ _ _ _ _ _) = info.node_id) ∧
@@ -591,7 +589,6 @@ Definition expr_assigns_def:
   (expr_assigns (SrcAbiDecode _ _ e _ _) ⇔ expr_assigns e) ∧
   (expr_assigns (SrcTransfer _ _ _ target value _) ⇔ expr_assigns target ∨ expr_assigns value) ∧
   (expr_assigns (SrcLowLevelCall _ _ _ _ operands _) ⇔ exprs_assign operands) ∧
-  (expr_assigns (SrcSuperCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
   (expr_assigns (SrcBaseCall _ _ _ args _ _) ⇔ exprs_assign args) ∧
   (expr_assigns _ ⇔ F) ∧
   (components_assign [] ⇔ F) ∧
@@ -1117,9 +1114,6 @@ Definition index_value_ok_def:
     | _ => F
 End
 
-(* A call of an internal function or a super call, annotated with tid: as
- * many arguments as parameters, in a valid order, a callee that is not
- * external, and the callee's return types as its type. *)
 (* The value of a reference to the function callee, annotated with tid: an
  * internal function value of the annotated type, which has the function's
  * parameter and return types. *)
@@ -1616,8 +1610,8 @@ Definition checked_callee_def:
     | NONE => INR (id, "unsupported parameter type")
 End
 
-(* The internal function an ordinary, super or explicit base call calls, with its
- * parameter and return types, or the reason it is not supported. *)
+(* The target of a virtual or static internal call, with its parameter and
+ * return types, or the reason it is not supported. *)
 Definition call_target_def:
   call_target ctx e =
     case e of
@@ -1625,10 +1619,6 @@ Definition call_target_def:
         (case ALOOKUP ctx.functions f of
            SOME callee => checked_callee ctx info.node_id callee args order tid
          | NONE => INR (finfo.node_id, "call of an unsupported function"))
-    | SrcSuperCall info _ r args order tid =>
-        (case ALOOKUP ctx.supers r of
-           SOME callee => checked_callee ctx info.node_id callee args order tid
-         | NONE => INR (info.node_id, "unresolved super call"))
     | SrcBaseCall info _ r args order tid =>
         (case ALOOKUP ctx.static_functions r of
            SOME callee => checked_callee ctx info.node_id callee args order tid
@@ -2026,8 +2016,8 @@ Definition elab_expr_def:
                  case ALOOKUP ctx.functions x of
                    SOME callee => function_value n info.node_id callee tid
                  | NONE => unknown_reference ctx info.node_id "unsupported identifier" x)
-    | SrcStaticFunction info is_super r tid =>
-        (case ALOOKUP (if is_super then ctx.supers else ctx.static_functions) r of
+    | SrcStaticFunction info r tid =>
+        (case ALOOKUP ctx.static_functions r of
            SOME callee => function_value n info.node_id callee tid
          | NONE => INR [(info.node_id, "unsupported function value")])
     | SrcAttachedFunction info receiver target =>
@@ -2442,11 +2432,6 @@ Definition elab_expr_def:
                   | INR cbs =>
                       INR (callee_failure info.node_id callee (SOME cbs) ++
                            blockers (operand_values (elab_arg_values ctx n args))))
-    | SrcSuperCall info through_value _ args order _ =>
-        (case call_target ctx expression of
-           INL (callee, params, rets) =>
-             bind_call through_value callee params rets (elab_args ctx n info.node_id 0 order (values_of params) args)
-         | INR b => reject b (operand_values (elab_arg_values ctx n args)))
     | SrcBaseCall info through_value _ args order _ =>
         (case call_target ctx expression of
            INL (callee, params, rets) =>
@@ -4007,15 +3992,6 @@ Definition return_defaults_def:
     | NONE => return_defaults n rs)
 End
 
-(* Keep the resolved target only if this pass can call it. Resolving before
- * filtering prevents a call from falling through an unsupported override. *)
-Definition callable_supers_def:
-  callable_supers fs bases strict scope refs =
-    case super_table fs bases scope refs of
-      SOME t => FILTER (λ(_, g). ¬strict ∨ g.fn_unsupported = NONE) t
-    | NONE => []
-End
-
 (* The procedures of a function with modifiers: one per modifier invocation,
  * the first with the function's id, then one for the body. The first takes
  * the function's parameters ps, the others also the incoming return values
@@ -4029,8 +4005,7 @@ End
  *
  * Modifier arguments see the parameters and the return variables (their
  * current values, which entry has assigned), as modifier_args says. A
- * modifier body has no return values (return list id 0). Its super calls
- * resolve from the modifier's declaring contract.
+ * modifier body has no return values (return list id 0).
  *)
 Definition elab_levels_def:
   (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
@@ -4047,13 +4022,13 @@ Definition elab_levels_def:
       NONE =>
         INR ((m, "unknown modifier") ::
              blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss))
-    | SOME ((md : src_modifier), supers) =>
+    | SOME (md : src_modifier) =>
         case (all_some (MAP variable_binding md.modifier_parameters),
               md.modifier_body) of
           (SOME mps, SrcBlock minfo mss) =>
             let own = if EVERY (λ(_, ty). memory_binding_ok ctx.enums ctx.structs ty) mps
                       then [] else [(m, "unsupported modifier parameter type")] in
-            let mctx = ctx with <| supers := supers; variables := mps;
+            let mctx = ctx with <| variables := mps;
                                    placeholder := SOME (n, ps ++ rps);
                                    scope := minfo.node_id;
                                    returns_id := 0 |> in
@@ -4097,8 +4072,8 @@ End
 
 (* A function's context, with the parameters and return variables vs. *)
 Definition function_ctx_def:
-  function_ctx ctx library (f : src_function) supers vs rs scope =
-    ctx with <| supers := supers; variables := vs;
+  function_ctx ctx library (f : src_function) vs rs scope =
+    ctx with <| variables := vs;
                 state := if library ∨ f.fn_mutability = PureMut then []
                          else ctx.state;
                 locations := if library then [] else ctx.locations;
@@ -4123,7 +4098,7 @@ Definition contract_ctx_def:
     <| functions := calls;
        static_functions := MAP (λf. (f.fn_info.node_id, f))
          (FILTER (λf. f.fn_unsupported = NONE) c.contract_functions);
-       supers := []; structs := c.contract_structs;
+       structs := c.contract_structs;
        enums := c.contract_enums;
        events := MAP (λe. (e.event_info.node_id, e)) c.contract_events;
        variables := []; state := state; locations := state;
@@ -4139,28 +4114,19 @@ End
  * as bytes and returns bytes (fallback_signature_ok).
  * A function with a selector or the selected contract's constructor
  * crosses the ABI. Base constructors use internal calling conventions.
- * When strict, every super call must reach a supported function. A function
- * whose variables fail is elaborated with those that bind, for the blockers
- * of its modifiers and body; a failed return variable marks the return list
- * failed, so that its return statements add no blocker.
+ * If some variables fail to bind, elaborate the modifiers and body with the
+ * remaining bindings to collect their blockers. A failed return variable
+ * marks the return list failed so its return statements add no blocker.
  *)
 Definition elab_function_def:
-  elab_function ctx (c : src_contract) strict library n (f : src_function) =
-    let (fs, bases) = if library then (c.contract_library_functions, c.contract_libraries)
-                      else (c.contract_functions, c.contract_bases) in
-    let modifiers = MAP (λm.
-      (m.modifier_info.node_id, (m,
-       callable_supers fs bases strict m.modifier_scope m.modifier_super_calls)))
-      c.contract_modifiers in
+  elab_function ctx (c : src_contract) library n (f : src_function) =
+    let modifiers = MAP (λm. (m.modifier_info.node_id, m)) c.contract_modifiers in
     case (all_some (MAP variable_binding f.fn_parameters),
-          all_some (MAP variable_binding f.fn_returns), f.fn_body,
-          super_table fs bases f.fn_scope f.fn_super_calls) of
-      (SOME ps, SOME rs, SrcBlock info ss, SOME supers) =>
-        ensure (¬strict ∨ EVERY (λ(_, g). g.fn_unsupported = NONE) supers)
-          (f.fn_info.node_id, "super call of an unsupported function")
-        (ensure (f.fn_kind ≠ FallbackKind ∨
-                 fallback_signature_ok (MAP SND ps) (MAP SND rs))
-           (f.fn_info.node_id, "fallback with parameters or returns")
+          all_some (MAP variable_binding f.fn_returns), f.fn_body) of
+      (SOME ps, SOME rs, SrcBlock info ss) =>
+        ensure (f.fn_kind ≠ FallbackKind ∨
+                fallback_signature_ok (MAP SND ps) (MAP SND rs))
+          (f.fn_info.node_id, "fallback with parameters or returns")
         (ensure ((f.fn_selector = NONE ∧
                   (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
                  EVERY (λ(_, ty). case ty of
@@ -4171,35 +4137,31 @@ Definition elab_function_def:
         (ensure (EVERY (λ(_, ty). memory_binding_ok c.contract_enums c.contract_structs ty)
                    (ps ++ rs))
            (f.fn_info.node_id, "unsupported parameter or return type")
-        (function_levels (function_ctx ctx library f supers (ps ++ rs) rs info.node_id)
-          modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss))))
-    | (SOME _, SOME _, SrcBlock _ _, NONE) =>
-        INR [(f.fn_info.node_id, "unresolved super call")]
-    | (SOME _, SOME _, _, _) => INR [(f.fn_info.node_id, "function body not a block")]
-    | (_, _, SrcBlock info ss, SOME supers) =>
+        (function_levels (function_ctx ctx library f (ps ++ rs) rs info.node_id)
+          modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss)))
+    | (SOME _, SOME _, _) => INR [(f.fn_info.node_id, "function body not a block")]
+    | (_, _, SrcBlock info ss) =>
         let vs = MAP SOME (f.fn_parameters ++ f.fn_returns) in
         let ps = bound_variables f.fn_parameters in
         let rs = bound_variables f.fn_returns in
-        let fctx = function_ctx ctx library f supers [] rs info.node_id in
+        let fctx = function_ctx ctx library f [] rs info.node_id in
         let fctx = if LENGTH rs = LENGTH f.fn_returns then fctx
                    else fctx with bad_ids := f.fn_returns_id :: fctx.bad_ids in
         INR (variables_blockers vs ++
-             blockers (ensure (¬strict ∨ EVERY (λ(_, g). g.fn_unsupported = NONE) supers)
-               (f.fn_info.node_id, "super call of an unsupported function")
-               (function_levels (bind_failed fctx vs)
-                  modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss)))
+             blockers (function_levels (bind_failed fctx vs)
+               modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss))
     | _ => INR (variables_blockers (MAP SOME (f.fn_parameters ++ f.fn_returns)))
 End
 
 Definition elab_functions_def:
-  (elab_functions ctx c strict library n [] = INL ([], n)) ∧
-  (elab_functions ctx c strict library n (f :: fs) =
-    case elab_function ctx c strict library n f of
+  (elab_functions ctx c library n [] = INL ([], n)) ∧
+  (elab_functions ctx c library n (f :: fs) =
+    case elab_function ctx c library n f of
       INL (ps, n1) =>
-        (case elab_functions ctx c strict library n1 fs of
+        (case elab_functions ctx c library n1 fs of
            INL (ps', n2) => INL (ps ++ ps', n2)
          | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_functions ctx c strict library n fs)))
+    | INR bs => INR (bs ++ blockers (elab_functions ctx c library n fs)))
 End
 
 (* Getters. The location a getter reads, from the state variable's
@@ -4379,13 +4341,6 @@ Definition special_function_def:
     else special_function kind fs)
 End
 
-Definition creation_scope_supers_def:
-  creation_scope_supers supers (x : num) =
-    case ALOOKUP supers x of
-      SOME (t : (num # src_function) list) => t
-    | NONE => []
-End
-
 (* Creation: the order of the compiler's IR for this profile (its constructor
  * functions in testdata/differential/expected/constructors.json). First the
  * base constructor arguments, in evaluation order, each list with the
@@ -4398,22 +4353,21 @@ End
  * constructor.
  *)
 Definition elab_base_arguments_def:
-  (elab_base_arguments ctx fs supers n [] = INL ([], n)) ∧
-  (elab_base_arguments ctx fs supers n ((x, b, args) :: rest) =
+  (elab_base_arguments ctx fs n [] = INL ([], n)) ∧
+  (elab_base_arguments ctx fs n ((x, b, args) :: rest) =
     case (constructor_parameters x fs, constructor_parameters b fs) of
       (SOME xps, SOME bps) =>
-        (case elab_args (ctx with <| variables := xps;
-                               supers := creation_scope_supers supers x |>)
+        (case elab_args (ctx with variables := xps)
                 n b (LENGTH args) []
                 (values_of (MAP SND bps)) args of
            INL ((ss, atoms), n1) =>
-             (case elab_base_arguments ctx fs supers n1 rest of
+             (case elab_base_arguments ctx fs n1 rest of
                 INL (ss', n2) => INL (ss ++ define_parameters bps atoms ++ ss', n2)
               | INR bs => INR bs)
-         | INR bs => INR (bs ++ blockers (elab_base_arguments ctx fs supers n rest)))
+         | INR bs => INR (bs ++ blockers (elab_base_arguments ctx fs n rest)))
     | _ =>
         INR ((b, "unsupported constructor parameters") ::
-             blockers (elab_base_arguments ctx fs supers n rest)))
+             blockers (elab_base_arguments ctx fs n rest)))
 End
 
 Definition variable_with_id_def:
@@ -4446,13 +4400,12 @@ End
 
 (* Bases, base first. *)
 Definition elab_constructors_def:
-  (elab_constructors ctx (c : src_contract) supers n [] = INL ([], n)) ∧
-  (elab_constructors ctx c supers n (x :: xs) =
-    case elab_initializers
-           (ctx with supers := creation_scope_supers supers x) n x
+  (elab_constructors ctx (c : src_contract) n [] = INL ([], n)) ∧
+  (elab_constructors ctx c n (x :: xs) =
+    case elab_initializers ctx n x
            (c.contract_state_variables ++ c.contract_immutables)
            c.contract_initializers of
-      INR bs => INR (bs ++ blockers (elab_constructors ctx c supers n xs))
+      INR bs => INR (bs ++ blockers (elab_constructors ctx c n xs))
     | INL (ss, n1) =>
         let call =
           case contract_constructor x c.contract_functions of
@@ -4462,7 +4415,7 @@ Definition elab_constructors_def:
                  (InternalCallOperation (AstId f.fn_info.node_id)
                     (MAP (λv. BoundAtom (AstId v.var_info.node_id))
                        f.fn_parameters))] in
-        case elab_constructors ctx c supers (n1 + 1) xs of
+        case elab_constructors ctx c (n1 + 1) xs of
           INL (ss', n2) => INL (ss ++ call ++ ss', n2)
         | INR bs => INR bs)
 End
@@ -4470,16 +4423,12 @@ End
 (* The creation procedure takes the parameters of the contract's own
  * constructor. *)
 Definition elab_creation_def:
-  elab_creation ctx (c : src_contract) strict n =
-    let supers = MAP (λscope.
-      (scope, callable_supers c.contract_functions c.contract_bases strict scope
-        (MAP SND (FILTER (λ(x, _). x = scope) c.contract_super_calls))))
-      c.contract_bases in
+  elab_creation ctx (c : src_contract) n =
     case (constructor_parameters c.contract_info.node_id c.contract_functions,
-          elab_base_arguments ctx c.contract_functions supers n
+          elab_base_arguments ctx c.contract_functions n
             c.contract_base_arguments) of
       (SOME ps, INL (sa, n1)) =>
-        (case elab_constructors ctx c supers (n1 + 1) (REVERSE c.contract_bases) of
+        (case elab_constructors ctx c (n1 + 1) (REVERSE c.contract_bases) of
            INL (sc, n2) =>
              INL (<| procedure_id := AstId n1; parameters := core_bindings ps;
                      return_bindings := []; body := sa ++ sc |>, n2)
@@ -4488,7 +4437,7 @@ Definition elab_creation_def:
         INR ((if IS_SOME ps then []
               else [(c.contract_info.node_id, "unsupported constructor parameters")]) ++
              blockers ra ++
-             blockers (elab_constructors ctx c supers n (REVERSE c.contract_bases)))
+             blockers (elab_constructors ctx c n (REVERSE c.contract_bases)))
 End
 
 (* Whether the creation transaction may carry value. *)
@@ -4640,10 +4589,10 @@ Definition elaborate_contract_def:
     case (elab_type_declarations c.contract_enums c.contract_structs,
           elab_struct_layouts c.contract_structs,
           core_state_variables state c.contract_storage,
-          elab_functions ctx c T F n (elaborated_functions c)) of
+          elab_functions ctx c F n (elaborated_functions c)) of
       (SOME decls, SOME layouts, SOME cvs, INL (cfps, n00)) =>
         if ¬NULL (contract_type_blockers decls layouts cvs immutables) then NONE else
-        (case elab_functions ctx c T T n00 (elaborated_library_functions c) of
+        (case elab_functions ctx c T n00 (elaborated_library_functions c) of
           INR _ => NONE
         | INL (lfps, n0) =>
         let fps = cfps ++ lfps in
@@ -4659,7 +4608,7 @@ Definition elaborate_contract_def:
         let ps = fps ++ gps ++ cps in
         let creation =
           if unsupported_creation c then INR (AstId n)
-          else case elab_creation ctx c T n of
+          else case elab_creation ctx c n of
                  INL (p, _) => INL p
                | INR _ => INR (AstId n) in
         let creation_id = (case creation of
@@ -4733,8 +4682,8 @@ Definition contract_blockers_def:
        (SOME decls, SOME layouts, SOME cvs) =>
          contract_type_blockers decls layouts cvs immutables
      | _ => []) ++
-    blockers (elab_functions ctx c T F n (elaborated_functions c)) ++
-    blockers (elab_functions ctx c T T n (elaborated_library_functions c)) ++
+    blockers (elab_functions ctx c F n (elaborated_functions c)) ++
+    blockers (elab_functions ctx c T n (elaborated_library_functions c)) ++
     MAP (λx. (x, "unsupported getter"))
       (FILTER (λx. IS_SOME (ALOOKUP (state ++ immutables) x) ∧
                    IS_NONE (elab_getter c.contract_enums c.contract_structs state immutables n x))
@@ -4742,7 +4691,7 @@ Definition contract_blockers_def:
     blockers (elab_constants (contract_ctx c [] [] [] ctx.constants) n
                 c.contract_constants) ++
     (if unsupported_creation c then []
-     else blockers (elab_creation ctx c T n))
+     else blockers (elab_creation ctx c n))
 End
 
 (* Raw lowering of a unit of one contract, with fresh ids above its node ids;
@@ -4830,13 +4779,13 @@ Definition contract_elaboration_failures_def:
               table_blockers c0 ++
               FLAT (MAP (λx. if MEM (FST x).var_info.node_id live then []
                              else blockers (elab_constant typed_ctx 0 x)) typed) ++
-              blockers (elab_creation ctx c strict n) in
+              blockers (elab_creation ctx c n) in
     (if own = [] then [] else [(c0.contract_info.node_id, own)]) ++
-    FLAT (MAP (λf. case elab_function ctx c strict F n f of
+    FLAT (MAP (λf. case elab_function ctx c F n f of
                      INL _ => []
                    | INR bs => [(f.fn_info.node_id, bs)])
             (checked_contract_functions c)) ++
-    FLAT (MAP (λf. case elab_function ctx c strict T n f of
+    FLAT (MAP (λf. case elab_function ctx c T n f of
                      INL _ => []
                    | INR bs => [(f.fn_info.node_id, bs)])
             c.contract_library_functions)
@@ -4845,7 +4794,7 @@ End
 (* Every part of a unit that fails to elaborate, with its blockers: each
  * contract, by id, for its own blockers (its tables, constants and creation),
  * and each function, supported or not, elaborated as elaborate_unit elaborates
- * it when strict. When not strict, calls and super calls may reach unsupported
+ * it when strict. When not strict, calls may reach unsupported
  * functions: a function failing only strictly fails because it calls one.
  * Preparation marks the supported functions listed unsupported. *)
 Definition unit_elaboration_failures_def:
@@ -5304,7 +5253,6 @@ Proof
   simp[Once elab_modifier_args_pre_def, elab_expr_pre]
 QED
 val () = cv_auto_trans modifier_args_def;
-val () = cv_auto_trans callable_supers_def;
 val elab_levels_pre_def = cv_auto_trans_pre "elab_levels_pre" elab_levels_def;
 
 Theorem elab_levels_pre[cv_pre,local]:
@@ -5334,12 +5282,11 @@ val () = cv_auto_trans elab_constants_def;
 val () = cv_auto_trans number_constants_def;
 val () = cv_auto_trans external_functions_def;
 val () = cv_auto_trans special_function_def;
-val () = cv_auto_trans creation_scope_supers_def;
 val elab_base_arguments_pre_def =
   cv_auto_trans_pre "elab_base_arguments_pre" elab_base_arguments_def;
 
 Theorem elab_base_arguments_pre[cv_pre,local]:
-  ∀ctx fs supers n v. elab_base_arguments_pre ctx fs supers n v
+  ∀ctx fs n v. elab_base_arguments_pre ctx fs n v
 Proof
   ho_match_mp_tac elab_base_arguments_ind >> rw[] >>
   simp[Once elab_base_arguments_pre_def] >> rw[] >>

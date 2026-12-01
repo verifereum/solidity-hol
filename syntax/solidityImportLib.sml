@@ -1085,7 +1085,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
                 else if is_static_function v then
                   con "SrcStaticFunction"
-                    [info v, F, mk_num (static_function_id v), type_id v]
+                    [info v, mk_num (static_function_id v), type_id v]
                 else if is_attached_function v then
                   let
                     val receiver = expr (field v "expression")
@@ -2188,14 +2188,10 @@ fun function modifier_target function_statics v = within v (fn v =>
        ("fn_base_functions",
         listSyntax.mk_list (map mk_num (overridden v), numSyntax.num)),
        ("fn_parameters_id", params_id), ("fn_parameters", params),
-       ("fn_nominal_parameters", listSyntax.mk_list
-          (JSONUtil.arrayMap (mk_str o raw_type_id)
-             (field (field v "parameters") "parameters"), stringSyntax.string_ty)),
        ("fn_returns_id", returns_id), ("fn_returns", returns),
        ("fn_modifiers", listSyntax.mk_list
           (modifiers, pairSyntax.mk_prod
                         (numSyntax.num, listSyntax.mk_list_type expr_ty))),
-       ("fn_super_calls", listSyntax.mk_nil numSyntax.num),
        ("fn_static_calls", listSyntax.mk_list
           (map mk_num (function_statics v), numSyntax.num)),
        ("fn_body", body),
@@ -2228,7 +2224,6 @@ fun modifier scope v = within v (fn v =>
       [("modifier_info", info v), ("modifier_scope", mk_num scope),
        ("modifier_parameters_id", params_id),
        ("modifier_parameters", params),
-       ("modifier_super_calls", listSyntax.mk_nil numSyntax.num),
        ("modifier_body", body)]
   end)
 
@@ -2818,7 +2813,6 @@ fun contract external_structs contracts declared v = within v (fn v =>
           (imported_base_args,
            pairSyntax.list_mk_prod
              [numSyntax.num, numSyntax.num, listSyntax.mk_list_type expr_ty])),
-       ("contract_super_calls", listSyntax.mk_nil (pairSyntax.mk_prod (numSyntax.num, numSyntax.num))),
        ("contract_storage",
         listSyntax.mk_list
           (List.mapPartial (fn (backend, e) => keep (storage_entry backend) e) ordered_entries,
