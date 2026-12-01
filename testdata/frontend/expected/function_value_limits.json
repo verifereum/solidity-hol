@@ -1,0 +1,1054 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/frontend/function_value_limits.sol": {
+        "content": "// SPDX-License-Identifier: GPL-3.0\npragma solidity >=0.8.0;\n\ncontract FunctionValueBase {\n    struct Entry {\n        function(uint256) internal pure returns (uint256) operation;\n    }\n\n    function check(Entry calldata) internal pure returns (uint256) {\n        return 1;\n    }\n}\n\ncontract FunctionValueLimits is FunctionValueBase {\n    function baseValue() public pure returns (uint256) {\n        function(Entry calldata) internal pure returns (uint256) f = FunctionValueBase.check;\n        f;\n        return 2;\n    }\n\n    function superValue() public pure returns (uint256) {\n        function(Entry calldata) internal pure returns (uint256) f = super.check;\n        f;\n        return 3;\n    }\n\n    function supported() public pure returns (uint256) {\n        return 4;\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/frontend/function_value_limits.sol": {
+        "FunctionValueBase": {
+          "abi": [],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601957600e601d565b600860288239600890f35b6023565b60405190565b5f80fdfe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "FunctionValueLimits": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "baseValue",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "superValue",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b6101dd61002b82396101dd90f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610133565b61001d5f3561004c565b8063151dd49a1461004757806361bb9c52146100425763c9ae24d60361000e576100fe565b6100c9565b610094565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261006a57565b61005c565b90565b61007b9061006f565b9052565b9190610092905f60208501940190610072565b565b346100c4576100a4366004610060565b6100c06100af61015d565b6100b7610052565b9182918261007f565b0390f35b610058565b346100f9576100d9366004610060565b6100f56100e4610192565b6100ec610052565b9182918261007f565b0390f35b610058565b3461012e5761010e366004610060565b61012a6101196101c7565b610121610052565b9182918261007f565b0390f35b610058565b5f80fd5b5f90565b90565b90565b61015561015061015a9261013b565b61013e565b61006f565b90565b610165610137565b506101706003610141565b90565b90565b61018a61018561018f92610173565b61013e565b61006f565b90565b61019a610137565b506101a56002610176565b90565b90565b6101bf6101ba6101c4926101a8565b61013e565b61006f565b90565b6101cf610137565b506101da60046101ab565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610133565b61001d5f3561004c565b8063151dd49a1461004757806361bb9c52146100425763c9ae24d60361000e576100fe565b6100c9565b610094565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261006a57565b61005c565b90565b61007b9061006f565b9052565b9190610092905f60208501940190610072565b565b346100c4576100a4366004610060565b6100c06100af61015d565b6100b7610052565b9182918261007f565b0390f35b610058565b346100f9576100d9366004610060565b6100f56100e4610192565b6100ec610052565b9182918261007f565b0390f35b610058565b3461012e5761010e366004610060565b61012a6101196101c7565b610121610052565b9182918261007f565b0390f35b610058565b5f80fd5b5f90565b90565b90565b61015561015061015a9261013b565b61013e565b61006f565b90565b610165610137565b506101706003610141565b90565b90565b61018a61018561018f92610173565b61013e565b61006f565b90565b61019a610137565b506101a56002610176565b90565b90565b6101bf6101ba6101c4926101a8565b61013e565b61006f565b90565b6101cf610137565b506101da60046101ab565b9056"
+            },
+            "methodIdentifiers": {
+              "baseValue()": "61bb9c52",
+              "superValue()": "151dd49a",
+              "supported()": "c9ae24d6"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/frontend/function_value_limits.sol": {
+        "ast": {
+          "absolutePath": "testdata/frontend/function_value_limits.sol",
+          "exportedSymbols": {
+            "FunctionValueBase": [
+              22
+            ],
+            "FunctionValueLimits": [
+              77
+            ]
+          },
+          "id": 78,
+          "license": "GPL-3.0",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "36:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "FunctionValueBase",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 22,
+              "linearizedBaseContracts": [
+                22
+              ],
+              "name": "FunctionValueBase",
+              "nameLocation": "71:17:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "canonicalName": "FunctionValueBase.Entry",
+                  "id": 10,
+                  "members": [
+                    {
+                      "constant": false,
+                      "id": 9,
+                      "mutability": "mutable",
+                      "name": "operation",
+                      "nameLocation": "168:9:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 10,
+                      "src": "118:59:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                        "typeString": "function (uint256) pure returns (uint256)"
+                      },
+                      "typeName": {
+                        "id": 8,
+                        "nodeType": "FunctionTypeName",
+                        "parameterTypes": {
+                          "id": 4,
+                          "nodeType": "ParameterList",
+                          "parameters": [
+                            {
+                              "constant": false,
+                              "id": 3,
+                              "mutability": "mutable",
+                              "name": "",
+                              "nameLocation": "-1:-1:-1",
+                              "nodeType": "VariableDeclaration",
+                              "scope": 8,
+                              "src": "127:7:0",
+                              "stateVariable": false,
+                              "storageLocation": "default",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              },
+                              "typeName": {
+                                "id": 2,
+                                "name": "uint256",
+                                "nodeType": "ElementaryTypeName",
+                                "src": "127:7:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "visibility": "internal"
+                            }
+                          ],
+                          "src": "126:9:0"
+                        },
+                        "returnParameterTypes": {
+                          "id": 7,
+                          "nodeType": "ParameterList",
+                          "parameters": [
+                            {
+                              "constant": false,
+                              "id": 6,
+                              "mutability": "mutable",
+                              "name": "",
+                              "nameLocation": "-1:-1:-1",
+                              "nodeType": "VariableDeclaration",
+                              "scope": 8,
+                              "src": "159:7:0",
+                              "stateVariable": false,
+                              "storageLocation": "default",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              },
+                              "typeName": {
+                                "id": 5,
+                                "name": "uint256",
+                                "nodeType": "ElementaryTypeName",
+                                "src": "159:7:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "visibility": "internal"
+                            }
+                          ],
+                          "src": "158:9:0"
+                        },
+                        "src": "118:59:0",
+                        "stateMutability": "pure",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                          "typeString": "function (uint256) pure returns (uint256)"
+                        },
+                        "visibility": "internal"
+                      },
+                      "visibility": "internal"
+                    }
+                  ],
+                  "name": "Entry",
+                  "nameLocation": "102:5:0",
+                  "nodeType": "StructDefinition",
+                  "scope": 22,
+                  "src": "95:89:0",
+                  "visibility": "public"
+                },
+                {
+                  "body": {
+                    "id": 20,
+                    "nodeType": "Block",
+                    "src": "253:25:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "31",
+                          "id": 18,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "270:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_1_by_1",
+                            "typeString": "int_const 1"
+                          },
+                          "value": "1"
+                        },
+                        "functionReturnParameters": 17,
+                        "id": 19,
+                        "nodeType": "Return",
+                        "src": "263:8:0"
+                      }
+                    ]
+                  },
+                  "id": 21,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "check",
+                  "nameLocation": "199:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 14,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 13,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 21,
+                        "src": "205:14:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Entry_$10_calldata_ptr",
+                          "typeString": "struct FunctionValueBase.Entry"
+                        },
+                        "typeName": {
+                          "id": 12,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 11,
+                            "name": "Entry",
+                            "nameLocations": [
+                              "205:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 10,
+                            "src": "205:5:0"
+                          },
+                          "referencedDeclaration": 10,
+                          "src": "205:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Entry_$10_storage_ptr",
+                            "typeString": "struct FunctionValueBase.Entry"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "204:16:0"
+                  },
+                  "returnParameters": {
+                    "id": 17,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 16,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 21,
+                        "src": "244:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 15,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "244:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "243:9:0"
+                  },
+                  "scope": 22,
+                  "src": "190:88:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                }
+              ],
+              "scope": 78,
+              "src": "62:218:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [
+                {
+                  "baseName": {
+                    "id": 23,
+                    "name": "FunctionValueBase",
+                    "nameLocations": [
+                      "314:17:0"
+                    ],
+                    "nodeType": "IdentifierPath",
+                    "referencedDeclaration": 22,
+                    "src": "314:17:0"
+                  },
+                  "id": 24,
+                  "nodeType": "InheritanceSpecifier",
+                  "src": "314:17:0"
+                }
+              ],
+              "canonicalName": "FunctionValueLimits",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 77,
+              "internalFunctionIDs": {
+                "21": 1
+              },
+              "linearizedBaseContracts": [
+                77,
+                22
+              ],
+              "name": "FunctionValueLimits",
+              "nameLocation": "291:19:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 45,
+                    "nodeType": "Block",
+                    "src": "389:130:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          37
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 37,
+                            "mutability": "mutable",
+                            "name": "f",
+                            "nameLocation": "456:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 45,
+                            "src": "399:58:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                              "typeString": "function (struct FunctionValueBase.Entry) pure returns (uint256)"
+                            },
+                            "typeName": {
+                              "id": 36,
+                              "nodeType": "FunctionTypeName",
+                              "parameterTypes": {
+                                "id": 32,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 31,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 36,
+                                    "src": "408:14:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "calldata",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_Entry_$10_calldata_ptr",
+                                      "typeString": "struct FunctionValueBase.Entry"
+                                    },
+                                    "typeName": {
+                                      "id": 30,
+                                      "nodeType": "UserDefinedTypeName",
+                                      "pathNode": {
+                                        "id": 29,
+                                        "name": "Entry",
+                                        "nameLocations": [
+                                          "408:5:0"
+                                        ],
+                                        "nodeType": "IdentifierPath",
+                                        "referencedDeclaration": 10,
+                                        "src": "408:5:0"
+                                      },
+                                      "referencedDeclaration": 10,
+                                      "src": "408:5:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_struct$_Entry_$10_storage_ptr",
+                                        "typeString": "struct FunctionValueBase.Entry"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "407:16:0"
+                              },
+                              "returnParameterTypes": {
+                                "id": 35,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 34,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 36,
+                                    "src": "447:7:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "default",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    },
+                                    "typeName": {
+                                      "id": 33,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "447:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint256",
+                                        "typeString": "uint256"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "446:9:0"
+                              },
+                              "src": "399:58:0",
+                              "stateMutability": "pure",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                                "typeString": "function (struct FunctionValueBase.Entry) pure returns (uint256)"
+                              },
+                              "visibility": "internal"
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 40,
+                        "initialValue": {
+                          "expression": {
+                            "id": 38,
+                            "name": "FunctionValueBase",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 22,
+                            "src": "460:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_contract$_FunctionValueBase_$22_$",
+                              "typeString": "type(contract FunctionValueBase)"
+                            }
+                          },
+                          "id": 39,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "478:5:0",
+                          "memberName": "check",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 21,
+                          "src": "460:23:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                            "typeString": "function (struct FunctionValueBase.Entry calldata) pure returns (uint256)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "399:84:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 41,
+                          "name": "f",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 37,
+                          "src": "493:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                            "typeString": "function (struct FunctionValueBase.Entry calldata) pure returns (uint256)"
+                          }
+                        },
+                        "id": 42,
+                        "nodeType": "ExpressionStatement",
+                        "src": "493:1:0"
+                      },
+                      {
+                        "expression": {
+                          "hexValue": "32",
+                          "id": 43,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "511:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_2_by_1",
+                            "typeString": "int_const 2"
+                          },
+                          "value": "2"
+                        },
+                        "functionReturnParameters": 28,
+                        "id": 44,
+                        "nodeType": "Return",
+                        "src": "504:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "61bb9c52",
+                  "id": 46,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "baseValue",
+                  "nameLocation": "347:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 25,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "356:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 28,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 27,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 46,
+                        "src": "380:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 26,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "380:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "379:9:0"
+                  },
+                  "scope": 77,
+                  "src": "338:181:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "public"
+                },
+                {
+                  "body": {
+                    "id": 67,
+                    "nodeType": "Block",
+                    "src": "577:118:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          59
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 59,
+                            "mutability": "mutable",
+                            "name": "f",
+                            "nameLocation": "644:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 67,
+                            "src": "587:58:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                              "typeString": "function (struct FunctionValueBase.Entry) pure returns (uint256)"
+                            },
+                            "typeName": {
+                              "id": 58,
+                              "nodeType": "FunctionTypeName",
+                              "parameterTypes": {
+                                "id": 54,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 53,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 58,
+                                    "src": "596:14:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "calldata",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_Entry_$10_calldata_ptr",
+                                      "typeString": "struct FunctionValueBase.Entry"
+                                    },
+                                    "typeName": {
+                                      "id": 52,
+                                      "nodeType": "UserDefinedTypeName",
+                                      "pathNode": {
+                                        "id": 51,
+                                        "name": "Entry",
+                                        "nameLocations": [
+                                          "596:5:0"
+                                        ],
+                                        "nodeType": "IdentifierPath",
+                                        "referencedDeclaration": 10,
+                                        "src": "596:5:0"
+                                      },
+                                      "referencedDeclaration": 10,
+                                      "src": "596:5:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_struct$_Entry_$10_storage_ptr",
+                                        "typeString": "struct FunctionValueBase.Entry"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "595:16:0"
+                              },
+                              "returnParameterTypes": {
+                                "id": 57,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 56,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 58,
+                                    "src": "635:7:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "default",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    },
+                                    "typeName": {
+                                      "id": 55,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "635:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint256",
+                                        "typeString": "uint256"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "634:9:0"
+                              },
+                              "src": "587:58:0",
+                              "stateMutability": "pure",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                                "typeString": "function (struct FunctionValueBase.Entry) pure returns (uint256)"
+                              },
+                              "visibility": "internal"
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 62,
+                        "initialValue": {
+                          "expression": {
+                            "id": 60,
+                            "name": "super",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": -25,
+                            "src": "648:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_super$_FunctionValueLimits_$77_$",
+                              "typeString": "type(contract super FunctionValueLimits)"
+                            }
+                          },
+                          "id": 61,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "654:5:0",
+                          "memberName": "check",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 21,
+                          "src": "648:11:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                            "typeString": "function (struct FunctionValueBase.Entry calldata) pure returns (uint256)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "587:72:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 63,
+                          "name": "f",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 59,
+                          "src": "669:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_Entry_$10_calldata_ptr_$returns$_t_uint256_$",
+                            "typeString": "function (struct FunctionValueBase.Entry calldata) pure returns (uint256)"
+                          }
+                        },
+                        "id": 64,
+                        "nodeType": "ExpressionStatement",
+                        "src": "669:1:0"
+                      },
+                      {
+                        "expression": {
+                          "hexValue": "33",
+                          "id": 65,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "687:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_3_by_1",
+                            "typeString": "int_const 3"
+                          },
+                          "value": "3"
+                        },
+                        "functionReturnParameters": 50,
+                        "id": 66,
+                        "nodeType": "Return",
+                        "src": "680:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "151dd49a",
+                  "id": 68,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "superValue",
+                  "nameLocation": "534:10:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 47,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "544:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 50,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 49,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 68,
+                        "src": "568:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 48,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "568:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "567:9:0"
+                  },
+                  "scope": 77,
+                  "src": "525:170:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "public"
+                },
+                {
+                  "body": {
+                    "id": 75,
+                    "nodeType": "Block",
+                    "src": "752:25:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "34",
+                          "id": 73,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "769:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_4_by_1",
+                            "typeString": "int_const 4"
+                          },
+                          "value": "4"
+                        },
+                        "functionReturnParameters": 72,
+                        "id": 74,
+                        "nodeType": "Return",
+                        "src": "762:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 76,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "710:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 69,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "719:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 72,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 71,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 76,
+                        "src": "743:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 70,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "743:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "742:9:0"
+                  },
+                  "scope": 77,
+                  "src": "701:76:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "public"
+                }
+              ],
+              "scope": 78,
+              "src": "282:497:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "36:744:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}
