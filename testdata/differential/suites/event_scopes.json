@@ -1,0 +1,243 @@
+{
+ "name": "event_scopes",
+ "source": "testdata/differential/event_scopes.sol",
+ "contract": "EventScopes",
+ "artifact": "testdata/differential/expected/event_scopes.json",
+ "cases": [
+  {
+   "name": "creation_runs_base_constructor_modifier_argument_and_initializer_events",
+   "deploy": true,
+   "args": [],
+   "expect": {
+    "return": []
+   },
+   "final_storage": {
+    "0": 7
+   },
+   "logs": [
+    {
+     "topics": [
+      "0x9134fcbb7046c4ed21bc5d64d71b3e96abad387b825add3eb9cb045ee9ffa718"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000009",
+     "logger": "0xb3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+    },
+    {
+     "topics": [
+      "0x99c91bb90f27724167d0dd0822f9da968c941dd58bdd4f33f699de688a3cad74",
+      "0x000000000000000000000000b3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000000",
+     "logger": "0xb3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000009",
+     "logger": "0xb3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000007",
+     "logger": "0xb3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+    },
+    {
+     "topics": [
+      "0x99c91bb90f27724167d0dd0822f9da968c941dd58bdd4f33f699de688a3cad74",
+      "0x0000000000000000000000000000000000000000000000000000000000002000"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000007",
+     "logger": "0xb3e24d9623721fa939b2005b14b4bffe9e3fb2b2"
+    }
+   ]
+  },
+  {
+   "name": "super_diamond_runs_each_override_once",
+   "function": "f",
+   "args": [],
+   "expect": {
+    "return": []
+   },
+   "logs": [
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000003"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000002"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    }
+   ]
+  },
+  {
+   "name": "modifier_static_and_super_calls_emit_base_events",
+   "function": "statics",
+   "args": [],
+   "expect": {
+    "return": []
+   },
+   "logs": [
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x000000000000000000000000000000000000000000000000000000000000000a"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x000000000000000000000000000000000000000000000000000000000000000a"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x000000000000000000000000000000000000000000000000000000000000000b"
+    }
+   ]
+  },
+  {
+   "name": "static_function_value_and_override",
+   "function": "pointer",
+   "args": [
+    4
+   ],
+   "expect": {
+    "return": []
+   },
+   "logs": [
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000018"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000022"
+    }
+   ]
+  },
+  {
+   "name": "library_chain_modifier_and_qualified_events",
+   "function": "libraries",
+   "args": [
+    40
+   ],
+   "expect": {
+    "return": [
+     41
+    ]
+   },
+   "logs": [
+    {
+     "topics": [
+      "0x2a4c0836f0899d4ca8a13ae15d769f0d0d3bdf2401c0afde8a60c80070b912fb",
+      "0x0000000000000000000000000000000000000000000000000000000000000028"
+     ],
+     "data": "0x"
+    },
+    {
+     "topics": [
+      "0x2a4c0836f0899d4ca8a13ae15d769f0d0d3bdf2401c0afde8a60c80070b912fb",
+      "0x0000000000000000000000000000000000000000000000000000000000000029"
+     ],
+     "data": "0x"
+    },
+    {
+     "topics": [
+      "0x2a4c0836f0899d4ca8a13ae15d769f0d0d3bdf2401c0afde8a60c80070b912fb",
+      "0x000000000000000000000000000000000000000000000000000000000000002a"
+     ],
+     "data": "0x"
+    },
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000028"
+    },
+    {
+     "topics": [
+      "0xe814e8eb38619b179906075ffb562a76cb9a9f0ed8bde62fbc5525cb4a45d319"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000028"
+    }
+   ]
+  },
+  {
+   "name": "free_function_and_global_attached_function",
+   "function": "free",
+   "args": [
+    8
+   ],
+   "expect": {
+    "return": []
+   },
+   "logs": [
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x000000000000000000000000000000000000000000000000000000000000006c"
+    },
+    {
+     "topics": [
+      "0xc9dcd0690be97a8ebd996bf755963ac4f8e9ee90416adbd28f69f2a7cbb0dfdf"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000008"
+    }
+   ]
+  },
+  {
+   "name": "overloaded_file_level_and_interface_events",
+   "function": "overloads",
+   "args": [],
+   "expect": {
+    "return": []
+   },
+   "logs": [
+    {
+     "topics": [
+      "0xd5cae49d972f01d170fb2d3409c5f318698639863c0403e59e4af06e0ce92817"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000005"
+    },
+    {
+     "topics": [
+      "0x5c1bedad002754626f8ad1eedd22fde8f7c6eae2e02fef67ff07c354e283a674"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    {
+     "topics": [
+      "0xe814e8eb38619b179906075ffb562a76cb9a9f0ed8bde62fbc5525cb4a45d319"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000006"
+    },
+    {
+     "topics": [
+      "0x9134fcbb7046c4ed21bc5d64d71b3e96abad387b825add3eb9cb045ee9ffa718"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000000007"
+    }
+   ]
+  }
+ ]
+}
