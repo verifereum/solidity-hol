@@ -39,6 +39,7 @@ Ancestors
   solidityDifferentialCorpus_calldata_arrays
   solidityDifferentialCorpus_calldata_bytes
   solidityDifferentialCorpus_calldata_fixed_dynamic
+  solidityDifferentialCorpus_calldata_slice_elements
   solidityDifferentialCorpus_calldata_slices
   solidityDifferentialCorpus_calls
   solidityDifferentialCorpus_code_hashes
