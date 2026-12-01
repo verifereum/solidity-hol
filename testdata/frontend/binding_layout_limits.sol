@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
+interface FixedPointPeer {
+    function take(ufixed64x10 x) external;
+    function give() external returns (ufixed64x10);
+}
+
 contract BindingLayoutLimits {
     struct Pair {
         ufixed64x10 price;
@@ -55,6 +60,20 @@ contract BindingLayoutLimits {
     }
 
     function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}
+
+    // solc analyses these but omits them from code: it cannot ABI-encode
+    // fixed-point values in code it emits.
+    function fixedExternalCall(FixedPointPeer peer) internal {
+        peer.take(ufixed64x10(1));
+    }
+
+    function fixedExternalResult(FixedPointPeer peer) internal returns (ufixed64x10) {
+        return peer.give();
+    }
+
+    function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {
+        try peer.give() returns (ufixed64x10 x) { r = x; } catch {}
+    }
 
     function supported() external pure returns (uint256) { return 42; }
 }

@@ -494,6 +494,9 @@ val () =
      binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
      binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
      binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
+     binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
+     binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
+     binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
      List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
   then ()
   else raise Fail ("unexpected binding_layout_limits outcomes: " ^
