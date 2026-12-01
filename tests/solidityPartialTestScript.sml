@@ -18,6 +18,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/external_function_limits.json",
+  "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
   "../testdata/frontend/expected/helper_contracts.json"
 ]
@@ -53,7 +54,9 @@ val prepared =
 
 (* add is supported. Partial.twice reaches Mid.twice by super, so
  * Partial.twice, digestTwice and callsTwice call unsupported functions,
- * which their reasons name.
+ * which their reasons name. twiceValue and superTwiceValue take Mid.twice
+ * as a value, through its base and through super; a value naming an
+ * unsupported function is unsupported too, and their reasons say so.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -108,6 +111,10 @@ val () =
      length (reasons "callsTwice") = 1 andalso
      List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
      length (reasons "twice") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "twiceValue") andalso
+     length (reasons "twiceValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "superTwiceValue") andalso
+     length (reasons "superTwiceValue") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -121,7 +128,7 @@ val () =
      reasons "grantParam" = [NONE] andalso
      reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
-     length outcomes = 21
+     length outcomes = 23
   then ()
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
@@ -264,6 +271,19 @@ QED
 
 Theorem partial_calls_twice_refused:
   partial_call ^(with_word "b8afe286" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+(* Neither value of Mid.twice runs as Base.twice or another procedure. *)
+Theorem partial_twice_value_refused:
+  partial_call ^(with_word "2b2ed440" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+Theorem partial_super_twice_value_refused:
+  partial_call ^(with_word "44b6cff6" 5) = ContractInvalid "unknown procedure"
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED
@@ -494,6 +514,12 @@ val () =
      binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
      binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
      binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
+     binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
+     binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
+     binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
+     binding_limit_reason "fixedGetterResult" "unsupported external call" andalso
+     binding_limit_reason "fixedCaughtGetter" "unsupported external call" andalso
+     binding_limit_reason "fixedGetterKey" "unsupported external call" andalso
      List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
   then ()
   else raise Fail ("unexpected binding_layout_limits outcomes: " ^
@@ -517,3 +543,33 @@ val () =
   else raise Fail ("unexpected external_function_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) external_limits_outcomes));
+
+(* check has a calldata struct parameter holding an internal function, which
+ * the core does not represent, so check is unsupported with its own reason.
+ * baseValue and superValue take it as a value, through its base and through
+ * super, and are unsupported because the value names an unsupported
+ * function. *)
+val value_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/function_value_limits.json",
+   source = "testdata/frontend/function_value_limits.sol"});
+
+val value_limits_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions value_limits_prepared);
+fun value_limits_reasons name =
+  map #2 (List.filter (fn (n, _) => n = name) value_limits_outcomes);
+val () =
+  if value_limits_reasons "supported" = [NONE] andalso
+     List.all (elaboration_failure_with "unsupported parameter or return type")
+       (value_limits_reasons "check") andalso
+     length (value_limits_reasons "check") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "baseValue") andalso
+     length (value_limits_reasons "baseValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "superValue") andalso
+     length (value_limits_reasons "superValue") = 1 andalso
+     length value_limits_outcomes = 4
+  then ()
+  else raise Fail ("unexpected function_value_limits outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));

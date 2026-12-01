@@ -668,6 +668,55 @@ arrays and structs included. `try new C(...)` catches only a failed
 creation, which yields no address: the success clause binds the new contract,
 and the catch clauses read the creation's return data as a call's.
 
+The elaborator still rejects a call, creation or `try` outside the shapes
+above with `unsupported external call`, `unsupported contract creation` or
+`unsupported try statement`. Of what the pinned compiler accepts, only
+fixed-point parameters and results reach these rejections: those of an
+external function, and a getter's fixed-point result or key (a getter's
+parameters are its mapping keys and array indices). The compiler analyzes
+such a call in a function its code generator omits, but cannot encode
+fixed-point values in code it emits, so the call stays rejected.
+Every other check follows from the compiler's own:
+
+- Call options. The importer reads `salt` only on `new`, and passes no
+  options to a library call; solc rejects `gas` on `new`, `value` on a
+  callee or constructor that is not payable, and options on internal and
+  library calls. The importer takes a creation's mutability from the
+  contract's own constructor, nonpayable without one, as solc's
+  `FunctionType::newExpressionType` does.
+- Parameter and result types. Only a public or external library function
+  may take or return a storage reference, so only a library call carries
+  one, as a slot word. solc gives every other parameter and result of an
+  external function or getter an ABI type (`interfaceType`): no internal
+  function types, mappings or recursive memory structs. A contract `new`
+  can create has a constructor without calldata, storage or internal
+  function parameters. A getter returns the
+  members solc's getter returns, and solc rejects one with none left.
+- Creation type. solc types `new C` as contract `C`, which normalizes to a
+  nonpayable address, the type `create_contract` requires.
+- Arity and argument order come from solc's checked call, with the bound
+  receiver as the first argument of an attached library function.
+- `try`. The importer builds a `try` only on an external call, a library
+  call, a call through an external function value, or a creation, as solc
+  requires. Each of these elaborates only through the shared external call
+  or `create_contract`, whose last statement defines the atom the call
+  returns with an external call or creation operation, the form `try`
+  catches; and the call's value has a type or tuple of types, so its
+  result types are defined. solc requires the success clause's types to
+  equal the callee's results, with calldata results turned into memory,
+  as the importer's call types and a getter's memory results are. solc
+  scopes the clause's parameters to the success clause and requires them
+  in memory or as value types, which have a declared type; and the
+  clause's body is a block, never a declaration.
+
+The `caught_call_shapes` differential suite covers these forms: library
+calls with storage parameters and results, direct, attached and named,
+inside and outside `try`; getters of nested mappings and struct arrays
+under `try`; `try new` with value and named arguments of user-defined value
+type, enum, address, external function, struct and array types; call
+options with named arguments; and success clauses binding contract, enum,
+user-defined value type, external function and calldata results.
+
 Internal and private library functions, their modifiers, and library
 constants come with the contracts that use them, also through each other,
 from the functions calls can reach (an overridden function counts only when
