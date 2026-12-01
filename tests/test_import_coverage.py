@@ -156,14 +156,23 @@ def message(tokens: list[tuple[str, str]], i: int) -> tuple[tuple[int, int], str
 
 def decoder_labels(tokens: list[tuple[str, str]]) -> set[int]:
     labels = set()
-    for i, token in enumerate(tokens[:-2]):
+    for i, token in enumerate(tokens):
         if token != ("word", "decode"):
             continue
+        if i > 0 and tokens[i - 1] in {("word", "fun"), ("word", "and")}:
+            continue
         first = i + 1
-        end = closing(tokens, first) if tokens[first] == ("punct", "(") else first
-        label = end + 1
-        if label < len(tokens) and tokens[label][0] == "str":
-            labels.add(label)
+        if first < len(tokens) and tokens[first] == ("punct", "("):
+            first = closing(tokens, first)
+        label = last = first + 1
+        if label < len(tokens) and tokens[label] == ("punct", "("):
+            last = closing(tokens, label)
+            while (label < last < len(tokens) and tokens[label] == ("punct", "(")
+                   and tokens[last] == ("punct", ")")):
+                label, last = label + 1, last - 1
+        if label >= len(tokens) or label != last or tokens[label][0] != "str":
+            raise ValueError("decode site needs a literal label for the coverage inventory")
+        labels.add(label)
     return labels
 
 
@@ -285,6 +294,8 @@ def problems(doc: str, kinds: dict, pin: str, profiles: set[str], importer: Impo
     if kinds["solc"] != pin:
         found.append(f"testdata/solc-ast-kinds.json is for solc {kinds['solc']}, SOLIDITY_PIN "
                      f"is {pin}: run tools/solc_ast_kinds.py --solc <solidity checkout>")
+    doc = re.sub(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)",
+                 "", doc, flags=re.M | re.S)
     table = parse(doc)
     if (len(table.exclusion_scope) != 1
             or table.exclusion_scope[0][:1] != [pin]
@@ -425,6 +436,14 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertIn("exclusions: no valid pinned source citation for 'a conversion takes one argument'",
                       self.check(doc))
 
+    def test_a_hidden_reference_cannot_supply_a_compiler_citation(self) -> None:
+        definition = next(line for line in self.doc.splitlines() if line.startswith("[conversion]:"))
+        for start, end in [("<!--", "-->"), ("```markdown", "```")]:
+            with self.subTest(start=start):
+                doc = self.doc.replace(definition, f"{start}\n{definition}\n{end}")
+                self.assertIn("exclusions: no valid pinned source citation for 'a conversion takes one argument'",
+                              self.check(doc))
+
     def test_an_extra_site_invalidates_an_exclusion(self) -> None:
         reason = "unsupported statement …"
         extra_site = templates('fail ("unsupported statement " ^ node_type v)')
@@ -432,12 +451,18 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertIn(f"exclusions: {reason!r} has 3 sites, evidence covers 2",
                       self.check(importer=importer))
 
-    def test_an_extra_decoder_with_a_parenthesized_argument_invalidates_an_exclusion(self) -> None:
+    def test_an_extra_decoder_with_parentheses_invalidates_an_exclusion(self) -> None:
         reason = "unsupported visibility …"
-        extra_site = templates('decode (field v "f") "visibility" visibilities s')
-        importer = Importer(self.importer.reasons + extra_site)
-        self.assertIn(f"exclusions: {reason!r} has 2 sites, evidence covers 1",
-                      self.check(importer=importer))
+        for source in ['decode (field v "f") "visibility" visibilities s',
+                       'decode v (("visibility")) visibilities s']:
+            with self.subTest(source=source):
+                importer = Importer(self.importer.reasons + templates(source))
+                self.assertIn(f"exclusions: {reason!r} has 2 sites, evidence covers 1",
+                              self.check(importer=importer))
+
+    def test_a_decoder_with_a_computed_label_requires_review(self) -> None:
+        with self.assertRaisesRegex(ValueError, "decode site needs a literal label"):
+            templates('decode v ("literal " ^ name) table s')
 
     def test_kinds_of_another_solc_fail(self) -> None:
         kinds = dict(self.kinds, solc="0" * 40)
