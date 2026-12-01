@@ -1,0 +1,21 @@
+{
+  "name": "super_dispatch",
+  "source": "testdata/differential/super_dispatch.sol",
+  "contract": "Probe",
+  "artifact": "testdata/differential/expected/super_dispatch.json",
+  "cases": [
+    {
+      "name": "super_in_modifier_body_uses_its_lexical_base",
+      "function": "run",
+      "args": [],
+      "expect": {"return": [432, 132, 332, 17]}
+    },
+    {
+      "name": "super_in_creation_expressions_uses_deployed_linearization",
+      "deploy": true,
+      "args": [],
+      "expect": {"return": []},
+      "final_storage": {"0": 345, "1": 232}
+    }
+  ]
+}

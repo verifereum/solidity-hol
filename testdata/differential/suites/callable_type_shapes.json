@@ -1,0 +1,45 @@
+{
+  "name": "callable_type_shapes",
+  "source": "testdata/differential/callable_type_shapes.sol",
+  "contract": "CallableTypeShapes",
+  "artifact": "testdata/differential/expected/callable_type_shapes.json",
+  "cases": [
+    {
+      "name": "initialize_and_reset_fixed_point_immutables",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "return": []
+      },
+      "final_storage": {
+        "0": 420000000000,
+        "1": 420000000000,
+        "6": 420000000000
+      }
+    },
+    {
+      "name": "call_through_mapping_signatures",
+      "function": "mappingCallbacks",
+      "args": [],
+      "expect": {
+        "return": [
+          7
+        ]
+      },
+      "storage": {
+        "40530262086570365992837420619739718830671136966405803458285086875279789820627": 3,
+        "54293361041714497703804146433515148896037532481670876306802362941555341115286": 7
+      }
+    },
+    {
+      "name": "compare_opaque_internal_functions",
+      "function": "opaqueValues",
+      "args": [],
+      "expect": {
+        "return": [
+          true
+        ]
+      }
+    }
+  ]
+}
