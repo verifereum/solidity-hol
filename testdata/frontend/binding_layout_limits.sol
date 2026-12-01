@@ -8,6 +8,7 @@ interface FixedPointPeer {
 
 abstract contract FixedPointSource {
     ufixed64x10 public reading;
+    mapping(ufixed64x10 => uint256) public weights;
 }
 
 contract BindingLayoutLimits {
@@ -85,6 +86,10 @@ contract BindingLayoutLimits {
 
     function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {
         try source.reading() returns (ufixed64x10 x) { r = x; } catch {}
+    }
+
+    function fixedGetterKey(FixedPointSource source) internal view returns (uint256) {
+        return source.weights(ufixed64x10(1));
     }
 
     function supported() external pure returns (uint256) { return 42; }
