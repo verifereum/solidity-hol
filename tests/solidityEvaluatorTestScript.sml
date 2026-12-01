@@ -2582,6 +2582,17 @@ Proof
   CONV_TAC cv_eval
 QED
 
+(* A symbolic payload avoids constructing a list of 2^64 bytes. *)
+Theorem oversized_encoding_preserves_entry_state:
+  2 ** 64 ≤ LENGTH prefix + LENGTH bs ⇒
+  allocate_encoding x ty prefix bs spill entry st gas =
+    abrupt_result
+      (InvalidCompletion "unsupported: ABI encoding of 2^64 or more bytes")
+      entry gas
+Proof
+  strip_tac >> gvs[allocate_encoding_def]
+QED
+
 Definition encoder_prefix_panics_def:
   encoder_prefix_panics =
     let st = memory_store 0 2 initial_state in

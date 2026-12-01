@@ -310,7 +310,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are ten such cases:
+case, rather than guessing. There are eleven such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
@@ -348,7 +348,11 @@ case, rather than guessing. There are ten such cases:
 - a stored byte sequence or array of 2^64 or more elements that is encoded,
   packed or copied to memory by encoding: the compiled encoder has no length
   check, so it does not panic with 0x41. (A stored array of references copied
-  to memory allocates first, and panics with 0x41.)
+  to memory allocates first, and panics with 0x41);
+- an `abi.encode` variant, `bytes.concat` or `string.concat` producing a
+  payload of 2^64 bytes or more, including any selector. The compiled encoder
+  writes the payload before checking the free memory pointer, so it can run
+  out of gas during encoding.
 
 Inline assembly's `call`, `staticcall` and `delegatecall` (`assembly_calls.sol`,
 `assembly_delegate.sol`) run the callee on Verifereum through `externalCall`,
