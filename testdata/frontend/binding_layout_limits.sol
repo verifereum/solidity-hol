@@ -36,6 +36,10 @@ contract BindingLayoutLimits {
         return new ufixed64x10[](2);
     }
 
+    function directFixedReturn() external pure returns (uint256) {
+        return fixedResult().length;
+    }
+
     function indirectFixedReturn() external pure returns (uint256) {
         function() internal pure returns (ufixed64x10[] memory) f = fixedResult;
         return f().length;

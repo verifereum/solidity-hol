@@ -483,6 +483,7 @@ val () =
      binding_limit_reason "fixedStruct" "unsupported declaration" andalso
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
+     binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
      binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
      binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
      binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso

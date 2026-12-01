@@ -817,6 +817,17 @@ Proof
   EVAL_TAC
 QED
 
+Theorem function_value_call_rejects_unsupported_result_layout:
+  ¬wf_core_operation struct_env
+    <| bindings := [(AstId 1, SingleType (FunctionT InternalFn PureMut []
+         [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)]))];
+       targets := []; returns := []; in_loop := F |>
+    (SingleType (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)))
+    (FunctionValueCallOperation (BoundAtom (AstId 1)) [])
+Proof
+  EVAL_TAC
+QED
+
 Theorem storage_struct_mapping_admitted:
   declared_type_ok struct_env (LocatedT StorageLoc (StructT (AstId 911)))
 Proof

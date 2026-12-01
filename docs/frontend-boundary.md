@@ -511,7 +511,8 @@ expression first and copies its value, then the arguments in order; the zero
 value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
-`!=`. Mapping keys exclude function types. ABI encodings exclude internal
+`!=`. Calling through the value checks the argument and result layouts.
+Mapping keys exclude function types. ABI encodings exclude internal
 function types. Calldata objects require an ABI representation for every
 field and array element, including when a local calldata reference is set
 in assembly.
