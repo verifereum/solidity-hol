@@ -1,0 +1,776 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/frontend/fixed_point_conversions.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\n// The compiler accepts these implicit conversions to fixed-point types but\n// omits the functions from its code, since it generates no code for\n// fixed-point values. They are the source that reaches the elaborator's\n// conversion refusal.\ncontract FixedPointConversions {\n    function intToFixedReturn(uint8 a) internal pure returns (ufixed128x18) {\n        return a;\n    }\n\n    function intToFixedLocal(uint8 a) internal pure returns (ufixed128x18) {\n        ufixed128x18 x = a;\n        return x;\n    }\n\n    function fixedWiden(ufixed64x10 a) internal pure returns (ufixed128x18) {\n        return a;\n    }\n\n    function fixedCompare(ufixed128x18 x, uint8 a) internal pure returns (bool) {\n        return x == a;\n    }\n\n    function supported() external pure returns (uint256) { return 42; }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/frontend/fixed_point_conversions.sol": {
+        "FixedPointConversions": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601957600e601d565b60c96028823960c990f35b6023565b60405190565b5f80fdfe608060405260043610156011575b6093565b60195f356026565b63c9ae24d603600d576068565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b90565b6051906047565b9052565b91906066905f60208501940190604a565b565b34608f576075366004603a565b608b607d60b7565b6083602c565b918291826055565b0390f35b6032565b5f80fd5b5f90565b90565b90565b60b060ac60b492609b565b609e565b6047565b90565b60bd6097565b5060c6602a60a1565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "608060405260043610156011575b6093565b60195f356026565b63c9ae24d603600d576068565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b90565b6051906047565b9052565b91906066905f60208501940190604a565b565b34608f576075366004603a565b608b607d60b7565b6083602c565b918291826055565b0390f35b6032565b5f80fd5b5f90565b90565b90565b60b060ac60b492609b565b609e565b6047565b90565b60bd6097565b5060c6602a60a1565b9056"
+            },
+            "methodIdentifiers": {
+              "supported()": "c9ae24d6"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/frontend/fixed_point_conversions.sol": {
+        "ast": {
+          "absolutePath": "testdata/frontend/fixed_point_conversions.sol",
+          "exportedSymbols": {
+            "FixedPointConversions": [
+              58
+            ]
+          },
+          "id": 59,
+          "license": "MIT",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "^",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "32:23:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "FixedPointConversions",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 58,
+              "linearizedBaseContracts": [
+                58
+              ],
+              "name": "FixedPointConversions",
+              "nameLocation": "307:21:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 10,
+                    "nodeType": "Block",
+                    "src": "407:25:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 8,
+                          "name": "a",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 3,
+                          "src": "424:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "functionReturnParameters": 7,
+                        "id": 9,
+                        "nodeType": "Return",
+                        "src": "417:8:0"
+                      }
+                    ]
+                  },
+                  "id": 11,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "intToFixedReturn",
+                  "nameLocation": "344:16:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 4,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 3,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "367:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 11,
+                        "src": "361:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 2,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "361:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "360:9:0"
+                  },
+                  "returnParameters": {
+                    "id": 7,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 6,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 11,
+                        "src": "393:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_ufixed128x18",
+                          "typeString": "ufixed128x18"
+                        },
+                        "typeName": {
+                          "id": 5,
+                          "name": "ufixed128x18",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "393:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "392:14:0"
+                  },
+                  "scope": 58,
+                  "src": "335:97:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 24,
+                    "nodeType": "Block",
+                    "src": "509:53:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          19
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 19,
+                            "mutability": "mutable",
+                            "name": "x",
+                            "nameLocation": "532:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 24,
+                            "src": "519:14:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_ufixed128x18",
+                              "typeString": "ufixed128x18"
+                            },
+                            "typeName": {
+                              "id": 18,
+                              "name": "ufixed128x18",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "519:12:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_ufixed128x18",
+                                "typeString": "ufixed128x18"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 21,
+                        "initialValue": {
+                          "id": 20,
+                          "name": "a",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 13,
+                          "src": "536:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "519:18:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 22,
+                          "name": "x",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 19,
+                          "src": "554:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          }
+                        },
+                        "functionReturnParameters": 17,
+                        "id": 23,
+                        "nodeType": "Return",
+                        "src": "547:8:0"
+                      }
+                    ]
+                  },
+                  "id": 25,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "intToFixedLocal",
+                  "nameLocation": "447:15:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 14,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 13,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "469:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 25,
+                        "src": "463:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 12,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "463:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "462:9:0"
+                  },
+                  "returnParameters": {
+                    "id": 17,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 16,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 25,
+                        "src": "495:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_ufixed128x18",
+                          "typeString": "ufixed128x18"
+                        },
+                        "typeName": {
+                          "id": 15,
+                          "name": "ufixed128x18",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "495:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "494:14:0"
+                  },
+                  "scope": 58,
+                  "src": "438:124:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 34,
+                    "nodeType": "Block",
+                    "src": "640:25:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 32,
+                          "name": "a",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 27,
+                          "src": "657:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed64x10",
+                            "typeString": "ufixed64x10"
+                          }
+                        },
+                        "functionReturnParameters": 31,
+                        "id": 33,
+                        "nodeType": "Return",
+                        "src": "650:8:0"
+                      }
+                    ]
+                  },
+                  "id": 35,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "fixedWiden",
+                  "nameLocation": "577:10:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 28,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 27,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "600:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 35,
+                        "src": "588:13:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_ufixed64x10",
+                          "typeString": "ufixed64x10"
+                        },
+                        "typeName": {
+                          "id": 26,
+                          "name": "ufixed64x10",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "588:11:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed64x10",
+                            "typeString": "ufixed64x10"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "587:15:0"
+                  },
+                  "returnParameters": {
+                    "id": 31,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 30,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 35,
+                        "src": "626:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_ufixed128x18",
+                          "typeString": "ufixed128x18"
+                        },
+                        "typeName": {
+                          "id": 29,
+                          "name": "ufixed128x18",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "626:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "625:14:0"
+                  },
+                  "scope": 58,
+                  "src": "568:97:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 48,
+                    "nodeType": "Block",
+                    "src": "747:30:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "commonType": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          },
+                          "id": 46,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftExpression": {
+                            "id": 44,
+                            "name": "x",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 37,
+                            "src": "764:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_ufixed128x18",
+                              "typeString": "ufixed128x18"
+                            }
+                          },
+                          "nodeType": "BinaryOperation",
+                          "operator": "==",
+                          "rightExpression": {
+                            "id": 45,
+                            "name": "a",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 39,
+                            "src": "769:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint8",
+                              "typeString": "uint8"
+                            }
+                          },
+                          "src": "764:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bool",
+                            "typeString": "bool"
+                          }
+                        },
+                        "functionReturnParameters": 43,
+                        "id": 47,
+                        "nodeType": "Return",
+                        "src": "757:13:0"
+                      }
+                    ]
+                  },
+                  "id": 49,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "fixedCompare",
+                  "nameLocation": "680:12:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 40,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 37,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "706:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 49,
+                        "src": "693:14:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_ufixed128x18",
+                          "typeString": "ufixed128x18"
+                        },
+                        "typeName": {
+                          "id": 36,
+                          "name": "ufixed128x18",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "693:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_ufixed128x18",
+                            "typeString": "ufixed128x18"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 39,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "715:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 49,
+                        "src": "709:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint8",
+                          "typeString": "uint8"
+                        },
+                        "typeName": {
+                          "id": 38,
+                          "name": "uint8",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "709:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint8",
+                            "typeString": "uint8"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "692:25:0"
+                  },
+                  "returnParameters": {
+                    "id": 43,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 42,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 49,
+                        "src": "741:4:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bool",
+                          "typeString": "bool"
+                        },
+                        "typeName": {
+                          "id": 41,
+                          "name": "bool",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "741:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bool",
+                            "typeString": "bool"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "740:6:0"
+                  },
+                  "scope": 58,
+                  "src": "671:106:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 56,
+                    "nodeType": "Block",
+                    "src": "836:14:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "3432",
+                          "id": 54,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "845:2:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_42_by_1",
+                            "typeString": "int_const 42"
+                          },
+                          "value": "42"
+                        },
+                        "functionReturnParameters": 53,
+                        "id": 55,
+                        "nodeType": "Return",
+                        "src": "838:9:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 57,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "792:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 50,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "801:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 53,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 52,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 57,
+                        "src": "827:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 51,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "827:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "826:9:0"
+                  },
+                  "scope": 58,
+                  "src": "783:67:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 59,
+              "src": "298:554:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "32:821:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

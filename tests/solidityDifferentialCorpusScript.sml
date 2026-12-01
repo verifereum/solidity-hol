@@ -60,6 +60,7 @@ Ancestors
   solidityDifferentialCorpus_contract_selection
   solidityDifferentialCorpus_contract_types
   solidityDifferentialCorpus_control
+  solidityDifferentialCorpus_copy_conversions
   solidityDifferentialCorpus_creation_dispatch
   solidityDifferentialCorpus_creation_tail
   solidityDifferentialCorpus_dirty_bits

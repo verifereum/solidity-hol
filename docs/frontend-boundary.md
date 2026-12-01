@@ -1266,3 +1266,85 @@ Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
 arrays before assignment; declarations of fixed memory arrays still allocate
 their normal zero-filled objects.
+
+## Implicit conversions and copies
+
+Three functions decide implicit conversions, each for its own targets:
+`plain_assignment` for assignments into a storage reference, `convert_operand`
+for ABI operands read in place, and `coerce` for every other conversion.
+`copy_convertible` decides which objects copy between locations and
+`implicitly_convertible` which scalars convert. Their rejections
+(`type conversion between these types`, `string literal conversion`,
+`storage copy between these types`) stay as fail-closed guards. On input from
+the pinned compiler, only one family reaches them: fixed-point conversions.
+
+- Each conversion's operand has already matched its own type annotation. Its
+  target is the type the compiler converts it to at that node: a declared
+  variable, parameter or return type, the destination's type, an operation's
+  annotated common type, a conditional's annotated type, `uint256` for an
+  index, a `new` length, a shift or exponent amount and a transfer value,
+  `bool` for `&&`, `||` and `require`, `address payable` for `selfdestruct`,
+  the attached function's first parameter, a getter's result type, or, for
+  `abi.decode`, `bytes calldata` when the data already is and `bytes memory`
+  otherwise. In each case the compiler requires the operand to be implicitly
+  convertible to that target. The importer keeps
+  locations only at the top of a type, lowers contract types to addresses,
+  and maps a calldata slice's type to its array type.
+- Into memory, a storage pointer or calldata, the compiler's
+  `ArrayType::isImplicitlyConvertibleTo` requires the same base type, length
+  and dynamic size, `StructType::isImplicitlyConvertibleTo` the same
+  declaration, and both refuse memory or calldata into a storage pointer and
+  anything into calldata from another location. Slices convert as their array
+  type. So the operand's element type equals the target's, and a conversion
+  that changes the location is a copy into memory from storage or calldata,
+  which `copy_convertible` admits. Fixed point has no memory type, so a
+  fixed-point memory target is rejected earlier, by the check on the
+  declaration, parameter or operand that has it.
+- Into a storage reference, the compiler converts arrays element by element
+  (base types implicitly convertible, recursively; a dynamic target, or a fixed
+  target at least as long), structs of the same declaration, and `bytes` or
+  `string` into the same kind. That is `copy_convertible`'s rule. A storage
+  reference is reached only through assignment, `push` and tuple assignment,
+  which first check `copy_target_ok`, so its element types have a memory
+  shape and are not fixed point.
+- Between non-located types the compiler converts integers of the same sign
+  to wider ones, `address payable` to `address`, `bytesN` to wider fixed
+  bytes, contracts to their bases (lowered to the same or a less payable
+  address), function types of the same kind and parameters to a weaker or
+  equal mutability (payable to non-payable), and integers or fixed-point
+  values to fixed-point types. `implicitly_convertible` has every one of
+  these except the fixed-point targets.
+- A string literal converts to `bytesN` with N at least its length, the same
+  rule for explicit conversions, or to `bytes` or `string` outside calldata
+  and storage pointers. The remaining byte-sequence target is a storage
+  reference, which `plain_assignment` and tuple assignment take before
+  `coerce`.
+- `convert_operand` reads ABI operands in place: arguments of external calls
+  and contract creation, event and error arguments, `abi.encodeCall`, `sha256`
+  and `ripemd160` operands, and byte-sequence mapping keys. Their located
+  targets are memory types: the compiler calls an external function with its
+  calldata parameters as memory (`FunctionType::asExternallyCallableFunction`)
+  and gives mapping keys a memory location (`DeclarationTypeChecker`). As
+  above, a memory target needs the same element type. The exception is a
+  library function's storage parameter, a storage pointer, which needs the
+  same type; `abi.encodeCall` refuses library functions. A call through an
+  external function value keeps the value's parameter types, so a `calldata`
+  parameter stays a calldata target, which accepts only a calldata operand of
+  the same type (as above, nothing converts into calldata from another
+  location). A literal operand follows the string literal rule above.
+
+So the guards can be reached only by a conversion of a value to a fixed-point
+type, such as `ufixed128x18 x = a` with `a` a `uint8`, or a comparison whose
+common type is fixed point. The compiler accepts these only in functions its
+code generation leaves out, since it does not generate code for fixed-point
+values. `testdata/frontend/fixed_point_conversions.sol` has four such
+functions (returns and locals converted from integers, a widening between
+fixed-point types, a comparison with an integer), and the partial admission
+test checks that each is refused with `type conversion between these types`. They stay rejected along with fixed-point arithmetic and stores.
+
+The `copy_conversions` differential suite checks the nearest accepted
+forms against the compiler. These include string literals in nested tuples,
+pushes, elements, mapping keys and conditionals. They also include copies into
+storage that widen elements, lengthen a fixed array, drop address payability
+and upcast contracts, calldata slices copied into memory and storage, and
+storage, calldata and literal operands of external calls, events and errors.
