@@ -47,7 +47,9 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/abstract_child_unit.json",
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/type_members.json",
-  "../testdata/differential/expected/immutable_kinds.json"
+  "../testdata/differential/expected/immutable_kinds.json",
+  "../testdata/differential/expected/modifier_reach.json",
+  "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
 val fixture = "../testdata/frontend/expected/pure_core.json"
@@ -1374,6 +1376,36 @@ fun declaration_id ty name v =
   in
     valOf (find v)
   end
+
+(* The modifiers each fixture imports, by name. modifier_reach leaves out
+ * neverRuns, which only an overridden function no call reaches invokes, and
+ * brings the library modifier the reached library function names qualified.
+ * failed_modifier_invoker imports baseOnly, which only the base implementation
+ * that the override's super call runs invokes. *)
+local
+  fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+  fun items name t = fst (listSyntax.dest_list (field name t))
+  fun node_id m = numSyntax.int_of_term (field "node_id" (field "modifier_info" m))
+  fun imports fixture source expected =
+    let
+      val ast = artifact_part fixture ["sources", source, "ast"]
+      val unit = import_artifact fixture source
+      val imported = List.concat
+        (map (map node_id o items "contract_modifiers") (items "unit_contracts" unit))
+      val wanted = map (fn name =>
+        JSONUtil.asInt (declaration_id "ModifierDefinition" name ast)) expected
+    in
+      if length imported = length wanted andalso
+         List.all (fn i => mem i imported) wanted then ()
+      else raise Fail (source ^ ": imported modifiers differ")
+    end
+in
+  val () = imports "../testdata/differential/expected/modifier_reach.json"
+    "testdata/differential/modifier_reach.sol"
+    ["viaSuper", "viaStatic", "viaInitializer", "callsStatic", "positive"]
+  val () = imports "../testdata/frontend/expected/failed_modifier_invoker.json"
+    "testdata/frontend/failed_modifier_invoker.sol" ["mark", "baseOnly", "fixedBody"]
+end
 
 fun hashes_error name v = import_units_error_with UnsupportedFunction [hashes_base] hashes_contracts name v
 

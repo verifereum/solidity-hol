@@ -1,0 +1,78 @@
+{
+  "name": "modifier_reach",
+  "source": "testdata/differential/modifier_reach.sol",
+  "contract": "ModifierReach",
+  "artifact": "testdata/differential/expected/modifier_reach.json",
+  "cases": [
+    {
+      "name": "deploy_initializer_runs_named_base_modifier",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "return": []
+      },
+      "final_storage": {
+        "0": 3,
+        "1": 5
+      }
+    },
+    {
+      "name": "super_call_runs_overridden_modifier",
+      "function": "step",
+      "args": [],
+      "expect": {
+        "return": [
+          615
+        ]
+      },
+      "final_storage": {
+        "0": 615
+      }
+    },
+    {
+      "name": "modifier_body_runs_named_base_modifier",
+      "function": "staticFromModifier",
+      "args": [],
+      "expect": {
+        "return": [
+          247
+        ]
+      },
+      "final_storage": {
+        "0": 247
+      }
+    },
+    {
+      "name": "overridden_invoker_never_runs_modifier",
+      "function": "replaced",
+      "args": [],
+      "expect": {
+        "return": [
+          2
+        ]
+      }
+    },
+    {
+      "name": "qualified_library_modifier_passes",
+      "function": "libraryTwice",
+      "args": [
+        3
+      ],
+      "expect": {
+        "return": [
+          6
+        ]
+      }
+    },
+    {
+      "name": "qualified_library_modifier_reverts",
+      "function": "libraryTwice",
+      "args": [
+        0
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    }
+  ]
+}

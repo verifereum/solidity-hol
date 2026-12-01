@@ -174,6 +174,48 @@ reach. Calls through bodyless declarations use the same transitive
 `baseFunctions` table as other virtual calls; an unsupported most-derived
 override remains unsupported rather than falling back to a base body.
 
+The elaborator still rejects an invocation whose modifier was not imported
+with `unknown modifier`, but no source the pinned compiler accepts reaches
+that rejection:
+
+- A contract's function may invoke only a modifier of its own contract or a
+  base (solc: "Can only use modifiers defined in the current contract or in
+  base contracts"), and the importer resolves every invocation to one of
+  those: a qualified name to its own declaration, an unqualified one to the
+  most derived override along `baseModifiers`. A library function invokes its
+  library's modifiers, which it references, so they come with it as library
+  members.
+- The importer imports the modifier every invocation of a reachable function
+  resolves to. Reachable functions are the ones no function overrides and,
+  transitively, the implementations that `Base.f` and `super.f` name (the
+  importer resolves a super member to the implementation it runs) in
+  initializers, base-constructor arguments, functions and the modifiers they
+  invoke. The elaborator checks the functions `checked_contract_functions`
+  gives, from the same roots by the same steps, but it stops at unsupported
+  functions, so it reaches no more. Both agree on what is overridden: solc
+  rejects an unimplemented function that overrides an implemented one, and a
+  function without a body takes no modifiers.
+- Every reached modifier is imported, also on the compiler's partially
+  supported input. Unsupported parameter types and statements become
+  placeholders with their reasons, so a modifier whose body has blockers is
+  imported and makes the functions invoking it unsupported. What can still
+  stop a modifier's or a function's import, dropping it with a blocker that
+  rejects the unit, are checks on the shape of the AST (node kinds, type
+  identifiers, storage locations), which the compiler's output meets.
+  Input of another shape would be rejected with the importer's reason; the
+  diagnostic elaboration of that partial unit could then add `unknown
+  modifier` beside it.
+
+The `modifier_reach` differential suite covers modifiers reached through a
+super call, a static call in a modifier body and one in a state variable
+initializer, a library modifier named by its qualified name, and a modifier
+whose only invoker is overridden, which the importer test checks is not
+imported. The preparation test of `failed_modifier_invoker.sol` checks that
+unsupported functions invoking modifiers, one whose body fails to elaborate
+among them, report their own reasons and no `unknown modifier`; for a
+modifier body with an importer blocker, the preparation test edits the AST
+and checks the same of its invoker.
+
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module
 (`qualified_events.sol`). Referenced events from outside the contract's bases,
