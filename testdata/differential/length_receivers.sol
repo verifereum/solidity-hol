@@ -92,6 +92,13 @@ contract LengthReceivers {
         w = msg.data.length;
     }
 
+    function fixedCalldataLengths(uint256[3] calldata f, uint256[2][] calldata g)
+        external pure returns (uint256 x, uint256 y)
+    {
+        x = f.length;
+        y = g.length + (g.length > 0 ? g[0].length : 0);
+    }
+
     function fixedBytesLengths(bytes memory data) external pure returns (uint256[8] memory r) {
         bytes4 k = 0x12345678;
         r[0] = k.length;

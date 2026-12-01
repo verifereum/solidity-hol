@@ -117,17 +117,20 @@ The AST already supplies useful analyzed annotations:
   `lValueRequested`; and
 - calls record positional arguments, optional argument names, and `tryCall`.
 
-Elaboration checks a node's type annotation against the type it computes
-only once the node's operands have elaborated, or against the fixed result
-type the compiler gives that node (`delete`, `push(x)`, `transfer` and
-`send`, the built-in functions, `abi.encode*`, environment members and
-`type(T)` members). Each operand has checked its own annotation, and each
-node's typing rule is the compiler's, so a compiled source reaches no
-`type annotation mismatch`. A failing operand reports its own reasons
-instead. The same holds for `.length`: every receiver the compiler accepts
-(an array or a byte array in any location, or a fixed-size byte array)
-elaborates as a value, including storage arrays, which read as located
-references.
+Elaboration compares a node's type annotation with a type that the
+compiler's typing rule for that node gives from the operands that have
+elaborated, or with the fixed result type the compiler gives the node
+(`delete`, `push(x)`, `transfer` and `send`, the built-in functions,
+`abi.encode*`, environment members and `type(T)` members). Some sites check
+it beside an operand that failed (`ensure` keeps both reasons), and there the
+compared type never depends on the failed operand: an index access compares
+its annotation with its base's element type, whatever happens to the index.
+Each operand checks its own annotation, so a compiled source reaches no
+`type annotation mismatch`, and a failing operand reports its own reasons.
+The compiler gives `.length` only to arrays and `bytes` in any location
+(not `string`) and to fixed-size byte arrays. A receiver of such a type either elaborates to
+a value of that type, which `.length` reads (storage arrays as located
+references), or fails and reports its own reasons.
 
 Not every builtin member operation has a declaration ID. In the corpus,
 array `push` and `pop` are member accesses with no `referencedDeclaration` and
