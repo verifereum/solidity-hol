@@ -11,6 +11,7 @@ Ancestors
   solidityDifferentialCorpus_abi_values
   solidityDifferentialCorpus_abstract_child_unit
   solidityDifferentialCorpus_array_events
+  solidityDifferentialCorpus_array_member_receivers
   solidityDifferentialCorpus_array_operations
   solidityDifferentialCorpus_assembly_alloc
   solidityDifferentialCorpus_assembly_arrays
