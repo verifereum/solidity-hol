@@ -60,6 +60,7 @@ Ancestors
   solidityDifferentialCorpus_contract_selection
   solidityDifferentialCorpus_contract_types
   solidityDifferentialCorpus_control
+  solidityDifferentialCorpus_copy_conversions
   solidityDifferentialCorpus_creation_dispatch
   solidityDifferentialCorpus_creation_tail
   solidityDifferentialCorpus_dirty_bits
@@ -88,6 +89,7 @@ Ancestors
   solidityDifferentialCorpus_function_types
   solidityDifferentialCorpus_function_values
   solidityDifferentialCorpus_gas_invalid
+  solidityDifferentialCorpus_getter_shapes
   solidityDifferentialCorpus_hashes
   solidityDifferentialCorpus_immutable_kinds
   solidityDifferentialCorpus_immutables
@@ -117,6 +119,7 @@ Ancestors
   solidityDifferentialCorpus_memory_images
   solidityDifferentialCorpus_memory_structs
   solidityDifferentialCorpus_minor_builtins
+  solidityDifferentialCorpus_modifier_reach
   solidityDifferentialCorpus_modifier_return_arguments
   solidityDifferentialCorpus_modifiers
   solidityDifferentialCorpus_modular

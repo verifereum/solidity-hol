@@ -17,6 +17,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
+  "../testdata/frontend/expected/fixed_point_conversions.json",
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
@@ -527,6 +528,32 @@ val () =
   else raise Fail ("unexpected binding_layout_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) binding_limits_outcomes));
+
+(* Implicit conversions to fixed-point types, which the compiler accepts in
+ * functions it leaves out of its code, reach the conversion refusal. *)
+val fixed_conversions_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/fixed_point_conversions.json",
+   source = "testdata/frontend/fixed_point_conversions.sol"});
+
+val fixed_conversions_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions fixed_conversions_prepared);
+
+fun fixed_conversion_refused name =
+  List.exists (fn (n, reason) =>
+    n = name andalso
+    (case reason of
+       SOME why => String.isSubstring "type conversion between these types" why
+     | NONE => false))
+    fixed_conversions_outcomes;
+
+val () =
+  if List.all fixed_conversion_refused
+       ["intToFixedReturn", "intToFixedLocal", "fixedWiden", "fixedCompare"] andalso
+     List.exists (fn item => item = ("supported", NONE)) fixed_conversions_outcomes
+  then ()
+  else raise Fail ("unexpected fixed_point_conversions outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
 
 (* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
