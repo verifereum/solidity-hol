@@ -87,10 +87,13 @@ contract CopyConversions {
         return (wideRows[wideRows.length - 1], wideRows.length);
     }
 
-    function widenStorage(uint8[] calldata x) external returns (uint16[] memory) {
+    function widenStorage(uint8[] calldata x) external returns (uint16[] memory, uint16[] memory) {
+        wide = x;
+        uint16[] memory fromCalldata = wide;
         narrow = x;
+        narrow.push(5);
         wide = narrow;
-        return wide;
+        return (fromCalldata, wide);
     }
 
     function lengthen(uint256[2] memory x) external returns (uint256[3] memory) {
@@ -112,11 +115,11 @@ contract CopyConversions {
         return (animals[1], animals.length);
     }
 
-    function slices(uint256[] calldata x, bytes calldata y) external returns (uint256[] memory, bytes memory, uint256) {
+    function slices(uint256[] calldata x, bytes calldata y) external returns (uint256[] memory, bytes memory, uint256[] memory) {
         words = x[1:];
         b1 = y[1:];
         uint256[] memory m = x[:1];
-        return (words, b1, m.length);
+        return (words, b1, m);
     }
 
     function structCopies(Pair calldata p) external returns (uint64, uint16[] memory, uint256) {
@@ -127,15 +130,18 @@ contract CopyConversions {
         return (m.a, m.b, pairs.length);
     }
 
-    function takeBytes(bytes calldata b) external pure returns (uint256) {
-        return b.length;
+    function takeBytes(bytes calldata b) external pure returns (bytes memory) {
+        return b;
     }
 
-    function takeWords(uint256[] calldata a) external pure returns (uint256) {
-        return a.length;
+    function takeWords(uint256[] calldata a) external pure returns (uint256[] memory) {
+        return a;
     }
 
-    function externalOperands(uint256[] calldata x) external returns (uint256, uint256, uint256, uint256) {
+    function externalOperands(uint256[] calldata x)
+        external
+        returns (bytes memory, bytes memory, uint256[] memory, uint256[] memory)
+    {
         b1 = hex"010203";
         words = x;
         return (this.takeBytes(b1), this.takeBytes("lit"), this.takeWords(words), this.takeWords(x[1:]));

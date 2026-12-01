@@ -1215,11 +1215,16 @@ the pinned compiler, only one family reaches them: fixed-point conversions.
   and storage pointers. The remaining byte-sequence target is a storage
   reference, which `plain_assignment` and tuple assignment take before
   `coerce`.
-- In-place ABI operands of events, errors, contract creation,
-  `abi.encodeCall`, `sha256` and `ripemd160` have memory types, which need the
-  same element type as above. Only library functions have storage parameters,
-  and `abi.encodeCall` refuses them. External call arguments, library calls
-  included, are converted to their parameter type first.
+- `convert_operand` reads ABI operands in place: arguments of external calls
+  and contract creation, event and error arguments, `abi.encodeCall`, `sha256`
+  and `ripemd160` operands, and byte-sequence mapping keys. Their located
+  targets are memory types: the compiler calls an external function with its
+  calldata parameters as memory (`FunctionType::asExternallyCallableFunction`)
+  and gives mapping keys a memory location (`DeclarationTypeChecker`). As
+  above, a memory target needs the same element type. The exception is a
+  library function's storage parameter, a storage pointer, which needs the
+  same type; `abi.encodeCall` refuses library functions. A literal operand
+  follows the string literal rule above.
 
 So the guards can be reached only by a conversion of a value to a fixed-point
 type, such as `ufixed128x18 x = a` with `a` a `uint8`, or a comparison whose
