@@ -49,19 +49,19 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 34 imported, 24 partial, 0 rejected
+- Solidity node kinds: 33 imported, 25 partial, 0 rejected
 - Yul node kinds: 17 imported, 2 partial, 0 rejected
-- attribute values: 103 imported, 4 partial, 0 rejected
+- attribute values: 101 imported, 4 partial, 2 rejected
 - importer reasons: 187
-- active importer reasons: 94
-- excluded importer reasons: 93
+- active importer reasons: 96
+- excluded importer reasons: 91
 
 ## Solidity node kinds
 
 | Kind | Status | Importer reasons | Notes |
 |---|---|---|---|
 | `ArrayTypeName` | imported | `array length is not a positive integer constant` | |
-| `Assignment` | imported | `unsupported assignment operator …` | |
+| `Assignment` | partial | `unsupported assignment operator …` | |
 | `BinaryOperation` | partial | `calls only functions declared in the compilation`, `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
 | `Block` | imported | | |
 | `Break` | imported | | |
@@ -158,7 +158,7 @@ and update the rows the test reports.
 | `Assignment.operator` `^=` | imported | | |
 | `Assignment.operator` `<<=` | imported | | |
 | `Assignment.operator` `>>=` | imported | | |
-| `Assignment.operator` `>>>=` | imported | `unsupported assignment operator …` | not in the language |
+| `Assignment.operator` `>>>=` | rejected | `unsupported assignment operator …` | solc emits it for fixed-point assignments in uncalled functions |
 | `BinaryOperation.operator` `+` | imported | | |
 | `BinaryOperation.operator` `-` | imported | | |
 | `BinaryOperation.operator` `*` | imported | | |
@@ -170,7 +170,7 @@ and update the rows the test reports.
 | `BinaryOperation.operator` `^` | imported | | |
 | `BinaryOperation.operator` `<<` | imported | | |
 | `BinaryOperation.operator` `>>` | imported | | |
-| `BinaryOperation.operator` `>>>` | imported | `unsupported binary operator …` | not in the language |
+| `BinaryOperation.operator` `>>>` | rejected | `unsupported binary operator …` | solc emits it for fixed-point operations in uncalled functions |
 | `BinaryOperation.operator` `&&` | imported | | |
 | `BinaryOperation.operator` `\|\|` | imported | | |
 | `BinaryOperation.operator` `==` | imported | | |
@@ -297,7 +297,7 @@ attribute rows that reference it.
 |---|---:|---|
 | `a conversion takes one argument` | 1 | Explicit conversions require exactly one argument ([conversion][conversion]). |
 | `a getter can only override external functions` | 1 | A public variable may override only an external function. Error 5225 covers the visibility check ([getter override][getter-override]). |
-| `a struct record without members` | 1 | The layout exporter writes the members array for every struct record ([storage layout][layout]). |
+| `a struct record without members` | 1 | The [struct AST exporter][struct-export] supplies the declaration to [`struct_declaration`](../syntax/solidityImportLib.sml#L2251-L2286), which always sets the HOL record's `struct_members` field. [`members_representable`](../syntax/solidityImportLib.sml#L2386-L2391) looks up that field. |
 | `abi.decode takes data and a list of types` | 1 | The ABI decode checker enforces the two-argument shape before the importer reads the type expression ([decode][abi-decode]). |
 | `addmod and mulmod take three arguments` | 1 | Both builtins have exactly three parameters in [the global declaration table][global]. The [call checker][call-arity] requires the declared arity. |
 | `an overloaded operator must name a pure free function` | 1 | User-defined operator resolution rejects anything other than a pure free function ([operator definitions][operators]). |
@@ -308,7 +308,7 @@ attribute rows that reference it.
 | `contract creation (new C) is not supported` | 1 | The [type checker][array-new] requires a user-defined new type to name a contract. In the [Solidity reader](../syntax/solidityImportLib.sml), `expr` routes every such new callee to `creation_call` before the array allocation branch can see it. |
 | `contract scope` | 1 | The [exporter][contract-export] writes the declaration's source unit scope. In the [Solidity reader](../syntax/solidityImportLib.sml), `import_unit` imports the contract only from that source unit's own nodes. |
 | `duplicate bases` | 1 | The [C3 merge][c3-merge] removes each selected base from all lists before the next selection. `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) deduplicates extra scopes and filters inherited declarations out of them. |
-| `duplicate call options` | 1 | The [call-option checker][call-option] checks each supported option name at most once. |
+| `duplicate call options` | 1 | The [call-option checker][call-option] rejects unknown options and uses a separate duplicate check for each of gas, value and salt. |
 | `duplicate catch clauses` | 1 | The [try checker][catch] rejects a second catch of any of the three allowed kinds. |
 | `duplicate getters` | 1 | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) collects one getter per declared variable in the unique [C3 base list][c3-merge]. |
 | `ecrecover takes four arguments` | 1 | The global declaration for `ecrecover` takes four arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
@@ -319,7 +319,7 @@ attribute rows that reference it.
 | `enum size` | 1 | The [parser][nonempty-enum] rejects an empty enum. The [declaration checker][enum-size] rejects more than 256 members. |
 | `erc7201 takes one argument` | 1 | The [global declaration][global] takes one argument, and the [call checker][call-arity] requires the declared arity. |
 | `Error catch requires one string memory parameter` | 1 | The [try checker][catch] requires exactly one `string memory` parameter for an Error catch. |
-| `expected a constant` | 1 | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) filters base declarations on their [constant flag][variable-export] and [solc rejects][library-state] nonconstant library variables. Those are the two inputs to `constant_declaration`. |
+| `expected a constant` | 1 | The inputs to `constant_declaration` are base declarations filtered by their [constant flag][variable-export] and reached declarations from a library or file scope. Solc requires constants in [libraries][library-state] and at [file scope][var-mutability]. |
 | `expected a local variable` | 1 | The [AST exporter][variable-export] uses the state flag of each declaration. The [Solidity reader](../syntax/solidityImportLib.sml) sends parameters, members of structs and block-local declarations to `declaration false`, and direct state declarations to `declaration true`. |
 | `expected a state variable` | 1 | The [contract parser][contract-parser] creates state variables for all direct variable declarations. The [Solidity reader](../syntax/solidityImportLib.sml) sends only those to `declaration true`. |
 | `gasleft takes no arguments` | 1 | The global declaration for `gasleft` takes no arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
@@ -330,8 +330,8 @@ attribute rows that reference it.
 | `internalFunctionIDs key …` | 1 | The [AST exporter][internal-ids] always uses the decimal ID of the function definition as the object key. |
 | `invalid boolean literal …` | 1 | The [Yul converter][yul-literal] validates the literal before exporting. A boolean's hint must match `true` or `false`, the only values also emitted by [the formatter][yul-format] without a hint ([Yul validation][yul-bool]). |
 | `keccak256 takes one argument` | 1 | The global declaration for `keccak256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
-| `library function kind` | 1 | Solc rejects [constructors][library-ctor], [fallback][library-fallback] and [receive][library-receive] in libraries. The [function-kind exporter][function-export] marks ordinary functions as `function`. |
-| `library variables are not supported` | 1 | The [library checker][library-state] rejects all nonconstant library state variables. The importer already permits library constants. |
+| `library function kind` | 1 | Solc rejects [constructors][library-ctor], [fallback][library-fallback] and [receive][library-receive] in libraries. The [function-kind exporter][function-export] marks ordinary functions as `function` and reached file-level functions as `freeFunction`. The [reader](../syntax/solidityImportLib.sml#L127-L134) maps both to `FunctionKind`. |
+| `library variables are not supported` | 1 | The [reader's declaration table](../syntax/solidityImportLib.sml#L2933-L2942) includes both library and file-level variables. Solc requires constants in [libraries][library-state] and at [file scope][var-mutability]. |
 | `linearization` | 1 | The [resolver][c3] puts the contract itself at the head of the inheritance merge input. It reports an error if the merge yields no result. The importer keeps that order. |
 | `literal does not fit 256 bits: …` | 1 | [Yul validation][yul-number] rejects hints larger than 256 bits and no-hint numbers already have u256 values. The [converter][yul-literal] validates them before emission. |
 | `malformed src` | 2 | Both the [Solidity exporter][src] and [Yul converter][yul-src] format this field as three colon-separated decimal integers, including `-1` for unavailable fields. This reason is for a malformed field, while negative integers are checked separately. |
@@ -342,7 +342,7 @@ attribute rows that reference it.
 | `new takes one argument` | 1 | The `expr` branch follows the earlier handling of contract creation and therefore sees only array allocation. The [array creation type][array-new] has one parameter and the [call checker][call-arity] checks the arity. |
 | `not a hex digit: …` | 1 | Yul string payloads are exported with `toHex` ([converter][yul-literal]). A numeric hex hint must pass [Yul literal validation][yul-number]. |
 | `not an integer: …` | 1 | [Yul validation][yul-number] requires a valid decimal or hex hint. `word_term` in the [Yul reader](../syntax/yulImportLib.sml) selects the hex parser for a hex hint. [The Yul formatter][yul-format] emits a decimal u256 when there is no hint. |
-| `odd hex string length …` | 1 | The [AST exporter][solidity-literal] serializes strings from bytes and emits four-byte [selectors][selector]. The importer checks address length before decoding. The [bytecode exporter][export-bytecode] emits either two digits per byte or a fixed 40-character link placeholder. |
+| `odd hex string length …` | 1 | The [AST exporter][solidity-literal] serializes strings from bytes. The [selector exporter][selector-export] uses [four bytes][selector] for errors, as for functions and getters, and [32 bytes][uint256-hex] for events. The importer checks address length before decoding. The [bytecode exporter][export-bytecode] emits either two digits per byte or a fixed 40-character link placeholder. |
 | `odd number of hex digits: …` | 1 | The [Yul converter][yul-literal] produces string payloads with `toHex`, two digits per byte. |
 | `only public state variables can override functions` | 2 | The [Solidity parser][var-override] only allows an override specifier in a state variable declaration. The [override checker][public-override] rejects one on a nonpublic variable. Both declaration readers enforce the same rule. |
 | `only struct user-defined types are supported` | 1 | The [declaration checker][udt] enumerates struct, enum, contract, and user-defined value types. `type_name` in the [Solidity reader](../syntax/solidityImportLib.sml) selects the last three separately before its struct fallback. |
@@ -364,8 +364,6 @@ attribute rows that reference it.
 | `unknown catch name …` | 1 | The [try checker][catch] accepts only a generic, Error, or Panic catch. |
 | `unsupported abi.…` | 1 | The [ABI member table][abi-members] contains the five encode forms and decode. The latter is selected before the `abi_encode` branch in the [Solidity reader](../syntax/solidityImportLib.sml). |
 | `unsupported address mutability …` | 2 | The [declaration checker][address-mut] allows only payable and nonpayable address types. The other site in `address_type_name` in the [Solidity reader](../syntax/solidityImportLib.sml) supplies a constant nonpayable tag. |
-| `unsupported assignment operator …` | 1 | The only assignment token outside the importer table is `>>>=`, from the [assignment token range][assign-tokens]. [Assignment type checking][assignment-check] checks its binary shift, and the [shift-type check][shift] disables `>>>`. |
-| `unsupported binary operator …` | 1 | The [binary parser][binary-parser] and [operator precedences][bin-tokens] allow only one operator outside the importer table, `>>>`. The [shift-type check][shift] rejects it and the [rational evaluator][rat-shift] never supplies a result for it. |
 | `unsupported call kind …` | 1 | The [Solidity exporter][call-kinds] emits exactly the three tags handled by `expr` in the [Solidity reader](../syntax/solidityImportLib.sml). |
 | `unsupported constructor mutability …` | 2 | The [Solidity exporter][function-export] uses the [four mutability tags][mutability] admitted by `mutabilities`. The no-constructor branch in `creation_call` supplies the constant nonpayable tag. |
 | `unsupported contract kind …` | 2 | The [Solidity exporter][contract-kinds] emits only contract, interface and library. The [inheritance checker][inheritance-kind] prevents a library in a contract's base list, and `import_unit` filters interfaces and libraries before requiring a contract. |
@@ -382,7 +380,7 @@ attribute rows that reference it.
 | `unsupported statement …` | 2 | The [Solidity statement classes][sol-statements] all have branches in `stmt` except `Throw`, which the [syntax checker][throw] rejects. `import_statement` covers the [Yul statement variant][yul-forms] after `import_block` handles functions. |
 | `unsupported storage location …` | 1 | `variable_record` in the [Solidity reader](../syntax/solidityImportLib.sml) handles all five [location tags][locations], including default and transient before decoding the rest. |
 | `unsupported subobject …` | 1 | The [Yul object exporter][yul-objects] serializes subobjects through the [object hierarchy][yul-object-types]. Its concrete nodes are `Object` and `Data`, serialized as YulObject and YulData. |
-| `unsupported unary operator …` | 1 | The [parser][unary] accepts only unary or count tokens and rejects unary plus. The remaining [unary and count tokens][unary-tokens] are in `unary_operators` in the [Solidity reader](../syntax/solidityImportLib.sml). |
+| `unsupported unary operator …` | 1 | The [parser][unary] accepts only [unary or count tokens][unary-traits] and rejects unary plus. The [unary token range][unary-tokens] and [minus][minus-token] are in `unary_operators` in the Solidity reader. |
 | `unsupported user-defined value type member` | 1 | [Native member resolution][wrap] makes only wrap and unwrap functions with those kinds for user-defined value types. |
 | `unsupported visibility …` | 1 | The [AST visibility conversion][visibility] emits the four names in `visibilities` in the [Solidity reader](../syntax/solidityImportLib.sml) for actual declarations. Default visibility is normalized before the [function exporter][function-export] writes it. |
 | `using directive has no library or nonempty function list` | 1 | The [parser][using] always reads at least one path. The [exporter][using-export] writes a function list or a library name. |
@@ -397,15 +395,11 @@ attribute rows that reference it.
 [array-id]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L1680-L1698
 [array-length]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L311-L371
 [array-new]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L3039-L3089
-[assign-tokens]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L86-L101
-[assignment-check]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1431-L1510
-[bin-tokens]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L103-L130
-[binary-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L1845-L1903
 [c3]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/NameAndTypeResolver.cpp#L419-L442
 [c3-merge]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/NameAndTypeResolver.cpp#L445-L492
 [call-arity]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2455-L2483
 [call-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1097-L1109
-[call-option]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2945-L3008
+[call-option]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2945-L3026
 [catch]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1035-L1118
 [contract-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L294-L316
 [contract-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1081-L1094
@@ -436,22 +430,23 @@ attribute rows that reference it.
 [library-receive]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ContractLevelChecker.cpp#L197-L212
 [library-state]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ContractLevelChecker.cpp#L519-L529
 [locations]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1062-L1078
+[minus-token]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L116
 [modifier-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L551-L564
 [mutability]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTEnums.h#L37-L59
 [nonempty-enum]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L769-L786
 [nonempty-struct]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/SyntaxChecker.cpp#L526-L531
 [operators]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L4133-L4147
 [public-override]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/OverrideChecker.cpp#L498-L506
-[rat-shift]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ConstantEvaluator.cpp#L108-L245
 [return-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L789-L795
 [return-resolve]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ReferencesResolver.cpp#L228-L233
 [selector]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L3682-L3692
-[shift]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L573-L584
+[selector-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L568-L598
 [sol-statements]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/AST.h#L1609-L2046
 [solidity-literal]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1019-L1038
 [solidity-literal-kind]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1112-L1128
 [sources]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/interface/StandardCompiler.cpp#L1593-L1601
 [src]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L121-L127
+[struct-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L391-L402
 [throw]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/SyntaxChecker.cpp#L301-L308
 [transient]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L892-L903
 [try-call]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L967-L995
@@ -459,8 +454,10 @@ attribute rows that reference it.
 [try-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L1497-L1528
 [type-arity]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L187-L197
 [udt]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L165-L195
+[uint256-hex]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolutil/Numeric.h#L137-L141
 [unary]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L1906-L1937
 [unary-tokens]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L132-L139
+[unary-traits]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L304-L305
 [unit-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L92-L159
 [using]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L1047-L1097
 [using-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L353-L387
