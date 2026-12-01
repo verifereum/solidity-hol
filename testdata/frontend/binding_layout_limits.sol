@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract BindingLayoutLimits {
+    struct Pair {
+        ufixed64x10 price;
+        uint64 count;
+    }
+
+    function fixedArray() external pure returns (uint256) {
+        ufixed64x10[] memory a = new ufixed64x10[](3);
+        return a.length;
+    }
+
+    function fixedStruct() external pure returns (uint64) {
+        Pair memory p;
+        return p.count;
+    }
+
+    function fixedAbi(ufixed64x10[] calldata) external pure {}
+
+    function length(ufixed64x10[] memory items) internal pure returns (uint256) {
+        return items.length;
+    }
+
+    function directFixedCall() external pure returns (uint256) {
+        return length(new ufixed64x10[](2));
+    }
+
+    function indirectFixedCall() external pure returns (uint256) {
+        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;
+        return f(new ufixed64x10[](2));
+    }
+
+    function fixedResult() internal pure returns (ufixed64x10[] memory) {
+        return new ufixed64x10[](2);
+    }
+
+    function directFixedReturn() external pure returns (uint256) {
+        return fixedResult().length;
+    }
+
+    function indirectFixedReturn() external pure returns (uint256) {
+        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;
+        return f().length;
+    }
+
+    function calldataFunctions() internal pure returns (function() internal[] calldata a) {
+        assembly { a.offset := 0 a.length := 0 }
+    }
+
+    modifier needsCalldata(function() internal[] calldata a) {
+        require(a.length == 0);
+        _;
+    }
+
+    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}
+
+    function supported() external pure returns (uint256) { return 42; }
+}

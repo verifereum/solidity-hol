@@ -333,6 +333,7 @@ End
  *)
 Datatype:
   destination = LocalDestination num sol_type | ReferenceDestination core_atom sol_type
+              | ImmutableDestination core_atom sol_type
               | ElementDestination core_atom core_atom sol_type
               | FieldDestination core_atom ast_id sol_type
 End
@@ -340,6 +341,7 @@ End
 Definition destination_type_def:
   (destination_type (LocalDestination _ ty) = ty) ∧
   (destination_type (ReferenceDestination _ ty) = ty) ∧
+  (destination_type (ImmutableDestination _ ty) = ty) ∧
   (destination_type (ElementDestination _ _ ty) =
     if ty = BytesT then FixedBytesT 1 else
     case ty of ArrayT element _ => element_type MemoryLoc element | _ => ty) ∧
@@ -366,7 +368,7 @@ Definition variable_destination_def:
                  if ¬source_type_matches ty tid then NONE else
                  SOME (([DefineStmt (AstId n) (ReferenceType ty)
                            (ImmutableReferenceOperation (AstId x))],
-                        ReferenceDestination (BoundAtom (AstId n)) ty), n + 1)
+                        ImmutableDestination (BoundAtom (AstId n)) ty), n + 1)
              | NONE => NONE)
 End
 
@@ -380,6 +382,8 @@ Definition read_destination_def:
   (read_destination n (LocalDestination x ty) = (([], BoundAtom (AstId x)), n)) ∧
   (read_destination n (ReferenceDestination ref ty) =
     (bind_value n (read_value_type ty) (ReadOperation ty ref), n + 1)) ∧
+  (read_destination n (ImmutableDestination ref ty) =
+    (bind_value n ty (ReadOperation ty ref), n + 1)) ∧
   (read_destination n (ElementDestination array index ty) =
     (bind_value n (destination_type (ElementDestination array index ty))
        (ArrayIndexOperation array index), n + 1)) ∧
@@ -408,7 +412,8 @@ Definition capture_destination_def:
     [CaptureReferenceFieldStmt (AstId t) array (IndexNavigation index)]) ∧
   (capture_destination t (FieldDestination s f _) =
     [CaptureReferenceFieldStmt (AstId t) s (FieldNavigation f)]) ∧
-  (capture_destination t (ReferenceDestination ref _) = [CaptureValueStmt (AstId t) ref])
+  (capture_destination t (ReferenceDestination ref _) = [CaptureValueStmt (AstId t) ref]) ∧
+  (capture_destination t (ImmutableDestination ref _) = [CaptureValueStmt (AstId t) ref])
 End
 
 Definition write_destination_def:
@@ -1600,10 +1605,12 @@ End
 
 (* A callee whose types are supported and that the call matches. *)
 Definition checked_callee_def:
-  checked_callee id callee args order tid =
+  checked_callee ctx id callee args order tid =
     case callee_types callee of
       SOME (params, rets) =>
-        if internal_call_ok callee rets args order tid
+        if ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (params ++ rets)
+        then INR (id, "unsupported parameter type")
+        else if internal_call_ok callee rets args order tid
         then INL (callee, params, rets)
         else INR (id, "unsupported internal call signature")
     | NONE => INR (id, "unsupported parameter type")
@@ -1616,15 +1623,15 @@ Definition call_target_def:
     case e of
       SrcFunctionCall info _ (SrcIdentifier finfo _ f _) args order tid =>
         (case ALOOKUP ctx.functions f of
-           SOME callee => checked_callee info.node_id callee args order tid
+           SOME callee => checked_callee ctx info.node_id callee args order tid
          | NONE => INR (finfo.node_id, "call of an unsupported function"))
     | SrcSuperCall info _ r args order tid =>
         (case ALOOKUP ctx.supers r of
-           SOME callee => checked_callee info.node_id callee args order tid
+           SOME callee => checked_callee ctx info.node_id callee args order tid
          | NONE => INR (info.node_id, "unresolved super call"))
     | SrcBaseCall info _ r args order tid =>
         (case ALOOKUP ctx.static_functions r of
-           SOME callee => checked_callee info.node_id callee args order tid
+           SOME callee => checked_callee ctx info.node_id callee args order tid
          | NONE => INR (info.node_id, "static call of an unsupported function"))
     | _ => INR (expr_id e, "unsupported callee")
 End
@@ -2417,6 +2424,7 @@ Definition elab_expr_def:
                       (case function_signature vt of
                          SOME (gty, ps, rs) =>
                            if order ≠ [] ∨ LENGTH args ≠ LENGTH ps ∨
+                              ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (ps ++ rs) ∨
                               ¬call_type_ok rs tid
                            then reject (info.node_id, "unsupported call of a function value")
                                   (operand_values (elab_arg_values ctx n args)) else
@@ -4129,8 +4137,8 @@ End
  * variable, and a library function has no state variables or immutables.
  * A fallback takes no parameters and returns nothing, or takes the calldata
  * as bytes and returns bytes (fallback_signature_ok).
- * A function with a selector, or a constructor, takes and returns no struct
- * values other than storage pointers: their ABI forms are not modelled.
+ * A function with a selector or the selected contract's constructor
+ * crosses the ABI. Base constructors use internal calling conventions.
  * When strict, every super call must reach a supported function. A function
  * whose variables fail is elaborated with those that bind, for the blockers
  * of its modifiers and body; a failed return variable marks the return list
@@ -4153,7 +4161,8 @@ Definition elab_function_def:
         (ensure (f.fn_kind ≠ FallbackKind ∨
                  fallback_signature_ok (MAP SND ps) (MAP SND rs))
            (f.fn_info.node_id, "fallback with parameters or returns")
-        (ensure ((f.fn_selector = NONE ∧ f.fn_kind ≠ ConstructorKind) ∨
+        (ensure ((f.fn_selector = NONE ∧
+                  (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
                  EVERY (λ(_, ty). case ty of
                                     LocatedT StorageLoc _ => T
                                   | _ => abi_binding_ok c.contract_enums c.contract_structs ty)

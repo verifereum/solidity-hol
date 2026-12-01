@@ -510,7 +510,8 @@ expression first and copies its value, then the arguments in order; the zero
 value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
-`!=`. Mapping keys exclude function types. ABI encodings exclude internal
+`!=`. Calling through the value checks the argument and result layouts.
+Mapping keys exclude function types. ABI encodings exclude internal
 function types. Calldata objects require an ABI representation for every
 field and array element, including when a local calldata reference is set
 in assembly.
@@ -862,6 +863,12 @@ Admitted: one contract, flattened along its bases, with
 - constants, state-variable initializers, constructors and base-constructor
   arguments (inheritance specifiers or constructor modifiers), which form one
   creation procedure.
+
+The selected contract's constructor decodes its parameters from the creation
+input using the ABI. Base constructors take internal bindings. The pinned
+compiler's via-IR creation decoder copies constructor arguments into memory
+and cannot decode fixed-point leaves. A base constructor can still take a
+fixed-point scalar from an internal binding.
 
 Event arrays use their existing memory, calldata or storage references until
 serialization, so later argument side effects are visible in the log. Data
