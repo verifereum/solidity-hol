@@ -104,6 +104,7 @@ Ancestors
   solidityDifferentialCorpus_inline_assembly
   solidityDifferentialCorpus_interface_ids
   solidityDifferentialCorpus_keccak_literal_memory
+  solidityDifferentialCorpus_length_receivers
   solidityDifferentialCorpus_library_calls
   solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs

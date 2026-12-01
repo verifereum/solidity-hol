@@ -104,8 +104,10 @@ val () =
      length (reasons "digestTwice") = 1 andalso
      (case reasons "computedCallee" of
         [r as SOME m] =>
-          elaboration_failure_with "type annotation mismatch" r andalso
+          elaboration_failure_with "abi decoding of these types" r andalso
           String.isSubstring "unsupported new expression" m andalso
+          not (String.isSubstring "type annotation mismatch" m) andalso
+          not (String.isSubstring ".length of this" m) andalso
           not (String.isSubstring "unsupported callee" m)
       | _ => false) andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
