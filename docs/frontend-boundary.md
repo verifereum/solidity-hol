@@ -645,9 +645,11 @@ and the catch clauses read the creation's return data as a call's.
 The elaborator still rejects a call, creation or `try` outside the shapes
 above with `unsupported external call`, `unsupported contract creation` or
 `unsupported try statement`. Of what the pinned compiler accepts, only
-fixed-point parameters and results reach these rejections: the compiler
-analyzes such a call in a function its code generator omits, but cannot
-encode fixed-point values in code it emits, so the call stays rejected.
+fixed-point parameters and results, of an external function or of a
+public fixed-point state variable's getter, reach these rejections: the
+compiler analyzes such a call in a function its code generator omits, but
+cannot encode fixed-point values in code it emits, so the call stays
+rejected.
 Every other check follows from the compiler's own:
 
 - Call options. The importer reads `salt` only on `new`, and passes no
@@ -676,10 +678,10 @@ Every other check follows from the compiler's own:
 The `caught_call_shapes` differential suite covers these forms: library
 calls with storage parameters and results, direct, attached and named,
 inside and outside `try`; getters of nested mappings and struct arrays
-under `try`; `try new` with value and named arguments of every scalar kind
-and of objects; call options with named arguments; and success clauses
-binding contract, enum, user-defined value type, external function and
-calldata results.
+under `try`; `try new` with value and named arguments of user-defined value
+type, enum, address, external function, struct and array types; call
+options with named arguments; and success clauses binding contract, enum,
+user-defined value type, external function and calldata results.
 
 Internal and private library functions, their modifiers, and library
 constants come with the contracts that use them, also through each other,

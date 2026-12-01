@@ -6,6 +6,10 @@ interface FixedPointPeer {
     function give() external returns (ufixed64x10);
 }
 
+abstract contract FixedPointSource {
+    ufixed64x10 public reading;
+}
+
 contract BindingLayoutLimits {
     struct Pair {
         ufixed64x10 price;
@@ -73,6 +77,14 @@ contract BindingLayoutLimits {
 
     function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {
         try peer.give() returns (ufixed64x10 x) { r = x; } catch {}
+    }
+
+    function fixedGetterResult(FixedPointSource source) internal view returns (ufixed64x10) {
+        return source.reading();
+    }
+
+    function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {
+        try source.reading() returns (ufixed64x10 x) { r = x; } catch {}
     }
 
     function supported() external pure returns (uint256) { return 42; }
