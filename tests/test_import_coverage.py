@@ -154,16 +154,28 @@ def message(tokens: list[tuple[str, str]], i: int) -> tuple[tuple[int, int], str
     return (first, last), re.sub(r"^…\s*:\s*", "", " ".join(render(tokens, first, last).split()))
 
 
+def decoder_labels(tokens: list[tuple[str, str]]) -> set[int]:
+    labels = set()
+    for i, token in enumerate(tokens[:-2]):
+        if token != ("word", "decode"):
+            continue
+        first = i + 1
+        end = closing(tokens, first) if tokens[first] == ("punct", "(") else first
+        label = end + 1
+        if label < len(tokens) and tokens[label][0] == "str":
+            labels.add(label)
+    return labels
+
+
 def templates(text: str) -> Counter[str]:
     """Count the source sites that build each message. Count a concatenated
     string once, even if several operands match the message heuristic.
 
     The messages are those with a string that has a space
     and a letter (field names, node kinds and type identifiers have no
-    space), and "unsupported <what> …" for each decode v "<what>"."""
+    space), and "unsupported <what> …" for each decode call with a literal label."""
     tokens = sml_tokens(text)
-    whats = {i + 2 for i in range(len(tokens) - 2)
-             if tokens[i] == ("word", "decode") and tokens[i + 2][0] == "str"}
+    whats = decoder_labels(tokens)
     sites = dict(message(tokens, i) for i, (kind, t) in enumerate(tokens)
                  if kind == "str" and " " in t and re.search(r"[^\W\d_]", t) and i not in whats)
     reasons = Counter(sites.values())
@@ -219,6 +231,10 @@ def code_spans(text: str) -> list[str]:
     return re.findall(r"`([^`]+)`", text)
 
 
+def reason_spans(text: str) -> list[str]:
+    return [" ".join(reason.split()) for reason in code_spans(text)]
+
+
 @dataclass
 class Table:
     rows: list[Row]
@@ -248,9 +264,9 @@ def parse(doc: str) -> Table:
             spans = code_spans(c[0])
             if spans:  # not a header or separator line
                 key = spans[0] if len(spans) == 1 else (spans[0], spans[1])
-                table.rows.append(Row(key, c[1], code_spans(c[2])))
+                table.rows.append(Row(key, c[1], reason_spans(c[2])))
         elif line.startswith("- ") and section == UNTIED:
-            table.untied += code_spans(line)
+            table.untied += reason_spans(line)
         elif section == SUMMARY and (m := re.fullmatch(r"- ([^:`]+): (.+)", line)):
             if m.group(1) in table.summary:
                 table.repeated.append(m.group(1))
@@ -275,10 +291,11 @@ def problems(doc: str, kinds: dict, pin: str, profiles: set[str], importer: Impo
             or sorted(table.exclusion_scope[0][1:]) != sorted(profiles)):
         found.append("exclusions: checked scope must name SOLIDITY_PIN and the checked profiles")
     found += [f"exclusions: malformed row {line!r}" for line in table.malformed_exclusions]
-    compiler_refs = set(re.findall(
-        rf"(?m)^\[([\w-]+)\]: https://github\.com/ethereum/solidity/blob/{pin}/\S+#L\d+(?:-L\d+)?$",
-        doc,
-    ))
+    definitions = re.findall(r"(?m)^ {0,3}\[([\w-]+)\]:[ \t]*(.*)$", doc)
+    definition_counts = Counter(label.casefold() for label, _ in definitions)
+    pin_target = re.compile(rf"https://github\.com/ethereum/solidity/blob/{pin}/\S+#L\d+(?:-L\d+)?")
+    compiler_refs = {label.casefold() for label, target in definitions
+                     if definition_counts[label.casefold()] == 1 and pin_target.fullmatch(target)}
     excluded = set()
     for entry in table.exclusions:
         reason = entry.reason
@@ -290,7 +307,7 @@ def problems(doc: str, kinds: dict, pin: str, profiles: set[str], importer: Impo
         elif entry.site_count != str(importer.reasons[reason]):
             found.append(f"exclusions: {reason!r} has {importer.reasons[reason]} sites, "
                          f"evidence covers {entry.site_count}")
-        references = set(re.findall(r"\]\[([\w-]+)\]", entry.evidence))
+        references = {label.casefold() for label in re.findall(r"\]\[([\w-]+)\]", entry.evidence)}
         if not references or not references <= compiler_refs:
             found.append(f"exclusions: no valid pinned source citation for {reason!r}")
     keys = [row.key for row in table.rows]
@@ -307,8 +324,8 @@ def problems(doc: str, kinds: dict, pin: str, profiles: set[str], importer: Impo
             found.append(f"{row.key}: imported, but quotes an active reason")
         elif row.status != "imported" and not active:
             found.append(f"{row.key}: {row.status}, but quotes no active reason")
-    quotes = [" ".join(q.split()) for q in [q for row in table.rows for q in row.quotes] + table.untied]
-    known, quoted = set(importer.reasons), set(quotes)
+    known = set(importer.reasons)
+    quoted = {quote for row in table.rows for quote in row.quotes} | set(table.untied)
     found += [f"importer reason not listed: {r!r}" for r in sorted(known - quoted)]
     found += [f"quoted reason not in the importer sources: {q!r}"
               for q in sorted(quoted - known)]
@@ -391,9 +408,21 @@ class ImportCoverageTests(unittest.TestCase):
                         if not line.startswith(f"| `{reason}` |"))
         self.assertIn("FunctionTypeName: imported, but quotes an active reason", self.check(doc))
 
+    def test_spacing_does_not_turn_an_excluded_quote_active(self) -> None:
+        doc = self.doc.replace(
+            "| `FunctionTypeName` | imported | `unsupported function type visibility`",
+            "| `FunctionTypeName` | partial | `unsupported  function type visibility`",
+        )
+        self.assertIn("FunctionTypeName: partial, but quotes no active reason", self.check(doc))
+
     def test_exclusion_requires_evidence_at_the_current_pin(self) -> None:
         doc = self.doc.replace("/blob/" + self.pin + "/", "/blob/" + "0" * 40 + "/")
         self.assertIn("exclusions: no valid pinned source citation for 'unsupported statement …'",
+                      self.check(doc))
+
+    def test_a_duplicate_reference_cannot_shadow_the_compiler_citation(self) -> None:
+        doc = self.doc.replace("[conversion]:", "[CONVERSION]: https://example.com/x\n[conversion]:")
+        self.assertIn("exclusions: no valid pinned source citation for 'a conversion takes one argument'",
                       self.check(doc))
 
     def test_an_extra_site_invalidates_an_exclusion(self) -> None:
@@ -401,6 +430,13 @@ class ImportCoverageTests(unittest.TestCase):
         extra_site = templates('fail ("unsupported statement " ^ node_type v)')
         importer = Importer(self.importer.reasons + extra_site)
         self.assertIn(f"exclusions: {reason!r} has 3 sites, evidence covers 2",
+                      self.check(importer=importer))
+
+    def test_an_extra_decoder_with_a_parenthesized_argument_invalidates_an_exclusion(self) -> None:
+        reason = "unsupported visibility …"
+        extra_site = templates('decode (field v "f") "visibility" visibilities s')
+        importer = Importer(self.importer.reasons + extra_site)
+        self.assertIn(f"exclusions: {reason!r} has 2 sites, evidence covers 1",
                       self.check(importer=importer))
 
     def test_kinds_of_another_solc_fail(self) -> None:

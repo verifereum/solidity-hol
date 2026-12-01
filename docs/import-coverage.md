@@ -60,7 +60,7 @@ and update the rows the test reports.
 
 | Kind | Status | Importer reasons | Notes |
 |---|---|---|---|
-| `ArrayTypeName` | imported | `array length is not a positive integer constant` | |
+| `ArrayTypeName` | imported | `array length is not a positive integer constant` | The [declaration checker][array-length] rejects zero and negative lengths. The active `nonpositive array length` reason is listed on the type-expression path below. |
 | `Assignment` | partial | `unsupported assignment operator …` | |
 | `BinaryOperation` | partial | `calls only functions declared in the compilation`, `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
 | `Block` | imported | | |
