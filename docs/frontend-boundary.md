@@ -117,6 +117,56 @@ The AST already supplies useful analyzed annotations:
   `lValueRequested`; and
 - calls record positional arguments, optional argument names, and `tryCall`.
 
+Elaboration checks a node's type annotation in one of two ways.
+
+- Most checks compare the annotation with a type (`source_type_matches`, or
+  `annotation_matches` on a stored scalar or storage reference):
+  - a stored scalar, function values included, with its own type, so a
+    `t_function_internal...` or `t_function_external...` annotation must
+    decode to the value's function type;
+  - a storage reference other than `bytes` or `string` with either the
+    storage pointer (`..._storage_ptr`) or the storage it refers to
+    (`..._storage`), since the compiler annotates storage expressions both
+    ways;
+  - otherwise the result type the compiler fixes for the node (`delete`,
+    `push(x)`, `transfer` and `send`, the built-in functions, `abi.encode*`,
+    environment members and `type(T)` members), or the one the compiler's
+    rule gives from the operands that elaborated.
+
+  The type never comes from an operand that failed. `ensure` can run the
+  check beside a failed operand and keep both reasons. An index access does
+  this: it compares its annotation with its base's element type, whatever
+  happens to the index.
+- On memory and calldata references, storage `bytes` and `string`, tuples and
+  literals, `annotation_matches` only checks that the identifier decodes. The
+  compiler annotates these as `t_bytes_memory_ptr`, `t_string_calldata_ptr`,
+  `t_bytes_storage` and the like, `t_array$..._memory_ptr` or
+  `..._calldata_ptr`, `t_struct$_..._memory_ptr` or `..._calldata_ptr`,
+  `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
+  `decode_type_identifier` accepts each: byte sequences and structs by name
+  and location suffix, arrays by their location suffix and decoded base type,
+  and the two literal forms as literal types. A tuple decodes component by
+  component, but only where each component is a decodable type, a string
+  literal or an integer literal: a fractional literal component
+  (`t_rational_3_by_2`) doesn't decode. Such a tuple still never reports
+  `type annotation mismatch`. A tuple of several components decodes its own
+  `t_tuple$...$` annotation and reports `unsupported tuple type` when that
+  fails. `annotation_matches` sees a tuple annotation only on a parenthesized
+  tuple, whose inner tuple has failed first. A tuple in an expression
+  statement, a tuple assignment, a declaration or a `return` goes through
+  `elab_values`, which never reads the outer annotation. Elsewhere, `type annotation
+  mismatch` from a decode-only check means the importer has no source type
+  for the compiler's identifier, which is a missing type form, not a typing
+  disagreement.
+
+The coverage census of the compiler's semantic, syntax and SMT-checker tests
+reports no `type annotation mismatch`.
+
+The compiler gives `.length` only to arrays and `bytes` in any location (not
+`string`) and to fixed-size byte arrays. A receiver of such a type either
+elaborates to a value of that type, which `.length` reads (storage arrays as
+located references), or fails and reports its own reasons.
+
 Not every builtin member operation has a declaration ID. In the corpus,
 array `push` and `pop` are member accesses with no `referencedDeclaration` and
 must be recognized from the receiver type and member name. Type conversions use

@@ -1561,11 +1561,15 @@ Definition finish_selfdestruct_def:
     | INR bs => INR bs
 End
 
-(* NONE requests the storage-location fallback. *)
+(* NONE: the receiver elaborated to a value with no length. A receiver that
+ * failed keeps its own reasons; its annotation is checked only once it
+ * elaborated. Storage arrays read as located values, so their locations need
+ * no separate case. *)
 Definition finish_array_length_def:
   finish_array_length (id : num) tid r =
     case r of
-      INL ((ss, _, ElabType (FixedBytesT k)), n) =>
+      INR bs => SOME (INR bs)
+    | INL ((ss, _, ElabType (FixedBytesT k)), n) =>
         SOME (if tid ≠ "t_uint8" then INR [(id, "type annotation mismatch")] else
           let (rs, a) = bind_value n (UintT 8)
             (ConvertOperation (UintT 8) (ConstantAtom (IntegerValue (&k)))) in
@@ -1583,18 +1587,6 @@ Definition finish_array_length_def:
           let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
           SOME (INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1))
       | _ => NONE
-End
-
-Definition finish_array_location_length_def:
-  finish_array_location_length (id : num) value_result location_result =
-    case location_result of
-      INL ((ss, _, ArrayT _ (SOME length)), n) =>
-        INL ((ss, ConstantAtom (IntegerValue (&length)), ElabType (UintT 256)), n)
-    | INL ((ss, ref, ArrayT _ NONE), n) =>
-        let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-        INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
-    | INL _ => INR [(id, ".length of this storage location")]
-    | INR _ => reject (id, ".length of this expression") value_result
 End
 
 Definition finish_selector_def:
@@ -2033,11 +2025,9 @@ Definition elab_expr_def:
     | SrcAttachedFunction info receiver target =>
         finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
-        let r = elab_expr ctx n root_expr in
-        (case finish_array_length info.node_id tid r of
+        (case finish_array_length info.node_id tid (elab_expr ctx n root_expr) of
            SOME result => result
-         | NONE => finish_array_location_length info.node_id r
-                     (elab_root ctx n root_expr))
+         | NONE => INR [(info.node_id, ".length of this expression")])
     | SrcLiteral info kind value tid =>
         (if kind = BoolLiteral then
            if (value = "true" ∨ value = "false") ∧ tid = "t_bool" then
@@ -5029,7 +5019,6 @@ val () = cv_auto_trans create_contract_def;
 val () = cv_auto_trans finish_delete_def;
 val () = cv_auto_trans finish_transfer_def;
 val () = cv_auto_trans finish_array_length_def;
-val () = cv_auto_trans finish_array_location_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
 val () = cv_auto_trans conditional_tuple_types_def;
