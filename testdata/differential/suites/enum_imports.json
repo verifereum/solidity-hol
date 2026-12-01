@@ -1,0 +1,231 @@
+{
+  "name": "enum_imports",
+  "source": "testdata/differential/enum_imports.sol",
+  "contract": "EnumImports",
+  "artifact": "testdata/differential/expected/enum_imports.json",
+  "cases": [
+    {
+      "name": "creation_checks_imported_member_in_constructor_modifier",
+      "deploy": true,
+      "args": [],
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000000002"
+      }
+    },
+    {
+      "name": "import_alias_member_and_bounds",
+      "function": "aliased",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          0,
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "module_alias_member_and_max",
+      "function": "module",
+      "args": [],
+      "expect": {
+        "return": [
+          2,
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "star_import_member_and_min",
+      "function": "star",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          0
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "nested_module_alias",
+      "function": "nested",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "contract_and_library_qualified",
+      "function": "qualified",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          1,
+          1
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "inherited_from_base",
+      "function": "inherited",
+      "args": [],
+      "expect": {
+        "return": [
+          3,
+          2,
+          3
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "library_body_member_low",
+      "function": "viaLibrary",
+      "args": [
+        0
+      ],
+      "expect": {
+        "return": [
+          1
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "library_body_max",
+      "function": "viaLibrary",
+      "args": [
+        2
+      ],
+      "expect": {
+        "return": [
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "free_function_max",
+      "function": "viaFree",
+      "args": [],
+      "expect": {
+        "return": [
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "constant_and_immutable",
+      "function": "stored",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "aliases_name_one_enum",
+      "function": "same",
+      "args": [
+        1
+      ],
+      "expect": {
+        "return": [
+          true
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "aliases_name_one_enum_other_member",
+      "function": "same",
+      "args": [
+        2
+      ],
+      "expect": {
+        "return": [
+          false
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "out_of_range_argument_reverts",
+      "function": "same",
+      "args": [
+        3
+      ],
+      "expect": {
+        "revert": "0x"
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "modifier_member_passes",
+      "function": "guarded",
+      "args": [
+        2
+      ],
+      "expect": {
+        "return": [
+          2
+        ]
+      },
+      "immutables": {
+        "top": 2
+      }
+    },
+    {
+      "name": "modifier_member_reverts",
+      "function": "guarded",
+      "args": [
+        0
+      ],
+      "expect": {
+        "revert": "0x"
+      },
+      "immutables": {
+        "top": 2
+      }
+    }
+  ]
+}

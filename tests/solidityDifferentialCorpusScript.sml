@@ -70,6 +70,7 @@ Ancestors
   solidityDifferentialCorpus_encoder_reach
   solidityDifferentialCorpus_enum_bounds
   solidityDifferentialCorpus_enum_errors
+  solidityDifferentialCorpus_enum_imports
   solidityDifferentialCorpus_enum_keys_getters
   solidityDifferentialCorpus_enums
   solidityDifferentialCorpus_environment_code
