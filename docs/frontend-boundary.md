@@ -199,8 +199,9 @@ that rejection:
   supported input. Unsupported parameter types and statements become
   placeholders with their reasons, so a modifier whose body has blockers is
   imported and makes the functions invoking it unsupported. What can still
-  stop a modifier's import are checks on the shape of the AST (node kinds,
-  type identifiers, storage locations), which the compiler's output meets.
+  stop a modifier's or a function's import, dropping it with a blocker that
+  rejects the unit, are checks on the shape of the AST (node kinds, type
+  identifiers, storage locations), which the compiler's output meets.
   Input of another shape would be rejected with the importer's reason; the
   diagnostic elaboration of that partial unit could then add `unknown
   modifier` beside it.
