@@ -175,6 +175,35 @@ reach. Calls through bodyless declarations use the same transitive
 `baseFunctions` table as other virtual calls; an unsupported most-derived
 override remains unsupported rather than falling back to a base body.
 
+The elaborator still rejects an invocation whose modifier was not imported
+with `unknown modifier`, but no source the pinned compiler accepts reaches
+that rejection:
+
+- A contract's function may invoke only a modifier of its own contract or a
+  base (solc: "Can only use modifiers defined in the current contract or in
+  base contracts"), and the importer resolves every invocation to one of
+  those: a qualified name to its own declaration, an unqualified one to the
+  most derived override along `baseModifiers`. A library function invokes its
+  library's modifiers, which it references, so they come with it as library
+  members.
+- The importer imports the modifier every invocation of a reachable function
+  resolves to. Reachable functions are the ones no function overrides, the
+  ones named statically (from initializers, base-constructor arguments,
+  functions and their modifiers) and the ones super calls run (from the same
+  places), closed under the same steps. The elaborator checks the functions
+  `checked_contract_functions` gives, from the same roots by the same steps,
+  but it stops at unsupported functions, so it reaches no more. Both
+  agree on what is overridden: solc rejects an unimplemented function that
+  overrides an implemented one, and a function without a body takes no
+  modifiers.
+- A modifier the importer cannot represent at all records a blocker that
+  rejects the unit before elaboration. One whose body has blockers is still
+  imported and makes the functions invoking it unsupported.
+
+The `modifier_reach` differential suite covers modifiers reached through a
+super call, a static call in a modifier body and one in a state variable
+initializer, and a modifier whose only invoker is overridden.
+
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module
 (`qualified_events.sol`). Referenced events from outside the contract's bases,
