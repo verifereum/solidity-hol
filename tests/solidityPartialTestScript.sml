@@ -18,6 +18,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/external_function_limits.json",
+  "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
   "../testdata/frontend/expected/helper_contracts.json"
 ]
@@ -536,3 +537,33 @@ val () =
   else raise Fail ("unexpected external_function_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) external_limits_outcomes));
+
+(* check has a calldata struct parameter holding an internal function, which
+ * the core does not represent, so check is unsupported with its own reason.
+ * baseValue and superValue take it as a value, through its base and through
+ * super, and are unsupported because the value names an unsupported
+ * function. *)
+val value_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/function_value_limits.json",
+   source = "testdata/frontend/function_value_limits.sol"});
+
+val value_limits_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions value_limits_prepared);
+fun value_limits_reasons name =
+  map #2 (List.filter (fn (n, _) => n = name) value_limits_outcomes);
+val () =
+  if value_limits_reasons "supported" = [NONE] andalso
+     List.all (elaboration_failure_with "unsupported parameter or return type")
+       (value_limits_reasons "check") andalso
+     length (value_limits_reasons "check") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "baseValue") andalso
+     length (value_limits_reasons "baseValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "superValue") andalso
+     length (value_limits_reasons "superValue") = 1 andalso
+     length value_limits_outcomes = 4
+  then ()
+  else raise Fail ("unexpected function_value_limits outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));
