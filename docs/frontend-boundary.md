@@ -117,6 +117,18 @@ The AST already supplies useful analyzed annotations:
   `lValueRequested`; and
 - calls record positional arguments, optional argument names, and `tryCall`.
 
+Elaboration checks a node's type annotation against the type it computes
+only once the node's operands have elaborated, or against the fixed result
+type the compiler gives that node (`delete`, `push(x)`, `transfer` and
+`send`, the built-in functions, `abi.encode*`, environment members and
+`type(T)` members). Each operand has checked its own annotation, and each
+node's typing rule is the compiler's, so a compiled source reaches no
+`type annotation mismatch`. A failing operand reports its own reasons
+instead. The same holds for `.length`: every receiver the compiler accepts
+(an array or a byte array in any location, or a fixed-size byte array)
+elaborates as a value, including storage arrays, which read as located
+references.
+
 Not every builtin member operation has a declaration ID. In the corpus,
 array `push` and `pop` are member accesses with no `referencedDeclaration` and
 must be recognized from the receiver type and member name. Type conversions use

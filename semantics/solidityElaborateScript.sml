@@ -1561,40 +1561,30 @@ Definition finish_selfdestruct_def:
     | INR bs => INR bs
 End
 
-(* NONE requests the storage-location fallback. *)
+(* The length of an elaborated receiver. A receiver that failed keeps its own
+ * reasons: its annotation is checked only once it elaborated. Storage arrays
+ * read as located values, so their locations need no separate case. *)
 Definition finish_array_length_def:
   finish_array_length (id : num) tid r =
     case r of
       INL ((ss, _, ElabType (FixedBytesT k)), n) =>
-        SOME (if tid ≠ "t_uint8" then INR [(id, "type annotation mismatch")] else
-          let (rs, a) = bind_value n (UintT 8)
-            (ConvertOperation (UintT 8) (ConstantAtom (IntegerValue (&k)))) in
-          INL ((ss ++ rs, a, ElabType (UintT 8)), n + 1))
-    | _ =>
-      if tid ≠ "t_uint256" then SOME (INR [(id, "type annotation mismatch")]) else
-      case r of
-        INL ((ss, ref, ElabType (LocatedT _ BytesT)), n) =>
+        if tid ≠ "t_uint8" then INR [(id, "type annotation mismatch")] else
+        let (rs, a) = bind_value n (UintT 8)
+          (ConvertOperation (UintT 8) (ConstantAtom (IntegerValue (&k)))) in
+        INL ((ss ++ rs, a, ElabType (UintT 8)), n + 1)
+    | INR bs => INR bs
+    | INL ((ss, ref, vt), n) =>
+      if tid ≠ "t_uint256" then INR [(id, "type annotation mismatch")] else
+      case vt of
+        ElabType (LocatedT _ BytesT) =>
           let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-          SOME (INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1))
-      | INL ((ss, _, ElabType (LocatedT _ (ArrayT _ (SOME length)))), n) =>
-          SOME (INL ((ss, ConstantAtom (IntegerValue (&length)),
-                      ElabType (UintT 256)), n))
-      | INL ((ss, ref, ElabType (LocatedT _ (ArrayT _ NONE))), n) =>
+          INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
+      | ElabType (LocatedT _ (ArrayT _ (SOME length))) =>
+          INL ((ss, ConstantAtom (IntegerValue (&length)), ElabType (UintT 256)), n)
+      | ElabType (LocatedT _ (ArrayT _ NONE)) =>
           let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-          SOME (INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1))
-      | _ => NONE
-End
-
-Definition finish_array_location_length_def:
-  finish_array_location_length (id : num) value_result location_result =
-    case location_result of
-      INL ((ss, _, ArrayT _ (SOME length)), n) =>
-        INL ((ss, ConstantAtom (IntegerValue (&length)), ElabType (UintT 256)), n)
-    | INL ((ss, ref, ArrayT _ NONE), n) =>
-        let (rs, a) = bind_value n (UintT 256) (ArrayLengthOperation ref) in
-        INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
-    | INL _ => INR [(id, ".length of this storage location")]
-    | INR _ => reject (id, ".length of this expression") value_result
+          INL ((ss ++ rs, a, ElabType (UintT 256)), n + 1)
+      | _ => INR [(id, ".length of this expression")]
 End
 
 Definition finish_selector_def:
@@ -2033,11 +2023,7 @@ Definition elab_expr_def:
     | SrcAttachedFunction info receiver target =>
         finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
-        let r = elab_expr ctx n root_expr in
-        (case finish_array_length info.node_id tid r of
-           SOME result => result
-         | NONE => finish_array_location_length info.node_id r
-                     (elab_root ctx n root_expr))
+        finish_array_length info.node_id tid (elab_expr ctx n root_expr)
     | SrcLiteral info kind value tid =>
         (if kind = BoolLiteral then
            if (value = "true" ∨ value = "false") ∧ tid = "t_bool" then
@@ -5029,7 +5015,6 @@ val () = cv_auto_trans create_contract_def;
 val () = cv_auto_trans finish_delete_def;
 val () = cv_auto_trans finish_transfer_def;
 val () = cv_auto_trans finish_array_length_def;
-val () = cv_auto_trans finish_array_location_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
 val () = cv_auto_trans conditional_tuple_types_def;
