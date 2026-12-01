@@ -383,6 +383,31 @@ ABI encodes, so a getter whose struct member holds a mapping fails closed. A
 struct with no member to return has no getter here, and neither has a mapping
 whose key is neither an elementary value type, an enum nor bytes/string.
 
+The elaborator still rejects a getter it cannot lower with `unsupported
+getter`, but no contract the pinned compiler generates code for reaches that
+rejection:
+
+- The source check already requires a getter shape for every getter and a
+  lowered type for every struct member, so the shape exists and the type
+  declarations lower.
+- solc builds a getter's type (`FunctionType(VariableDeclaration)`) as the
+  getter shape does, and its type checker requires every result to have an
+  interface type. That rejects member structs that are recursive or hold
+  mappings or internal functions, and internal function results; code
+  generation stops on fixed-point results. What is left is ABI scalars, byte
+  sequences and non-recursive member structs of ABI leaves, which the ABI
+  check admits.
+- Reading a result converts a scalar to itself, and copies a byte sequence or
+  member struct from storage to memory at the same type, which is always an
+  admitted copy.
+
+An abstract contract with a fixed-point getter compiles, since solc generates
+no code for it, and its rejection diagnostics list `unsupported getter`
+beside the source check's `getter type`; the importer has already rejected the
+contract for having no bytecode. Suite `getter_shapes` pins getters over
+user-defined value types, contract types, external function types and nested
+structs declared in libraries, interfaces and at file level.
+
 Constants of elementary value types, enums, `string` and `bytes`, declared in the
 contract, a base, a reached library or at file level are imported with their
 values when reachable. Each elaborates to two

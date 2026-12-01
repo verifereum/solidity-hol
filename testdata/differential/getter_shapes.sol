@@ -4,8 +4,8 @@ pragma solidity 0.8.37;
 // Getters whose types the compiler derives from user-defined value types,
 // contract types, external function types and structs declared in a library,
 // an interface and at file level: a key per mapping, an index per array, and
-// a struct's members in order, a nested struct returned whole, its mappings
-// and other arrays skipped (a member that makes the struct recursive too).
+// the outer struct's members in order, its mappings and non-byte arrays
+// skipped (one that makes it recursive too), a nested struct returned whole.
 type Price is uint64;
 
 library Shapes {
