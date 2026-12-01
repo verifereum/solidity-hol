@@ -186,15 +186,15 @@ that rejection:
   library's modifiers, which it references, so they come with it as library
   members.
 - The importer imports the modifier every invocation of a reachable function
-  resolves to. Reachable functions are the ones no function overrides, the
-  ones named statically (from initializers, base-constructor arguments,
-  functions and their modifiers) and the ones super calls run (from the same
-  places), closed under the same steps. The elaborator checks the functions
-  `checked_contract_functions` gives, from the same roots by the same steps,
-  but it stops at unsupported functions, so it reaches no more. Both
-  agree on what is overridden: solc rejects an unimplemented function that
-  overrides an implemented one, and a function without a body takes no
-  modifiers.
+  resolves to. Reachable functions are the ones no function overrides and,
+  transitively, the implementations that `Base.f` and `super.f` name (the
+  importer resolves a super member to the implementation it runs) in
+  initializers, base-constructor arguments, functions and the modifiers they
+  invoke. The elaborator checks the functions `checked_contract_functions`
+  gives, from the same roots by the same steps, but it stops at unsupported
+  functions, so it reaches no more. Both agree on what is overridden: solc
+  rejects an unimplemented function that overrides an implemented one, and a
+  function without a body takes no modifiers.
 - A modifier the importer cannot represent at all records a blocker that
   rejects the unit before elaboration. One whose body has blockers is still
   imported and makes the functions invoking it unsupported.
