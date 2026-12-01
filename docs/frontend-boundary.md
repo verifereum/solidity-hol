@@ -387,10 +387,11 @@ The elaborator still rejects a getter it cannot lower with `unsupported
 getter`, but no contract that has bytecode and passes the source check is
 rejected that way:
 
-- The source check requires a getter shape for every getter and a lowered
-  type for every struct member, so the shape exists and the type
-  declarations lower. A shape needs every mapping key to be an ABI scalar or
-  a byte sequence: solc's keys are value types, contracts, enums,
+- The source check requires a getter shape for every state-variable and
+  immutable getter (a constant's getter returns the constant and has no
+  shape) and a lowered type for every struct member, so the shape exists
+  and the type declarations lower. A shape needs every mapping key to be an
+  ABI scalar or a byte sequence: solc's keys are value types, contracts, enums,
   user-defined value types, `bytes` and `string`, which lower to those, and
   code generation stops on a fixed-point key.
 - solc builds a getter's type (`FunctionType(VariableDeclaration)`) as the
@@ -406,10 +407,13 @@ rejected that way:
 
 The rejection diagnostics of a unit the importer or the source check already
 rejected can still list `unsupported getter`, since they elaborate it anyway.
-The one compiler-accepted case is an abstract contract with a fixed-point
-getter result or key: solc generates no code for it, the importer rejects it
-for having no bytecode, and the source check's `getter type` stands beside
-the reason. Suite `getter_shapes` pins getters over user-defined value types,
+The compiler-accepted cases are abstract contracts with a fixed-point type in
+a getter, which solc generates no code for and the importer rejects for having
+no bytecode. A fixed-point getter result or key has no getter shape, so the
+source check's `getter type` stands beside the reason. A fixed-point leaf in a
+member struct (`struct I { ufixed128x18 a; } struct S { I i; } S public s;`)
+has one, since the shape takes a member struct whole, so only the ABI check
+rejects it. Suite `getter_shapes` pins getters over user-defined value types,
 contract types, external function types and nested structs declared in
 libraries, interfaces and at file level.
 
