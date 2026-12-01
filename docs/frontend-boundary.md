@@ -148,9 +148,16 @@ Elaboration checks a node's type annotation in one of two ways.
   and the two literal forms as literal types. A tuple decodes component by
   component, but only where each component is a decodable type, a string
   literal or an integer literal: a fractional literal component
-  (`t_rational_3_by_2`) doesn't decode. There `type annotation mismatch` means
-  the importer has no source type for the compiler's identifier, which is a
-  missing type form, not a typing disagreement.
+  (`t_rational_3_by_2`) doesn't decode. Such a tuple still never reports
+  `type annotation mismatch`. A tuple of several components decodes its own
+  `t_tuple$...$` annotation and reports `unsupported tuple type` when that
+  fails. `annotation_matches` sees a tuple annotation only on a parenthesized
+  tuple, whose inner tuple has failed first. A tuple in an expression
+  statement, a tuple assignment, a declaration or a `return` goes through
+  `elab_values`, which never reads the outer annotation. Elsewhere, `type annotation
+  mismatch` from a decode-only check means the importer has no source type
+  for the compiler's identifier, which is a missing type form, not a typing
+  disagreement.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.

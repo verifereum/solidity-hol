@@ -92,6 +92,16 @@ contract LengthReceivers {
         w = msg.data.length;
     }
 
+    // `push()` returns a reference to the new element; its length is read
+    // through that value, and the push stays.
+    function pushedLengths() external returns (uint256[4] memory r) {
+        r[0] = nested.push().length;
+        r[1] = rows.push().length;
+        nested[0].push(9);
+        r[2] = nested.length + rows.length;
+        r[3] = nested[0].length;
+    }
+
     function fixedCalldataLengths(uint256[3] calldata f, uint256[2][] calldata g)
         external pure returns (uint256 x, uint256 y)
     {
