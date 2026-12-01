@@ -159,6 +159,7 @@ contract CopyConversions {
     function emitOperands(uint256[] calldata x, bytes calldata y) external {
         s1 = "stored";
         emit Encoded(x[1:], y[1:], s1, "h");
+        words = x[:2];
         emit Encoded(words, "literal", "s", hex"01");
     }
 

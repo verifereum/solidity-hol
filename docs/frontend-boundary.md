@@ -1208,9 +1208,10 @@ the pinned compiler, only one family reaches them: fixed-point conversions.
   annotated common type, a conditional's annotated type, `uint256` for an
   index, a `new` length, a shift or exponent amount and a transfer value,
   `bool` for `&&`, `||` and `require`, `address payable` for `selfdestruct`,
-  the attached function's first parameter, a getter's result type, or
-  `bytes memory` for `abi.decode`. In each case the compiler requires the
-  operand to be implicitly convertible to that target. The importer keeps
+  the attached function's first parameter, a getter's result type, or, for
+  `abi.decode`, `bytes calldata` when the data already is and `bytes memory`
+  otherwise. In each case the compiler requires the operand to be implicitly
+  convertible to that target. The importer keeps
   locations only at the top of a type, lowers contract types to addresses,
   and maps a calldata slice's type to its array type.
 - Into memory, a storage pointer or calldata, the compiler's
@@ -1257,7 +1258,10 @@ So the guards can be reached only by a conversion of a value to a fixed-point
 type, such as `ufixed128x18 x = a` with `a` a `uint8`, or a comparison whose
 common type is fixed point. The compiler accepts these only in functions its
 code generation leaves out, since it does not generate code for fixed-point
-values. They stay rejected along with fixed-point arithmetic and stores.
+values. `testdata/frontend/fixed_point_conversions.sol` has four such
+functions (returns and locals converted from integers, a widening between
+fixed-point types, a comparison with an integer), and the partial admission
+test checks that each is refused with `type conversion between these types`. They stay rejected along with fixed-point arithmetic and stores.
 
 The `copy_conversions` differential suite checks the nearest accepted
 forms against the compiler. These include string literals in nested tuples,
