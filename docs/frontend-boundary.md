@@ -1193,10 +1193,11 @@ their normal zero-filled objects.
 
 ## Implicit conversions and copies
 
-Every implicit conversion goes through `coerce`; copies into storage go through
-`plain_assignment`, and ABI operands read in place go through
-`convert_operand`. `copy_convertible` decides which objects copy between
-locations and `implicitly_convertible` which scalars convert. Their rejections
+Three functions decide implicit conversions, each for its own targets:
+`plain_assignment` for assignments into a storage reference, `convert_operand`
+for ABI operands read in place, and `coerce` for every other conversion.
+`copy_convertible` decides which objects copy between locations and
+`implicitly_convertible` which scalars convert. Their rejections
 (`type conversion between these types`, `string literal conversion`,
 `storage copy between these types`) stay as fail-closed guards. On input from
 the pinned compiler, only one family reaches them: fixed-point conversions.

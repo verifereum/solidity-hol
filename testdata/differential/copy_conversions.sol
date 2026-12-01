@@ -39,21 +39,30 @@ contract CopyConversions {
     uint256[] words;
     Pair[] pairs;
 
-    function tupleLiterals() external returns (string memory, string memory, bytes memory, uint256) {
+    function tupleLiterals()
+        external
+        returns (string memory, string memory, string memory, bytes memory, uint256)
+    {
         (s1, s2) = ("a", "a string literal longer than one storage word");
+        string memory long = s2;
         ((s2, u), b1) = (("nested", 7), hex"0102");
-        return (s1, s2, b1, u);
+        return (s1, long, s2, b1, u);
     }
 
-    function memoryTupleLiterals() external pure returns (string memory, bytes memory, bytes4, bytes8, uint256) {
+    function memoryTupleLiterals()
+        external
+        pure
+        returns (string memory, bytes memory, bytes4, bytes4, bytes8, uint256)
+    {
         string memory x;
         bytes memory y;
+        bytes4 e;
         bytes4 f;
         bytes8 g;
         uint256 z;
-        ((x, z), (y, f)) = (("abc", 2), (hex"00ff", "ab"));
+        ((x, z), (y, e)) = (("abc", 2), (hex"00ff", "ab"));
         (g, f) = (hex"0102", hex"03");
-        return (x, y, f, g, z);
+        return (x, y, e, f, g, z);
     }
 
     function literalElements() external returns (string memory, bytes memory, bytes memory, uint256) {
@@ -153,7 +162,8 @@ contract CopyConversions {
         emit Encoded(words, "literal", "s", hex"01");
     }
 
-    function revertOperands(uint256[] calldata x, bytes calldata y) external view {
+    function revertOperands(uint256[] calldata x, bytes calldata y) external {
+        s1 = "stored before reverting";
         revert Rejected(x[1:], y[:1], s1, "r");
     }
 }
