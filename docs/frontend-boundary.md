@@ -1027,10 +1027,52 @@ forms continue to fail closed.
 Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
-Slices support `bytes` and dynamic calldata arrays with statically encoded
-elements, including fixed-size arrays. Slicing again adds to the existing
-offset, using each element's ABI stride. The importer normalizes solc's slice
-identifier suffix to the existing calldata-reference type.
+Slices support `bytes`, `string` and dynamic calldata arrays with statically
+encoded elements, including fixed-size arrays and structs. Slicing again adds
+to the existing offset, using each element's ABI stride. The importer
+normalizes solc's slice identifier suffix to the existing calldata-reference
+type.
+
+The elaborator still rejects any other slice with `unsupported calldata slice
+type`, but no source the pinned compiler accepts reaches that rejection:
+
+- solc's `TypeChecker::visit(IndexRangeAccess)` accepts only a dynamically
+  sized calldata array or a slice of one, whose base type is not dynamically
+  encoded, and annotates the result as a slice of that array type. The
+  sliced expression's own elaboration checks its annotation, so it arrives as
+  a calldata `bytes`, `string` or `T[]` reference, with `T` statically
+  encoded.
+- The slice's annotation is the base's array type with the
+  `_calldata_ptr_slice` suffix, which the importer's type normalization maps
+  to `_calldata_ptr`. A slice of a slice and a slice of a `bytes(s)`
+  conversion have such annotations too, so the annotation check holds.
+- `static_object_type` agrees with solc's `isDynamicallyEncoded` on calldata
+  types: fixed-size arrays and structs are static when their components are,
+  dynamic arrays, `bytes` and `string` are dynamic, and every other leaf is
+  static. Its fuel, the number of declarations, bounds the nesting of static
+  structs, because solc rejects a struct cycle that does not pass through a
+  dynamic array (`DeclarationTypeChecker::visit(StructDefinition)`), and a
+  path through one is dynamic anyway.
+- The declarations `static_binding_ok` checks against hold every struct the
+  slice can name. The importer keeps exactly the structs whose members all
+  have a core type (`importable_structs`, using the same
+  `field_variable_type` as `elab_type_declarations`), so an imported unit's
+  declarations always elaborate. A struct it leaves out has a member with no
+  core type, such as a mapping with an enum or `string` key; structs with
+  the member kinds solc allows in calldata (value types, enums, UDVTs,
+  contracts, fixed-point and external function types) are kept. Even if
+  one were left out, its slice would not be admitted: a calldata reference comes
+  from a parameter, return or local variable, a modifier parameter or a call
+  result, and each of their types must pass `memory_binding_ok`, which
+  rejects a type naming a missing struct (`memory_type_ok`). A function
+  whose signature fails is rejected before its body is elaborated; a failing
+  local declaration or function value is rejected, and so is a call to a
+  rejected function. A modifier's body is still elaborated after its
+  parameter check fails, so there the slice could only add a second reason
+  beside `unsupported modifier parameter type`.
+
+The `calldata_slices` and `calldata_slice_elements` differential suites cover
+these forms.
 
 `bytesN(data)` reads the first N bytes of a dynamic `bytes` reference in
 memory, calldata or storage, right-padding shorter inputs with zeros. It
