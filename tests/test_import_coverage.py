@@ -48,7 +48,7 @@ SUMMARY = "## Summary"
 SITES = "## Refusal sites"
 INVARIANTS = "## Producer invariants"
 SHARED = "## Shared reasons"
-UNSHOWN = "reachability on solc output not shown"  # the basis of a gap no form is known for
+UNSHOWN = "reachability on solc output not shown"
 
 
 KEYWORDS = {"abstype", "and", "andalso", "as", "case", "datatype", "do", "else", "end",
@@ -232,10 +232,32 @@ def importer_sources() -> Counter[Site]:
     return sites
 
 
+def without_comments(text: str) -> str:
+    """SML source with its comments, which may nest, removed, but their newlines."""
+    out, depth, i = [], 0, 0
+    while i < len(text):
+        if text.startswith("(*", i):
+            depth, i = depth + 1, i + 2
+        elif depth and text.startswith("*)", i):
+            depth, i = depth - 1, i + 2
+        elif depth:
+            out.append("\n" if text[i] == "\n" else "")
+            i += 1
+        elif text[i] == '"':
+            end = re.compile(r'"(?:[^"\\]|\\.)*"', re.S).match(text, i).end()
+            out.append(text[i:end])
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def validator_tags(text: str) -> Counter[tuple[str, str]]:
     """The last arguments of rejected_unless in the definitions that call it, by
     definition; its own definition and the theorems about it name none."""
     tags: Counter[tuple[str, str]] = Counter()
+    text = without_comments(text)
     for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End$",
                                  text, re.M | re.S):
         if name != "rejected_unless":
@@ -383,7 +405,11 @@ def report_problems(report: dict, pin: str, profiles: set[str]) -> list[str]:
     categories = Counter(test.get("category") for test in report["tests"])
     found += [f"{REPORT.name}: unknown category {c!r}"
               for c in sorted(set(categories) - set(coverage.CATEGORIES), key=str)]
-    if categories != +Counter(report["counts"]):
+    counts = report["counts"]
+    if not (isinstance(counts, dict) and all(
+            type(n) is int and n >= 0 for n in counts.values())):
+        found.append(f"{REPORT.name}: counts {counts!r} is not a count per category")
+    elif categories != +Counter(counts):
         found.append(f"{REPORT.name}: counts {report['counts']} disagree with its test "
                      f"records {dict(categories)}")
     compiled = sum(n for category, n in categories.items() if category in coverage.CATEGORIES
@@ -428,6 +454,9 @@ def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]
     cited = set(code_spans(entry.basis))
     if entry.kind == "gap" and not entry.basis:
         found.append(f"sites: {owner}: {reason!r} is a gap with no basis")
+    if UNSHOWN in entry.basis:
+        found.append(f"sites: {owner}: {reason!r} is not shown to be reachable: "
+                     "name the form solc compiles, or classify it as a boundary or a guard")
     if entry.kind.endswith("guard") and not cited & set(table.invariants):
         found.append(f"sites: {owner}: {reason!r} cites no producer invariant")
     if entry.kind.startswith("boundary"):
@@ -559,7 +588,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
               "gap sites": str(site_counts["gap"]),
               "gap sites with reachability not shown": str(sum(
                   given.sites[e.site] for e in table.sites
-                  if e.site in given.sites and e.kind == "gap" and e.basis == UNSHOWN)),
+                  if e.site in given.sites and UNSHOWN in e.basis)),
               "boundary sites": str(site_counts["boundary"]),
               "guard sites": str(site_counts["guard"])}
     for name, line in lines.items():
@@ -761,6 +790,20 @@ class ImportCoverageTests(unittest.TestCase):
                 self.assertTrue(any(problem in p for p in
                                     self.check(report=self.inputs.report | change)))
 
+    def test_report_counts_must_be_counts(self) -> None:
+        counts = self.inputs.report["counts"]
+        for bad in [list(counts), counts | {"skipped": -1}, counts | {"skipped": "100"}]:
+            with self.subTest(counts=bad):
+                self.assertIn(f"{REPORT.name}: counts {bad!r} is not a count per category",
+                              self.check(report=self.inputs.report | {"counts": bad}))
+
+    def test_a_site_must_be_shown_reachable(self) -> None:
+        line = self.site_line("expr", "a conversion takes one argument")
+        doc = self.doc.replace(line, line.rsplit("|", 3)[0] + f"| gap | {UNSHOWN} |")
+        self.assertIn("sites: expr: 'a conversion takes one argument' is not shown to be "
+                      "reachable: name the form solc compiles, or classify it as a boundary or "
+                      "a guard", self.check(doc))
+
     def test_a_report_record_without_diagnostics_fails(self) -> None:
         report = self.report()
         del report["tests"][0]["unsupported"]
@@ -817,8 +860,11 @@ class ImportCoverageTests(unittest.TestCase):
     def test_validator_sites_include_definitions_without_def(self) -> None:
         source = ('Definition a_def:\n  rejected_unless x "tag a"\nEnd\n'
                   'Definition b[simp]:\n  rejected_unless y "tag b"\nEnd\n'
-                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n')
-        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1}))
+                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n'
+                  'Definition c:\n  rejected_unless z "tag c" (* ++ rejected_unless w "gone" *)\nEnd\n'
+                  '(* Definition d:\n  rejected_unless y "(* gone *)"\nEnd\n *)\n')
+        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1,
+                                                          ("c", "tag c"): 1}))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")

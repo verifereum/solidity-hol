@@ -1131,13 +1131,18 @@ classifies their refusals as boundaries.
 
 ### Fixed-point values
 
-solc generates no code for fixed-point values, so it accepts operations on
-them only in functions it leaves out of its code. The importer reads
-fixed-point types, and in those functions it refuses `wrap` and `unwrap` of a
-fixed-point user-defined value type and the shifts `>>>` and `>>>=`, which
-solc admits only on fixed-point operands; the function is then unsupported
-(`testdata/frontend/fixed_point_shifts.sol`). The elaborator refuses their
-conversions, arithmetic and stores (below).
+solc type-checks fixed-point values but generates no code for them: it
+compiles operations on them only in functions it leaves out of its code, and
+fails with "Fixed point types not implemented" on any other. The importer
+reads fixed-point types, and in those functions it refuses two forms, leaving
+the function unsupported:
+
+- `wrap` and `unwrap` of a user-defined value type whose underlying type is
+  fixed-point, which the source AST would show as an identity conversion;
+- the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
+  (`testdata/frontend/fixed_point_shifts.sol`).
+
+The elaborator refuses their conversions, arithmetic and stores (below).
 
 ### Unlinked libraries
 

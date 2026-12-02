@@ -1539,7 +1539,8 @@ val () = import_units_error_with UnsupportedFunction [udvt_types] udvt_contracts
      (set_field "function" (declaration_id "FunctionDefinition" "bump" udvt_ast)) udvt_ast)
 
 (* wrap/unwrap between a user-defined value type and a fixed-point type,
- * which the compiler refuses, rejects the function using it. *)
+ * which the compiler admits only in functions it generates no code for,
+ * rejects the function using it. *)
 val () =
   let
     fun retype d =

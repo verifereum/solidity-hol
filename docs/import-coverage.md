@@ -11,8 +11,7 @@ Every place in those sources that builds a refusal, a site, is
 owner) and its message:
 
 - a **gap** is a form solc compiles that the importer still refuses, named in
-  its basis, or a site whose reachability on solc's output is not shown, whose basis is
-  "reachability on solc output not shown";
+  its basis;
 - a **boundary** is a refusal the importer makes on purpose, for a form
   outside the semantics' scope or an artifact it does not take; it cites its
   [frontend boundary](frontend-boundary.md) section and a test that checks it;
@@ -55,7 +54,7 @@ the type checker), extracted into
 kind or value has no row, a row names none, a row's status or guard count
 disagrees with its sites, a message the importer sources build is quoted
 nowhere, a quote is not one of those messages, a site is unclassified or its
-count is off, a reason with a gap site is quoted on no row of its language,
+count is off, a gap names no form, a reason with a gap site is quoted on no row of its language,
 a classification lacks its citation or witness, a guard fires on a line of
 `docs/semantic-tests-coverage.json` (attributed as
 [Shared reasons](#shared-reasons) says), that report is not a semanticTests census
