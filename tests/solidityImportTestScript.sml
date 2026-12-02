@@ -828,6 +828,21 @@ val () = import_error_with Unsupported array_contracts "malformed resolved array
        (type_identifier "t_rational_35x_by_1" (JSONUtil.lookupField v "length")) v)
      array_ast)
 
+(* A zero-length declaration is rejected even if present in the input AST. *)
+val () =
+  case import_rejection []
+         (edit_first "ArrayTypeName"
+           (fn v => set_field "length"
+             (type_identifier "t_rational_0_by_1" (JSONUtil.lookupField v "length")) v)
+           array_ast)
+         array_contracts of
+    SOME (Unsupported, msg) =>
+      if List.exists (String.isSuffix "nonpositive array length")
+           (String.fields (fn c => c = #"\n") msg)
+      then ()
+      else raise Fail ("zero-length declaration: " ^ msg)
+  | _ => raise Fail "expected rejection of a zero-length declaration"
+
 val () = edited_unit_with array_contracts "array_dimension_mismatch"
   (edit_first "ArrayTypeName"
      (fn v => set_field "length"

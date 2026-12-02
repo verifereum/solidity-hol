@@ -69,9 +69,10 @@ Definition valid_fixed_point_def:
   valid_fixed_point bits decimals ⇔ valid_int_width bits ∧ decimals ≤ 80
 End
 
+(* Fixed array dimensions in type expressions are uint256 constants. *)
 Definition valid_array_length_def:
   (valid_array_length NONE ⇔ T) ∧
-  (valid_array_length (SOME n) ⇔ 0 < n)
+  (valid_array_length (SOME n) ⇔ n < 2 ** 256)
 End
 
 Definition is_value_type_def:

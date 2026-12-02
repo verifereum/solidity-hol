@@ -1,0 +1,132 @@
+{
+  "name": "abi_zero_length_arrays",
+  "source": "testdata/differential/abi_zero_length_arrays.sol",
+  "contract": "AbiZeroLengthArrays",
+  "artifact": "testdata/differential/expected/abi_zero_length_arrays.json",
+  "cases": [
+    {
+      "name": "empty_static_input",
+      "function": "decodeLength",
+      "args": [
+        "0x"
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    },
+    {
+      "name": "short_static_input",
+      "function": "decodeLength",
+      "args": [
+        "0x00000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    },
+    {
+      "name": "static_length",
+      "function": "decodeLength",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "expect": {
+        "return": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "leading_array_uses_no_head_words",
+      "function": "decodeLeadingArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "expect": {
+        "return": [
+          7
+        ]
+      }
+    },
+    {
+      "name": "trailing_array_requires_word",
+      "function": "decodeTrailingArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    },
+    {
+      "name": "trailing_array_uses_no_head_words",
+      "function": "decodeTrailingArray",
+      "args": [
+        "0x00000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000005"
+      ],
+      "expect": {
+        "return": [
+          7
+        ]
+      }
+    },
+    {
+      "name": "unpacked_static_array",
+      "function": "encodeArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "expect": {
+        "return": [
+          "0x"
+        ]
+      }
+    },
+    {
+      "name": "unpacked_leading_array",
+      "function": "encodeLeadingArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000005"
+      ],
+      "expect": {
+        "return": [
+          "0x0000000000000000000000000000000000000000000000000000000000000007"
+        ]
+      }
+    },
+    {
+      "name": "packed_static_array",
+      "function": "encodePackedArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000005"
+      ],
+      "expect": {
+        "return": [
+          "0x07"
+        ]
+      }
+    },
+    {
+      "name": "dynamic_element_tail_requires_word",
+      "function": "encodeDynamicElementArray",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000020"
+      ],
+      "expect": {
+        "revert": "0x"
+      }
+    },
+    {
+      "name": "dynamic_element_array_has_offset",
+      "function": "encodeDynamicElementArray",
+      "args": [
+        "0x00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "expect": {
+        "return": [
+          "0x0000000000000000000000000000000000000000000000000000000000000020"
+        ]
+      }
+    }
+  ]
+}

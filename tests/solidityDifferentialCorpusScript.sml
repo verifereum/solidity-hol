@@ -9,6 +9,7 @@ Ancestors
   solidityDifferentialCorpus_abi_parenthesized_types
   solidityDifferentialCorpus_abi_signatures
   solidityDifferentialCorpus_abi_values
+  solidityDifferentialCorpus_abi_zero_length_arrays
   solidityDifferentialCorpus_abstract_child_unit
   solidityDifferentialCorpus_array_events
   solidityDifferentialCorpus_array_member_receivers

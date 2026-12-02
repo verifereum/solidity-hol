@@ -60,7 +60,7 @@ and update the rows the test reports.
 
 | Kind | Status | Importer reasons | Notes |
 |---|---|---|---|
-| `ArrayTypeName` | imported | `array length is not a positive integer constant` | The [declaration checker][array-length] rejects zero and negative lengths. The active `nonpositive array length` reason is listed on the type-expression path below. |
+| `ArrayTypeName` | imported | `array length is not a positive integer constant`, `nonpositive array length` | The [declaration checker][array-length] rejects zero and negative lengths. |
 | `Assignment` | partial | `unsupported assignment operator …` | |
 | `BinaryOperation` | partial | `calls only functions declared in the compilation`, `unsupported binary operator …`, `an overloaded operator must name a pure free function` | |
 | `Block` | imported | | |
@@ -86,7 +86,7 @@ and update the rows the test reports.
 | `IdentifierPath` | imported | | |
 | `IfStatement` | imported | | |
 | `ImportDirective` | imported | | skipped: the compilation's other sources are read directly |
-| `IndexAccess` | partial | `array type expressions are not supported`, `nonpositive array length` | An array type expression is read as a conversion target or in `abi.decode`'s type list. Solc accepts `abi.decode(b, (uint[0]))`. |
+| `IndexAccess` | partial | `array type expressions are not supported` | An array type expression is read as a conversion target or in `abi.decode`'s type list, including `uint[0]`. |
 | `IndexRangeAccess` | imported | | |
 | `InheritanceSpecifier` | partial | `base constructor parameters` | |
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | its Yul has its own rows |
@@ -341,6 +341,7 @@ attribute rows that reference it.
 | `modifier has no declaring contract` | 1 | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) gets its modifier definitions from bases or reached library members, both taken from the same declared contracts the scope lookup searches. The [exporter][contract-export] includes each contract's direct nodes. |
 | `more than one default case` | 1 | The [Yul parser][yul-default] rejects a second default. The [converter][yul-switch] copies existing cases and their empty values. [Switch simplification][yul-switch-optim] removes cases and checks for an existing default before it transforms the case list. |
 | `new takes one argument` | 1 | The `expr` branch follows the earlier handling of contract creation and therefore sees only array allocation. The [array creation type][array-new] has one parameter and the [call checker][call-arity] checks the arity. |
+| `nonpositive array length` | 1 | The [declaration checker][array-length] rejects zero and negative dimensions on `ArrayTypeName`. |
 | `not a hex digit: …` | 1 | Yul string payloads are exported with `toHex` ([converter][yul-literal]). A numeric hex hint must pass [Yul literal validation][yul-number]. |
 | `not an integer: …` | 1 | [Yul validation][yul-number] requires a valid decimal or hex hint. `word_term` in the [Yul reader](../syntax/yulImportLib.sml) selects the hex parser for a hex hint. [The Yul formatter][yul-format] emits a decimal u256 when there is no hint. |
 | `odd hex string length …` | 1 | The [AST exporter][solidity-literal] serializes strings from bytes. The [selector exporter][selector-export] uses [four bytes][selector] for errors, as for functions and getters, and [32 bytes][uint256-hex] for events. The importer checks address length before decoding. The [bytecode exporter][export-bytecode] emits either two digits per byte or a fixed 40-character link placeholder. |
