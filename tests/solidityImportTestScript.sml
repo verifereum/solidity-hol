@@ -1447,8 +1447,9 @@ val () = hashes_error "selector of a state variable by name"
      (set_field "referencedDeclaration"
         (declaration_id "VariableDeclaration" "total" hashes_ast)) hashes_ast)
 
-(* A parenthesized declaration's selector records no static call. An operand
- * other than a name or a member, here an inline array, still fails closed. *)
+(* Every function of the fixture imports, and a parenthesized declaration's
+ * selector records no static call. An operand other than a name or a member,
+ * here an inline array, still fails closed. *)
 local
   val fixture = "../testdata/differential/expected/parenthesized_selectors.json"
   val source = "testdata/differential/parenthesized_selectors.sol"
@@ -1464,6 +1465,8 @@ local
                (set_field "isInlineArray" (JSON.BOOL true)
                   (JSONUtil.lookupField m "expression")) m) ast
 in
+  val () = if null (function_reasons contract) then ()
+           else raise Fail "parenthesized selector rejected"
   val () = if null (items "fn_static_calls" declarations) then ()
            else raise Fail "parenthesized selector recorded a static call"
   val () =
