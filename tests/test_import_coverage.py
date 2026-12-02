@@ -391,7 +391,7 @@ def invariant_problems(doc: str, table: Table, pin: str) -> list[str]:
 
 
 def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]) -> list[str]:
-    found, (source, owner, reason) = [], entry.site
+    found, (_, owner, reason) = [], entry.site
     if entry.count != str(given.sites[entry.site]):
         found.append(f"sites: {owner}: {reason!r} has {given.sites[entry.site]} sites, "
                      f"the row says {entry.count}")
@@ -444,9 +444,13 @@ def problems(doc: str, given: Inputs) -> list[str]:
                      f"is {pin}: run tools/solc_ast_kinds.py --solc <solidity checkout>")
     if given.report["solidity_pin"] != pin:
         found.append(f"{REPORT.name} is for solc {given.report['solidity_pin']}, SOLIDITY_PIN is {pin}")
-    compiled = sum(n for status, n in given.report["counts"].items()
-                   if status not in ("skipped", "compile-failure"))
-    if given.report["suite"] != "semanticTests" or not compiled or not given.report["tests"]:
+    categories = Counter(test.get("category") for test in given.report["tests"])
+    if categories != +Counter(given.report["counts"]):
+        found.append(f"{REPORT.name}: counts {given.report['counts']} disagree with its test "
+                     f"records {dict(categories)}")
+    compiled = sum(n for category, n in categories.items()
+                   if category not in ("skipped", "compile-failure"))
+    if given.report["suite"] != "semanticTests" or not compiled:
         found.append(f"{REPORT.name} has no compiled semanticTests to check the guards on")
     doc = re.sub(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)",
                  "", doc, flags=re.M | re.S)
@@ -497,6 +501,10 @@ def problems(doc: str, given: Inputs) -> list[str]:
     found += [f"more than one row for {k}" for k in sorted({str(k) for k in keys if keys.count(k) > 1})]
     for row in table.rows:
         found += row_problems(row, classes, guard_sites)
+    on_rows = {(language(row.key), quote) for row in table.rows for quote in row.quotes}
+    found += [f"{lang} gap reason {r!r} is quoted on no {lang} row"
+              for lang, r in sorted(key for key, kinds_of in classes.items()
+                                    if "gap" in kinds_of and key not in on_rows)]
     known = {reason for _, _, reason in given.sites}
     quoted = {quote for row in table.rows for quote in row.quotes} | set(table.untied)
     found += [f"importer reason not listed: {r!r}" for r in sorted(known - quoted)]
@@ -528,7 +536,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
     lines |= {"importer reasons": str(len(quoted)),
               "refusal sites": str(sum(given.sites.values())),
               "gap sites": str(site_counts["gap"]),
-              "gap sites not shown unreachable": str(sum(
+              "gap sites with reachability not shown": str(sum(
                   given.sites[e.site] for e in table.sites
                   if e.site in given.sites and e.kind == "gap" and e.basis == UNSHOWN)),
               "boundary sites": str(site_counts["boundary"]),
@@ -558,6 +566,10 @@ class ImportCoverageTests(unittest.TestCase):
 
     def check(self, doc: str | None = None, **changes) -> list[str]:
         return problems(doc or self.doc, replace(self.inputs, **changes))
+
+    def report(self, **entry: list[str]) -> dict:
+        return self.inputs.report | {"counts": {"admitted": 1},
+                                     "tests": [{"category": "admitted"} | entry]}
 
     def site_line(self, owner: str, reason: str) -> str:
         return next(line for line in self.doc.splitlines()
@@ -697,21 +709,29 @@ class ImportCoverageTests(unittest.TestCase):
                      "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier",
                      "Identifier 4: expected a constant"]:
             with self.subTest(line=line):
-                report = dict(self.inputs.report, tests=[{"unsupported": [line]}])
                 self.assertIn(f"a guard fires on compiled semanticTests: {line!r}",
-                              self.check(report=report))
+                              self.check(report=self.report(unsupported=[line])))
 
     def test_a_line_a_gap_can_build_is_no_evidence(self) -> None:
-        report = dict(self.inputs.report,
-                      tests=[{"blockers": ["InlineAssembly 3: x names two declarations"]}])
+        report = self.report(blockers=["InlineAssembly 3: x names two declarations"])
         self.assertEqual(self.check(report=report), [])
 
     def test_a_report_with_no_compiled_tests_fails(self) -> None:
-        skipped = dict.fromkeys(self.inputs.report["counts"], 0) | {"skipped": 3}
-        for change in [{"tests": []}, {"counts": skipped}, {"suite": "syntaxTests"}]:
+        skipped = {"counts": {"skipped": 3}, "tests": [{"category": "skipped"}] * 3}
+        for change in [{"counts": {}, "tests": []}, skipped, {"suite": "syntaxTests"}]:
             with self.subTest(change=change):
                 self.assertIn(f"{REPORT.name} has no compiled semanticTests to check the guards on",
                               self.check(report=self.inputs.report | change))
+
+    def test_report_counts_must_match_its_records(self) -> None:
+        counts = self.inputs.report["counts"] | {"skipped": 0}
+        self.assertTrue(any(p.startswith(f"{REPORT.name}: counts ")
+                            for p in self.check(report=self.inputs.report | {"counts": counts})))
+
+    def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
+        doc = self.doc.replace(", `duplicate function name …`", "")
+        self.assertIn("Yul gap reason 'duplicate function name …' is quoted on no Yul row",
+                      self.check(doc))
 
     def test_shared_reasons_are_listed(self) -> None:
         doc = self.doc.replace("- `unsupported binary operator …`\n", "")

@@ -11,14 +11,15 @@ Every place in those sources that builds a refusal, a site, is
 owner) and its message:
 
 - a **gap** is a form solc compiles that the importer still refuses, named in
-  its basis, or a site not shown unreachable on solc's output, whose basis is
+  its basis, or a site whose reachability on solc's output is not shown, whose basis is
   "reachability on solc output not shown";
 - a **boundary** is a refusal the importer makes on purpose, for a form
   outside the semantics' scope or an artifact it does not take; it cites its
   [frontend boundary](frontend-boundary.md) section and a test that checks it;
 - a **guard** checks something solc's output always satisfies; it cites a
   [producer invariant](#producer-invariants), and the check fails if it fires
-  on the compiled semanticTests.
+  on the compiled semanticTests, a line counting against the messages
+  [Shared reasons](#shared-reasons) says built it.
 
 A site whose branches are a boundary and guards is `boundary+guard` and counts
 as a boundary. A row's status follows from the sites of the reasons it quotes:
@@ -54,8 +55,10 @@ the type checker), extracted into
 kind or value has no row, a row names none, a row's status or guard count
 disagrees with its sites, a message the importer sources build is quoted
 nowhere, a quote is not one of those messages, a site is unclassified or its
-count is off, a classification lacks its citation or witness, a guard's
-message is in `docs/semantic-tests-coverage.json`, or the summary is stale.
+count is off, a reason with a gap site is quoted on no row of its language,
+a classification lacks its citation or witness, a guard fires on a line of
+`docs/semantic-tests-coverage.json` (attributed as
+[Shared reasons](#shared-reasons) says), or the summary is stale.
 After a repin, recheck the invariants and regenerate the list with
 
 ```sh
@@ -67,13 +70,13 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 37 imported, 21 partial, 0 out-of-scope, 0 rejected
-- Yul node kinds: 16 imported, 3 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 36 imported, 22 partial, 0 out-of-scope, 0 rejected
+- Yul node kinds: 11 imported, 8 partial, 0 out-of-scope, 0 rejected
 - attribute values: 101 imported, 4 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
 - gap sites: 87
-- gap sites not shown unreachable: 78
+- gap sites with reachability not shown: 78
 - boundary sites: 8
 - guard sites: 117
 
@@ -88,22 +91,22 @@ and update the rows the test reports.
 | `Break` | imported | | 0 | |
 | `Conditional` | imported | | 0 | |
 | `Continue` | imported | | 0 | |
-| `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility` | 13 | |
+| `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility`, `expected …`, `no deployed bytecode for …: …` | 13 | |
 | `DoWhileStatement` | imported | | 0 | |
 | `ElementaryTypeName` | imported | `unsupported address mutability …` | 2 | |
-| `ElementaryTypeNameExpression` | partial | `unsupported expression …` | 0 | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
+| `ElementaryTypeNameExpression` | partial | `unsupported expression …`, `expected …` | 0 | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
 | `EmitStatement` | partial | `unsupported event name` | 0 | |
 | `EnumDefinition` | imported | `enum size` | 1 | |
 | `EnumValue` | imported | | 0 | |
 | `ErrorDefinition` | partial | `unsupported external declaration` | 0 | |
-| `EventDefinition` | partial | `unsupported external declaration`, `event parameter` | 0 | |
+| `EventDefinition` | partial | `unsupported external declaration`, `event parameter`, `expected …` | 0 | |
 | `ExpressionStatement` | imported | | 0 | |
 | `ForStatement` | imported | | 0 | |
 | `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 33 | |
 | `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options` | 1 | read as a callee, or as the function value whose `.address` or `.selector` is read |
-| `FunctionDefinition` | partial | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …` | 8 | |
+| `FunctionDefinition` | partial | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …`, `expected …`, `parameter type`, `return type` | 8 | |
 | `FunctionTypeName` | imported | `unsupported function type visibility` | 1 | |
-| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch` | 1 | |
+| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `malformed type identifier …` | 1 | |
 | `IdentifierPath` | imported | | 0 | |
 | `IfStatement` | imported | | 0 | |
 | `ImportDirective` | imported | | 0 | skipped: the compilation's other sources are read directly |
@@ -113,19 +116,19 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | 8 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
-| `ModifierDefinition` | partial | `modifier without a body`, `modifier has no declaring contract`, `modifier scope` | 1 | |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 8 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
+| `ModifierDefinition` | partial | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 1 | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | 1 | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | 6 | read as a callee or discarded without a call |
 | `OverrideSpecifier` | imported | `only public state variables can override functions` | 2 | |
-| `ParameterList` | imported | | 0 | |
+| `ParameterList` | partial | `expected …` | 0 | |
 | `PlaceholderStatement` | imported | | 0 | |
 | `PragmaDirective` | imported | | 0 | skipped |
 | `Return` | imported | `return without return parameters outside a modifier` | 1 | |
 | `RevertStatement` | partial | `unsupported error name`, `reverts only with errors declared in the compilation` | 1 | |
-| `SourceUnit` | partial | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source` | 2 | |
+| `SourceUnit` | partial | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source`, `expected …`, `negative number …` | 2 | |
 | `StorageLayoutSpecifier` | imported | | 0 | not read: the slots come from solc's storage layout output, which follows it |
-| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout` | 2 | |
+| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member` | 2 | |
 | `StructuredDocumentation` | imported | | 0 | ignored |
 | `Throw` | imported | `unsupported statement …` | 1 | not emitted by solc 0.8 |
 | `TryCatchClause` | imported | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | 5 | |
@@ -133,10 +136,10 @@ and update the rows the test reports.
 | `TupleExpression` | imported | | 0 | |
 | `UnaryOperation` | imported | `calls only functions declared in the compilation`, `unsupported unary operator …`, `an overloaded operator must name a pure free function` | 3 | reclassified: its refusals are guards and boundaries |
 | `UncheckedBlock` | imported | | 0 | |
-| `UserDefinedTypeName` | partial | `only struct user-defined types are supported`, `user-defined value type annotation mismatch` | 1 | |
+| `UserDefinedTypeName` | partial | `only struct user-defined types are supported`, `user-defined value type annotation mismatch`, `unsupported type name …` | 1 | |
 | `UserDefinedValueTypeDefinition` | imported | | 0 | |
 | `UsingForDirective` | imported | `using directive has no library or nonempty function list` | 1 | |
-| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters` | 14 | |
+| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters`, `expected …`, `state variable type`, `constant`, `state variable of a struct the core cannot hold` | 14 | |
 | `VariableDeclarationStatement` | imported | | 0 | |
 | `WhileStatement` | imported | | 0 | |
 
@@ -145,23 +148,23 @@ and update the rows the test reports.
 | Kind | Status | Importer reasons | Guards | Notes |
 |---|---|---|---:|---|
 | `YulAssignment` | imported | | 0 | |
-| `YulBlock` | partial | `the runtime object's code block is empty` | 0 | as an IR object's runtime code |
+| `YulBlock` | partial | `the runtime object's code block is empty`, `expected …` | 0 | as an IR object's runtime code |
 | `YulBreak` | imported | | 0 | |
-| `YulCase` | imported | | 0 | |
-| `YulCode` | imported | | 0 | IR objects only |
+| `YulCase` | partial | `expected …` | 0 | |
+| `YulCode` | partial | `expected …` | 0 | IR objects only |
 | `YulContinue` | imported | | 0 | |
 | `YulData` | imported | | 0 | IR objects only; its payload is not read, so code that refers to a data section fails as an unknown object |
 | `YulExpressionStatement` | imported | | 0 | |
 | `YulForLoop` | imported | | 0 | |
-| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope` | 0 | |
-| `YulFunctionDefinition` | partial | `unsupported statement …` | 0 | Nested definitions are hoisted after resolving lexical calls |
-| `YulIdentifier` | imported | | 0 | |
+| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 0 | |
+| `YulFunctionDefinition` | partial | `unsupported statement …`, `duplicate function name …` | 0 | Nested definitions are hoisted after resolving lexical calls |
+| `YulIdentifier` | partial | `expected …` | 0 | |
 | `YulIf` | imported | | 0 | |
 | `YulLeave` | imported | | 0 | |
 | `YulLiteral` | imported | `invalid boolean literal …`, `unsupported literal kind …`, `not a hex digit: …`, `empty hex literal …`, `not an integer: …`, `literal does not fit 256 bits: …`, `odd number of hex digits: …` | 7 | |
-| `YulObject` | imported | | 0 | The runtime is selected by name. Child code references use the compiled object extents in each frame |
+| `YulObject` | partial | `expected …`, `duplicate object name …`, `missing runtime object …`, `no … for …: …` | 0 | The runtime is selected by name. Child code references use the compiled object extents in each frame |
 | `YulSwitch` | imported | `more than one default case` | 1 | |
-| `YulTypedName` | imported | | 0 | |
+| `YulTypedName` | partial | `expected …` | 0 | |
 | `YulVariableDeclaration` | imported | | 0 | |
 
 ## Attribute values
@@ -281,27 +284,15 @@ and update the rows the test reports.
 Artifact readers, checks spanning several kinds, and details of the
 reasons above that the rows leave general:
 
-- `duplicate function name …`
-- `duplicate object name …`
-- `missing runtime object …`
 - `unsupported subobject …`
 - `malformed src`
-- `negative number …`
-- `malformed type identifier …`
 - `unknown user-defined value type …`
-- `unsupported type name …`
-- `expected …`
 - `malformed storage slot`
 - `malformed struct layout size`
-- `missing struct field declaration`
 - `internalFunctionIDs key …`
 - `a struct record without members`
 - `unsupported artifact format …`
-- `no deployed bytecode for …: …`
-- `no … for …: …`
-- `the dialect does not know the builtin …`
 - `unsupported … …`, the general form of the decode reasons on the rows above
-- `state variable type`, `constant`, `struct member`, `parameter type`, `return type`, `modifier parameter type`, `state variable of a struct the core cannot hold` check whether the core admits a declaration's type.
 - `creation bytecode`, `runtime bytecode`: what the elided part of the bytecode reasons on the MemberAccess and NewExpression rows names
 
 ## Refusal sites
@@ -594,7 +585,7 @@ Older entries are named by the reason they cover.
 | `malformed src` | Both the [Solidity exporter][src] and [Yul converter][yul-src] format this field as three colon-separated decimal integers, including `-1` for unavailable fields. This reason is for a malformed field, while negative integers are checked separately. |
 | `malformed storage slot` | The [storage layout exporter][layout-slot] serializes the u256 slot with `.str()`, which `storage_entry` in the [Solidity reader](../syntax/solidityImportLib.sml) reads as a decimal integer. |
 | `malformed struct layout size` | The [storage layout exporter][layout] serializes the byte count as a decimal u256 string. |
-| `artifact format` | The artifact exporter writes `format` as `solidity-hol-solc-artifact-v1` ([exporter](../tools/export_solc_artifacts.py#L227-L228)). |
+| `artifact format` | Both artifact exporters write `format` as `solidity-hol-solc-artifact-v1` ([artifact exporter](../tools/export_solc_artifacts.py#L227-L228), [Yul exporter](../tools/export_solc_yul.py#L62)). |
 | `message parts` | `creation bytecode` and `runtime bytecode` name the code in `contract_code`'s messages and are no message of their own ([Solidity reader](../syntax/solidityImportLib.sml)). |
 | `modifier has no declaring contract` | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) gets its modifier definitions from bases or reached library members, both taken from the same declared contracts the scope lookup searches. The [exporter][contract-export] includes each contract's direct nodes. |
 | `more than one default case` | The [Yul parser][yul-default] rejects a second default. The [converter][yul-switch] copies existing cases and their empty values. [Switch simplification][yul-switch-optim] removes cases and checks for an existing default before it transforms the case list. |
