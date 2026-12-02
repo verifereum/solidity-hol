@@ -22,6 +22,7 @@ import re
 import sys
 import unittest
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -232,46 +233,27 @@ def importer_sources() -> Counter[Site]:
     return sites
 
 
-def without_comments(text: str) -> str:
-    """SML source with its comments, which may nest, blanked, keeping their newlines."""
-    out, depth, i = [], 0, 0
-    while i < len(text):
-        if text.startswith("(*", i):
-            out.append(" ")
-            depth, i = depth + 1, i + 2
-        elif depth and text.startswith("*)", i):
-            depth, i = depth - 1, i + 2
-        elif depth:
-            out.append("\n" if text[i] == "\n" else "")
-            i += 1
-        elif text[i] == '"':
-            end = re.compile(r'"(?:[^"\\]|\\\s+\\|\\.)*"').match(text, i).end()
-            out.append(text[i:end])
-            i = end
-        else:
-            out.append(text[i])
-            i += 1
-    return "".join(out)
-
-
 def validator_tags(text: str) -> Counter[tuple[str, str]]:
     """The last arguments of rejected_unless in the definitions that call it, by
     definition; its own definition and the theorems about it name none."""
     tags: Counter[tuple[str, str]] = Counter()
-    text = without_comments(text)
-    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End[ \t]*$",
-                                 text, re.M | re.S):
-        if name != "rejected_unless":
-            tags.update((name, sml_string(tag)) for tag in
-                        re.findall(r'\brejected_unless\b[^"]*"((?:[^"\\]|\\.)*)"', body, re.S))
+    tokens, starts = sml_tokens(text)
+    owner = ""
+    for i, token in enumerate(tokens):
+        at_line_start = starts[i] == 0 or text[starts[i] - 1] == "\n"
+        if at_line_start and token == ("word", "Definition"):
+            owner = tokens[i + 1][1].removesuffix("_def")
+        elif at_line_start and token == ("word", "End"):
+            owner = ""
+        elif owner and owner != "rejected_unless" and token == ("word", "rejected_unless"):
+            tag = i + 1
+            for _ in range(2):  # Skip the condition and node id.
+                tag = (closing(tokens, tag) if tokens[tag] == ("punct", "(") else tag) + 1
+            kind, reason = tokens[tag]
+            if kind != "str":
+                raise ValueError(f"{owner}: rejected_unless needs a literal tag")
+            tags[owner, reason] += 1
     return tags
-
-
-def sml_string(text: str) -> str:
-    """An SML string literal's contents as sml_tokens reads them: gaps dropped,
-    escaped quotes and backslashes unescaped."""
-    return re.sub(r'\\(\s+\\|["\\])',
-                  lambda m: "" if m.group(1)[0].isspace() else m.group(1), text)
 
 
 def expected_rows(kinds: dict) -> set[str | tuple[str, str]]:
@@ -390,14 +372,24 @@ def matcher(reason: str) -> re.Pattern[str]:
     return re.compile("(?:^|: )" + ".+".join(map(re.escape, reason.split("…"))) + "$")
 
 
-def report_lines(report: dict) -> list[str]:
-    """The refusal lines of the compiled semanticTests."""
-    return [line for test in report["tests"]
-            for key in ("blockers", "unsupported", "creation")
-            for entry in test.get(key, []) for line in entry.splitlines()]
-
-
 DIAGNOSTICS = ("blockers", "unsupported", "creation")
+
+
+def report_lines(report: dict) -> Iterator[tuple[str, set[str]]]:
+    for test in report["tests"]:
+        blockers = {line for entry in test.get("blockers", []) for line in entry.splitlines()}
+        for key in DIAGNOSTICS:
+            for entry in test.get(key, []):
+                for line in entry.splitlines():
+                    yield line, blockers if key == "blockers" else set()
+
+
+def explained_by_abstract_selection(line: str, blockers: set[str]) -> bool:
+    duplicate = re.fullmatch(r"([0-9]+): duplicate node ids", line)
+    return (duplicate is not None
+            and f"ContractDefinition {duplicate[1]}: abstract contract has no bytecode" in blockers
+            and any(re.fullmatch(r"ModifierDefinition [0-9]+: modifier without a body", blocker)
+                    for blocker in blockers))
 
 
 def report_problems(report: dict, pin: str, profiles: set[str]) -> list[str]:
@@ -479,6 +471,26 @@ def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]
 
 
 Classes = dict[tuple[str, str], set[str]]  # the classes of each message's sites, by language
+
+
+def guard_problems(report: dict, classes: Classes, known: set[str]) -> list[str]:
+    # Prefer the matches with the most fixed text, so "expected …" does not
+    # shadow "expected a constant".
+    found = []
+    matchers = {reason: matcher(reason) for reason in known}
+    duplicate_ids = ("Solidity", "duplicate node ids")
+    for line, blockers in report_lines(report):
+        built_by = {(lang, r) for lang in line_languages(line) for r, m in matchers.items()
+                    if (lang, r) in classes and m.search(line)}
+        fixed = {key: len(key[1].replace("…", "")) for key in built_by}
+        built_by = {key for key in built_by if fixed[key] == max(fixed.values())}
+        if not built_by or any(classes[key] - {"guard", "boundary+guard"} for key in built_by):
+            continue
+        if (duplicate_ids in built_by and "boundary+guard" in classes[duplicate_ids]
+                and explained_by_abstract_selection(line, blockers)):
+            continue
+        found.append(f"a guard fires on compiled semanticTests: {line!r}")
+    return found
 
 
 def row_problems(row: Row, classes: Classes, guard_sites: Counter[tuple[str, str]]) -> list[str]:
@@ -576,17 +588,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
     found += [f"quoted reason not in the importer sources: {q!r}"
               for q in sorted(quoted - known)]
 
-    # A line is built by the messages that match it with the most fixed text, so
-    # "expected …" does not shadow "expected a constant"; a line any non-guard
-    # site of those could build is no evidence against a guard.
-    matchers = {reason: matcher(reason) for reason in known}
-    for line in report_lines(given.report):
-        built_by = {(lang, r) for lang in line_languages(line) for r, m in matchers.items()
-                    if (lang, r) in classes and m.search(line)}
-        fixed = {key: len(key[1].replace("…", "")) for key in built_by}
-        built_by = {key for key in built_by if fixed[key] == max(fixed.values())}
-        if built_by and all(classes[key] <= {"guard", "boundary+guard"} for key in built_by):
-            found.append(f"a guard fires on compiled semanticTests: {line!r}")
+    found += guard_problems(given.report, classes, known)
 
     found += [f"summary: more than one '- {name}' line" for name in table.repeated]
     counts = {g: {status: 0 for status in STATUSES} for g in GROUPS}
@@ -802,6 +804,19 @@ class ImportCoverageTests(unittest.TestCase):
         report = self.report(blockers=["InlineAssembly 3: x names two declarations"])
         self.assertEqual(self.check(report=report), [])
 
+    def test_duplicate_node_ids_on_a_selected_abstract_contract(self) -> None:
+        duplicate = "9: duplicate node ids"
+        abstract = "ContractDefinition 9: abstract contract has no bytecode"
+        bodyless = "ModifierDefinition 4: modifier without a body"
+        report = self.report(blockers=[abstract, bodyless, duplicate])
+        self.assertEqual(self.check(report=report), [])
+        for blockers in ([abstract, duplicate], [bodyless, duplicate],
+                         ["ContractDefinition 10: abstract contract has no bytecode",
+                          bodyless, duplicate]):
+            with self.subTest(blockers=blockers):
+                self.assertIn(f"a guard fires on compiled semanticTests: {duplicate!r}",
+                              self.check(report=self.report(blockers=blockers)))
+
     def test_a_report_with_no_compiled_tests_fails(self) -> None:
         skipped = {"counts": {"skipped": 3},
                    "tests": [dict.fromkeys(DIAGNOSTICS, []) | {"category": "skipped"}] * 3}
@@ -894,21 +909,26 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertEqual(templates(source), Counter({("f", "a b"): 1}))
 
     def test_validator_sites_include_definitions_without_def(self) -> None:
-        source = ('Definition a_def:\n  rejected_unless x "tag a"\nEnd\n'
-                  'Definition b[simp]:\n  rejected_unless y "tag b"\nEnd\n'
-                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n'
-                  'Definition c:\n  rejected_unless z "tag c" (* ++ rejected_unless w "gone" *)\nEnd\n'
-                  '(* Definition d:\n  rejected_unless y "(* gone *)"\nEnd\n *)\n'
-                  'Definition e:\n  rejected_unless(* why *)v "tag e" ++ f "a\\\n  \\" (*)*)\nEnd (* e *)\n'
-                  'Definition f:\n  rejected_unless u "tag f"\nEnd\n'
-                  'Definition g:\n  rejected_unless t "tag \\\n  \\g \\"q\\""\nEnd\n')
+        source = ('Definition a_def:\n  rejected_unless (x = "value") n "tag a"\nEnd\n'
+                  'Definition b[simp]:\n  rejected_unless y n "tag b"\nEnd\n'
+                  'Definition rejected_unless_def:\n  rejected_unless c n "none" = c\nEnd\n'
+                  'Definition c:\n  rejected_unless z n "tag c" (* ++ rejected_unless w n "gone" *)\nEnd\n'
+                  '(* Definition d:\n  rejected_unless y n "(* gone *)"\nEnd\n *)\n'
+                  'Definition e:\n  rejected_unless(* why *)v n "tag e" ++ f "a\\\n  \\" (*)*)\nEnd (* e *)\n'
+                  'Definition f:\n  rejected_unless u n "tag f"\nEnd\n'
+                  'Definition g:\n  rejected_unless t n "tag \\\n  \\g \\"q\\""\nEnd\n')
         self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1,
                                                           ("c", "tag c"): 1, ("e", "tag e"): 1,
                                                           ("f", "tag f"): 1, ("g", 'tag g "q"'): 1}))
 
+    def test_validator_tag_with_a_string_gap_before_the_closing_quote(self) -> None:
+        source = 'Definition a_def:\n  rejected_unless x n "tag a\\\n  \\"\nEnd\n'
+        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1}))
+
     def test_a_summary_count_must_be_the_whole_value(self) -> None:
         line = re.search(r"^- guard sites: [0-9]+$", self.doc, re.M).group(0)
-        count = line.split(": ")[1]
+        count = sum(int(entry.count) for entry in parse(self.doc).sites if entry.kind == "guard")
+        self.assertEqual(self.check(self.doc.replace(line, f"- guard sites: 0{count}")), [])
         for value in (f"-{count}", f"about {count}", f"{count} guards"):
             doc = self.doc.replace(line, f"- guard sites: {value}")
             self.assertIn(f"summary: '- guard sites: {count}' expected, found '{value}'", self.check(doc))
