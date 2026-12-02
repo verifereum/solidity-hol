@@ -85,6 +85,19 @@
       }
     },
     {
+      "name": "address_digit_separators",
+      "function": "addressSeparators",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          1,
+          "611382286831621467233887798921843936019654057231",
+          "611382286831621467233887798921843936019654057231"
+        ]
+      }
+    },
+    {
       "name": "address_comparison_equal",
       "function": "addressEqual",
       "args": [

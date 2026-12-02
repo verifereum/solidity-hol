@@ -1636,6 +1636,12 @@ val () = literal_error "short address literal" "addressValue"
 val () = literal_error "nonhex address literal" "addressValue"
   (set_field "value" (JSON.STRING "0xgg175474E89094C44Da98b954EedeAC495271d0F"))
 
+val () = List.app (fn (name, spelling) =>
+    literal_error name "addressValue" (set_field "value" (JSON.STRING spelling)))
+  [("leading address separator", "0x_0000000000000000000000000000000000000001"),
+   ("trailing address separator", "0x0000000000000000000000000000000000000001_"),
+   ("consecutive address separators", "0x0000__000000000000000000000000000000000001")]
+
 (* Unlinked constructor bytecode rejects the affected functions at the new
  * expression, including artifacts whose output selection omits linkReferences. *)
 val () =

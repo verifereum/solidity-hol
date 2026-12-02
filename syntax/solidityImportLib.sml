@@ -1207,13 +1207,18 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
         val value =
           if kind = "number" andalso tid = "t_address" then
             let
-              val s = string_field v "value"
-              val () = require v (size s = 42 andalso String.isPrefix "0x" s)
-                         "invalid address literal"
+              val spelling = string_field v "value"
+              val normalized = String.translate (fn #"_" => "" | c => str c) spelling
+              val () = require v
+                (size normalized = 42 andalso String.isPrefix "0x" spelling andalso
+                 not (String.isPrefix "0x_" spelling orelse
+                      String.isSuffix "_" spelling orelse
+                      String.isSubstring "__" spelling))
+                "invalid address literal"
             in
               IntInf.toString
                 (foldl (fn (b, n) => 256 * n + IntInf.fromInt b) 0
-                  (hex_bytes v (String.extract (s, 2, NONE))))
+                  (hex_bytes v (String.extract (normalized, 2, NONE))))
             end
           else if List.exists (fn k => k = kind)
                        ["string", "unicodeString", "hexString"] then
