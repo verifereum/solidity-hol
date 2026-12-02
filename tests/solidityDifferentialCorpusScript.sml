@@ -130,6 +130,7 @@ Ancestors
   solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
+  solidityDifferentialCorpus_parenthesized_selectors
   solidityDifferentialCorpus_partial_encodings
   solidityDifferentialCorpus_pointer_only_structs
   solidityDifferentialCorpus_public_getters

@@ -907,9 +907,11 @@ class ImportCoverageTests(unittest.TestCase):
                                                           ("f", "tag f"): 1, ("g", 'tag g "q"'): 1}))
 
     def test_a_summary_count_must_be_the_whole_value(self) -> None:
-        for value in ("-180", "about 180", "180 guards"):
-            doc = self.doc.replace("- guard sites: 180\n", f"- guard sites: {value}\n")
-            self.assertIn(f"summary: '- guard sites: 180' expected, found '{value}'", self.check(doc))
+        line = re.search(r"^- guard sites: [0-9]+$", self.doc, re.M).group(0)
+        count = line.split(": ")[1]
+        for value in (f"-{count}", f"about {count}", f"{count} guards"):
+            doc = self.doc.replace(line, f"- guard sites: {value}")
+            self.assertIn(f"summary: '- guard sites: {count}' expected, found '{value}'", self.check(doc))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")

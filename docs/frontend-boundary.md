@@ -637,11 +637,12 @@ for an event), also of a library's public function or event, and
 value in `x.f.selector` or `x.getter.selector` is evaluated first, including
 its effects and failures; the selector still comes from the declaration.
 `this`, contract, interface, library and module names need no evaluation.
+Parentheses around the operand, as in `(f).selector` or `(x.f).selector`,
+change none of this.
 `type(I).interfaceId` is the constant XOR of the selectors of the functions
 the interface `I` declares itself, not those it inherits, nor its `fallback`
 or `receive`; `I` must name an interface directly, not through a module, and
-an abstract contract's `interfaceId` is rejected. A selector of any other
-function-typed value is rejected. `sha256(b)` and `ripemd160(b)` hash bytes
+an abstract contract's `interfaceId` is rejected. `sha256(b)` and `ripemd160(b)` hash bytes
 as the precompiles at addresses 2 and 3 do. The RIPEMD-160 call returns a
 `bytes20` digest and leaves the padded return word in scratch memory and in
 returndata. `blockhash(n)` is the hash of one of the 256 blocks before the
