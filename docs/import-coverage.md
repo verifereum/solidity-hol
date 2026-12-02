@@ -53,8 +53,8 @@ and update the rows the test reports.
 - Yul node kinds: 17 imported, 2 partial, 0 rejected
 - attribute values: 101 imported, 4 partial, 2 rejected
 - importer reasons: 187
-- active importer reasons: 94
-- excluded importer reasons: 93
+- active importer reasons: 93
+- excluded importer reasons: 94
 
 ## Solidity node kinds
 
@@ -351,6 +351,7 @@ attribute rows that reference it.
 | `Panic catch requires one uint256 parameter` | 1 | The [try checker][catch] requires exactly one `uint256` parameter for a Panic catch. |
 | `return without return parameters outside a modifier` | 1 | The [resolver][return-resolve] supplies the return parameter list of the current function even for a bare return. The [exporter][return-export] serializes its ID. The importer explicitly allows absence in modifier bodies. |
 | `ripemd160 takes one argument` | 1 | The global declaration for `ripemd160` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
+| `selectors of computed values are not supported` | 1 | Only function types declare `selector` ([function members][function-members]). Every kind but `External` needs the named declaration, which only an `Identifier` or `MemberAccess` carries: a [mobile function type][function-mobile] drops it, so a [conditional][conditional-type] has none, and [call options][call-options-type] apply only to external, creation and bare calls. An `External` operand that is not a contract member is read as a function value. A one-component grouping [keeps its component's type][tuple-type], and [`without_receiver_parentheses`](../syntax/solidityImportLib.sml#L863-L880) drops it around a `.selector` operand. |
 | `selfdestruct takes one argument` | 1 | The global declaration for `selfdestruct` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `sha256 takes one argument` | 1 | The global declaration for `sha256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `struct layout encoding must be inplace` | 1 | The [storage layout exporter][layout] always marks a struct record as `inplace`. |
@@ -404,7 +405,9 @@ attribute rows that reference it.
 [call-arity]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2455-L2483
 [call-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1097-L1109
 [call-option]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2945-L3026
+[call-options-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L2916-L2931
 [catch]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1035-L1118
+[conditional-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1364-L1426
 [contract-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L294-L316
 [contract-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1081-L1094
 [contract-metatype]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L4286-L4299
@@ -419,6 +422,8 @@ attribute rows that reference it.
 [export-bytecode]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libevmasm/LinkerObject.cpp#L49-L65
 [fun-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L434-L446
 [function-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L466-L495
+[function-members]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L3399-L3493
+[function-mobile]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L3514-L3534
 [function-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L218-L230
 [getter-override]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/OverrideChecker.cpp#L556-L567
 [global]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/GlobalContext.cpp#L44-L104
@@ -458,6 +463,7 @@ attribute rows that reference it.
 [try-call]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L967-L995
 [try-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L728-L743
 [try-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L1497-L1528
+[tuple-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1598-L1603
 [type-arity]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L187-L197
 [udt]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L165-L195
 [uint256-hex]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolutil/Numeric.h#L137-L141

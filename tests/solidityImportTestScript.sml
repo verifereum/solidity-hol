@@ -49,6 +49,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/type_members.json",
   "../testdata/differential/expected/immutable_kinds.json",
   "../testdata/differential/expected/modifier_reach.json",
+  "../testdata/differential/expected/parenthesized_selectors.json",
   "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
@@ -1445,6 +1446,32 @@ val () = hashes_error "selector of a state variable by name"
   (edit_first_where (named "Identifier" "Denied") "Denied"
      (set_field "referencedDeclaration"
         (declaration_id "VariableDeclaration" "total" hashes_ast)) hashes_ast)
+
+(* A parenthesized declaration's selector records no static call. An operand
+ * other than a name or a member, here an inline array, still fails closed. *)
+local
+  val fixture = "../testdata/differential/expected/parenthesized_selectors.json"
+  val source = "testdata/differential/parenthesized_selectors.sol"
+  val ast = artifact_part fixture ["sources", source, "ast"]
+  fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+  fun items name t = fst (listSyntax.dest_list (field name t))
+  val [contract] = items "unit_contracts" (import_artifact fixture source)
+  val [declarations] = List.filter
+    (fn f => stringSyntax.fromHOLstring (field "fn_name" f) = "declarations")
+    (items "contract_functions" contract)
+  val computed = edit_first_where (member "selector") "(g).selector"
+    (fn m => set_field "expression"
+               (set_field "isInlineArray" (JSON.BOOL true)
+                  (JSONUtil.lookupField m "expression")) m) ast
+in
+  val () = if null (items "fn_static_calls" declarations) then ()
+           else raise Fail "parenthesized selector recorded a static call"
+  val () =
+    if List.exists (String.isSubstring "selectors of computed values are not supported")
+         (function_reasons (import_source_unit [] computed
+            (artifact_part fixture ["contracts", source])))
+    then () else raise Fail "inline array selector operand imported"
+end
 
 (* Conditionals: the checker takes one whose type is a value or a memory
  * reference. The first conditional is c ? 1 : 300, typed uint16. *)
