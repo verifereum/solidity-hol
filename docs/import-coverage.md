@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 48 imported, 10 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 47 imported, 11 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 17 imported, 2 partial, 0 out-of-scope, 0 rejected
 - attribute values: 104 imported, 1 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
-- gap sites: 22
+- gap sites: 18
 - gap sites with reachability not shown: 0
-- boundary sites: 9
-- guard sites: 181
+- boundary sites: 11
+- guard sites: 183
 
 ## Solidity node kinds
 
@@ -91,7 +91,7 @@ and update the rows the test reports.
 | `Break` | imported | | 0 | |
 | `Conditional` | imported | | 0 | |
 | `Continue` | imported | | 0 | |
-| `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility`, `expected …`, `no deployed bytecode for …: …` | 23 | |
+| `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility`, `expected …`, `no deployed bytecode for …: …` | 22 | |
 | `DoWhileStatement` | imported | | 0 | |
 | `ElementaryTypeName` | imported | `unsupported address mutability …` | 2 | |
 | `ElementaryTypeNameExpression` | partial | `unsupported expression …`, `expected …` | 1 | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
@@ -102,11 +102,11 @@ and update the rows the test reports.
 | `EventDefinition` | imported | `unsupported external declaration`, `event parameter`, `expected …` | 3 | reclassified: its refusals are guards and boundaries |
 | `ExpressionStatement` | imported | | 0 | |
 | `ForStatement` | imported | | 0 | |
-| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 52 | |
-| `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options` | 2 | read as a callee, or as the function value whose `.address` or `.selector` is read |
+| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 53 | |
+| `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options` | 3 | read as a callee, or as the function value whose `.address` or `.selector` is read |
 | `FunctionDefinition` | imported | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …`, `expected …`, `parameter type`, `return type` | 13 | reclassified: its refusals are guards and boundaries |
 | `FunctionTypeName` | imported | `unsupported function type visibility` | 1 | |
-| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `malformed type identifier …` | 4 | |
+| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `malformed type identifier …` | 6 | |
 | `IdentifierPath` | imported | | 0 | |
 | `IfStatement` | imported | | 0 | |
 | `ImportDirective` | imported | | 0 | skipped: the compilation's other sources are read directly |
@@ -116,10 +116,10 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 23 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
-| `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 5 | reclassified: its refusals are guards and boundaries |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 25 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
+| `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 4 | reclassified: its refusals are guards and boundaries |
 | `ModifierInvocation` | imported | `unsupported modifier invocation kind …`, `base constructor parameters` | 2 | reclassified: its refusals are guards and boundaries |
-| `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | 7 | read as a callee or discarded without a call; reclassified: its refusals are guards and boundaries |
+| `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 7 | read as a callee or discarded without a call |
 | `OverrideSpecifier` | imported | `only public state variables can override functions` | 2 | |
 | `ParameterList` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `PlaceholderStatement` | imported | | 0 | |
@@ -139,7 +139,7 @@ and update the rows the test reports.
 | `UserDefinedTypeName` | imported | `only struct user-defined types are supported`, `user-defined value type annotation mismatch`, `unsupported type name …` | 4 | reclassified: its refusals are guards and boundaries |
 | `UserDefinedValueTypeDefinition` | imported | | 0 | |
 | `UsingForDirective` | imported | `using directive has no library or nonempty function list` | 1 | |
-| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters`, `expected …`, `state variable type`, `constant`, `state variable of a struct the core cannot hold` | 22 | |
+| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters`, `expected …`, `state variable type`, `constant`, `state variable of a struct the core cannot hold` | 21 | |
 | `VariableDeclarationStatement` | imported | | 0 | |
 | `WhileStatement` | imported | | 0 | |
 
@@ -214,7 +214,7 @@ and update the rows the test reports.
 | `FunctionCall.kind` `structConstructorCall` | imported | | 0 | |
 | `FunctionCall.kind` `typeConversion` | imported | | 0 | |
 | `FunctionCallOptions.names` `gas` | imported | | 0 | |
-| `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | 1 | read on contract creation, the only call solc admits it on; an uncalled `new C{salt: …}` is refused |
+| `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | 2 | read on contract creation, the only call solc admits it on; an uncalled `new C{salt: …}` is refused |
 | `FunctionCallOptions.names` `value` | imported | | 0 | |
 | `FunctionDefinition.kind` `constructor` | imported | `library function kind` | 1 | in a library |
 | `FunctionDefinition.kind` `fallback` | imported | `library function kind` | 1 | in a library |
@@ -297,7 +297,8 @@ reasons above that the rows leave general:
 
 ## Refusal sites
 
-Each row covers the sites of one message in one owner, with their number.
+Each row covers the sites of one message in one owner, with their number;
+sites of one message in one owner that differ in class take a row per class.
 
 ### `syntax/solidityImportLib.sml`
 
@@ -323,7 +324,8 @@ Each row covers the sites of one message in one owner, with their number.
 | `builtin_functions` | `ripemd160 takes one argument` | 1 | guard | `ripemd160 takes one argument` |
 | `builtin_functions` | `sha256 takes one argument` | 1 | guard | `sha256 takes one argument` |
 | `call_options` | `duplicate call options` | 1 | guard | `duplicate call options` |
-| `call_options` | `unsupported call options` | 2 | gap | the `salt` branch: solc compiles an uncalled `new C{salt: …}` as an expression, which `expr` reads with no creation; the branch for other option names is guarded by `call option names` |
+| `call_options` | `unsupported call options` | 1 | gap | the `salt` branch: solc compiles an uncalled `new C{salt: …}` as an expression, which `expr` reads with no creation |
+| `call_options` | `unsupported call options` | 1 | guard | `call option names` |
 | `check_using` | `using directive has no library or nonempty function list` | 1 | guard | `using directive has no library or nonempty function list` |
 | `constant_declaration` | `expected a constant` | 1 | guard | `expected a constant` |
 | `constant_declaration` | `only public state variables can override functions` | 1 | guard | `only public state variables can override functions` |
@@ -417,12 +419,14 @@ Each row covers the sites of one message in one owner, with their number.
 | `low_level_call` | `… takes one argument` | 1 | guard | `… takes one argument` |
 | `members_representable` | `a struct record without members` | 1 | guard | `a struct record without members` |
 | `mk_num` | `negative number …` | 1 | guard | `nonnegative AST numbers` |
-| `modifier` | `modifier without a body` | 1 | guard | `concrete contracts implement their modifiers` |
-| `normalize_type_id` | `malformed type identifier …` | 3 | gap | a struct named like a type identifier, such as `t_enum$_x`, which the storage layout spells unescaped; the parenthesis branches are guarded by `type identifier parentheses` ([#431](https://github.com/verifereum/solidity-hol/issues/431)) |
+| `modifier` | `modifier without a body` | 1 | boundary | [contract selection](frontend-boundary.md#contract-selection): a selected abstract contract; `tests/solidityPartialTestScript.sml` |
+| `normalize_type_id` | `malformed type identifier …` | 1 | gap | a struct named like a type identifier, such as `t_enum$_x`, which the storage layout spells unescaped ([#431](https://github.com/verifereum/solidity-hol/issues/431)) |
+| `normalize_type_id` | `malformed type identifier …` | 2 | guard | `type identifier parentheses` |
 | `operator_call` | `an overloaded operator must name a pure free function` | 1 | guard | `an overloaded operator must name a pure free function` |
 | `read_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `selector_bytes` | `selectors of computed values are not supported` | 1 | gap | `(g).selector`, whose parentheses solc keeps as a one-component tuple |
-| `selector_bytes` | `selectors of function values are not supported` | 2 | gap | `y.g.selector` of a public library function attached by `using L for uint`; the other branch is guarded by `selector members` ([#432](https://github.com/verifereum/solidity-hol/issues/432)) |
+| `selector_bytes` | `selectors of function values are not supported` | 1 | gap | `y.g.selector` of a public library function attached by `using L for uint` ([#432](https://github.com/verifereum/solidity-hol/issues/432)) |
+| `selector_bytes` | `selectors of function values are not supported` | 1 | guard | `selector members` |
 | `selector_bytes` | `unsupported selector` | 3 | guard | `selector members`, `declarations in the compilation` |
 | `static_function_id` | `unresolved super call` | 1 | guard | `super targets` |
 | `stmt` | `Error catch requires one string memory parameter` | 1 | guard | `Error catch requires one string memory parameter` |
@@ -494,7 +498,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `contract_rejections` | `enum size` | 1 | guard | `enum size` |
 | `contract_rejections` | `event parameter` | 1 | guard | `parameter scopes` |
 | `contract_rejections` | `getter selector` | 1 | guard | `getter selector` |
-| `contract_rejections` | `getter type` | 1 | guard | `getter types` |
+| `contract_rejections` | `getter type` | 1 | boundary | [contract selection](frontend-boundary.md#contract-selection): a fixed-point getter of a selected abstract contract; `tests/solidityPartialTestScript.sml` |
 | `contract_rejections` | `immutable` | 1 | guard | `immutable types` |
 | `contract_rejections` | `initializer` | 1 | guard | `initializers are imported variables` |
 | `contract_rejections` | `library function kind` | 1 | guard | `library function kind` |
@@ -524,6 +528,8 @@ when all their sites are guards or boundary+guard, so a boundary+guard
 message firing on compiled tests is a gap.
 
 - `invalid hex string …`
+- `malformed type identifier …`
+- `selectors of function values are not supported`
 - `unsupported assignment operator …`
 - `unsupported binary operator …`
 - `unsupported call options`
@@ -554,7 +560,6 @@ Older entries are named by the reason they cover.
 | `builtin table round trip` | [`builtin_table`](../syntax/yulImportLib.sml#L134-L159) is computed from the dialect's own constructors, so each name maps back to its builtin. |
 | `call option names` | The only call options are `salt`, `value` and `gas` ([names][typechecker-2960]). |
 | `call option targets` | Call options are set only on external calls and contract creations ([options][typechecker-2915]), which [`expr`](../syntax/solidityImportLib.sml#L1358-L1374) sends to the call readers. |
-| `concrete contracts implement their modifiers` | A contract with bytecode implements every modifier it inherits ([abstract check][contractlevelchecker-292]), and an invocation runs the most derived one, so a bodyless modifier's blocker marks no function it reaches ([`modifier`](../syntax/solidityImportLib.sml#L2216-L2236)). |
 | `constant types` | Constants are of value type, `bytes` or `string` with a compile-time value ([value types][declarationtypechecker-528], [pure value][typechecker-496]), which [`constant_variable`](../syntax/solidityImportScript.sml#L1496-L1506) admits. |
 | `constants are not supported` | The [declaration checker][var-mutability] permits constants only at source-unit or state scope. The [Solidity reader](../syntax/solidityImportLib.sml) handles those in the constant table before calling `declaration` for mutable state and local declarations. |
 | `contract creation (new C) is not supported` | The [type checker][array-new] requires a user-defined new type to name a contract. In the [Solidity reader](../syntax/solidityImportLib.sml), `expr` routes every such new callee to `creation_call` before the array allocation branch can see it. |
@@ -589,7 +594,6 @@ Older entries are named by the reason they cover.
 | `gasleft takes no arguments` | The global declaration for `gasleft` takes no arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `generic catch requires zero parameters or one bytes memory parameter` | The [try checker][catch] enforces exactly this signature for a generic catch. |
 | `getter selector` | The [declaration exporter][variable-export] writes a selector for each public state variable. [Selector generation][selector] emits a four-byte identifier. |
-| `getter types` | A public state variable's getter has an interface type and keeps a struct member ([getter check][typechecker-537]), which [getter shapes](../syntax/solidityImportScript.sml#L1621-L1664) admit. |
 | `hex fields` | The exporter writes selectors and hex literal values with `toHex` ([selector-export][selector-export], [solidity-literal][solidity-literal]); an address literal passed the [scanner][hex-scanner] and [type checker][address-literal-type]. A code object is hex but for [link placeholders][export-bytecode], a boundary. |
 | `immutable types` | Immutables are of value type other than external functions ([immutables][typechecker-507]), which [`immutable_variable`](../syntax/solidityImportScript.sml#L1516-L1526) admits. |
 | `immutable variables are not supported` | The [declaration checker][var-mutability] limits immutables to state variables. The [Solidity reader](../syntax/solidityImportLib.sml) permits immutables on its state path. Constants are handled by `constant_declaration`. |
@@ -618,7 +622,7 @@ Older entries are named by the reason they cover.
 | `named arguments need a declaration's own function type` | Named arguments need parameter names, which only a declaration's own function type keeps ([named arguments][typechecker-2546], [mobile types][types-3514]). |
 | `new takes one argument` | The `expr` branch follows the earlier handling of contract creation and therefore sees only array allocation. The [array creation type][array-new] has one parameter and the [call checker][call-arity] checks the arity. |
 | `nodes imported once` | The reader builds each contract's declarations from disjoint node sets ([declarations](../syntax/solidityImportLib.sml#L2797-L2866)) and gives synthesized nodes ids above the compilation's ([fresh ids](../syntax/solidityImportLib.sml#L247-L252)). |
-| `nonnegative AST numbers` | Node ids, source locations and the ids of built-in declarations are nonnegative ([ids][parser-54], [locations][astjsonexporter-121], [globals][globalcontext-42]), and [`mk_num`](../syntax/solidityImportLib.sml#L83-L85) reads only those. |
+| `nonnegative AST numbers` | Node ids and source locations are nonnegative ([ids][parser-54], [locations][astjsonexporter-121]). Built-in declarations have negative ids ([globals][globalcontext-42]), which the reader routes away from [`mk_num`](../syntax/solidityImportLib.sml#L83-L85) ([built-ins](../syntax/solidityImportLib.sml#L1062-L1064)). |
 | `nonpositive array length` | The [declaration checker][array-length] rejects zero and negative dimensions on `ArrayTypeName`. |
 | `not a hex digit: …` | Yul string payloads are exported with `toHex` ([converter][yul-literal]). A numeric hex hint must pass [Yul literal validation][yul-number]. |
 | `not an integer: …` | [Yul validation][yul-number] requires a valid decimal or hex hint. `word_term` in the [Yul reader](../syntax/yulImportLib.sml) selects the hex parser for a hex hint. [The Yul formatter][yul-format] emits a decimal u256 when there is no hint. |
@@ -726,7 +730,6 @@ Older entries are named by the reason they cover.
 [contract-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1081-L1094
 [contract-metatype]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L4286-L4299
 [contract-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L434-L476
-[contractlevelchecker-292]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ContractLevelChecker.cpp#L292-L357
 [conversion]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L1853-L1870
 [create-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L3007-L3028
 [declarationtypechecker-166]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L166-L196
@@ -815,7 +818,6 @@ Older entries are named by the reason they cover.
 [typechecker-3938]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L3938-L3940
 [typechecker-496]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L496-L506
 [typechecker-507]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L507-L515
-[typechecker-537]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L537-L556
 [typechecker-619]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L619-L631
 [types-2129]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L2129-L2141
 [types-2150]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L2150-L2172

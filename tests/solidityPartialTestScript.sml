@@ -19,6 +19,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
   "../testdata/frontend/expected/fixed_point_shifts.json",
+  "../testdata/frontend/expected/abstract_selection.json",
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
@@ -577,6 +578,24 @@ val () =
   else raise Fail ("unexpected fixed_point_shifts outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_shifts_outcomes));
+
+(* Selecting an abstract contract is refused: it has no bytecode, a bodyless
+ * modifier and a fixed-point getter, which solc compiles since it generates
+ * no code for it. *)
+val () =
+  let
+    val reasons =
+      (ignore (solidityPrepareLib.prepare_contract_artifact
+         {root = "..", path = "../testdata/frontend/expected/abstract_selection.json",
+          source = "testdata/frontend/abstract_selection.sol",
+          contract = SOME "AbstractSelection"});
+       "")
+      handle solidityPrepareLib.PreparationError (_, message) => message
+  in
+    if List.all (fn r => String.isSubstring r reasons)
+         ["abstract contract has no bytecode", "modifier without a body", "getter type"]
+    then () else raise Fail ("abstract selection: " ^ reasons)
+  end;
 
 (* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact

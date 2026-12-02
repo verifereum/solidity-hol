@@ -1131,11 +1131,10 @@ classifies their refusals as boundaries.
 
 ### Fixed-point values
 
-solc type-checks fixed-point values but generates no code for them: it
-compiles operations on them only in functions it leaves out of its code, and
-fails with "Fixed point types not implemented" on any other. The importer
-reads fixed-point types, and in those functions it refuses two forms, leaving
-the function unsupported:
+solc type-checks fixed-point values but generates little code for them. The
+importer reads fixed-point types and refuses two forms, which solc compiles
+only in functions it leaves out of its code (elsewhere its code generation
+fails), leaving the function unsupported:
 
 - `wrap` and `unwrap` of a user-defined value type whose underlying type is
   fixed-point, which the source AST would show as an identity conversion;
@@ -1156,7 +1155,11 @@ link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused.
+contract, or a name the source does not define, is refused. A selected
+abstract contract can also hold what solc compiles only because it
+generates no code for it, a bodyless modifier (`modifier without a body`) or
+a fixed-point getter (`getter type`), which are refused with it
+(`testdata/frontend/abstract_selection.sol`).
 
 ### Single-unit import
 
