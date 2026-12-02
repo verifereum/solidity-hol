@@ -31,7 +31,9 @@ as a boundary. A row's status follows from the sites of the reasons it quotes:
 Reasons are quoted as the importer raises them, `…` standing for a part it
 computes (a node kind, a name, a value). A reason may be quoted on more than
 one row. This association is chosen by hand from the sites that raise it, and
-a reason counts with all its sites, whatever their owner. An attribute
+a reason counts with all its sites in the row's language (the Yul reader's
+for Yul node kinds and `YulLiteral.kind`, the others' for the rest), whatever
+their owner. An attribute
 value's row says whether the importer admits the value itself; the node
 carrying it can still be rejected for another reason, listed on the node
 kind's row. Reasons the elaborator and the core raise later
@@ -64,14 +66,14 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 36 imported, 22 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 37 imported, 21 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 16 imported, 3 partial, 0 out-of-scope, 0 rejected
 - attribute values: 101 imported, 4 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
 - gap sites: 87
-- boundary sites: 7
-- guard sites: 118
+- boundary sites: 8
+- guard sites: 117
 
 ## Solidity node kinds
 
@@ -87,7 +89,7 @@ and update the rows the test reports.
 | `ContractDefinition` | partial | `duplicate node ids`, `unsupported contract kind …`, `unsupported contract member`, `abstract contract has no bytecode`, `the linearization does not start with the contract itself`, `base contract … is not in the compilation`, `external library functions are called only through delegate calls`, `library variables are not supported`, `unsupported library member …`, `a getter can only override external functions`, `contract scope`, `linearization`, `duplicate bases`, `storage layout`, `immutable`, `initializer`, `duplicate getters`, `getter selector`, `getter type`, `base constructor parameters`, `library function kind`, `library function visibility` | 13 | |
 | `DoWhileStatement` | imported | | 0 | |
 | `ElementaryTypeName` | imported | `unsupported address mutability …` | 2 | |
-| `ElementaryTypeNameExpression` | partial | `unsupported expression …` | 1 | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
+| `ElementaryTypeNameExpression` | partial | `unsupported expression …` | 0 | read as the callee of a conversion, the argument of `type(…)` or a type in `abi.decode`'s type list |
 | `EmitStatement` | partial | `unsupported event name` | 0 | |
 | `EnumDefinition` | imported | `enum size` | 1 | |
 | `EnumValue` | imported | | 0 | |
@@ -107,7 +109,7 @@ and update the rows the test reports.
 | `IndexRangeAccess` | imported | | 0 | |
 | `InheritanceSpecifier` | partial | `base constructor parameters` | 0 | |
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
-| `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 7 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
+| `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
 | `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | 10 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier has no declaring contract`, `modifier scope` | 1 | |
@@ -123,7 +125,7 @@ and update the rows the test reports.
 | `StorageLayoutSpecifier` | imported | | 0 | not read: the slots come from solc's storage layout output, which follows it |
 | `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout` | 2 | |
 | `StructuredDocumentation` | imported | | 0 | ignored |
-| `Throw` | partial | `unsupported statement …` | 1 | not emitted by solc 0.8 |
+| `Throw` | imported | `unsupported statement …` | 1 | not emitted by solc 0.8 |
 | `TryCatchClause` | imported | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | 5 | |
 | `TryStatement` | imported | `success clause has an error name`, `try supports only external function calls`, `try requires one to three catch clauses`, `duplicate catch clauses` | 4 | |
 | `TupleExpression` | imported | | 0 | |
@@ -150,11 +152,11 @@ and update the rows the test reports.
 | `YulExpressionStatement` | imported | | 0 | |
 | `YulForLoop` | imported | | 0 | |
 | `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope` | 0 | |
-| `YulFunctionDefinition` | partial | `unsupported statement …` | 1 | Nested definitions are hoisted after resolving lexical calls |
+| `YulFunctionDefinition` | partial | `unsupported statement …` | 0 | Nested definitions are hoisted after resolving lexical calls |
 | `YulIdentifier` | imported | | 0 | |
 | `YulIf` | imported | | 0 | |
 | `YulLeave` | imported | | 0 | |
-| `YulLiteral` | imported | `invalid boolean literal …`, `unsupported literal kind …`, `not a hex digit: …`, `empty hex literal …`, `not an integer: …`, `literal does not fit 256 bits: …`, `odd number of hex digits: …` | 9 | |
+| `YulLiteral` | imported | `invalid boolean literal …`, `unsupported literal kind …`, `not a hex digit: …`, `empty hex literal …`, `not an integer: …`, `literal does not fit 256 bits: …`, `odd number of hex digits: …` | 7 | |
 | `YulObject` | imported | | 0 | The runtime is selected by name. Child code references use the compiled object extents in each frame |
 | `YulSwitch` | imported | `more than one default case` | 1 | |
 | `YulTypedName` | imported | | 0 | |
@@ -408,7 +410,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `function` | `unsupported visibility …` | 1 | guard | `unsupported visibility …` |
 | `function_declaration` | `calls only functions declared in the compilation` | 1 | guard | `declarations in the compilation` |
 | `function_value_call` | `named arguments are not supported here` | 1 | gap | reachability on solc output not shown |
-| `hex_bytes` | `invalid hex string …` | 1 | guard | `hex fields` |
+| `hex_bytes` | `invalid hex string …` | 1 | boundary+guard | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityImportTestScript.sml`; other strings: `hex fields` |
 | `hex_bytes` | `odd hex string length …` | 1 | guard | `odd hex string length …` |
 | `import_unit` | `abstract contract has no bytecode` | 1 | boundary | [Contract selection](frontend-boundary.md#contract-selection), `tests/solidityImportTestScript.sml` |
 | `import_unit` | `no contract … in the source` | 1 | boundary | [Contract selection](frontend-boundary.md#contract-selection), `tests/solidityImportTestScript.sml` |
@@ -482,7 +484,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `import_literal` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
 | `import_runtime` | `the runtime object's code block is empty` | 1 | gap | reachability on solc output not shown |
 | `import_runtime_artifact` | `unsupported artifact format …` | 1 | gap | reachability on solc output not shown |
-| `import_statement` | `unsupported statement …` | 1 | gap | the checked-in semanticTests report has it on a nested Yul function definition in inline assembly (`inline_assembly_embedded_function_call.sol`) |
+| `import_statement` | `unsupported statement …` | 1 | gap | the checked-in semanticTests report still has it on a nested Yul function definition in inline assembly (`inline_assembly_embedded_function_call.sol`); the report predates the hoisting of nested functions, and the site becomes a guard once it is regenerated |
 | `import_switch` | `more than one default case` | 1 | guard | `more than one default case` |
 | `runtime_ast` | `no … for …: …` | 1 | gap | reachability on solc output not shown |
 | `word_term` | `literal does not fit 256 bits: …` | 1 | guard | `literal does not fit 256 bits: …` |
@@ -526,6 +528,7 @@ These messages have guard sites and sites of another class, so a message
 alone does not tell which fired. A semanticTests line counts against the
 guards only when no other site can build it.
 
+- `invalid hex string …`
 - `unsupported assignment operator …`
 - `unsupported binary operator …`
 - `unsupported call options`
@@ -575,7 +578,7 @@ Older entries are named by the reason they cover.
 | `gasleft takes no arguments` | The global declaration for `gasleft` takes no arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `generic catch requires zero parameters or one bytes memory parameter` | The [try checker][catch] enforces exactly this signature for a generic catch. |
 | `getter selector` | The [declaration exporter][variable-export] writes a selector for each public state variable. [Selector generation][selector] emits a four-byte identifier. |
-| `hex fields` | The exporter writes selectors and hex literal values with `toHex` ([selector-export][selector-export], [solidity-literal][solidity-literal]); an address literal passed the [scanner][hex-scanner] and [type checker][address-literal-type]; a code object is hex but for [link placeholders][export-bytecode], which `contract_code` refuses first as unresolved links. |
+| `hex fields` | The exporter writes selectors and hex literal values with `toHex` ([selector-export][selector-export], [solidity-literal][solidity-literal]); an address literal passed the [scanner][hex-scanner] and [type checker][address-literal-type]. A code object is hex but for [link placeholders][export-bytecode], a boundary. |
 | `immutable variables are not supported` | The [declaration checker][var-mutability] limits immutables to state variables. The [Solidity reader](../syntax/solidityImportLib.sml) permits immutables on its state path. Constants are handled by `constant_declaration`. |
 | `implicit constructor arguments` | The [constructor function type][create-type] has zero parameters when no constructor is declared, and the [call checker][call-arity] requires that arity. |
 | `internalFunctionIDs key …` | The [AST exporter][internal-ids] always uses the decimal ID of the function definition as the object key. |

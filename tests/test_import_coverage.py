@@ -11,8 +11,8 @@ of the source check.
 Every refusal site is classified by its owner (the top-level declaration or
 definition holding it) and message, with the exact number of sites: a gap, a
 boundary with its section and witness test, or a guard with a producer
-invariant. A row's status follows from the gap sites of the reasons it quotes,
-and no guard may fire on the compiled semanticTests.
+invariant. A row's status follows from the gap sites, in its language, of the
+reasons it quotes, and no guard may fire on the compiled semanticTests.
 """
 
 import bisect
@@ -32,7 +32,8 @@ KINDS = ROOT / "testdata" / "solc-ast-kinds.json"
 PIN = ROOT / "SOLIDITY_PIN"
 PROFILES = ROOT / "profiles"
 # The JSON readers, whose reasons are the messages they raise.
-READERS = ["syntax/solidityImportLib.sml", "syntax/yulImportLib.sml"]
+YUL_READER = "syntax/yulImportLib.sml"
+READERS = ["syntax/solidityImportLib.sml", YUL_READER]
 # The source check of the imported unit, whose reasons are rejected_unless tags.
 VALIDATOR = "syntax/solidityImportScript.sml"
 
@@ -222,15 +223,20 @@ def importer_sources() -> Counter[Site]:
     for path in READERS:
         sites.update({(path, owner, reason): n for (owner, reason), n
                       in templates((ROOT / path).read_text(encoding="utf-8")).items()})
-    # The tags are the last arguments of rejected_unless in the definitions
-    # that call it; its own definition and the theorems about it name none.
-    definitions = re.findall(r"^Definition (\w+)_def:\n(.*?)^End$",
-                             (ROOT / VALIDATOR).read_text(encoding="utf-8"), re.M | re.S)
-    for name, body in definitions:
-        if name != "rejected_unless":
-            sites.update((VALIDATOR, name, tag)
-                         for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
+    sites.update({(VALIDATOR, owner, tag): n for (owner, tag), n
+                  in validator_tags((ROOT / VALIDATOR).read_text(encoding="utf-8")).items()})
     return sites
+
+
+def validator_tags(text: str) -> Counter[tuple[str, str]]:
+    """The last arguments of rejected_unless in the definitions that call it, by
+    definition; its own definition and the theorems about it name none."""
+    tags: Counter[tuple[str, str]] = Counter()
+    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End$",
+                                 text, re.M | re.S):
+        if name != "rejected_unless":
+            tags.update((name, tag) for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
+    return tags
 
 
 def expected_rows(kinds: dict) -> set[str | tuple[str, str]]:
@@ -333,6 +339,17 @@ def anchor(heading: str) -> str:
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
+def language(key: str | tuple[str, str]) -> str:
+    """The language of a row's node kind or attribute, or of a refusal site's source."""
+    name = key if isinstance(key, str) else key[0]
+    return "Yul" if name.startswith("Yul") or name == YUL_READER else "Solidity"
+
+
+def line_languages(line: str) -> set[str]:
+    """The readers that can have built a report line: the Yul reader's name a Yul node."""
+    return {"Yul"} if re.search(r"(?:^|: )Yul\w*: ", line) else {"Solidity", "Yul"}
+
+
 def matcher(reason: str) -> re.Pattern[str]:
     """A message line, prefixed by the nodes it is within, that reason builds."""
     return re.compile("(?:^|: )" + ".+".join(map(re.escape, reason.split("…"))) + "$")
@@ -395,9 +412,15 @@ def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]
     return found
 
 
-def row_problems(row: Row, classes: dict[str, set[str]], guard_sites: Counter[str]) -> list[str]:
-    found, quoted = [], set(row.quotes)
-    gaps = {reason for reason, kinds_of in classes.items() if "gap" in kinds_of}
+Classes = dict[tuple[str, str], set[str]]  # the classes of each message's sites, by language
+
+
+def row_problems(row: Row, classes: Classes, guard_sites: Counter[tuple[str, str]]) -> list[str]:
+    lang = language(row.key)
+    found, quoted = [], {(lang, r) for r in row.quotes}
+    found += [f"{row.key}: quotes {r!r}, which no {lang} site raises"
+              for _, r in sorted(quoted - set(classes))]
+    gaps = {key for key, kinds_of in classes.items() if "gap" in kinds_of}
     if row.status not in STATUSES:
         found.append(f"{row.key}: status {row.status!r} is not one of {', '.join(STATUSES)}")
     elif row.status in ("partial", "rejected") and not quoted & gaps:
@@ -405,9 +428,9 @@ def row_problems(row: Row, classes: dict[str, set[str]], guard_sites: Counter[st
     elif row.status in ("imported", "out-of-scope") and quoted & gaps:
         found.append(f"{row.key}: {row.status}, but quotes a gap")
     elif row.status == "out-of-scope" and not any(
-            kind.startswith("boundary") for r in quoted for kind in classes[r]):
+            kind.startswith("boundary") for key in quoted for kind in classes.get(key, ())):
         found.append(f"{row.key}: out-of-scope, but quotes no boundary")
-    guards = sum(guard_sites[r] for r in quoted)
+    guards = sum(guard_sites[key] for key in quoted)
     if row.guards != str(guards):
         found.append(f"{row.key}: {guards} guard sites, the row says {row.guards!r}")
     return found
@@ -420,6 +443,8 @@ def problems(doc: str, given: Inputs) -> list[str]:
                      f"is {pin}: run tools/solc_ast_kinds.py --solc <solidity checkout>")
     if given.report["solidity_pin"] != pin:
         found.append(f"{REPORT.name} is for solc {given.report['solidity_pin']}, SOLIDITY_PIN is {pin}")
+    if not given.report["tests"]:
+        found.append(f"{REPORT.name} has no compiled tests to check the guards on")
     doc = re.sub(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)",
                  "", doc, flags=re.M | re.S)
     table = parse(doc)
@@ -431,8 +456,8 @@ def problems(doc: str, given: Inputs) -> list[str]:
 
     anchors = {anchor(line.lstrip("#")) for line in given.boundary_doc.splitlines()
                if line.startswith("#")}
-    classes: dict[str, set[str]] = defaultdict(set)  # the classes of each reason's sites
-    guard_sites: Counter[str] = Counter()
+    classes: Classes = defaultdict(set)
+    guard_sites: Counter[tuple[str, str]] = Counter()
     listed: set[Site] = set()
     for entry in table.sites:
         source, owner, reason = entry.site
@@ -445,14 +470,17 @@ def problems(doc: str, given: Inputs) -> list[str]:
             found.append(f"sites: {owner}: {reason!r} is {entry.kind!r}, not one of "
                          f"{', '.join(CLASSES)}")
         else:
-            classes[reason].add(entry.kind)
+            classes[language(source), reason].add(entry.kind)
             if entry.kind == "guard":
-                guard_sites[reason] += given.sites[entry.site]
+                guard_sites[language(source), reason] += given.sites[entry.site]
             found += site_problems(entry, given, table, anchors)
     for source, owner, reason in sorted(set(given.sites) - listed):
         found.append(f"sites: unclassified site of {reason!r} in {owner}, {source}")
 
-    shared = {reason for reason, kinds_of in classes.items()
+    by_reason: dict[str, set[str]] = defaultdict(set)
+    for (_, reason), kinds_of in classes.items():
+        by_reason[reason] |= kinds_of
+    shared = {reason for reason, kinds_of in by_reason.items()
               if "boundary+guard" in kinds_of or ("guard" in kinds_of and len(kinds_of) > 1)}
     found += [f"shared reasons: {r!r} is not listed" for r in sorted(shared - set(table.shared))]
     found += [f"shared reasons: {r!r} is listed, but its sites are not shared"
@@ -475,8 +503,9 @@ def problems(doc: str, given: Inputs) -> list[str]:
     # A line any non-guard site could build is no evidence against a guard.
     matchers = {reason: matcher(reason) for reason in known}
     for line in report_lines(given.report):
-        built_by = {r for r, m in matchers.items() if m.search(line)}
-        if built_by and all(classes[r] <= {"guard", "boundary+guard"} for r in built_by):
+        built_by = {(lang, r) for lang in line_languages(line) for r, m in matchers.items()
+                    if (lang, r) in classes and m.search(line)}
+        if built_by and all(classes[key] <= {"guard", "boundary+guard"} for key in built_by):
             found.append(f"a guard fires on compiled semanticTests: {line!r}")
 
     found += [f"summary: more than one '- {name}' line" for name in table.repeated]
@@ -586,6 +615,21 @@ class ImportCoverageTests(unittest.TestCase):
         doc = self.doc.replace(line, line.replace("| gap |", "| boundary |"))
         self.assertIn("IndexAccess: partial, but quotes no gap", self.check(doc))
 
+    def test_a_row_counts_only_the_sites_of_its_language(self) -> None:
+        # unsupported statement … has a Yul gap site and a Solidity guard site.
+        doc = self.doc.replace("| `Throw` | imported |", "| `Throw` | partial |")
+        self.assertIn("Throw: partial, but quotes no gap", self.check(doc))
+        doc = self.doc.replace("| `ForStatement` | imported | |",
+                               "| `ForStatement` | imported | `not a hex digit: …` |")
+        self.assertIn("ForStatement: quotes 'not a hex digit: …', which no Solidity site raises",
+                      self.check(doc))
+
+    def test_fixed_point_shifts_are_out_of_scope(self) -> None:
+        statuses = {row.key: row.status for row in parse(self.doc).rows}
+        self.assertEqual([statuses[("BinaryOperation.operator", ">>>")],
+                          statuses[("Assignment.operator", ">>>=")]],
+                         ["out-of-scope", "out-of-scope"])
+
     def test_out_of_scope_needs_a_boundary(self) -> None:
         doc = self.doc.replace("| `ForStatement` | imported |", "| `ForStatement` | out-of-scope |")
         self.assertIn("ForStatement: out-of-scope, but quotes no boundary", self.check(doc))
@@ -631,8 +675,10 @@ class ImportCoverageTests(unittest.TestCase):
                               "compiler or importer citation", self.check(doc))
 
     def test_a_guard_firing_on_compiled_tests_fails(self) -> None:
+        # The last is a Yul guard's message, which Solidity gap sites raise too.
         for line in ["FunctionCall 7: a conversion takes one argument",
-                     "BinaryOperation 3: unsupported binary operator >>>"]:
+                     "BinaryOperation 3: unsupported binary operator >>>",
+                     "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier"]:
             with self.subTest(line=line):
                 report = dict(self.inputs.report, tests=[{"unsupported": [line]}])
                 self.assertIn(f"a guard fires on compiled semanticTests: {line!r}",
@@ -642,6 +688,10 @@ class ImportCoverageTests(unittest.TestCase):
         report = dict(self.inputs.report,
                       tests=[{"blockers": ["InlineAssembly 3: x names two declarations"]}])
         self.assertEqual(self.check(report=report), [])
+
+    def test_an_empty_report_fails(self) -> None:
+        self.assertIn(f"{REPORT.name} has no compiled tests to check the guards on",
+                      self.check(report=dict(self.inputs.report, tests=[])))
 
     def test_shared_reasons_are_listed(self) -> None:
         doc = self.doc.replace("- `unsupported binary operator …`\n", "")
@@ -681,6 +731,12 @@ class ImportCoverageTests(unittest.TestCase):
     def test_sites_belong_to_their_top_level_declaration(self) -> None:
         source = 'fun f v =\n  let fun g () = fail "a b" in g () end\nand h v = fail "a b"\n'
         self.assertEqual(templates(source), Counter({("f", "a b"): 1, ("h", "a b"): 1}))
+
+    def test_validator_sites_include_definitions_without_def(self) -> None:
+        source = ('Definition a_def:\n  rejected_unless x "tag a"\nEnd\n'
+                  'Definition b[simp]:\n  rejected_unless y "tag b"\nEnd\n'
+                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n')
+        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1}))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")

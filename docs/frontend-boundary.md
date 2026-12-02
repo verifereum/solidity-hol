@@ -1145,7 +1145,8 @@ Code calling a public or external library function holds a placeholder for
 the library's address until it is linked. The importer runs library calls
 against a deterministic linked address (above), but refuses a contract's code
 that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
-`new C`) and, in the compiler's Yul, `linkersymbol`.
+`new C`), or, where the artifact leaves the references out, still holds a
+link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
 
 ### Contract selection
 
