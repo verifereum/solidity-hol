@@ -58,7 +58,8 @@ nowhere, a quote is not one of those messages, a site is unclassified or its
 count is off, a reason with a gap site is quoted on no row of its language,
 a classification lacks its citation or witness, a guard fires on a line of
 `docs/semantic-tests-coverage.json` (attributed as
-[Shared reasons](#shared-reasons) says), or the summary is stale.
+[Shared reasons](#shared-reasons) says), that report is not a semanticTests census
+of a checked profile, or the summary is stale.
 After a repin, recheck the invariants and regenerate the list with
 
 ```sh
@@ -116,7 +117,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 8 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 8 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 1 | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | 1 | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | 6 | read as a callee or discarded without a call |
@@ -323,7 +324,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `builtin_functions` | `ripemd160 takes one argument` | 1 | guard | `ripemd160 takes one argument` |
 | `builtin_functions` | `sha256 takes one argument` | 1 | guard | `sha256 takes one argument` |
 | `call_options` | `duplicate call options` | 1 | guard | `duplicate call options` |
-| `call_options` | `unsupported call options` | 2 | gap | solc compiles an uncalled `new C{salt: …}` as an expression, which `expr` reads with no creation |
+| `call_options` | `unsupported call options` | 2 | gap | the `salt` branch: solc compiles an uncalled `new C{salt: …}` as an expression, which `expr` reads with no creation; the branch for other option names: reachability on solc output not shown |
 | `check_using` | `using directive has no library or nonempty function list` | 1 | guard | `using directive has no library or nonempty function list` |
 | `constant_declaration` | `expected a constant` | 1 | guard | `expected a constant` |
 | `constant_declaration` | `only public state variables can override functions` | 1 | guard | `only public state variables can override functions` |

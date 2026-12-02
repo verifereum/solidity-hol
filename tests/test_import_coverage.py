@@ -19,6 +19,7 @@ import bisect
 import hashlib
 import json
 import re
+import sys
 import unittest
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
@@ -31,6 +32,8 @@ REPORT = ROOT / "docs" / "semantic-tests-coverage.json"
 KINDS = ROOT / "testdata" / "solc-ast-kinds.json"
 PIN = ROOT / "SOLIDITY_PIN"
 PROFILES = ROOT / "profiles"
+sys.path.insert(0, str(ROOT / "tools"))
+import semantic_tests_coverage as coverage  # noqa: E402
 # The JSON readers, whose reasons are the messages they raise.
 YUL_READER = "syntax/yulImportLib.sml"
 READERS = ["syntax/solidityImportLib.sml", YUL_READER]
@@ -189,9 +192,6 @@ def decoder_labels(tokens: list[tuple[str, str]]) -> set[int]:
     return labels
 
 
-DECLARATION = re.compile(r"^(?:fun|and|val)\s+(\w+)", re.M)
-
-
 def templates(text: str) -> Counter[tuple[str, str]]:
     """Count the source sites that build each message, by the top-level
     declaration holding them ("" before the first). Count a concatenated
@@ -201,7 +201,10 @@ def templates(text: str) -> Counter[tuple[str, str]]:
     and a letter (field names, node kinds and type identifiers have no
     space), and "unsupported <what> …" for each decode call with a literal label."""
     tokens, starts = sml_tokens(text)
-    declarations = [(m.start(), m.group(1)) for m in DECLARATION.finditer(text)]
+    declarations = [(starts[i], name.group()) for i, (kind, t) in enumerate(tokens[:-1])
+                    if kind == "word" and t in ("fun", "and", "val")
+                    and text.rfind("\n", 0, starts[i]) == starts[i] - 1
+                    and tokens[i + 1][0] == "word" and (name := re.match(r"\w+", tokens[i + 1][1]))]
     offsets = [offset for offset, _ in declarations]
 
     def owner(i: int) -> str:
@@ -363,6 +366,33 @@ def report_lines(report: dict) -> list[str]:
             for entry in test.get(key, []) for line in entry.splitlines()]
 
 
+DIAGNOSTICS = ("blockers", "unsupported", "creation")
+
+
+def report_problems(report: dict, pin: str, profiles: set[str]) -> list[str]:
+    found = []
+    if report["solidity_pin"] != pin:
+        found.append(f"{REPORT.name} is for solc {report['solidity_pin']}, SOLIDITY_PIN is {pin}")
+    if report["format"] != coverage.REPORT_FORMAT:
+        found.append(f"{REPORT.name} has format {report['format']!r}, not {coverage.REPORT_FORMAT!r}")
+    if f"{report['profile']}.json" not in {profile.split("@")[0] for profile in profiles}:
+        found.append(f"{REPORT.name} is for profile {report['profile']!r}, not a checked profile")
+    found += [f"{REPORT.name}: {test.get('test')!r} has no list {key!r}"
+              for test in report["tests"] for key in DIAGNOSTICS
+              if not isinstance(test.get(key), list)]
+    categories = Counter(test.get("category") for test in report["tests"])
+    found += [f"{REPORT.name}: unknown category {c!r}"
+              for c in sorted(set(categories) - set(coverage.CATEGORIES), key=str)]
+    if categories != +Counter(report["counts"]):
+        found.append(f"{REPORT.name}: counts {report['counts']} disagree with its test "
+                     f"records {dict(categories)}")
+    compiled = sum(n for category, n in categories.items() if category in coverage.CATEGORIES
+                   and category not in (coverage.SKIPPED, coverage.COMPILE_FAILURE))
+    if report["suite"] != "semanticTests" or not compiled:
+        found.append(f"{REPORT.name} has no compiled semanticTests to check the guards on")
+    return found
+
+
 @dataclass
 class Inputs:
     kinds: dict
@@ -442,16 +472,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
     if kinds["solc"] != pin:
         found.append(f"testdata/solc-ast-kinds.json is for solc {kinds['solc']}, SOLIDITY_PIN "
                      f"is {pin}: run tools/solc_ast_kinds.py --solc <solidity checkout>")
-    if given.report["solidity_pin"] != pin:
-        found.append(f"{REPORT.name} is for solc {given.report['solidity_pin']}, SOLIDITY_PIN is {pin}")
-    categories = Counter(test.get("category") for test in given.report["tests"])
-    if categories != +Counter(given.report["counts"]):
-        found.append(f"{REPORT.name}: counts {given.report['counts']} disagree with its test "
-                     f"records {dict(categories)}")
-    compiled = sum(n for category, n in categories.items()
-                   if category not in ("skipped", "compile-failure"))
-    if given.report["suite"] != "semanticTests" or not compiled:
-        found.append(f"{REPORT.name} has no compiled semanticTests to check the guards on")
+    found += report_problems(given.report, pin, given.profiles)
     doc = re.sub(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)",
                  "", doc, flags=re.M | re.S)
     table = parse(doc)
@@ -568,8 +589,8 @@ class ImportCoverageTests(unittest.TestCase):
         return problems(doc or self.doc, replace(self.inputs, **changes))
 
     def report(self, **entry: list[str]) -> dict:
-        return self.inputs.report | {"counts": {"admitted": 1},
-                                     "tests": [{"category": "admitted"} | entry]}
+        record = dict.fromkeys(DIAGNOSTICS, []) | {"test": "t.sol", "category": "admitted"}
+        return self.inputs.report | {"counts": {"admitted": 1}, "tests": [record | entry]}
 
     def site_line(self, owner: str, reason: str) -> str:
         return next(line for line in self.doc.splitlines()
@@ -717,7 +738,8 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertEqual(self.check(report=report), [])
 
     def test_a_report_with_no_compiled_tests_fails(self) -> None:
-        skipped = {"counts": {"skipped": 3}, "tests": [{"category": "skipped"}] * 3}
+        skipped = {"counts": {"skipped": 3},
+                   "tests": [dict.fromkeys(DIAGNOSTICS, []) | {"category": "skipped"}] * 3}
         for change in [{"counts": {}, "tests": []}, skipped, {"suite": "syntaxTests"}]:
             with self.subTest(change=change):
                 self.assertIn(f"{REPORT.name} has no compiled semanticTests to check the guards on",
@@ -727,6 +749,22 @@ class ImportCoverageTests(unittest.TestCase):
         counts = self.inputs.report["counts"] | {"skipped": 0}
         self.assertTrue(any(p.startswith(f"{REPORT.name}: counts ")
                             for p in self.check(report=self.inputs.report | {"counts": counts})))
+
+    def test_a_report_must_be_a_census_of_the_checked_profile(self) -> None:
+        typo = self.report() | {"counts": {"admited": 1}}
+        typo["tests"] = [typo["tests"][0] | {"category": "admited"}]
+        for change, problem in [({"format": "other-v1"}, "has format 'other-v1'"),
+                                ({"profile": "solc-0.8.37-legacy"}, "not a checked profile"),
+                                (typo, "unknown category 'admited'"),
+                                (typo, "has no compiled semanticTests")]:
+            with self.subTest(problem=problem):
+                self.assertTrue(any(problem in p for p in
+                                    self.check(report=self.inputs.report | change)))
+
+    def test_a_report_record_without_diagnostics_fails(self) -> None:
+        report = self.report()
+        del report["tests"][0]["unsupported"]
+        self.assertIn(f"{REPORT.name}: 't.sol' has no list 'unsupported'", self.check(report=report))
 
     def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
         doc = self.doc.replace(", `duplicate function name …`", "")
@@ -771,6 +809,10 @@ class ImportCoverageTests(unittest.TestCase):
     def test_sites_belong_to_their_top_level_declaration(self) -> None:
         source = 'fun f v =\n  let fun g () = fail "a b" in g () end\nand h v = fail "a b"\n'
         self.assertEqual(templates(source), Counter({("f", "a b"): 1, ("h", "a b"): 1}))
+
+    def test_a_commented_out_declaration_owns_no_site(self) -> None:
+        source = 'fun f v =\n(*\nfun g v = 0\n*)\n  fail "a b"\n'
+        self.assertEqual(templates(source), Counter({("f", "a b"): 1}))
 
     def test_validator_sites_include_definitions_without_def(self) -> None:
         source = ('Definition a_def:\n  rejected_unless x "tag a"\nEnd\n'
