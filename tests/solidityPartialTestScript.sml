@@ -18,6 +18,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
+  "../testdata/frontend/expected/fixed_point_shifts.json",
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
@@ -554,6 +555,28 @@ val () =
   else raise Fail ("unexpected fixed_point_conversions outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
+
+(* The fixed-point shifts solc accepts in functions it leaves out are refused,
+ * leaving only those functions unsupported. *)
+val fixed_shifts_outcomes =
+  map (fn {name, reason, ...} => (name, reason))
+    (#functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/fixed_point_shifts.json",
+       source = "testdata/frontend/fixed_point_shifts.sol"})));
+
+fun fixed_shift_refused (name, why) =
+  List.exists (fn (n, SOME reason) => n = name andalso String.isSubstring why reason
+                | _ => false)
+    fixed_shifts_outcomes;
+
+val () =
+  if fixed_shift_refused ("shift", "unsupported binary operator >>>") andalso
+     fixed_shift_refused ("shiftAssign", "unsupported assignment operator >>>=") andalso
+     List.exists (fn item => item = ("supported", NONE)) fixed_shifts_outcomes
+  then ()
+  else raise Fail ("unexpected fixed_point_shifts outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) fixed_shifts_outcomes));
 
 (* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
