@@ -397,7 +397,7 @@ fun address_type_name v =
 
 (* Type names *)
 
-(* The length of a fixed array type v, a positive integer constant: the
+(* The length of a fixed array type v, a nonnegative integer constant: the
  * length's rational number type, or for a constant's name, the last
  * dimension "_$<n>" of v's own type identifier, such as
  * t_array$_t_uint256_$2_storage_ptr, as solc evaluated it. A "$" in a name
@@ -431,7 +431,7 @@ fun array_dimension v length =
       else last 0 NONE
   in
     case dimension of
-      SOME d => if d > 0 then d else fail "nonpositive array length"
+      SOME d => d
     | NONE => fail (describe v ^ ": array length is not a positive integer constant")
   end
 
@@ -476,8 +476,11 @@ fun type_name v = guarded (fn _ => []) unsupported_type_name (fn v => within v (
       (case optional_field v "length" of
          NONE => con "SrcDynamicArrayTypeName" [info v, type_name (field v "baseType")]
        | SOME length =>
-           con "SrcArrayTypeName"
-             [info v, type_name (field v "baseType"), mk_num (array_dimension v length)])
+           let val dimension = array_dimension v length in
+             require v (dimension > 0) "nonpositive array length";
+             con "SrcArrayTypeName"
+               [info v, type_name (field v "baseType"), mk_num dimension]
+           end)
   | "FunctionTypeName" =>
       (require v (List.exists (fn vis => vis = string_field v "visibility")
                      ["internal", "external"])

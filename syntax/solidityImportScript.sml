@@ -538,11 +538,11 @@ Definition array_dimensions_def:
     let digits = TAKE (LENGTH l - LENGTH suffix) l in
     let length =
       if digits = "dyn" then SOME NONE
-      else case fromDecString digits of
-             SOME n => if 0 < n then SOME (SOME n) else NONE
-           | NONE => NONE in
+      else OPTION_MAP SOME (fromDecString digits) in
     case length of
-      SOME length => array_dimensions loc (ArrayT ty length) ls
+      SOME length =>
+        if length = SOME 0 ∧ loc ≠ MemoryLoc then NONE
+        else array_dimensions loc (ArrayT ty length) ls
     | NONE => NONE)
 End
 
@@ -869,7 +869,7 @@ Definition normalize_type_name_def:
     | NONE => NONE) ∧
   (normalize_type_name (SrcArrayTypeName _ element n) =
     case normalize_type_name element of
-      SOME ty => if 0 < n ∧ n < 2 ** 256
+      SOME ty => if valid_array_length (SOME n)
                  then SOME (ArrayT ty (SOME n)) else NONE
     | NONE => NONE) ∧
   (normalize_type_name (SrcStructTypeName _ id tid) =

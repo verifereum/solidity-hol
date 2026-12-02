@@ -162,6 +162,10 @@ Theorem array_identifier_locations:
     SOME (SrcTupleType [ArrayT (EnumT (AstId 37)) NONE; UintT 256]) ∧
   decode_type_identifier "t_array$_t_enum_37_$dyn_memory_ptr" =
     SOME (SrcType (LocatedT MemoryLoc (ArrayT (EnumT (AstId 37)) NONE))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_memory_ptr" =
+    SOME (SrcType (LocatedT MemoryLoc (ArrayT (UintT 256) (SOME 0)))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_calldata_ptr" = NONE ∧
+  decode_type_identifier "t_array$_t_uint256_$0_storage" = NONE ∧
   decode_type_identifier "t_array$_t_bytes_storage_$dyn_memory_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_string_storage_$dyn_calldata_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_struct$_S_$1_storage_$dyn_memory_ptr" = NONE ∧
@@ -827,6 +831,21 @@ val () = import_error_with Unsupported array_contracts "malformed resolved array
      (fn v => set_field "length"
        (type_identifier "t_rational_35x_by_1" (JSONUtil.lookupField v "length")) v)
      array_ast)
+
+(* A zero-length declaration is rejected even if present in the input AST. *)
+val () =
+  case import_rejection []
+         (edit_first "ArrayTypeName"
+           (fn v => set_field "length"
+             (type_identifier "t_rational_0_by_1" (JSONUtil.lookupField v "length")) v)
+           array_ast)
+         array_contracts of
+    SOME (Unsupported, msg) =>
+      if List.exists (String.isSuffix "nonpositive array length")
+           (String.fields (fn c => c = #"\n") msg)
+      then ()
+      else raise Fail ("zero-length declaration: " ^ msg)
+  | _ => raise Fail "expected rejection of a zero-length declaration"
 
 val () = edited_unit_with array_contracts "array_dimension_mismatch"
   (edit_first "ArrayTypeName"
