@@ -1765,6 +1765,16 @@ val () =
     then () else raise Fail "abstract contract selected: not rejected"
   end
 
+(* A contract the source does not define cannot be selected. *)
+val () =
+  (ignore (import_contract_artifact_unit_blockers
+     (JSONParser.parseFile "../testdata/differential/expected/abstract_child_unit.json")
+     "testdata/differential/abstract_child_unit.sol" (SOME "Missing"));
+   raise Fail "missing contract selected: not rejected")
+  handle ImportError msg =>
+    if String.isSubstring "no contract Missing in the source" msg then ()
+    else raise Fail ("missing contract selected: " ^ msg)
+
 (* abi.encodeWithSignature keeps its signature as its first argument, a
  * literal or not (a parameter, a state variable, a struct field), as
  * abi.encodeWithSelector keeps its selector. *)
