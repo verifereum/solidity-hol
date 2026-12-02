@@ -1125,6 +1125,35 @@ Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
 function overrides, and that functions come most derived first).
 
+## Import boundaries
+
+The importer refuses these forms on purpose; [import coverage](import-coverage.md)
+classifies their refusals as boundaries.
+
+### Fixed-point values
+
+solc generates no code for fixed-point values, so it accepts operations on
+them only in functions it leaves out of its code. The importer reads
+fixed-point types, and in those functions it refuses `wrap` and `unwrap` of a
+fixed-point user-defined value type and the shifts `>>>` and `>>>=`, which
+solc admits only on fixed-point operands; the function is then unsupported
+(`testdata/frontend/fixed_point_shifts.sol`). The elaborator refuses their
+conversions, arithmetic and stores (below).
+
+### Unlinked libraries
+
+Code calling a public or external library function holds a placeholder for
+the library's address until it is linked. The importer runs library calls
+against a deterministic linked address (above), but refuses a contract's code
+that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
+`new C`), or, where the artifact leaves the references out, still holds a
+link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+
+### Contract selection
+
+A unit is imported for a contract with bytecode: selecting an abstract
+contract, or a name the source does not define, is refused.
+
 ## Partial admission
 
 A contract is admitted per function. When a function's body or the body of

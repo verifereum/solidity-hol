@@ -206,6 +206,17 @@ fun expect_lines what v expected =
       else raise ERR "yulImportTest" (what ^ ": " ^ msg)
     end
 
+(* The IR names an unlinked library's address with linkersymbol, which the
+ * importer does not take. *)
+val () = expect_lines "linkersymbol"
+  (output_with [runtime_object
+     [expression_statement (call "pop" [call "linkersymbol"
+        [obj [("nodeType", str "YulLiteral"), ("kind", str "string"),
+              ("value", str "lib.sol:L"), ("hexValue", str "6c69622e736f6c3a4c"),
+              ("type", str "")]]])]]
+     creation_code)
+  ["linkersymbol, the address of a linked library"]
+
 fun function name body = obj [("nodeType", str "YulFunctionDefinition"),
   ("name", str name), ("body", block body)]
 
