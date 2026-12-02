@@ -352,10 +352,10 @@ Definition eval_builtin_def:
              | NONE => st3)
     | (CodeLengthBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
-          (&(LENGTH (lookup_account address st.world.accounts).code))), st)
+          (wrap_integer F 256 (&(LENGTH (lookup_account address st.world.accounts).code)))), st)
     | (BalanceBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
-          (&(lookup_account address st.world.accounts).balance)), st)
+          (wrap_integer F 256 (&(lookup_account address st.world.accounts).balance))), st)
     | (CodeHashBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (BytesValue (num_to_bytes 32
           (w2n (ext_code_hash st.world.accounts address)))), st)
@@ -591,12 +591,13 @@ Definition eval_operation_def:
               | MemoryReference p ty =>
                   if (case ty of ArrayT _ _ => T | _ => byte_sequence_type ty) then
                     let (n, st1) = memory_length ty p st in
-                    INL (ScalarValue (IntegerValue (&n)), st1)
+                    if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), st1)
+                    else INR (InvalidCompletion "array length out of range")
                   else INR (InvalidCompletion "bad memory array reference")
-              | CalldataReference _ n _ => INL (ScalarValue (IntegerValue (&n)), st)
-              | _ => case byte_contents st r of
-                       INL (bs, st1) => INL (ScalarValue (IntegerValue (&(LENGTH bs))), st1)
-                     | INR c => INR c)
+              | CalldataReference _ n _ =>
+                  if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), st)
+                  else INR (InvalidCompletion "array length out of range")
+              | _ => INR (InvalidCompletion "bad byte sequence reference"))
          | _ => INR (InvalidCompletion "bad array reference"))
     | NavigateOperation ty root_expr (FieldNavigation member_id) =>
         (case eval_atom st.scopes root_expr of
