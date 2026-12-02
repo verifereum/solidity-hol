@@ -262,8 +262,16 @@ def validator_tags(text: str) -> Counter[tuple[str, str]]:
     for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End[ \t]*$",
                                  text, re.M | re.S):
         if name != "rejected_unless":
-            tags.update((name, tag) for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
+            tags.update((name, sml_string(tag)) for tag in
+                        re.findall(r'\brejected_unless\b[^"]*"((?:[^"\\]|\\.)*)"', body, re.S))
     return tags
+
+
+def sml_string(text: str) -> str:
+    """An SML string literal's contents as sml_tokens reads them: gaps dropped,
+    escaped quotes and backslashes unescaped."""
+    return re.sub(r'\\(\s+\\|["\\])',
+                  lambda m: "" if m.group(1)[0].isspace() else m.group(1), text)
 
 
 def expected_rows(kinds: dict) -> set[str | tuple[str, str]]:
@@ -606,9 +614,11 @@ def problems(doc: str, given: Inputs) -> list[str]:
     return found
 
 
-def summary_numbers(line: str) -> list[tuple[int, str]]:
-    """The counts of a summary line, each with the word naming it."""
-    return [(int(n), word) for n, word in re.findall(r"(\d+)\s*([\w-]*)", line)]
+def summary_numbers(line: str) -> list[tuple[int, str]] | None:
+    """The counts of a summary line, each with the word naming it; None unless
+    the whole line is such counts."""
+    parts = [re.fullmatch(r"([0-9]+)(?: ([\w-]+))?", part) for part in line.split(", ")]
+    return None if not all(parts) else [(int(m.group(1)), m.group(2) or "") for m in parts]
 
 
 def doc_inputs() -> Inputs:
@@ -890,10 +900,16 @@ class ImportCoverageTests(unittest.TestCase):
                   'Definition c:\n  rejected_unless z "tag c" (* ++ rejected_unless w "gone" *)\nEnd\n'
                   '(* Definition d:\n  rejected_unless y "(* gone *)"\nEnd\n *)\n'
                   'Definition e:\n  rejected_unless(* why *)v "tag e" ++ f "a\\\n  \\" (*)*)\nEnd (* e *)\n'
-                  'Definition f:\n  rejected_unless u "tag f"\nEnd\n')
+                  'Definition f:\n  rejected_unless u "tag f"\nEnd\n'
+                  'Definition g:\n  rejected_unless t "tag \\\n  \\g \\"q\\""\nEnd\n')
         self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1,
                                                           ("c", "tag c"): 1, ("e", "tag e"): 1,
-                                                          ("f", "tag f"): 1}))
+                                                          ("f", "tag f"): 1, ("g", 'tag g "q"'): 1}))
+
+    def test_a_summary_count_must_be_the_whole_value(self) -> None:
+        for value in ("-180", "about 180", "180 guards"):
+            doc = self.doc.replace("- guard sites: 180\n", f"- guard sites: {value}\n")
+            self.assertIn(f"summary: '- guard sites: 180' expected, found '{value}'", self.check(doc))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")
