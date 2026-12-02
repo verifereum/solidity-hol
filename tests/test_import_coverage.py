@@ -48,7 +48,7 @@ SUMMARY = "## Summary"
 SITES = "## Refusal sites"
 INVARIANTS = "## Producer invariants"
 SHARED = "## Shared reasons"
-UNSHOWN = "reachability on solc output not shown"  # the basis of a gap no form is known for
+UNSHOWN = "reachability on solc output not shown"
 
 
 KEYWORDS = {"abstype", "and", "andalso", "as", "case", "datatype", "do", "else", "end",
@@ -232,15 +232,46 @@ def importer_sources() -> Counter[Site]:
     return sites
 
 
+def without_comments(text: str) -> str:
+    """SML source with its comments, which may nest, blanked, keeping their newlines."""
+    out, depth, i = [], 0, 0
+    while i < len(text):
+        if text.startswith("(*", i):
+            out.append(" ")
+            depth, i = depth + 1, i + 2
+        elif depth and text.startswith("*)", i):
+            depth, i = depth - 1, i + 2
+        elif depth:
+            out.append("\n" if text[i] == "\n" else "")
+            i += 1
+        elif text[i] == '"':
+            end = re.compile(r'"(?:[^"\\]|\\\s+\\|\\.)*"').match(text, i).end()
+            out.append(text[i:end])
+            i = end
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def validator_tags(text: str) -> Counter[tuple[str, str]]:
     """The last arguments of rejected_unless in the definitions that call it, by
     definition; its own definition and the theorems about it name none."""
     tags: Counter[tuple[str, str]] = Counter()
-    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End$",
+    text = without_comments(text)
+    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End[ \t]*$",
                                  text, re.M | re.S):
         if name != "rejected_unless":
-            tags.update((name, tag) for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
+            tags.update((name, sml_string(tag)) for tag in
+                        re.findall(r'\brejected_unless\b[^"]*"((?:[^"\\]|\\.)*)"', body, re.S))
     return tags
+
+
+def sml_string(text: str) -> str:
+    """An SML string literal's contents as sml_tokens reads them: gaps dropped,
+    escaped quotes and backslashes unescaped."""
+    return re.sub(r'\\(\s+\\|["\\])',
+                  lambda m: "" if m.group(1)[0].isspace() else m.group(1), text)
 
 
 def expected_rows(kinds: dict) -> set[str | tuple[str, str]]:
@@ -383,7 +414,11 @@ def report_problems(report: dict, pin: str, profiles: set[str]) -> list[str]:
     categories = Counter(test.get("category") for test in report["tests"])
     found += [f"{REPORT.name}: unknown category {c!r}"
               for c in sorted(set(categories) - set(coverage.CATEGORIES), key=str)]
-    if categories != +Counter(report["counts"]):
+    counts = report["counts"]
+    if not (isinstance(counts, dict) and all(
+            type(n) is int and n >= 0 for n in counts.values())):
+        found.append(f"{REPORT.name}: counts {counts!r} is not a count per category")
+    elif categories != +Counter(counts):
         found.append(f"{REPORT.name}: counts {report['counts']} disagree with its test "
                      f"records {dict(categories)}")
     compiled = sum(n for category, n in categories.items() if category in coverage.CATEGORIES
@@ -422,12 +457,12 @@ def invariant_problems(doc: str, table: Table, pin: str) -> list[str]:
 
 def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]) -> list[str]:
     found, (_, owner, reason) = [], entry.site
-    if entry.count != str(given.sites[entry.site]):
-        found.append(f"sites: {owner}: {reason!r} has {given.sites[entry.site]} sites, "
-                     f"the row says {entry.count}")
     cited = set(code_spans(entry.basis))
     if entry.kind == "gap" and not entry.basis:
         found.append(f"sites: {owner}: {reason!r} is a gap with no basis")
+    if UNSHOWN in entry.basis:
+        found.append(f"sites: {owner}: {reason!r} is not shown to be reachable: "
+                     "name the form solc compiles, or classify it as a boundary or a guard")
     if entry.kind.endswith("guard") and not cited & set(table.invariants):
         found.append(f"sites: {owner}: {reason!r} cites no producer invariant")
     if entry.kind.startswith("boundary"):
@@ -486,12 +521,17 @@ def problems(doc: str, given: Inputs) -> list[str]:
                if line.startswith("#")}
     classes: Classes = defaultdict(set)
     guard_sites: Counter[tuple[str, str]] = Counter()
-    listed: set[Site] = set()
+    listed: Counter[Site] = Counter()
+    row_kinds: set[tuple[Site, str]] = set()
     for entry in table.sites:
         source, owner, reason = entry.site
-        if entry.site in listed:
-            found.append(f"sites: more than one row for {entry.site}")
-        listed.add(entry.site)
+        if (entry.site, entry.kind) in row_kinds:
+            found.append(f"sites: more than one {entry.kind} row for {entry.site}")
+        row_kinds.add((entry.site, entry.kind))
+        if not re.fullmatch(r"[1-9][0-9]*", entry.count):
+            found.append(f"sites: {owner}: {reason!r} counts {entry.count!r} sites")
+            continue
+        listed[entry.site] += int(entry.count)
         if entry.site not in given.sites:
             found.append(f"sites: {owner} in {source} has no site of {reason!r}")
         elif entry.kind not in CLASSES:
@@ -500,10 +540,14 @@ def problems(doc: str, given: Inputs) -> list[str]:
         else:
             classes[language(source), reason].add(entry.kind)
             if entry.kind == "guard":
-                guard_sites[language(source), reason] += given.sites[entry.site]
+                guard_sites[language(source), reason] += int(entry.count)
             found += site_problems(entry, given, table, anchors)
-    for source, owner, reason in sorted(set(given.sites) - listed):
+    for source, owner, reason in sorted(set(given.sites) - set(listed)):
         found.append(f"sites: unclassified site of {reason!r} in {owner}, {source}")
+    for site in sorted(set(given.sites) & set(listed)):
+        if listed[site] != given.sites[site]:
+            found.append(f"sites: {site[1]}: {site[2]!r} has {given.sites[site]} sites, "
+                         f"its rows say {listed[site]}")
 
     by_reason: dict[str, set[str]] = defaultdict(set)
     for (_, reason), kinds_of in classes.items():
@@ -551,21 +595,30 @@ def problems(doc: str, given: Inputs) -> list[str]:
             counts[group(row.key, kinds)][row.status] += 1
     site_counts = Counter()
     for entry in table.sites:
-        if entry.site in given.sites and entry.kind in CLASSES:
-            site_counts[entry.kind.split("+")[0]] += given.sites[entry.site]
+        if entry.site in given.sites and entry.kind in CLASSES and entry.count.isascii() \
+                and entry.count.isdigit():
+            site_counts[entry.kind.split("+")[0]] += int(entry.count)
     lines = {g: ", ".join(f"{n} {status}" for status, n in counts[g].items()) for g in GROUPS}
     lines |= {"importer reasons": str(len(quoted)),
               "refusal sites": str(sum(given.sites.values())),
               "gap sites": str(site_counts["gap"]),
               "gap sites with reachability not shown": str(sum(
-                  given.sites[e.site] for e in table.sites
-                  if e.site in given.sites and e.kind == "gap" and e.basis == UNSHOWN)),
+                  int(e.count) for e in table.sites
+                  if e.site in given.sites and e.count.isascii() and e.count.isdigit()
+                  and UNSHOWN in e.basis)),
               "boundary sites": str(site_counts["boundary"]),
               "guard sites": str(site_counts["guard"])}
     for name, line in lines.items():
-        if table.summary.get(name) != line:
+        if summary_numbers(table.summary.get(name) or "") != summary_numbers(line):
             found.append(f"summary: '- {name}: {line}' expected, found {table.summary.get(name)!r}")
     return found
+
+
+def summary_numbers(line: str) -> list[tuple[int, str]] | None:
+    """The counts of a summary line, each with the word naming it; None unless
+    the whole line is such counts."""
+    parts = [re.fullmatch(r"([0-9]+)(?: ([\w-]+))?", part) for part in line.split(", ")]
+    return None if not all(parts) else [(int(m.group(1)), m.group(2) or "") for m in parts]
 
 
 def doc_inputs() -> Inputs:
@@ -626,8 +679,20 @@ class ImportCoverageTests(unittest.TestCase):
         extra = templates('fun stmt v = fail ("unsupported statement " ^ node_type v)')
         sites = self.inputs.sites + Counter(
             {("syntax/solidityImportLib.sml", owner, reason): n for (owner, reason), n in extra.items()})
-        self.assertIn("sites: stmt: 'unsupported statement …' has 2 sites, the row says 1",
+        self.assertIn("sites: stmt: 'unsupported statement …' has 2 sites, its rows say 1",
                       self.check(sites=sites))
+
+    def test_a_site_split_by_class_counts_each_row(self) -> None:
+        guard = "| `normalize_type_id` | `malformed type identifier …` | 2 | guard |"
+        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 1 |"))
+        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' has 3 sites, "
+                      "its rows say 2", self.check(doc))
+        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 02 |"))
+        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '02' sites",
+                      self.check(doc))
+        doc = self.doc.replace(guard, guard.replace("guard", "gap"))
+        self.assertIn("sites: more than one gap row for ('syntax/solidityImportLib.sml', "
+                      "'normalize_type_id', 'malformed type identifier …')", self.check(doc))
 
     def test_reason_gone_from_importer_fails(self) -> None:
         reason = "array type expressions are not supported"
@@ -761,15 +826,29 @@ class ImportCoverageTests(unittest.TestCase):
                 self.assertTrue(any(problem in p for p in
                                     self.check(report=self.inputs.report | change)))
 
+    def test_report_counts_must_be_counts(self) -> None:
+        counts = self.inputs.report["counts"]
+        for bad in [list(counts), counts | {"skipped": -1}, counts | {"skipped": "100"}]:
+            with self.subTest(counts=bad):
+                self.assertIn(f"{REPORT.name}: counts {bad!r} is not a count per category",
+                              self.check(report=self.inputs.report | {"counts": bad}))
+
+    def test_a_site_must_be_shown_reachable(self) -> None:
+        line = self.site_line("expr", "a conversion takes one argument")
+        doc = self.doc.replace(line, line.rsplit("|", 3)[0] + f"| gap | {UNSHOWN} |")
+        self.assertIn("sites: expr: 'a conversion takes one argument' is not shown to be "
+                      "reachable: name the form solc compiles, or classify it as a boundary or "
+                      "a guard", self.check(doc))
+
     def test_a_report_record_without_diagnostics_fails(self) -> None:
         report = self.report()
         del report["tests"][0]["unsupported"]
         self.assertIn(f"{REPORT.name}: 't.sol' has no list 'unsupported'", self.check(report=report))
 
     def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
-        doc = self.doc.replace(", `duplicate function name …`", "")
-        self.assertIn("Yul gap reason 'duplicate function name …' is quoted on no Yul row",
-                      self.check(doc))
+        reason = "call to …, which is neither a builtin nor a function in scope"
+        doc = self.doc.replace(f", `{reason}`", "")
+        self.assertIn(f"Yul gap reason {reason!r} is quoted on no Yul row", self.check(doc))
 
     def test_shared_reasons_are_listed(self) -> None:
         doc = self.doc.replace("- `unsupported binary operator …`\n", "")
@@ -817,8 +896,22 @@ class ImportCoverageTests(unittest.TestCase):
     def test_validator_sites_include_definitions_without_def(self) -> None:
         source = ('Definition a_def:\n  rejected_unless x "tag a"\nEnd\n'
                   'Definition b[simp]:\n  rejected_unless y "tag b"\nEnd\n'
-                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n')
-        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1}))
+                  'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n'
+                  'Definition c:\n  rejected_unless z "tag c" (* ++ rejected_unless w "gone" *)\nEnd\n'
+                  '(* Definition d:\n  rejected_unless y "(* gone *)"\nEnd\n *)\n'
+                  'Definition e:\n  rejected_unless(* why *)v "tag e" ++ f "a\\\n  \\" (*)*)\nEnd (* e *)\n'
+                  'Definition f:\n  rejected_unless u "tag f"\nEnd\n'
+                  'Definition g:\n  rejected_unless t "tag \\\n  \\g \\"q\\""\nEnd\n')
+        self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1,
+                                                          ("c", "tag c"): 1, ("e", "tag e"): 1,
+                                                          ("f", "tag f"): 1, ("g", 'tag g "q"'): 1}))
+
+    def test_a_summary_count_must_be_the_whole_value(self) -> None:
+        line = re.search(r"^- guard sites: [0-9]+$", self.doc, re.M).group(0)
+        count = line.split(": ")[1]
+        for value in (f"-{count}", f"about {count}", f"{count} guards"):
+            doc = self.doc.replace(line, f"- guard sites: {value}")
+            self.assertIn(f"summary: '- guard sites: {count}' expected, found '{value}'", self.check(doc))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")

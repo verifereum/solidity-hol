@@ -1132,13 +1132,17 @@ classifies their refusals as boundaries.
 
 ### Fixed-point values
 
-solc generates no code for fixed-point values, so it accepts operations on
-them only in functions it leaves out of its code. The importer reads
-fixed-point types, and in those functions it refuses `wrap` and `unwrap` of a
-fixed-point user-defined value type and the shifts `>>>` and `>>>=`, which
-solc admits only on fixed-point operands; the function is then unsupported
-(`testdata/frontend/fixed_point_shifts.sol`). The elaborator refuses their
-conversions, arithmetic and stores (below).
+solc type-checks fixed-point values but generates little code for them. The
+importer reads fixed-point types and refuses two forms, which solc compiles
+only in functions it leaves out of its code (elsewhere its code generation
+fails), leaving the function unsupported:
+
+- `wrap` and `unwrap` of a user-defined value type whose underlying type is
+  fixed-point, which the source AST would show as an identity conversion;
+- the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
+  (`testdata/frontend/fixed_point_shifts.sol`).
+
+The elaborator refuses their conversions, arithmetic and stores (below).
 
 ### Unlinked libraries
 
@@ -1152,7 +1156,24 @@ link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused.
+contract, or a name the source does not define, is refused. A selected
+abstract contract can also hold what solc compiles only because it
+generates no code for it, a bodyless modifier (`modifier without a body`) or
+a fixed-point getter (`getter type`), which are refused with it
+(`testdata/frontend/abstract_selection.sol`); the bodyless modifier's
+placeholder body takes the modifier's id (`duplicate node ids`). Reading a
+contract's deployed bytecode or its Yul likewise refuses a contract the
+artifact has no output for, or an artifact without the IR the Yul reader
+takes (`tools/export_solc_yul.py` asks for it, `tools/export_solc_artifacts.py`
+does not).
+
+### Single-unit import
+
+`import_source_unit` takes one source unit's compiler outputs, so it has
+the code of that unit's contracts only: `new C` or `type(C).creationCode`
+for a contract another unit defines is refused (`no creation bytecode`).
+An artifact import (`import_contract_artifact_unit_blockers`), which
+preparation uses, takes every unit's outputs.
 
 ## Partial admission
 

@@ -1569,7 +1569,8 @@ val () = import_units_error_with UnsupportedFunction [udvt_types] udvt_contracts
      (set_field "function" (declaration_id "FunctionDefinition" "bump" udvt_ast)) udvt_ast)
 
 (* wrap/unwrap between a user-defined value type and a fixed-point type,
- * which the compiler refuses, rejects the function using it. *)
+ * which the compiler admits only in functions it generates no code for,
+ * rejects the function using it. *)
 val () =
   let
     fun retype d =
@@ -1724,6 +1725,33 @@ val () =
     val () = if null blockers andalso null (function_reasons unit) then ()
              else raise Fail "hex creation bytecode with omitted links rejected"
   in () end
+
+(* A unit imported alone has only its own contracts' code, so creating a
+ * contract another unit defines is refused. *)
+val () =
+  let
+    val fixture = "../testdata/differential/expected/contract_creation.json"
+    val source = "testdata/differential/contract_creation.sol"
+    val units = case artifact_part fixture ["sources"] of
+                  JSON.OBJECT kvs => map (fn (_, s) => JSONUtil.get (s, [JSONUtil.SEL "ast"])) kvs
+                | _ => raise Fail "sources: not an object"
+    val (unit, blockers) = import_source_unit_blockers units
+      (artifact_part fixture ["sources", source, "ast"])
+      (artifact_part fixture ["contracts", source])
+  in
+    if List.exists (String.isSubstring "no creation bytecode") (blockers @ function_reasons unit)
+    then () else raise Fail "single-unit import created another unit's contract"
+  end
+
+(* A contract the artifact has no output for has no deployed bytecode. *)
+val () =
+  (ignore (artifact_deployed_bytecode
+     "../testdata/differential/expected/contract_creation.json"
+     "testdata/differential/contract_creation.sol" "Missing");
+   raise Fail "missing contract: deployed bytecode read")
+  handle ImportError msg =>
+    if String.isSubstring "no deployed bytecode for Missing" msg then ()
+    else raise Fail msg
 
 (* The unit's contracts: the one named, or else those no concrete contract of
  * the source inherits and whose code no other concrete contract embeds. *)
