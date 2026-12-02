@@ -355,6 +355,64 @@ class Inputs:
     report: dict
 
 
+def invariant_problems(doc: str, table: Table, pin: str) -> list[str]:
+    found = []
+    definitions = re.findall(r"(?m)^ {0,3}\[([\w-]+)\]:[ \t]*(.*)$", doc)
+    definition_counts = Counter(label.casefold() for label, _ in definitions)
+    pin_target = re.compile(rf"https://github\.com/ethereum/solidity/blob/{pin}/\S+#L\d+(?:-L\d+)?")
+    compiler_refs = {label.casefold() for label, target in definitions
+                     if definition_counts[label.casefold()] == 1 and pin_target.fullmatch(target)}
+    for label, statement in table.invariants.items():
+        references = {r.casefold() for r in re.findall(r"\]\[([\w-]+)\]", statement)}
+        sources = re.findall(r"\]\(\.\./([^)#]+)(?:#L\d+(?:-L\d+)?)?\)", statement)
+        if (not references and not sources) or not references <= compiler_refs:
+            found.append(f"invariant {label!r}: no valid pinned compiler or importer citation")
+        found += [f"invariant {label!r}: no file {path}" for path in sources
+                  if not (ROOT / path).is_file()]
+    return found
+
+
+def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]) -> list[str]:
+    found, (source, owner, reason) = [], entry.site
+    if entry.count != str(given.sites[entry.site]):
+        found.append(f"sites: {owner}: {reason!r} has {given.sites[entry.site]} sites, "
+                     f"the row says {entry.count}")
+    cited = set(code_spans(entry.basis))
+    if entry.kind == "gap" and not entry.basis:
+        found.append(f"sites: {owner}: {reason!r} is a gap with no basis")
+    if entry.kind.endswith("guard") and not cited & set(table.invariants):
+        found.append(f"sites: {owner}: {reason!r} cites no producer invariant")
+    if entry.kind.startswith("boundary"):
+        sections = re.findall(r"\]\(frontend-boundary\.md#([\w-]+)\)", entry.basis)
+        if not sections or not set(sections) <= anchors:
+            found.append(f"sites: {owner}: {reason!r} cites no frontend-boundary.md section")
+        fragment = max(reason.split("…"), key=len).strip()
+        witnesses = [path for path in cited if path.startswith("tests/")
+                     and (ROOT / path).is_file()
+                     and fragment in (ROOT / path).read_text(encoding="utf-8")]
+        if not witnesses:
+            found.append(f"sites: {owner}: {reason!r} names no test that checks it")
+    return found
+
+
+def row_problems(row: Row, classes: dict[str, set[str]], guard_sites: Counter[str]) -> list[str]:
+    found, quoted = [], set(row.quotes)
+    gaps = {reason for reason, kinds_of in classes.items() if "gap" in kinds_of}
+    if row.status not in STATUSES:
+        found.append(f"{row.key}: status {row.status!r} is not one of {', '.join(STATUSES)}")
+    elif row.status in ("partial", "rejected") and not quoted & gaps:
+        found.append(f"{row.key}: {row.status}, but quotes no gap")
+    elif row.status in ("imported", "out-of-scope") and quoted & gaps:
+        found.append(f"{row.key}: {row.status}, but quotes a gap")
+    elif row.status == "out-of-scope" and not any(
+            kind.startswith("boundary") for r in quoted for kind in classes[r]):
+        found.append(f"{row.key}: out-of-scope, but quotes no boundary")
+    guards = sum(guard_sites[r] for r in quoted)
+    if row.guards != str(guards):
+        found.append(f"{row.key}: {guards} guard sites, the row says {row.guards!r}")
+    return found
+
+
 def problems(doc: str, given: Inputs) -> list[str]:
     found, kinds, pin = [], given.kinds, given.pin
     if kinds["solc"] != pin:
@@ -369,19 +427,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
             or sorted(table.scope[0][1:]) != sorted(given.profiles)):
         found.append("invariants: checked scope must name SOLIDITY_PIN and the checked profiles")
     found += [f"malformed line {line!r}" for line in table.malformed]
-
-    definitions = re.findall(r"(?m)^ {0,3}\[([\w-]+)\]:[ \t]*(.*)$", doc)
-    definition_counts = Counter(label.casefold() for label, _ in definitions)
-    pin_target = re.compile(rf"https://github\.com/ethereum/solidity/blob/{pin}/\S+#L\d+(?:-L\d+)?")
-    compiler_refs = {label.casefold() for label, target in definitions
-                     if definition_counts[label.casefold()] == 1 and pin_target.fullmatch(target)}
-    for label, statement in table.invariants.items():
-        references = {r.casefold() for r in re.findall(r"\]\[([\w-]+)\]", statement)}
-        sources = re.findall(r"\]\(\.\./([^)#]+)(?:#L\d+(?:-L\d+)?)?\)", statement)
-        if (not references and not sources) or not references <= compiler_refs:
-            found.append(f"invariant {label!r}: no valid pinned compiler or importer citation")
-        found += [f"invariant {label!r}: no file {path}" for path in sources
-                  if not (ROOT / path).is_file()]
+    found += invariant_problems(doc, table, pin)
 
     anchors = {anchor(line.lstrip("#")) for line in given.boundary_doc.splitlines()
                if line.startswith("#")}
@@ -389,42 +435,23 @@ def problems(doc: str, given: Inputs) -> list[str]:
     guard_sites: Counter[str] = Counter()
     listed: set[Site] = set()
     for entry in table.sites:
-        site, (source, owner, reason) = entry.site, entry.site
-        if site in listed:
-            found.append(f"sites: more than one row for {site}")
-        listed.add(site)
-        if site not in given.sites:
+        source, owner, reason = entry.site
+        if entry.site in listed:
+            found.append(f"sites: more than one row for {entry.site}")
+        listed.add(entry.site)
+        if entry.site not in given.sites:
             found.append(f"sites: {owner} in {source} has no site of {reason!r}")
-            continue
-        if entry.count != str(given.sites[site]):
-            found.append(f"sites: {owner}: {reason!r} has {given.sites[site]} sites, "
-                         f"the row says {entry.count}")
-        if entry.kind not in CLASSES:
+        elif entry.kind not in CLASSES:
             found.append(f"sites: {owner}: {reason!r} is {entry.kind!r}, not one of "
                          f"{', '.join(CLASSES)}")
-            continue
-        classes[reason].add(entry.kind)
-        if entry.kind == "guard":
-            guard_sites[reason] += given.sites[site]
-        cited = set(code_spans(entry.basis))
-        if entry.kind == "gap" and not entry.basis:
-            found.append(f"sites: {owner}: {reason!r} is a gap with no basis")
-        if entry.kind.endswith("guard") and not cited & set(table.invariants):
-            found.append(f"sites: {owner}: {reason!r} cites no producer invariant")
-        if entry.kind.startswith("boundary"):
-            sections = re.findall(r"\]\(frontend-boundary\.md#([\w-]+)\)", entry.basis)
-            if not sections or not set(sections) <= anchors:
-                found.append(f"sites: {owner}: {reason!r} cites no frontend-boundary.md section")
-            fragment = max(reason.split("…"), key=len).strip()
-            witnesses = [path for path in cited if path.startswith("tests/")
-                         and (ROOT / path).is_file()
-                         and fragment in (ROOT / path).read_text(encoding="utf-8")]
-            if not witnesses:
-                found.append(f"sites: {owner}: {reason!r} names no test that checks it")
+        else:
+            classes[reason].add(entry.kind)
+            if entry.kind == "guard":
+                guard_sites[reason] += given.sites[entry.site]
+            found += site_problems(entry, given, table, anchors)
     for source, owner, reason in sorted(set(given.sites) - listed):
         found.append(f"sites: unclassified site of {reason!r} in {owner}, {source}")
 
-    gaps = {reason for reason, kinds_of in classes.items() if "gap" in kinds_of}
     shared = {reason for reason, kinds_of in classes.items()
               if "boundary+guard" in kinds_of or ("guard" in kinds_of and len(kinds_of) > 1)}
     found += [f"shared reasons: {r!r} is not listed" for r in sorted(shared - set(table.shared))]
@@ -438,19 +465,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
               for k in sorted(map(str, set(keys) - expected))]
     found += [f"more than one row for {k}" for k in sorted({str(k) for k in keys if keys.count(k) > 1})]
     for row in table.rows:
-        quoted = set(row.quotes)
-        if row.status not in STATUSES:
-            found.append(f"{row.key}: status {row.status!r} is not one of {', '.join(STATUSES)}")
-        elif row.status in ("partial", "rejected") and not quoted & gaps:
-            found.append(f"{row.key}: {row.status}, but quotes no gap")
-        elif row.status in ("imported", "out-of-scope") and quoted & gaps:
-            found.append(f"{row.key}: {row.status}, but quotes a gap")
-        elif row.status == "out-of-scope" and not any(
-                kind.startswith("boundary") for r in quoted for kind in classes[r]):
-            found.append(f"{row.key}: out-of-scope, but quotes no boundary")
-        guards = sum(guard_sites[r] for r in quoted)
-        if row.guards != str(guards):
-            found.append(f"{row.key}: {guards} guard sites, the row says {row.guards!r}")
+        found += row_problems(row, classes, guard_sites)
     known = {reason for _, _, reason in given.sites}
     quoted = {quote for row in table.rows for quote in row.quotes} | set(table.untied)
     found += [f"importer reason not listed: {r!r}" for r in sorted(known - quoted)]
