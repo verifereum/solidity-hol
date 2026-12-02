@@ -259,7 +259,7 @@ def validator_tags(text: str) -> Counter[tuple[str, str]]:
     definition; its own definition and the theorems about it name none."""
     tags: Counter[tuple[str, str]] = Counter()
     text = without_comments(text)
-    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End$",
+    for name, body in re.findall(r"^Definition (\w+?)(?:_def)?(?:\[[^]\n]*\])?:\n(.*?)^End[ \t]*$",
                                  text, re.M | re.S):
         if name != "rejected_unless":
             tags.update((name, tag) for tag in re.findall(r'\brejected_unless\b[^"]*"([^"]*)"', body))
@@ -520,7 +520,7 @@ def problems(doc: str, given: Inputs) -> list[str]:
         if (entry.site, entry.kind) in row_kinds:
             found.append(f"sites: more than one {entry.kind} row for {entry.site}")
         row_kinds.add((entry.site, entry.kind))
-        if not entry.count.isdigit() or entry.count == "0":
+        if not re.fullmatch(r"[1-9][0-9]*", entry.count):
             found.append(f"sites: {owner}: {reason!r} counts {entry.count!r} sites")
             continue
         listed[entry.site] += int(entry.count)
@@ -587,7 +587,8 @@ def problems(doc: str, given: Inputs) -> list[str]:
             counts[group(row.key, kinds)][row.status] += 1
     site_counts = Counter()
     for entry in table.sites:
-        if entry.site in given.sites and entry.kind in CLASSES and entry.count.isdigit():
+        if entry.site in given.sites and entry.kind in CLASSES and entry.count.isascii() \
+                and entry.count.isdigit():
             site_counts[entry.kind.split("+")[0]] += int(entry.count)
     lines = {g: ", ".join(f"{n} {status}" for status, n in counts[g].items()) for g in GROUPS}
     lines |= {"importer reasons": str(len(quoted)),
@@ -595,13 +596,19 @@ def problems(doc: str, given: Inputs) -> list[str]:
               "gap sites": str(site_counts["gap"]),
               "gap sites with reachability not shown": str(sum(
                   int(e.count) for e in table.sites
-                  if e.site in given.sites and e.count.isdigit() and UNSHOWN in e.basis)),
+                  if e.site in given.sites and e.count.isascii() and e.count.isdigit()
+                  and UNSHOWN in e.basis)),
               "boundary sites": str(site_counts["boundary"]),
               "guard sites": str(site_counts["guard"])}
     for name, line in lines.items():
-        if table.summary.get(name) != line:
+        if summary_numbers(table.summary.get(name) or "") != summary_numbers(line):
             found.append(f"summary: '- {name}: {line}' expected, found {table.summary.get(name)!r}")
     return found
+
+
+def summary_numbers(line: str) -> list[tuple[int, str]]:
+    """The counts of a summary line, each with the word naming it."""
+    return [(int(n), word) for n, word in re.findall(r"(\d+)\s*([\w-]*)", line)]
 
 
 def doc_inputs() -> Inputs:
@@ -670,6 +677,9 @@ class ImportCoverageTests(unittest.TestCase):
         doc = self.doc.replace(guard, guard.replace("| 2 |", "| 1 |"))
         self.assertIn("sites: normalize_type_id: 'malformed type identifier …' has 3 sites, "
                       "its rows say 2", self.check(doc))
+        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 02 |"))
+        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '02' sites",
+                      self.check(doc))
         doc = self.doc.replace(guard, guard.replace("guard", "gap"))
         self.assertIn("sites: more than one gap row for ('syntax/solidityImportLib.sml', "
                       "'normalize_type_id', 'malformed type identifier …')", self.check(doc))
@@ -879,9 +889,11 @@ class ImportCoverageTests(unittest.TestCase):
                   'Definition rejected_unless_def:\n  rejected_unless c "none" = c\nEnd\n'
                   'Definition c:\n  rejected_unless z "tag c" (* ++ rejected_unless w "gone" *)\nEnd\n'
                   '(* Definition d:\n  rejected_unless y "(* gone *)"\nEnd\n *)\n'
-                  'Definition e:\n  rejected_unless(* why *)v "tag e" ++ f "a\\\n  \\" (*)*)\nEnd\n')
+                  'Definition e:\n  rejected_unless(* why *)v "tag e" ++ f "a\\\n  \\" (*)*)\nEnd (* e *)\n'
+                  'Definition f:\n  rejected_unless u "tag f"\nEnd\n')
         self.assertEqual(validator_tags(source), Counter({("a", "tag a"): 1, ("b", "tag b"): 1,
-                                                          ("c", "tag c"): 1, ("e", "tag e"): 1}))
+                                                          ("c", "tag c"): 1, ("e", "tag e"): 1,
+                                                          ("f", "tag f"): 1}))
 
     def test_repeated_summary_line_fails(self) -> None:
         doc = self.doc.replace("## Summary\n", "## Summary\n\n- importer reasons: 0\n")

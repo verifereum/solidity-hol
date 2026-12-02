@@ -1159,7 +1159,12 @@ contract, or a name the source does not define, is refused. A selected
 abstract contract can also hold what solc compiles only because it
 generates no code for it, a bodyless modifier (`modifier without a body`) or
 a fixed-point getter (`getter type`), which are refused with it
-(`testdata/frontend/abstract_selection.sol`).
+(`testdata/frontend/abstract_selection.sol`); the bodyless modifier's
+placeholder body takes the modifier's id (`duplicate node ids`). Reading a
+contract's deployed bytecode or its Yul likewise refuses a contract the
+artifact has no output for, or an artifact without the IR the Yul reader
+takes (`tools/export_solc_yul.py` asks for it, `tools/export_solc_artifacts.py`
+does not).
 
 ### Single-unit import
 

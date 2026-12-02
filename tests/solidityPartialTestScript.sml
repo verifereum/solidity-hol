@@ -593,7 +593,8 @@ val () =
       handle solidityPrepareLib.PreparationError (_, message) => message
   in
     if List.all (fn r => String.isSubstring r reasons)
-         ["abstract contract has no bytecode", "modifier without a body", "getter type"]
+         ["abstract contract has no bytecode", "modifier without a body", "getter type",
+          "duplicate node ids"]
     then () else raise Fail ("abstract selection: " ^ reasons)
   end;
 

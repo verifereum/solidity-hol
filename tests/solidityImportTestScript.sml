@@ -1713,6 +1713,16 @@ val () =
     then () else raise Fail "single-unit import created another unit's contract"
   end
 
+(* A contract the artifact has no output for has no deployed bytecode. *)
+val () =
+  (ignore (artifact_deployed_bytecode
+     "../testdata/differential/expected/contract_creation.json"
+     "testdata/differential/contract_creation.sol" "Missing");
+   raise Fail "missing contract: deployed bytecode read")
+  handle ImportError msg =>
+    if String.isSubstring "no deployed bytecode for Missing" msg then ()
+    else raise Fail msg
+
 (* The unit's contracts: the one named, or else those no concrete contract of
  * the source inherits and whose code no other concrete contract embeds. *)
 val () =

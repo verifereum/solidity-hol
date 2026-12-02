@@ -53,6 +53,13 @@ End
  *)
 val () = cv_auto_trans shadowed_builtins_ir_def;
 
+(* A contract the artifact has no output for has no Yul. *)
+val () =
+  (ignore (yulImportLib.import_runtime_artifact fixture source "Missing" yulImportLib.Ir);
+   raise Fail "missing contract imported")
+  handle yulImportLib.ImportError msg =>
+    if String.isSubstring "no irAst for Missing" msg then () else raise Fail msg
+
 (* What the importer refuses *)
 
 fun obj fields = JSON.OBJECT fields
