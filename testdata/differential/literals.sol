@@ -46,4 +46,11 @@ contract Literals {
 
     address public constant DAI = 0x6B175474E89094C44Da98b954EedeAC495271d0F;
     uint256 public constant YEAR = 365 days;
+
+    function addressSeparators() public pure returns (address, address, address, address) {
+        return (0x0000_000000000000000000000000000000000001,
+                0x0000000000000000000000000000000000000001,
+                0x6B1_75474E89094C44Da98b954EedeAC495271d0_F,
+                0x6B175474E89094C44Da98b954EedeAC495271d0F);
+    }
 }
