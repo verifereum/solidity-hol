@@ -500,11 +500,15 @@ def problems(doc: str, given: Inputs) -> list[str]:
     found += [f"quoted reason not in the importer sources: {q!r}"
               for q in sorted(quoted - known)]
 
-    # A line any non-guard site could build is no evidence against a guard.
+    # A line is built by the messages that match it with the most fixed text, so
+    # "expected …" does not shadow "expected a constant"; a line any non-guard
+    # site of those could build is no evidence against a guard.
     matchers = {reason: matcher(reason) for reason in known}
     for line in report_lines(given.report):
         built_by = {(lang, r) for lang in line_languages(line) for r, m in matchers.items()
                     if (lang, r) in classes and m.search(line)}
+        fixed = {key: len(key[1].replace("…", "")) for key in built_by}
+        built_by = {key for key in built_by if fixed[key] == max(fixed.values())}
         if built_by and all(classes[key] <= {"guard", "boundary+guard"} for key in built_by):
             found.append(f"a guard fires on compiled semanticTests: {line!r}")
 
@@ -675,10 +679,12 @@ class ImportCoverageTests(unittest.TestCase):
                               "compiler or importer citation", self.check(doc))
 
     def test_a_guard_firing_on_compiled_tests_fails(self) -> None:
-        # The last is a Yul guard's message, which Solidity gap sites raise too.
+        # The third is a Yul guard's message, which Solidity gap sites raise too;
+        # the last a guard's, which the gap "expected …" matches as well.
         for line in ["FunctionCall 7: a conversion takes one argument",
                      "BinaryOperation 3: unsupported binary operator >>>",
-                     "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier"]:
+                     "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier",
+                     "Identifier 4: expected a constant"]:
             with self.subTest(line=line):
                 report = dict(self.inputs.report, tests=[{"unsupported": [line]}])
                 self.assertIn(f"a guard fires on compiled semanticTests: {line!r}",

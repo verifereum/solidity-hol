@@ -71,9 +71,9 @@ and update the rows the test reports.
 - attribute values: 101 imported, 4 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
-- gap sites: 87
+- gap sites: 89
 - boundary sites: 8
-- guard sites: 117
+- guard sites: 115
 
 ## Solidity node kinds
 
@@ -97,8 +97,8 @@ and update the rows the test reports.
 | `EventDefinition` | partial | `unsupported external declaration`, `event parameter` | 0 | |
 | `ExpressionStatement` | imported | | 0 | |
 | `ForStatement` | imported | | 0 | |
-| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 35 | |
-| `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options` | 3 | read as a callee, or as the function value whose `.address` or `.selector` is read |
+| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 33 | |
+| `FunctionCallOptions` | partial | `unsupported call options`, `duplicate call options` | 1 | read as a callee, or as the function value whose `.address` or `.selector` is read |
 | `FunctionDefinition` | partial | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …` | 8 | |
 | `FunctionTypeName` | imported | `unsupported function type visibility` | 1 | |
 | `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch` | 1 | |
@@ -111,7 +111,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | 10 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
+| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options` | 8 | `… of a non-address` is `balance` or `codehash`; the last two fire on the callee of an external call |
 | `ModifierDefinition` | partial | `modifier without a body`, `modifier has no declaring contract`, `modifier scope` | 1 | |
 | `ModifierInvocation` | partial | `unsupported modifier invocation kind …`, `base constructor parameters` | 1 | |
 | `NewExpression` | partial | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …` | 6 | read as a callee or discarded without a call |
@@ -209,7 +209,7 @@ and update the rows the test reports.
 | `FunctionCall.kind` `structConstructorCall` | imported | | 0 | |
 | `FunctionCall.kind` `typeConversion` | imported | | 0 | |
 | `FunctionCallOptions.names` `gas` | imported | | 0 | |
-| `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | 2 | read on contract creation, the only call solc admits it on |
+| `FunctionCallOptions.names` `salt` | partial | `unsupported call options` | 0 | read on contract creation, the only call solc admits it on; an uncalled `new C{salt: …}` is refused |
 | `FunctionCallOptions.names` `value` | imported | | 0 | |
 | `FunctionDefinition.kind` `constructor` | imported | `library function kind` | 1 | in a library |
 | `FunctionDefinition.kind` `fallback` | imported | `library function kind` | 1 | in a library |
@@ -330,7 +330,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `builtin_functions` | `ripemd160 takes one argument` | 1 | guard | `ripemd160 takes one argument` |
 | `builtin_functions` | `sha256 takes one argument` | 1 | guard | `sha256 takes one argument` |
 | `call_options` | `duplicate call options` | 1 | guard | `duplicate call options` |
-| `call_options` | `unsupported call options` | 2 | guard | `call options` |
+| `call_options` | `unsupported call options` | 2 | gap | solc compiles an uncalled `new C{salt: …}` as an expression, which `expr` reads with no creation |
 | `check_using` | `using directive has no library or nonempty function list` | 1 | guard | `using directive has no library or nonempty function list` |
 | `constant_declaration` | `expected a constant` | 1 | guard | `expected a constant` |
 | `constant_declaration` | `only public state variables can override functions` | 1 | guard | `only public state variables can override functions` |
@@ -531,7 +531,6 @@ guards only when no other site can build it.
 - `invalid hex string …`
 - `unsupported assignment operator …`
 - `unsupported binary operator …`
-- `unsupported call options`
 - `unsupported expression …`
 - `unsupported statement …`
 
@@ -554,7 +553,6 @@ Older entries are named by the reason they cover.
 | `blobhash takes one argument` | The global declaration for `blobhash` takes one argument ([Osaka globals][global-extra]). The [call checker][call-arity] requires the declared arity. |
 | `blockhash takes one argument` | The global declaration for `blockhash` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `built-in failure overloads` | `require` takes a condition and an optional string or error, `assert` a condition, and `revert` nothing or a string ([global declarations][global]); the [call checker][call-arity] requires a declared overload. `require` with an error is read before this check. |
-| `call options` | The [call-option checker][call-option] admits only `gas`, `value` and `salt`, and `salt` only on contract creation. |
 | `constants are not supported` | The [declaration checker][var-mutability] permits constants only at source-unit or state scope. The [Solidity reader](../syntax/solidityImportLib.sml) handles those in the constant table before calling `declaration` for mutable state and local declarations. |
 | `contract creation (new C) is not supported` | The [type checker][array-new] requires a user-defined new type to name a contract. In the [Solidity reader](../syntax/solidityImportLib.sml), `expr` routes every such new callee to `creation_call` before the array allocation branch can see it. |
 | `contract scope` | The [exporter][contract-export] writes the declaration's source unit scope. In the [Solidity reader](../syntax/solidityImportLib.sml), `import_unit` imports the contract only from that source unit's own nodes. |
