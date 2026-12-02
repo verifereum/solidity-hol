@@ -127,6 +127,18 @@
           "0x0000000000000000000000000000000000000000000000000000000000000020"
         ]
       }
+    },
+    {
+      "name": "empty_dynamic_tail_preserves_padding_write",
+      "function": "encodeBeforeEmptyTail",
+      "args": [
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "expect": {
+        "return": []
+      },
+      "memory_size": 320,
+      "memory_image": true
     }
   ]
 }

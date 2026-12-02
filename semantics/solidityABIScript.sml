@@ -120,12 +120,19 @@ Definition padded_bytes_spill_def:
     | LiteralBytes => 0
 End
 
-(* The last dynamic part's spill, NONE when no part is dynamic. *)
+(* A fixed array of length zero can have an offset in the ABI head
+ * without writing at the tail position. *)
+Definition writes_abi_tail_def:
+  writes_abi_tail t ⇔
+    is_dynamic t ∧ (case t of Array (SOME 0) _ => F | _ => T)
+End
+
+(* The spill from the last part to write a tail, if there is one. *)
 Definition later_spill_def:
   later_spill t n rest =
     case rest of
       SOME m => SOME m
-    | NONE => if is_dynamic t then SOME n else NONE
+    | NONE => if writes_abi_tail t then SOME n else NONE
 End
 
 Definition abi_spill_def:
@@ -550,13 +557,12 @@ Definition encoded_abi_tuple_def:
     heads ++ tails
 End
 
-(* The bytes an encoding's last dynamic part writes past its end, given each
- * part's ABI type and those bytes: none when no part is dynamic. *)
+(* The bytes written past the end by the last part to write a tail. *)
 Definition last_spill_def:
   (last_spill ([] : (abi_type # byte list) list) = []) ∧
   (last_spill ((t, sp) :: ps) =
-    if EXISTS (λ(t, sp). is_dynamic t) ps then last_spill ps
-    else if is_dynamic t then sp else [])
+    if EXISTS (λ(t, sp). writes_abi_tail t) ps then last_spill ps
+    else if writes_abi_tail t then sp else [])
 End
 
 (* A storage value encoded in place, as the pinned encoder does: its ABI
@@ -1827,6 +1833,7 @@ Proof
 QED
 val () = cv_auto_trans encoding_source_def;
 val () = cv_auto_trans padded_bytes_spill_def;
+val () = cv_auto_trans writes_abi_tail_def;
 val () = cv_auto_trans later_spill_def;
 val abi_spill_pre_def = cv_auto_trans_pre_rec "abi_spill_pre parts_spill_pre" abi_spill_def (
   WF_REL_TAC ‘measure (λx. case x of

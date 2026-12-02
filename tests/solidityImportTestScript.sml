@@ -162,6 +162,10 @@ Theorem array_identifier_locations:
     SOME (SrcTupleType [ArrayT (EnumT (AstId 37)) NONE; UintT 256]) ∧
   decode_type_identifier "t_array$_t_enum_37_$dyn_memory_ptr" =
     SOME (SrcType (LocatedT MemoryLoc (ArrayT (EnumT (AstId 37)) NONE))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_memory_ptr" =
+    SOME (SrcType (LocatedT MemoryLoc (ArrayT (UintT 256) (SOME 0)))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_calldata_ptr" = NONE ∧
+  decode_type_identifier "t_array$_t_uint256_$0_storage" = NONE ∧
   decode_type_identifier "t_array$_t_bytes_storage_$dyn_memory_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_string_storage_$dyn_calldata_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_struct$_S_$1_storage_$dyn_memory_ptr" = NONE ∧

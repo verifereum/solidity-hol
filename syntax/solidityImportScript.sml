@@ -540,7 +540,9 @@ Definition array_dimensions_def:
       if digits = "dyn" then SOME NONE
       else OPTION_MAP SOME (fromDecString digits) in
     case length of
-      SOME length => array_dimensions loc (ArrayT ty length) ls
+      SOME length =>
+        if length = SOME 0 ∧ loc ≠ MemoryLoc then NONE
+        else array_dimensions loc (ArrayT ty length) ls
     | NONE => NONE)
 End
 

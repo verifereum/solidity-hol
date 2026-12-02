@@ -199,12 +199,11 @@ Definition abi_scalar_type_def:
   (abi_scalar_type ty ⇔ is_stored_scalar_type ty)
 End
 
-(* An element of a packed array: a scalar, or a fixed-length array of
- * packed elements, which is laid out in place. Structs and dynamic arrays
- * have no packed encoding. *)
+(* A packed array element is a scalar or a positive-length fixed array
+ * of packed elements laid out in place. *)
 Definition packed_element_type_def:
   (packed_element_type (ArrayT item (SOME k)) ⇔
-    valid_array_length (SOME k) ∧ packed_element_type item) ∧
+    0 < k ∧ valid_array_length (SOME k) ∧ packed_element_type item) ∧
   (packed_element_type ty ⇔ abi_scalar_type ty)
 End
 

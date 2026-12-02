@@ -31,4 +31,8 @@ contract AbiZeroLengthArrays {
     function encodeDynamicElementArray(bytes calldata data) external pure returns (bytes memory) {
         return abi.encode(abi.decode(data, (bytes[0])));
     }
+
+    function encodeBeforeEmptyTail(bytes calldata data) external pure {
+        abi.encode(data, abi.decode(data, (bytes[0])));
+    }
 }
