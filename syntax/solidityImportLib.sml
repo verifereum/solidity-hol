@@ -857,14 +857,15 @@ fun denotes_no_value v =
  * parentheses. Around a value receiver they stay: solc picks some lowerings
  * by the receiver's syntax ((a.code).length allocates the code, a.code.length
  * does not). A parenthesized function name as a callee changes lowering (a
- * value call), so the callee of a call is left as written. The units are
+ * value call), so the callee of a call is left as written. .selector is
+ * lowered by its operand's type, which parentheses keep. The units are
  * read without the parentheses that change nothing. *)
-fun without_receiver_parentheses (JSON.OBJECT fields) =
+fun without_receiver_parentheses (v as JSON.OBJECT fields) =
       let
         fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
                                     | _ => false) fields
         fun strip x = within x (fn x =>
-          if is "FunctionCallOptions" then unparenthesized x
+          if is "FunctionCallOptions" orelse is_selector v then unparenthesized x
           else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
           then unparenthesized x
           else x)
