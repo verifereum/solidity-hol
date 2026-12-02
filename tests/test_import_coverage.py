@@ -45,6 +45,7 @@ SUMMARY = "## Summary"
 SITES = "## Refusal sites"
 INVARIANTS = "## Producer invariants"
 SHARED = "## Shared reasons"
+UNSHOWN = "reachability on solc output not shown"  # the basis of a gap no form is known for
 
 
 KEYWORDS = {"abstype", "and", "andalso", "as", "case", "datatype", "do", "else", "end",
@@ -405,7 +406,7 @@ def site_problems(entry: SiteRow, given: Inputs, table: Table, anchors: set[str]
             found.append(f"sites: {owner}: {reason!r} cites no frontend-boundary.md section")
         fragment = max(reason.split("…"), key=len).strip()
         witnesses = [path for path in cited if path.startswith("tests/")
-                     and (ROOT / path).is_file()
+                     and path.endswith("Script.sml") and (ROOT / path).is_file()
                      and fragment in (ROOT / path).read_text(encoding="utf-8")]
         if not witnesses:
             found.append(f"sites: {owner}: {reason!r} names no test that checks it")
@@ -443,8 +444,10 @@ def problems(doc: str, given: Inputs) -> list[str]:
                      f"is {pin}: run tools/solc_ast_kinds.py --solc <solidity checkout>")
     if given.report["solidity_pin"] != pin:
         found.append(f"{REPORT.name} is for solc {given.report['solidity_pin']}, SOLIDITY_PIN is {pin}")
-    if not given.report["tests"]:
-        found.append(f"{REPORT.name} has no compiled tests to check the guards on")
+    compiled = sum(n for status, n in given.report["counts"].items()
+                   if status not in ("skipped", "compile-failure"))
+    if given.report["suite"] != "semanticTests" or not compiled or not given.report["tests"]:
+        found.append(f"{REPORT.name} has no compiled semanticTests to check the guards on")
     doc = re.sub(r"<!--.*?(?:-->|\Z)|^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\Z)",
                  "", doc, flags=re.M | re.S)
     table = parse(doc)
@@ -525,6 +528,9 @@ def problems(doc: str, given: Inputs) -> list[str]:
     lines |= {"importer reasons": str(len(quoted)),
               "refusal sites": str(sum(given.sites.values())),
               "gap sites": str(site_counts["gap"]),
+              "gap sites not shown unreachable": str(sum(
+                  given.sites[e.site] for e in table.sites
+                  if e.site in given.sites and e.kind == "gap" and e.basis == UNSHOWN)),
               "boundary sites": str(site_counts["boundary"]),
               "guard sites": str(site_counts["guard"])}
     for name, line in lines.items():
@@ -659,6 +665,11 @@ class ImportCoverageTests(unittest.TestCase):
                       "frontend-boundary.md section", problems)
         self.assertIn("sites: import_unit: 'abstract contract has no bytecode' names no test "
                       "that checks it", problems)
+        # This file quotes the message too, but checks no refusal.
+        doc = self.doc.replace(line, line.replace("tests/solidityImportTestScript.sml",
+                                                  "tests/test_import_coverage.py"))
+        self.assertIn("sites: import_unit: 'abstract contract has no bytecode' names no test "
+                      "that checks it", self.check(doc))
 
     def test_invariant_needs_a_citation_at_the_current_pin(self) -> None:
         doc = self.doc.replace("/blob/" + self.inputs.pin + "/", "/blob/" + "0" * 40 + "/")
@@ -695,9 +706,12 @@ class ImportCoverageTests(unittest.TestCase):
                       tests=[{"blockers": ["InlineAssembly 3: x names two declarations"]}])
         self.assertEqual(self.check(report=report), [])
 
-    def test_an_empty_report_fails(self) -> None:
-        self.assertIn(f"{REPORT.name} has no compiled tests to check the guards on",
-                      self.check(report=dict(self.inputs.report, tests=[])))
+    def test_a_report_with_no_compiled_tests_fails(self) -> None:
+        skipped = dict.fromkeys(self.inputs.report["counts"], 0) | {"skipped": 3}
+        for change in [{"tests": []}, {"counts": skipped}, {"suite": "syntaxTests"}]:
+            with self.subTest(change=change):
+                self.assertIn(f"{REPORT.name} has no compiled semanticTests to check the guards on",
+                              self.check(report=self.inputs.report | change))
 
     def test_shared_reasons_are_listed(self) -> None:
         doc = self.doc.replace("- `unsupported binary operator …`\n", "")

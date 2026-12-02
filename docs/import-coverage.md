@@ -10,8 +10,9 @@ Every place in those sources that builds a refusal, a site, is
 [classified](#refusal-sites) by the top-level declaration holding it (its
 owner) and its message:
 
-- a **gap** is a form solc compiles that the importer still refuses, or a site
-  not shown unreachable on solc's output;
+- a **gap** is a form solc compiles that the importer still refuses, named in
+  its basis, or a site not shown unreachable on solc's output, whose basis is
+  "reachability on solc output not shown";
 - a **boundary** is a refusal the importer makes on purpose, for a form
   outside the semantics' scope or an artifact it does not take; it cites its
   [frontend boundary](frontend-boundary.md) section and a test that checks it;
@@ -71,9 +72,10 @@ and update the rows the test reports.
 - attribute values: 101 imported, 4 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
-- gap sites: 89
+- gap sites: 87
+- gap sites not shown unreachable: 78
 - boundary sites: 8
-- guard sites: 115
+- guard sites: 117
 
 ## Solidity node kinds
 
@@ -427,7 +429,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `modifier` | `modifier without a body` | 1 | gap | reachability on solc output not shown |
 | `normalize_type_id` | `malformed type identifier …` | 3 | gap | reachability on solc output not shown |
 | `operator_call` | `an overloaded operator must name a pure free function` | 1 | guard | `an overloaded operator must name a pure free function` |
-| `read_artifact` | `unsupported artifact format …` | 1 | gap | reachability on solc output not shown |
+| `read_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `selector_bytes` | `selectors of computed values are not supported` | 1 | gap | `(g).selector`, whose parentheses solc keeps as a one-component tuple |
 | `selector_bytes` | `selectors of function values are not supported` | 2 | gap | reachability on solc output not shown |
 | `selector_bytes` | `unsupported selector` | 3 | gap | reachability on solc output not shown |
@@ -483,7 +485,7 @@ Each row covers the sites of one message in one owner, with their number.
 | `import_literal` | `invalid boolean literal …` | 1 | guard | `invalid boolean literal …` |
 | `import_literal` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
 | `import_runtime` | `the runtime object's code block is empty` | 1 | gap | reachability on solc output not shown |
-| `import_runtime_artifact` | `unsupported artifact format …` | 1 | gap | reachability on solc output not shown |
+| `import_runtime_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `import_statement` | `unsupported statement …` | 1 | gap | the checked-in semanticTests report still has it on a nested Yul function definition in inline assembly (`inline_assembly_embedded_function_call.sol`); the report predates the hoisting of nested functions, and the site becomes a guard once it is regenerated |
 | `import_switch` | `more than one default case` | 1 | guard | `more than one default case` |
 | `runtime_ast` | `no … for …: …` | 1 | gap | reachability on solc output not shown |
@@ -525,8 +527,10 @@ Each row covers the sites of one message in one owner, with their number.
 ## Shared reasons
 
 These messages have guard sites and sites of another class, so a message
-alone does not tell which fired. A semanticTests line counts against the
-guards only when no other site can build it.
+alone does not tell which fired. A semanticTests line is built by the
+messages that match it with the most fixed text; it counts against the guards
+when all their sites are guards or boundary+guard, so a boundary+guard
+message firing on compiled tests is a gap.
 
 - `invalid hex string …`
 - `unsupported assignment operator …`
@@ -590,6 +594,7 @@ Older entries are named by the reason they cover.
 | `malformed src` | Both the [Solidity exporter][src] and [Yul converter][yul-src] format this field as three colon-separated decimal integers, including `-1` for unavailable fields. This reason is for a malformed field, while negative integers are checked separately. |
 | `malformed storage slot` | The [storage layout exporter][layout-slot] serializes the u256 slot with `.str()`, which `storage_entry` in the [Solidity reader](../syntax/solidityImportLib.sml) reads as a decimal integer. |
 | `malformed struct layout size` | The [storage layout exporter][layout] serializes the byte count as a decimal u256 string. |
+| `artifact format` | The artifact exporter writes `format` as `solidity-hol-solc-artifact-v1` ([exporter](../tools/export_solc_artifacts.py#L227-L228)). |
 | `message parts` | `creation bytecode` and `runtime bytecode` name the code in `contract_code`'s messages and are no message of their own ([Solidity reader](../syntax/solidityImportLib.sml)). |
 | `modifier has no declaring contract` | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) gets its modifier definitions from bases or reached library members, both taken from the same declared contracts the scope lookup searches. The [exporter][contract-export] includes each contract's direct nodes. |
 | `more than one default case` | The [Yul parser][yul-default] rejects a second default. The [converter][yul-switch] copies existing cases and their empty values. [Switch simplification][yul-switch-optim] removes cases and checks for an existing default before it transforms the case list. |
