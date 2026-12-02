@@ -1158,6 +1158,14 @@ link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
 A unit is imported for a contract with bytecode: selecting an abstract
 contract, or a name the source does not define, is refused.
 
+### Single-unit import
+
+`import_source_unit` takes one source unit's compiler outputs, so it has
+the code of that unit's contracts only: `new C` or `type(C).creationCode`
+for a contract another unit defines is refused (`no creation bytecode`).
+An artifact import (`import_contract_artifact_unit_blockers`), which
+preparation uses, takes every unit's outputs.
+
 ## Partial admission
 
 A contract is admitted per function. When a function's body or the body of

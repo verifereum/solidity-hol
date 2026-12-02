@@ -1696,6 +1696,23 @@ val () =
              else raise Fail "hex creation bytecode with omitted links rejected"
   in () end
 
+(* A unit imported alone has only its own contracts' code, so creating a
+ * contract another unit defines is refused. *)
+val () =
+  let
+    val fixture = "../testdata/differential/expected/contract_creation.json"
+    val source = "testdata/differential/contract_creation.sol"
+    val units = case artifact_part fixture ["sources"] of
+                  JSON.OBJECT kvs => map (fn (_, s) => JSONUtil.get (s, [JSONUtil.SEL "ast"])) kvs
+                | _ => raise Fail "sources: not an object"
+    val (unit, blockers) = import_source_unit_blockers units
+      (artifact_part fixture ["sources", source, "ast"])
+      (artifact_part fixture ["contracts", source])
+  in
+    if List.exists (String.isSubstring "no creation bytecode") (blockers @ function_reasons unit)
+    then () else raise Fail "single-unit import created another unit's contract"
+  end
+
 (* The unit's contracts: the one named, or else those no concrete contract of
  * the source inherits and whose code no other concrete contract embeds. *)
 val () =

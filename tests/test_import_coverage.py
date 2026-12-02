@@ -810,9 +810,9 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertIn(f"{REPORT.name}: 't.sol' has no list 'unsupported'", self.check(report=report))
 
     def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
-        doc = self.doc.replace(", `duplicate function name …`", "")
-        self.assertIn("Yul gap reason 'duplicate function name …' is quoted on no Yul row",
-                      self.check(doc))
+        reason = "call to …, which is neither a builtin nor a function in scope"
+        doc = self.doc.replace(f", `{reason}`", "")
+        self.assertIn(f"Yul gap reason {reason!r} is quoted on no Yul row", self.check(doc))
 
     def test_shared_reasons_are_listed(self) -> None:
         doc = self.doc.replace("- `unsupported binary operator …`\n", "")
