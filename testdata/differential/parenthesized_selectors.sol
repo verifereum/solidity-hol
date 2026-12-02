@@ -64,9 +64,12 @@ contract ParenthesizedSelectors is Base {
                 (super.g).selector == super.g.selector && (this.g).selector == this.g.selector);
     }
 
-    function members() external view returns (bytes4, bytes4, bytes32, bytes4, bytes4, bytes4) {
+    function members() external view returns (bytes4, bytes4, bytes32, bytes4, bytes4, bytes4, bool) {
         return ((this.v).selector, ((this).v).selector, (Logged).selector, (Failed).selector,
-                (Pure.f).selector, (Target.h).selector);
+                (Pure.f).selector, (Target.h).selector,
+                (this.v).selector == this.v.selector && (Logged).selector == Logged.selector &&
+                (Failed).selector == Failed.selector && (Pure.f).selector == Pure.f.selector &&
+                (Target.h).selector == Target.h.selector);
     }
 
     function namedMember(uint256 x) external pure returns (uint256) {
@@ -85,11 +88,17 @@ contract ParenthesizedSelectors is Base {
         return (targets[i].h).selector;
     }
 
-    function functionValues(bool c) external returns (bytes4 a, bytes4 b, bytes4 d, uint256 t) {
+    function panickingBareReceiver(uint256 i) external view returns (bytes4) {
+        return targets[i].h.selector;
+    }
+
+    function functionValues(bool c) external returns (bytes4 a, bytes4 b, bytes4 d, uint256 t, bool same) {
         function(uint256) external returns (uint256) fv = this.k;
         a = (fv).selector;
         b = ((c ? this.k : this.m)).selector;
         d = (self(4).m{gas: bump(5)}).selector;
+        same = a == fv.selector && b == (c ? this.k : this.m).selector &&
+               d == self(6).m{gas: bump(7)}.selector;
         t = trace;
     }
 }
