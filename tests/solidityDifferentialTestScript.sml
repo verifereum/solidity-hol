@@ -431,10 +431,18 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Definition library_slot_observation_def:
+  library_slot_observation bs accounts =
+    (bs, storage_values (lookup_account peer_address accounts).storage [7],
+         storage_values (lookup_account contract_address accounts).storage [7])
+End
+
+val () = cv_auto_trans library_slot_observation_def;
+
 Definition delegated_library_slot_observations_def:
   delegated_library_slot_observations =
-    let accounts = case_accounts corpus_library_target_code [(7,13)] 0x2000w
-                                 [] [(7,1)] [] in
+    let accounts = case_accounts corpus_library_target_code_deployed
+                                 [(7,13)] 0x2000w [] [(7,1)] [] in
     let data = [0xB3w; 0x9Fw; 0x04w; 0x39w] ++
                num_to_bytes 32 7 ++ num_to_bytes 32 42 in
     let fr = differential_frame 0x2000w 0 data with self_address := peer_address in
@@ -443,12 +451,12 @@ Definition delegated_library_slot_observations_def:
     let evm = run_delegate_call peer_address fr.sender_address fr.call_value
                 fr.code_address data F 10000000 accounts accounts
                 empty_transient_storage fr.tx_params in
-    let observe = λbs accts.
-      (bs, storage_values (lookup_account peer_address accts).storage [7],
-           storage_values (lookup_account contract_address accts).storage [7]) in
-    ((case source of ContractReturned bs w => SOME (observe bs w.accounts) | _ => NONE),
+    ((case source of
+        ContractReturned bs w => SOME (library_slot_observation bs w.accounts)
+      | _ => NONE),
      (case evm of
-        SOME r => if r.call_success then SOME (observe r.call_return r.call_accounts)
+        SOME r => if r.call_success
+                  then SOME (library_slot_observation r.call_return r.call_accounts)
                   else NONE
       | NONE => NONE))
 End

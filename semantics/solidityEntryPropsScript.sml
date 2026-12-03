@@ -436,7 +436,8 @@ Proof
   ‘EVERY (is_elementary_type o FST) args’ by
     (qpat_x_assum ‘EVERY _ args’ mp_tac >>
      simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
-  ‘∀args. EVERY (is_elementary_type o FST) args ⇒
+  ‘∀args : (sol_type # abi_value # scalar) list.
+      EVERY (is_elementary_type o FST) args ⇒
       MAP external_abi_type (MAP FST args) = MAP FST args ∧
       entry_return_values st.frame.self_address (MAP FST args)
         (MAP (λ(ty,a,s). ScalarValue s) args) =
@@ -444,6 +445,7 @@ Proof
     (Induct >> simp[entry_return_values_def] >>
      gen_tac >> PairCases_on ‘h’ >> Cases_on ‘h0’ >>
      simp[external_abi_type_def, entry_return_values_def, is_elementary_type_def]) >>
+  first_x_assum drule >> strip_tac >>
   simp[entry_output_types_def, encoded_runtime_values_def, runtime_abi_values_elementary,
        encoder_state_def, guard_result_def, encoded_abi_tuple_def, encoded_elementary_parts,
        memory_write_empty]

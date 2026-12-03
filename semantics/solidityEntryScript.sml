@@ -452,7 +452,15 @@ val () = cv_auto_trans fallback_arguments_def;
 val () = cv_auto_trans entry_context_ok_def;
 val () = cv_auto_trans dispatch_def;
 val () = cv_auto_trans fallback_output_def;
-val () = cv_auto_trans entry_return_values_def;
+val entry_return_values_pre_def =
+  cv_auto_trans_pre "entry_return_values_pre" entry_return_values_def;
+
+Theorem entry_return_values_pre[cv_pre,local]:
+  ∀self tys vs. entry_return_values_pre self tys vs
+Proof
+  ho_match_mp_tac entry_return_values_ind >> rpt strip_tac >>
+  simp[Once entry_return_values_pre_def] >> rw[] >> gvs[]
+QED
 val () = cv_auto_trans entry_output_def;
 val () = cv_auto_trans settle_source_world_def;
 val memory_immutables_pre_def =
