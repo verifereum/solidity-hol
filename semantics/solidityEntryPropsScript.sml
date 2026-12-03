@@ -6,10 +6,11 @@ Ancestors
 Libs
   wordsLib
 
-Theorem dispatch_selector_hit:
+Theorem dispatch_accepted_selector:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
+  entry_context_ok e fr ∧
   lookup_procedure env e.external_procedure = SOME p ∧
   decode_arguments env (MAP SND p.parameters) (DROP 4 fr.call_data) 4 128 =
     INL args ⇒
@@ -71,10 +72,11 @@ Proof
   strip_tac >> simp[entry_output_def]
 QED
 
-Theorem call_contract_selector_hit:
+Theorem call_contract_accepted_selector:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
+  entry_context_ok e fr ∧
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
   decode_arguments (core_program_environment prog) (MAP SND p.parameters)
     (DROP 4 fr.call_data) 4 128 = INL args ⇒
@@ -82,7 +84,7 @@ Theorem call_contract_selector_hit:
   run_entry fuel (core_program_environment prog) p args fr w (SOME imm) 0 NONE CallEntry
 Proof
   strip_tac >> irule call_contract_dispatch_call >>
-  metis_tac[dispatch_selector_hit]
+  metis_tac[dispatch_accepted_selector]
 QED
 
 Theorem call_entry_frame_return:
@@ -167,10 +169,11 @@ Proof
   Cases_on ‘fr.call_data’ >> gvs[unconsumed_gas_result_def]
 QED
 
-Theorem call_contract_decode_panic:
+Theorem call_contract_accepted_selector_decode_panic:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
+  entry_context_ok e fr ∧
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
   decode_arguments (core_program_environment prog) (MAP SND p.parameters)
     (DROP 4 fr.call_data) 4 128 = INR (PanicCompletion n) ⇒

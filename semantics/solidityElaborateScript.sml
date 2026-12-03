@@ -4140,7 +4140,7 @@ Definition elab_function_def:
         (ensure ((f.fn_selector = NONE ∧
                   (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
                  EVERY (λ(_, ty). case ty of
-                                    LocatedT StorageLoc _ => T
+                                    LocatedT StorageLoc _ => library ∨ ¬c.contract_is_library
                                   | _ => abi_binding_ok c.contract_enums c.contract_structs ty)
                    (ps ++ rs))
            (f.fn_info.node_id, "unsupported ABI parameter or return type")
@@ -4333,13 +4333,15 @@ End
 (* The dispatch table: the functions with a selector, which the compiler
  * gives exactly the external and public ones. *)
 Definition external_functions_def:
-  (external_functions [] = []) ∧
-  (external_functions ((f : src_function) :: fs) =
+  (external_functions library [] = []) ∧
+  (external_functions library ((f : src_function) :: fs) =
     case f.fn_selector of
       SOME selector =>
         <| selector := selector; external_procedure := AstId f.fn_info.node_id;
-           payable := (f.fn_mutability = PayableMut) |> :: external_functions fs
-    | NONE => external_functions fs)
+           payable := (library ∨ f.fn_mutability = PayableMut);
+           delegate_only := (library ∧ f.fn_mutability ≠ PureMut ∧
+                             f.fn_mutability ≠ ViewMut) |> :: external_functions library fs
+    | NONE => external_functions library fs)
 End
 
 (* The receive or fallback function, and whether it is payable. *)
@@ -4643,11 +4645,12 @@ Definition elaborate_contract_def:
                      p :: _ => p.procedure_id
                    | [] => creation_id);
                 external_functions :=
-                  external_functions fs ++
+                  external_functions c.contract_is_library fs ++
                   MAP (λ(x, selector).
                          <| selector := selector;
                             external_procedure := AstId x;
-                            payable := F |>) c.contract_getters;
+                            payable := c.contract_is_library;
+                            delegate_only := F |>) c.contract_getters;
                 receive_procedure := OPTION_MAP FST
                   (special_function ReceiveKind fs);
                 fallback_procedure :=

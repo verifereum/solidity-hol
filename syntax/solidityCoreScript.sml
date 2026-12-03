@@ -329,13 +329,12 @@ Datatype:
   | StructDeclaration ((ast_id # sol_type) list)
 End
 
-(* A function calldata reaches by its 4-byte selector: its procedure and
- * whether it accepts value. *)
 Datatype:
   core_external_function = <|
     selector : byte list;
     external_procedure : ast_id;
-    payable : bool
+    payable : bool;
+    delegate_only : bool
   |>
 End
 
