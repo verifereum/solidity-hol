@@ -7,6 +7,7 @@ Ancestors solidityDifferential solidityDirtyBitsBytecodeTest
   solidityStorageEnumArraysTest solidityAssemblyLibraryFormsTest
   solidityReadFailureGuardTest
   solidityDifferentialCorpus_inline_assembly
+  solidityDifferentialCorpus_assembly_fixed_point
   solidityDifferentialCorpus_storage
   solidityDifferentialCorpus_storage_arrays
   solidityDifferentialCorpus_enums
@@ -19,6 +20,7 @@ Libs solidityBytecodeLib cv_transLib wordsLib
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../testdata/differential/fail_closed/inline_assembly.json",
+  "../testdata/differential/fail_closed/assembly_fixed_point.json",
   "../testdata/differential/fail_closed/storage.json",
   "../testdata/differential/fail_closed/storage_arrays.json",
   "../testdata/differential/fail_closed/enums.json",
@@ -61,6 +63,15 @@ Theorem reject_inline_assembly_dirty_bool_true:
   source_execution bytecode_rejected_inline_assembly_code
     corpus_inline_assembly_unit corpus_inline_assembly_program 1000
     ^(rejected_case "inline_assembly" "dirty_bool_true") =
+  (Diagnostic InvalidCompletion, NONE, [])
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem reject_inline_assembly_dirty_fixed_point_local_word:
+  source_execution bytecode_rejected_assembly_fixed_point_code
+    corpus_assembly_fixed_point_unit corpus_assembly_fixed_point_program 1000
+    ^(rejected_case "assembly_fixed_point" "dirty_fixed_point_local_word") =
   (Diagnostic InvalidCompletion, NONE, [])
 Proof
   CONV_TAC cv_eval

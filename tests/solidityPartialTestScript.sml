@@ -17,6 +17,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
+  "../testdata/frontend/expected/assembly_library_reference.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
   "../testdata/frontend/expected/fixed_point_shifts.json",
   "../testdata/frontend/expected/abstract_selection.json",
@@ -584,6 +585,21 @@ val () =
   else raise Fail ("unexpected fixed_point_shifts outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_shifts_outcomes));
+
+val () =
+  let
+    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/assembly_library_reference.json",
+       source = "testdata/frontend/assembly_library_reference.sol"}
+    val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared)
+  in
+    if List.exists (fn (name, SOME reason) => name = "libraryWord" andalso
+                        String.isSubstring "bare library reference in inline assembly" reason
+                     | _ => false) outcomes andalso
+       List.exists (fn item => item = ("supported", NONE)) outcomes
+    then ()
+    else raise Fail "unexpected admission of the bare assembly library reference"
+  end;
 
 (* Selecting an abstract contract is refused: it has no bytecode, a bodyless
  * modifier and a fixed-point getter, which solc compiles since it generates

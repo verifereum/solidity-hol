@@ -309,6 +309,10 @@ is its member's index, and a word past the last member fails closed where
 solc would panic or keep the dirty word; a user-defined value type local is
 its underlying type's word (`assembly_library_forms.sol`). An internal
 function local holds the full dispatch word (`function_values.sol`).
+For a user-defined value type backed by fixed-point, the word holds the
+underlying bits zero-extended to 256 bits, including for a signed underlying
+type (`assembly_fixed_point.sol`). solc rejects a direct reference to a
+local of a plain fixed-point type.
 
 Inline assembly reads a storage pointer local's `x.slot` and `x.offset` as
 its reference's slot and offset (`assembly_pointers.sol`). Assigning `x.slot`,
@@ -317,13 +321,22 @@ points the local at that slot of the executing account, at offset 0, with its
 declared type; the compiler rejects assigning `x.offset`.
 
 Inline assembly reads a calldata reference's `x.offset` and `x.length` (a
-byte sequence or dynamic array), or a static array's plain name, as its
+byte sequence or dynamic array), or a struct's or fixed array's plain name, as its
 absolute calldata offset and its length (`assembly_calldata.sol`). Assigning
 them, as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds
 the local to that offset and length with its type. A block that leaves a
 reference whose data runs past the end of the calldata ends with an
 `InvalidCompletion`: the model has no bytes there to read, where the EVM
 reads zeros.
+
+The compiler's inline assembly type checker allows a bare local name only
+when the variable takes one stack slot and is outside storage. A bare
+constant must be a value-type constant backed by a literal or folded
+number. State variables (including transient variables) and storage
+pointers use `.slot` and `.offset`. Only dynamic calldata arrays, bytes and
+strings use `.offset` and `.length` for their calldata reference. These rules
+leave the elaborator's reference refusals as guards for ill-typed or unbound
+references once their declarations have been admitted.
 
 Inline assembly reads any memory local as its address (`assembly_memory.sol`,
 `assembly_arrays.sol`, `assembly_alloc.sol`). Solidity code and assembly run on
@@ -1152,6 +1165,11 @@ against a deterministic linked address (above), but refuses a contract's code
 that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
 `new C`), or, where the artifact leaves the references out, still holds a
 link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+
+A bare library name in inline assembly passes Solidity's type checker.
+The pinned via-IR generator rejects it in code it tries to emit (error
+1834). The importer rejects the bare name in the AST of an omitted
+function (`testdata/frontend/assembly_library_reference.sol`).
 
 ### Contract selection
 
