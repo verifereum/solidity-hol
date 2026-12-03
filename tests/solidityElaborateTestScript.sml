@@ -654,6 +654,19 @@ Proof
   EVAL_TAC
 QED
 
+Theorem tuple_conditional_operands_all_report:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(bad_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "bad"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(one_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "condition not a bool"); (32, "bad"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem binary_operand_conversion_count:
   convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
   ∃a b. atoms = [a; b]

@@ -1419,11 +1419,7 @@ End
  * the compiler's spelling of each located leaf. *)
 Definition tuple_type_identifiers_def:
   tuple_type_identifiers tid =
-    if isPREFIX "t_tuple$" tid then
-      case REVERSE (type_identifier_fields (DROP 8 tid)) of
-        [] :: pieces => type_identifier_components (REVERSE pieces)
-      | _ => NONE
-    else NONE
+    OPTION_BIND (tuple_identifier_fields tid) type_identifier_components
 End
 
 (* An expression the compiler annotated with tid may elaborate to a value of
@@ -2632,8 +2628,11 @@ Definition elab_expr_def:
                               (expr_id f) tid tids sc cond st vt sf vf n3
                         | INR bs => INR bs)
                    | INR bs => INR (bs ++ blockers (elab_values ctx n f)))
-              | INL _ => INR [(expr_id c, "condition not a bool")]
-              | INR bs => INR bs)
+              | INL _ =>
+                  INR ((expr_id c, "condition not a bool") ::
+                       blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f))
+              | INR bs =>
+                  INR (bs ++ blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f)))
          | NONE =>
         (* the result is declared first, and each branch writes it: a value
            or a memory reference, which the result local can hold *)

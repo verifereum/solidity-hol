@@ -146,7 +146,7 @@ Elaboration checks a node's type annotation in one of two ways.
   `decode_type_identifier` accepts each: byte sequences and structs by name
   and location suffix, arrays by their location suffix and decoded base type,
   and the two literal forms as literal types. A parenthesized tuple
-  checks the outer tuple type. Its constituent expressions check their
+  checks the `t_tuple$` prefix. Its constituent expressions check their
   own annotations, including expressions whose values are discarded.
   A conditional reads its common type recursively, including the type
   identifier of each located or scalar leaf. Other decode-only checks
