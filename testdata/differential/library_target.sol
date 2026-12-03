@@ -20,6 +20,10 @@ library LibraryTarget {
         return cell.value;
     }
 
+    function same(Cell storage cell) external pure returns (Cell storage) {
+        return cell;
+    }
+
     function write(Cell storage cell, uint256 value) external returns (Cell storage, uint256) {
         cell.value = value;
         return (cell, cell.value);
