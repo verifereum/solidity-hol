@@ -708,7 +708,8 @@ QED
  *)
 Definition external_def:
   external selector f =
-    <| selector := selector; external_procedure := AstId f; payable := F |>
+    <| selector := selector; external_procedure := AstId f;
+       payable := F; delegate_only := F |>
 End
 
 Theorem dispatch_admitted:

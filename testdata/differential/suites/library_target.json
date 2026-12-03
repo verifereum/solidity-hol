@@ -1,0 +1,47 @@
+{
+  "name": "library_target",
+  "source": "testdata/differential/library_target.sol",
+  "contract": "LibraryTarget",
+  "artifact": "testdata/differential/expected/library_target.json",
+  "cases": [
+    {
+      "name": "constructor_installs_library",
+      "deploy": true,
+      "args": [],
+      "expect": {"return": []}
+    },
+    {
+      "name": "constructor_rejects_value",
+      "deploy": true,
+      "args": [],
+      "value": 1,
+      "expect": {"revert": "0x"}
+    },
+    {
+      "name": "pure_entry_calls_private_member",
+      "function": "f",
+      "args": [1],
+      "expect": {"return": [2]}
+    },
+    {
+      "name": "pure_entry_accepts_value",
+      "function": "f",
+      "args": [5],
+      "value": 1,
+      "expect": {"return": [6]}
+    },
+    {
+      "name": "constant_getter_accepts_value",
+      "function": "answer",
+      "args": [],
+      "value": 1,
+      "expect": {"return": [42]}
+    },
+    {
+      "name": "nonview_entry_rejects_direct_call",
+      "function": "emitEvent",
+      "args": [],
+      "expect": {"revert": "0x"}
+    }
+  ]
+}

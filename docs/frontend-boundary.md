@@ -882,6 +882,13 @@ are imported with the contracts that emit them. Function-list
 same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
 library's address, is not admitted.
 
+A named target may be a library. Creation rejects value, but its runtime
+entry wrappers do not check call value. Pure and view entries, including
+constant getters, can run at the library's own address. The other entries
+revert there and run only when the executing account differs from the code
+account. Standalone library entry signatures with storage references are not
+yet admitted.
+
 User-defined value types declared at file, contract or library scope are
 imported as their elementary underlying types, including nested mapping,
 array and struct-field types and storage-layout annotations. `T.wrap` and

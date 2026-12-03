@@ -391,6 +391,7 @@ Datatype:
   src_contract = <|
     contract_info : node_info;
     contract_name : string;
+    contract_is_library : bool;
     contract_scope : num;
     contract_bases : num list;
     contract_state_variables : src_variable list;

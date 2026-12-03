@@ -46,6 +46,7 @@ Datatype:
     deployed_bytes : byte list;
     deployed_offset : num;
     creation_refs : (num # num list) list;
+    creation_implicit_refs : (string # num list) list;
     creation_objects : (string # num option # byte list) list
   |>
 End
@@ -55,6 +56,7 @@ Datatype:
     runtime_body : yul_stmt list;
     runtime_bytes : byte list;
     runtime_refs : (num # num list) list;
+    runtime_implicit_values : (string # bytes32) list;
     runtime_objects : (string # num option # byte list) list;
     creation_program : yul_creation_program option
   |>
@@ -169,6 +171,12 @@ Definition yul_object_spans_match_def:
           TAKE (LENGTH bytes) (DROP n code) = bytes) objects
 End
 
+Definition yul_creation_immutable_refs_def:
+  yul_creation_immutable_refs p =
+    MAP (λ(x, offsets). (toString x, offsets)) p.creation_refs ++
+    p.creation_implicit_refs
+End
+
 (* The creation frame has empty calldata; arguments follow its initcode. *)
 Definition yul_creation_machine_def:
   yul_creation_machine p c data =
@@ -189,8 +197,7 @@ Definition yul_creation_machine_def:
            |+ (p.deployed_name,
                 (p.deployed_offset, LENGTH p.deployed_bytes));
          immutables := FEMPTY;
-         immutable_offsets := FEMPTY |++
-           MAP (λ(x, offsets). (toString x, offsets)) p.creation_refs;
+         immutable_offsets := FEMPTY |++ yul_creation_immutable_refs p;
          transaction_parameters := initial_tx_params differential_chain_id
            (test_block_hashes differential_block.number)
            differential_block (case_tx c data) 0 |>
@@ -201,8 +208,8 @@ Definition yul_created_code_def:
   yul_created_code p imm =
     FOLDL (λcode (x, offsets).
       FOLDL (patch_word (word_to_bytes_be
-        (case FLOOKUP imm (toString x) of NONE => (0w : bytes32) | SOME w => w)))
-        code offsets) p.deployed_bytes p.creation_refs
+        (case FLOOKUP imm x of NONE => (0w : bytes32) | SOME w => w)))
+        code offsets) p.deployed_bytes (yul_creation_immutable_refs p)
 End
 
 Definition yul_creation_frame_def:
@@ -256,7 +263,9 @@ Definition yul_case_frame_def:
              else
                let m = (yul_differential_machine ycode.runtime_bytes imm
                          (c with case_immutable_refs := ycode.runtime_refs) data)
-                         with objects := yul_object_layout ycode.runtime_objects in
+                         with <| objects := yul_object_layout ycode.runtime_objects;
+                                 immutables updated_by
+                                   (λimm. imm |++ ycode.runtime_implicit_values) |> in
                let r = run_yul fuel ycode.runtime_body m in
                (yul_frame_observation (yul_transaction_frame m r.machine r.completion),
                 SOME r.machine.memory_size))
@@ -365,6 +374,7 @@ val () = cv_auto_trans yul_differential_machine_def;
 val () = cv_auto_trans yul_frame_observation_def;
 val () = cv_auto_trans yul_object_layout_def;
 val () = cv_auto_trans yul_object_spans_match_def;
+val () = cv_auto_trans yul_creation_immutable_refs_def;
 val () = cv_auto_trans yul_creation_machine_def;
 val () = cv_auto_trans yul_created_code_def;
 val () = cv_auto_trans yul_creation_frame_def;

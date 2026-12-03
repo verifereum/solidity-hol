@@ -2784,7 +2784,7 @@ Definition bad_param_program_def:
     external_functions := [<|
       selector := [0x01w; 0x02w; 0x03w; 0x04w];
       external_procedure := AstId 600;
-      payable := T |>];
+      payable := T; delegate_only := F |>];
     receive_procedure := NONE;
     fallback_procedure := NONE;
     creation_procedure := SOME (AstId 600, T) |>

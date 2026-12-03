@@ -84,7 +84,8 @@ Definition code_reading_program_def:
              YulBuiltin YCodeSize []]);
           YulExprStmt (YulBuiltin YReturn
             [YulLit (LitNumber 0w); YulBuiltin YCodeSize []])];
-       runtime_bytes := [0x11w; 0x22w]; runtime_refs := []; runtime_objects := [];
+       runtime_bytes := [0x11w; 0x22w]; runtime_refs := [];
+       runtime_implicit_values := []; runtime_objects := [];
        creation_program := NONE |>
 End
 
@@ -148,7 +149,7 @@ Definition creation_copy_program_def:
        creation_bytes := [0xFFw; 0x11w] ++ REPLICATE 32 0w ++ [0x22w];
        deployed_bytes := [0x11w] ++ REPLICATE 32 0w ++ [0x22w];
        deployed_offset := 1;
-       creation_refs := [(3, [1])]; creation_objects := [] |>
+       creation_refs := [(3, [1])]; creation_implicit_refs := []; creation_objects := [] |>
 End
 
 Definition creation_copy_case_def:

@@ -91,7 +91,7 @@ fun unit_immutables unit artifact source contract =
       | entry _ = fail "an immutable's references are a list"
   in
     {names = names,
-     refs = listSyntax.mk_list (map entry kvs, “:num # num list”)}
+     refs = listSyntax.mk_list (map entry (named_immutable_references kvs), “:num # num list”)}
   end
 
 (* The fuel the core run of a case is given: the case's own, or the corpus's
@@ -322,8 +322,8 @@ fun run_suite_with_bytecode bytecode root fuel s =
       val () = check_unit_contracts (#prepared checked) contract
       val () = check_supported (#prepared checked)
       val (unit, program) = prepared_constants prefix (#prepared checked)
-      val code = code_constant (prefix ^ "_code") "deployedBytecode"
-                   (#artifact checked) source contract
+      val code = deployed_code_constant (prefix ^ "_code")
+                   (#artifact checked) source contract “contract_address”
       (* Defined once, by the suite's first creation case. *)
       val initcode_constant = ref NONE
       fun initcode () =
@@ -611,6 +611,18 @@ fun yul_code_constant name path source contract stage unit deploy =
       (String.map Char.toLower (IntInf.fmt StringCvt.HEX runtime_id))
     val deployed_hex = yul_code_hex evm "deployedBytecode"
     val deployed = code_definition (name ^ "_deployed") deployed_hex
+    val offsets = library_address_offsets (field evm "deployedBytecode")
+    val name_tm = stringSyntax.fromMLstring library_address_key
+    val implicit_refs = listSyntax.mk_list
+      (if null offsets then [] else
+         [pairSyntax.mk_pair (name_tm, listSyntax.mk_list (offsets, numSyntax.num))],
+       “:string # num list”)
+    val implicit_values = listSyntax.mk_list
+      (if null offsets then [] else [“(^name_tm, w2w contract_address : bytes32)”],
+       “:string # bytes32”)
+    val runtime_bytes =
+      if null offsets then deployed else
+        deployed_code_constant (name ^ "_runtime_bytes") artifact source contract “contract_address”
     val images = yul_object_images output
     val runtime_layout = yul_object_terms (name ^ "_runtime")
       (yul_layout images runtime_ast (indexed_yul_objects backend_runtime)
@@ -647,11 +659,13 @@ fun yul_code_constant name path source contract stage unit deploy =
                 deployed_name := ^(stringSyntax.fromMLstring deployed_name);
                 creation_bytes := ^initcode; deployed_bytes := ^deployed;
                 deployed_offset := ^(num_term (IntInf.fromInt offset));
-                creation_refs := ^refs; creation_objects := ^objects |>”
+                creation_refs := ^refs; creation_implicit_refs := ^implicit_refs;
+                creation_objects := ^objects |>”
         in optionSyntax.mk_some program end
     val def = define name
-      “<| runtime_body := ^runtime; runtime_bytes := ^deployed;
-          runtime_refs := ^refs; runtime_objects := ^runtime_layout;
+      “<| runtime_body := ^runtime; runtime_bytes := ^runtime_bytes;
+          runtime_refs := ^refs; runtime_implicit_values := ^implicit_values;
+          runtime_objects := ^runtime_layout;
           creation_program := ^creation |>”
     val () = cv_auto_trans def
   in lhs (concl def) end
@@ -860,8 +874,8 @@ fun run_suite_three_way root yul_root s =
     val () = check_unit_contracts (#prepared checked) contract
     val () = check_supported (#prepared checked)
     val (unit, program) = prepared_constants prefix (#prepared checked)
-    val code = code_constant (prefix ^ "_code") "deployedBytecode"
-                 (#artifact checked) source contract
+    val code = deployed_code_constant (prefix ^ "_code")
+                 (#artifact checked) source contract “contract_address”
     val fixture = fixture_code root prefix s
     val deploy = List.exists (fn c =>
       case JSONUtil.findField c "deploy" of SOME (JSON.BOOL true) => true
@@ -968,12 +982,12 @@ fun run_expectations {root, manifest} =
           {root = root, path = artifact, source = source, contract = SOME contract}
         val () = check_unit_contracts (#prepared checked) contract
         val (unit, program) = prepared_constants prefix (#prepared checked)
-        val code = code_constant (prefix ^ "_code") "deployedBytecode"
-                     (#artifact checked) source contract
         val refs = #refs (unit_immutables (#unit (#prepared checked))
                            (#artifact checked) source contract)
         val initial_sender = “0x1212121212121212121212121212120000000012w : address”
         val address = eval “address_for_create ^initial_sender 1”
+        val code = deployed_code_constant (prefix ^ "_code")
+                     (#artifact checked) source contract address
         val precompile_accounts = List.foldl (fn (i, accounts) =>
           let val addr = word_term 160 (IntInf.fromInt i) in
             “update_account ^addr (empty_account_state with balance := 1) ^accounts”
@@ -1408,8 +1422,8 @@ fun run_fuzz_contract root s =
        contract = SOME contract_name}
     val () = check_unit_contracts (#prepared checked) contract_name
     val (unit, program) = prepared_constants prefix (#prepared checked)
-    val code = code_constant (prefix ^ "_code") "deployedBytecode"
-                 (#artifact checked) source contract_name
+    val code = deployed_code_constant (prefix ^ "_code")
+                 (#artifact checked) source contract_name “contract_address”
     val env = {contract = contract, code = code, unit = unit, program = program,
                fuel = fuel, fixture = fixture_code root prefix s,
                immutables = unit_immutables (#unit (#prepared checked))
