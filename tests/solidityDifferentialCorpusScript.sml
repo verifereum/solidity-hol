@@ -65,6 +65,7 @@ Ancestors
   solidityDifferentialCorpus_creation_dispatch
   solidityDifferentialCorpus_creation_tail
   solidityDifferentialCorpus_dirty_bits
+  solidityDifferentialCorpus_discarded_tuple_components
   solidityDifferentialCorpus_dynamic_bytes
   solidityDifferentialCorpus_dynamic_storage_arrays
   solidityDifferentialCorpus_ecrecovers
