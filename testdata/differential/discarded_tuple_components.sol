@@ -40,7 +40,8 @@ contract DiscardedTupleComponents {
     function options() external returns (uint) {
         new D{value: record(1), salt: bytes32(record(2))};
         ((new D{salt: bytes32(record(3))}), record(4));
-        address(this).call{gas: record(5)};
+        new D{salt: bytes32(record(5)), value: record(6)};
+        address(uint160(record(7))).call{gas: record(8)};
         return order;
     }
 
