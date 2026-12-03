@@ -39,8 +39,7 @@
     },
     {
       "name": "nonview_entry_rejects_direct_call",
-      "function": "emitEvent",
-      "args": [],
+      "calldata": "0x7b0cb839",
       "expect": {"revert": "0x"}
     }
   ]
