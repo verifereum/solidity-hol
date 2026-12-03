@@ -127,6 +127,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_nested_tuple_values
   solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters

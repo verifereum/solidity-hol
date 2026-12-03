@@ -599,12 +599,11 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct, mapping or function adds a level to a delimited type
- * identifier. An array dimension, struct id, or closing delimiter of a
- * mapping or function closes that level. *)
+(* A delimited type constructor opens a level. Its dimension, struct id
+ * or closing delimiter closes it. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨ f = "_t_tuple" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
