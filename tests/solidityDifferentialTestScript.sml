@@ -471,6 +471,22 @@ Proof
   CONV_TAC cv_eval
 QED
 
+val oversized_library_argument = “differential_frame 0x2000w 0
+  ([0xC7w; 0x6Fw; 0x06w; 0x35w] ++ num_to_bytes 32 32 ++
+   num_to_bytes 32 (2 ** 64))”;
+
+Theorem library_dispatch_lookup_and_decode_order:
+  dispatch ((core_program_environment corpus_library_target_program) with
+      procedures := []) corpus_library_target_program ^oversized_library_argument =
+    DispatchInvalid "unknown procedure" ∧
+  dispatch (core_program_environment corpus_library_target_program)
+    corpus_library_target_program
+    (^oversized_library_argument with self_address := peer_address) =
+    DispatchPanic 65
+Proof
+  CONV_TAC cv_eval
+QED
+
 (* A gas observation is independent evidence: the bytecode trace checks it,
  * and the source must consume it completely. *)
 Theorem missing_gas_evidence_is_diagnostic:

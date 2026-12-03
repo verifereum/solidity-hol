@@ -32,4 +32,8 @@ library LibraryTarget {
     function emitEvent() external {
         emit Called();
     }
+
+    function emitBytes(bytes memory data) external {
+        if (data.length != 0) emit Called();
+    }
 }

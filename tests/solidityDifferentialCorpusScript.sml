@@ -108,6 +108,7 @@ Ancestors
   solidityDifferentialCorpus_keccak_literal_memory
   solidityDifferentialCorpus_length_receivers
   solidityDifferentialCorpus_library_calls
+  solidityDifferentialCorpus_library_pure_target
   solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
   solidityDifferentialCorpus_library_target

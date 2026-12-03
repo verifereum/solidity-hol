@@ -1215,8 +1215,8 @@ What storage layout or dispatch depends on still rejects the whole unit
 (`import_source_unit_blockers` gives the unit's blockers alongside the unit,
 and `unit_rejections` lists the source checks it fails):
 function headers (declaring base, kind, mutability, parameter and result
-types, including the internal or private `function` requirement for
-functions imported from a non-target library),
+types, including the requirement that functions imported from a non-target
+library are not `external`),
 modifier parameters and `virtual` modifiers, state variables, constant
 declarations, bases
 and their linearization, using directives, and a core program that fails
