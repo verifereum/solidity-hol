@@ -73,12 +73,12 @@ and update the rows the test reports.
 - Solidity node kinds: 51 imported, 7 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 188
-- refusal sites: 213
+- importer reasons: 189
+- refusal sites: 214
 - gap sites: 11
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 187
+- guard sites: 188
 
 ## Solidity node kinds
 
@@ -128,7 +128,7 @@ and update the rows the test reports.
 | `RevertStatement` | imported | `unsupported error name`, `reverts only with errors declared in the compilation` | 2 | reclassified: its refusals are guards and boundaries |
 | `SourceUnit` | imported | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source`, `expected …`, `negative number …` | 4 | reclassified: its refusals are guards and boundaries |
 | `StorageLayoutSpecifier` | imported | | 0 | not read: the slots come from solc's storage layout output, which follows it |
-| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member` | 7 | |
+| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member`, `unsupported struct field type` | 8 | |
 | `StructuredDocumentation` | imported | | 0 | ignored |
 | `Throw` | imported | `unsupported statement …` | 1 | not emitted by solc 0.8 |
 | `TryCatchClause` | imported | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | 5 | |
@@ -417,7 +417,6 @@ sites of one message in one owner that differ in class take a row per class.
 | `library_function_declaration` | `delegate call must name a public or external library function` | 1 | guard | `delegate calls name public library functions` |
 | `location` | `malformed src` | 2 | guard | `malformed src` |
 | `low_level_call` | `… takes one argument` | 1 | guard | `… takes one argument` |
-| `members_representable` | `a struct record without members` | 1 | guard | `a struct record without members` |
 | `mk_num` | `negative number …` | 1 | guard | `nonnegative AST numbers` |
 | `modifier` | `modifier without a body` | 1 | boundary | [contract selection](frontend-boundary.md#contract-selection): a selected abstract contract; `tests/solidityPartialTestScript.sml` |
 | `normalize_type_id` | `malformed type identifier …` | 1 | gap | a struct named like a type identifier, such as `t_enum$_x`, which the storage layout spells unescaped ([#431](https://github.com/verifereum/solidity-hol/issues/431)) |
@@ -444,6 +443,8 @@ sites of one message in one owner that differ in class take a row per class.
 | `storage_entry` | `malformed storage slot` | 1 | guard | `malformed storage slot` |
 | `struct_declaration` | `malformed struct layout size` | 1 | guard | `malformed struct layout size` |
 | `struct_declaration` | `struct layout encoding must be inplace` | 1 | guard | `struct layout encoding must be inplace` |
+| `struct_member_blockers` | `a struct record without members` | 1 | guard | `a struct record without members` |
+| `struct_member_blockers` | `unsupported struct field type` | 1 | guard | `struct field annotations` |
 | `type_name` | `nonpositive array length` | 1 | guard | `nonpositive array length` |
 | `type_name` | `only struct user-defined types are supported` | 1 | guard | `only struct user-defined types are supported` |
 | `type_name` | `unsupported address mutability …` | 1 | guard | `unsupported address mutability …` |
@@ -545,7 +546,7 @@ Older entries are named by the reason they cover.
 |---|---|
 | `a conversion takes one argument` | Explicit conversions require exactly one argument ([conversion][conversion]). |
 | `a getter can only override external functions` | A public variable may override only an external function. Error 5225 covers the visibility check ([getter override][getter-override]). |
-| `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to [`struct_declaration`](../syntax/solidityImportLib.sml#L2252-L2287), which always sets the HOL record's `struct_members` field. [`members_representable`](../syntax/solidityImportLib.sml#L2387-L2392) looks up that field. |
+| `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to `struct_declaration`, which always sets the HOL record's `struct_members` field. `struct_member_blockers` looks up that field. |
 | `abi.decode takes data and a list of types` | The ABI decode checker enforces the two-argument shape before the importer reads the type expression ([decode][abi-decode]). |
 | `addmod and mulmod take three arguments` | Both builtins have exactly three parameters in [the global declaration table][global]. The [call checker][call-arity] requires the declared arity. |
 | `address members` | `balance`, `code` and `codehash` are members only of the address type ([address members][types-551]). |
@@ -646,6 +647,7 @@ Older entries are named by the reason they cover.
 | `struct layout encoding must be inplace` | The [storage layout exporter][layout] always marks a struct record as `inplace`. |
 | `struct layout members` | solc lays out a struct's members in declaration order, `inplace` ([struct entry][storagelayout-76]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |
 | `struct members carry their declaration` | Each struct member is its field's declaration ([members][types-2368]), exported as the member access's `referencedDeclaration` ([export][astjsonexporter-958]). |
+| `struct field annotations` | The [declaration checker][declarationtypechecker-375] derives a member's type from its type name and gives reference members the storage-pointer location. The [declaration exporter][variable-export] uses that type for the identifier checked by `field_variable_type`. |
 | `struct members kept` | [`importable_structs`](../syntax/solidityImportLib.sml#L2423-L2438) keeps only structs whose every member has a `field_variable_type`. |
 | `struct scopes` | Candidate structs are those of the bases, file-level structs and structs of libraries, whose scopes the reader lists ([libraries](../syntax/solidityImportLib.sml#L2713-L2721)). |
 | `success clause has an error name` | The [parser][try-parser] constructs the success clause with an empty name and the [exporter][try-export] copies it. |

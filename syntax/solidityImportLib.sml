@@ -50,6 +50,9 @@ fun expect v ty = require v (node_type v = ty) ("expected " ^ ty)
  * is put after the name of the node it was raised for. *)
 val blockers : string list ref = ref []
 
+fun distinct_blockers lines =
+  rev (List.foldl (fn (line, seen) => Lib.insert line seen) [] lines)
+
 (* Record the reason msg, raised for v, and return it as recorded. *)
 fun note v msg =
   let
@@ -490,11 +493,18 @@ fun type_name v = guarded (fn _ => []) unsupported_type_name (fn v => within v (
 
 (* Declarations *)
 
-fun variable_record v =
+val struct_binding_blockers : (JSON.value -> string list) ref = ref (K [])
+
+fun binding_type_name v =
+  case (!struct_binding_blockers) v of
+    [] => type_name v
+  | lines => unsupported_type_name v (note v (String.concatWith "\n" lines)) ()
+
+fun variable_record read_type_name v =
   record "src_variable"
     [("var_info", info v), ("var_name", mk_str (string_field v "name")),
      ("var_scope", mk_num (int_field v "scope")),
-     ("var_type_name", type_name (field v "typeName")),
+     ("var_type_name", read_type_name (field v "typeName")),
      ("var_type_id", type_id v),
      ("var_transient", mk_bool (string_field v "storageLocation" = "transient")),
      ("var_location",
@@ -505,10 +515,10 @@ fun variable_record v =
 
 (* A local, parameter or return variable, or, given state, a state variable
  * or an immutable. *)
-fun declaration state v = within v (fn v =>
+fun declaration read_type_name state v = within v (fn v =>
   let
     val () = expect v "VariableDeclaration"
-    val imported = variable_record v
+    val imported = variable_record read_type_name v
   in
     recover v (fn () =>
       (require v (not (bool_field v "constant")) "constants are not supported";
@@ -528,14 +538,18 @@ fun declaration state v = within v (fn v =>
     imported
   end)
 
-val variable = declaration false
+val variable = declaration binding_type_name false
+val raw_variable = declaration type_name false
 
 
-fun parameter_list v = within v (fn v =>
+fun read_parameters read_variable v = within v (fn v =>
   (expect v "ParameterList";
    (mk_num (int_field v "id"),
     listSyntax.mk_list
-      (JSONUtil.arrayMap variable (field v "parameters"), variable_ty))))
+      (JSONUtil.arrayMap read_variable (field v "parameters"), variable_ty))))
+
+val parameter_list = read_parameters raw_variable
+val binding_parameters = read_parameters variable
 
 (* The function declarations of the compilation, by id: the targets
  * of high-level calls. *)
@@ -1826,7 +1840,7 @@ and external_function delegate bound v = within v (fn v =>
           (require v (bool_field v "stateVariable" andalso
                       string_field v "visibility" = "public")
              "external getter must name a public state variable";
-           (con "GetterSignature" [variable_record v], "view"))
+           (con "GetterSignature" [variable_record type_name v], "view"))
       | _ => fail (describe v ^ ": unsupported external declaration")
   in
     record "src_external"
@@ -2166,8 +2180,8 @@ fun function modifier_target function_statics v = within v (fn v =>
   let
     val ((params_id, params, returns_id, returns), header) = with_blockers (fn () =>
       let
-        val (params_id, params) = parameter_list (field v "parameters")
-        val (returns_id, returns) = parameter_list (field v "returnParameters")
+        val (params_id, params) = binding_parameters (field v "parameters")
+        val (returns_id, returns) = binding_parameters (field v "returnParameters")
       in
         (params_id, params, returns_id, returns)
       end)
@@ -2193,7 +2207,7 @@ fun function modifier_target function_statics v = within v (fn v =>
       (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
        stmt (field v "body")))
     val () = blockers := !blockers @ header
-    val reasons = header @ lines
+    val reasons = distinct_blockers (header @ lines)
   in
     (expect v "FunctionDefinition";
     record "src_function"
@@ -2228,7 +2242,7 @@ fun function modifier_target function_statics v = within v (fn v =>
  * functions invoking it unsupported; parameter blockers reject the unit. *)
 fun modifier scope v = within v (fn v =>
   let
-    val (params_id, params) = parameter_list (field v "parameters")
+    val (params_id, params) = binding_parameters (field v "parameters")
     val () = expect v "ModifierDefinition"
     val (body, lines) = with_blockers (fn () =>
       (in_modifier := true;
@@ -2256,7 +2270,7 @@ fun event v = within v (fn v =>
       ("event_selector", mk_bytes v (string_field v "eventSelector")),
       ("event_parameters", listSyntax.mk_list
          (JSONUtil.arrayMap
-            (fn p => pairSyntax.mk_pair (variable p, mk_bool (bool_field p "indexed")))
+            (fn p => pairSyntax.mk_pair (raw_variable p, mk_bool (bool_field p "indexed")))
             (field (field v "parameters") "parameters"),
           pairSyntax.mk_prod (variable_ty, bool)))]))
 
@@ -2275,7 +2289,7 @@ fun storage_entry backend v = within v (fn v =>
 fun struct_declaration types v = within v (fn v =>
   let
     val () = expect v "StructDefinition"
-    val members = JSONUtil.arrayMap (declaration false) (field v "members")
+    val members = JSONUtil.arrayMap raw_variable (field v "members")
     val key = "t_struct(" ^ string_field v "name" ^ ")" ^
               IntInf.toString (int_field v "id") ^ "_storage"
     val layout =
@@ -2373,7 +2387,7 @@ fun constant_declaration v = within v (fn v =>
     val () = expect v "VariableDeclaration"
     val () = require v (bool_field v "constant")
                "expected a constant"
-    val imported = variable_record v
+    val imported = variable_record type_name v
     val value = expr (field v "value")
   in
     recover v (fn () =>
@@ -2396,10 +2410,7 @@ fun constant_declaration v = within v (fn v =>
  * constants it refers to, also through each other, come with it, the
  * constants after its own.
  *)
-(* Whether the source check admits each member of the imported struct tm:
- * a member can import and still have no core type, such as a mapping with
- * an enum, string or bytes key. *)
-fun members_representable tm =
+fun struct_member_blockers s tm =
   let
     val members =
       case Lib.assoc1 "struct_members" (#2 (TypeBase.dest_record tm)) of
@@ -2410,7 +2421,10 @@ fun members_representable tm =
     fun representable m =
       optionSyntax.is_some (rhs (concl (cv_transLib.cv_eval (mk_comb (field_type, m)))))
   in
-    List.all representable members
+    List.mapPartial (fn (member, tm) =>
+      if representable tm then NONE
+      else SOME (describe member ^ ": unsupported struct field type"))
+      (ListPair.zip (JSONUtil.arrayMap I (field s "members"), members))
   end
 
 (* The structs the type names within v name. *)
@@ -2428,29 +2442,49 @@ fun structs_present structs v =
   List.all (fn i => List.exists (fn (s, _) => int_field s "id" = i) structs)
     (struct_references v)
 
-(* The structs ss, each with its import, except one with a member the core
- * cannot hold (its import records a blocker, or the source check rejects
- * it) and those that refer to a struct not kept: they are left out, so a
- * function using one is rejected, not the unit. *)
+fun dropped_struct_blockers [] v = []
+  | dropped_struct_blockers dropped v =
+      let
+        fun visit (id, (seen, lines)) =
+          if mem id seen then (seen, lines)
+          else case Lib.assoc1 id dropped of
+                 NONE => (seen, lines)
+               | SOME (_, (own, references)) =>
+                   List.foldl visit (id :: seen, List.revAppend (own, lines)) references
+        val (_, lines) = List.foldl visit ([], []) (struct_references v)
+      in
+        distinct_blockers (rev lines)
+      end
+
 fun importable_structs types ss =
   let
-    val imported =
-      List.mapPartial
-        (fn s => case with_blockers (fn () => keep (struct_declaration types) s) of
-                   (SOME tm, []) => if members_representable tm then SOME (s, tm) else NONE
-                 | _ => NONE) ss
-    fun close kept =
+    fun import (s, (kept, dropped)) =
       let
-        val kept' = List.filter (fn (k, _) => structs_present kept (field k "members")) kept
+        val (tm, lines) = with_blockers (fn () => keep (struct_declaration types) s)
+        val lines = case (tm, lines) of
+          (SOME t, []) => struct_member_blockers s t
+        | _ => lines
       in
-        if length kept' = length kept then kept else close kept'
+        case (tm, lines) of
+          (SOME t, []) => ((s, t) :: kept, dropped)
+        | _ => (kept, (s, lines) :: dropped)
       end
+    fun close (kept, dropped) =
+      let
+        val (retained, removed) =
+          List.partition (fn (s, _) => structs_present kept (field s "members")) kept
+      in
+        if null removed then (kept, dropped)
+        else close (retained, map (fn (s, _) => (s, [])) removed @ dropped)
+      end
+    val (kept, dropped) = close (foldr import ([], []) ss)
   in
-    close imported
+    (kept, map (fn (s, lines) =>
+      (int_field s "id", (lines, struct_references (field s "members")))) dropped)
   end
 
 fun contract external_structs contracts declared v = within v (fn v =>
-  let
+  (let
     val name = string_field v "name"
     val linearization =
       JSONUtil.arrayMap JSONUtil.asIntInf (field v "linearizedBaseContracts")
@@ -2785,14 +2819,18 @@ fun contract external_structs contracts declared v = within v (fn v =>
       (JSONUtil.arrayMap I (field layout "storage"))
       (JSONUtil.arrayMap I (field transient_layout "storage"))
     val candidate_structs = used_structs @ members_of "StructDefinition" (rev bases)
-    val structs = importable_structs (field layout "types") candidate_structs
-    (* A state variable of a struct left out has no layout in the core, so
-     * it rejects the unit. *)
-    val () =
-      app (fn d => recover d (fn () =>
-             require d (structs_present structs (field d "typeName"))
-               "state variable of a struct the core cannot hold"))
-        state_variables
+    val (structs, dropped) = importable_structs (field layout "types") candidate_structs
+    val () = struct_binding_blockers := dropped_struct_blockers dropped
+    val imported_state_variables =
+      keep_all (fn d =>
+        let
+          val ty = field d "typeName"
+          val () = recover d (fn () =>
+            require d (not (null ((!struct_binding_blockers) ty)) orelse structs_present structs ty)
+              "state variable of a struct the core cannot hold")
+        in
+          declaration binding_type_name true d
+        end) state_variables
     val inherited_events = members_of "EventDefinition" bases
     val event_ids = List.concat (map references (reachable_bases @ used_members))
     val external_events =
@@ -2825,10 +2863,10 @@ fun contract external_structs contracts declared v = within v (fn v =>
           (JSONUtil.arrayMap (mk_num o JSONUtil.asIntInf)
              (field v "linearizedBaseContracts"), numSyntax.num)),
        ("contract_state_variables",
-        listSyntax.mk_list (keep_all (declaration true) state_variables, variable_ty)),
+        listSyntax.mk_list (imported_state_variables, variable_ty)),
        ("contract_immutables",
         listSyntax.mk_list
-          (keep_all (declaration true) (List.filter immutable assigned), variable_ty)),
+          (keep_all (declaration binding_type_name true) (List.filter immutable assigned), variable_ty)),
        ("contract_initializers", listSyntax.mk_list
           (imported_initializers, pairSyntax.mk_prod (numSyntax.num, expr_ty))),
        ("contract_libraries", listSyntax.mk_list
@@ -2887,7 +2925,8 @@ fun contract external_structs contracts declared v = within v (fn v =>
                         (describe v ^ ": internalFunctionIDs key " ^ k))
                  (object ids),
            pairSyntax.mk_prod (numSyntax.num, numSyntax.num)))]
-  end)
+  end before struct_binding_blockers := K [])
+  handle e => (struct_binding_blockers := K []; raise e))
 
 (* File-level structs, of any source unit of the compilation, accompany each
  * contract that refers to them, and revert statements carry the errors
