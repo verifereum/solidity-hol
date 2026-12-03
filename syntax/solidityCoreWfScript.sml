@@ -1889,7 +1889,9 @@ Definition abi_procedure_def:
   abi_procedure env f ⇔
     case lookup_procedure env f of
       SOME p =>
-        EVERY (λ(_, ty). abi_type_ok env ty)
+        EVERY (λ(_, ty). case ty of
+                 LocatedT StorageLoc element => located_type_ok env StorageLoc element
+               | _ => abi_type_ok env ty)
           (p.parameters ++ p.return_bindings)
     | NONE => F
 End

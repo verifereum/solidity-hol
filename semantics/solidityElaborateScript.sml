@@ -4140,7 +4140,7 @@ Definition elab_function_def:
         (ensure ((f.fn_selector = NONE ∧
                   (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
                  EVERY (λ(_, ty). case ty of
-                                    LocatedT StorageLoc _ => library ∨ ¬c.contract_is_library
+                                    LocatedT StorageLoc _ => library ∨ c.contract_is_library
                                   | _ => abi_binding_ok c.contract_enums c.contract_structs ty)
                    (ps ++ rs))
            (f.fn_info.node_id, "unsupported ABI parameter or return type")

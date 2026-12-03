@@ -445,6 +445,15 @@ Definition key_preimage_write_def:
 End
 
 
+Definition storage_slot_value_def:
+  storage_slot_value self ty v =
+    case v of
+      ReferenceValue (StorageReference PersistentStorage owner slot 0 actual _) =>
+        if owner = self ∧ actual = ty
+        then SOME (ScalarValue (IntegerValue (&(w2n slot)))) else NONE
+    | _ => NONE
+End
+
 (* Operations without nested code, and the state after them: reading memory
  * raises its active size. Calls and array mutations are handled by
  * statements. *)
@@ -464,12 +473,10 @@ Definition eval_operation_def:
         then INL (ReferenceValue (ImmutableReference x), st)
         else INR (InvalidCompletion "bad immutable reference")
     | StorageSlotOperation ty a =>
-        (case eval_atom st.scopes a of
-           SOME (ReferenceValue (StorageReference PersistentStorage owner slot 0 actual _)) =>
-             if owner = st.frame.self_address ∧ actual = ty then
-               INL (ScalarValue (IntegerValue (&(w2n slot))), st)
-             else INR (InvalidCompletion "bad storage slot reference")
-         | _ => INR (InvalidCompletion "bad storage slot reference"))
+        (case OPTION_BIND (eval_atom st.scopes a)
+                (storage_slot_value st.frame.self_address ty) of
+           SOME v => INL (v, st)
+         | NONE => INR (InvalidCompletion "bad storage slot reference"))
     | ReadOperation ty a =>
         (case eval_atom st.scopes a of
            SOME (ReferenceValue (MemoryReference p rty)) =>
@@ -963,18 +970,6 @@ Definition external_abi_type_def:
   (external_abi_type ty = ty)
 End
 
-(* A decoded call result at its declared type: a storage return's slot word
- * is the reference at that slot, offset zero, in the caller's own storage,
- * where a library call runs. *)
-Definition call_result_value_def:
-  call_result_value self ty v =
-    case (ty, v) of
-      (LocatedT StorageLoc element, ScalarValue (IntegerValue i)) =>
-        ReferenceValue (StorageReference PersistentStorage self (n2w (Num i)) 0
-                          element (LayoutId 0))
-    | _ => v
-End
-
 (* The results a failed try call binds, never read: each its type's default
  * value. *)
 Definition default_call_results_def:
@@ -1135,10 +1130,8 @@ Definition call_external_mode_def:
                  case decode_arguments env words (FST (memory_read p size st6)) 0
                         (FST (memory_load 64 st6)) of
                    INL rvs =>
-                     (case materialize_arguments env words rvs st6 of
-                        INL (decoded, st7) =>
-                          let values = MAP2 (call_result_value st.frame.self_address)
-                                         rets decoded in
+                     (case materialize_arguments env rets rvs st6 of
+                        INL (values, st7) =>
                           let result = if catching then
                                 TupleValue (ScalarValue (BoolValue T) :: values ++
                                   [ScalarValue (BytesValue [])])
@@ -2255,7 +2248,7 @@ End
 
 val () = cv_auto_trans abi_encode_def;
 val () = cv_auto_trans external_abi_type_def;
-val () = cv_auto_trans call_result_value_def;
+val () = cv_auto_trans storage_slot_value_def;
 val () = cv_auto_trans abi_encode_packed_def;
 val () = cv_auto_trans write_target_value_def;
 val () = cv_auto_trans write_target_def;

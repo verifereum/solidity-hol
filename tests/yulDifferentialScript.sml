@@ -224,7 +224,8 @@ Definition yul_creation_frame_def:
       let r = run_yul fuel p.creation_body m in
       ((case yul_transaction_frame m r.machine r.completion of
           YulFrameSuccess out w =>
-            if out = yul_created_code p r.machine.immutables then
+            if out = yul_created_code p (r.machine.immutables |+
+                       ("library_deploy_address", w2w (case_address c))) then
               (Returned (code_immutable_words p.creation_refs out),
                SOME (lookup_account (case_address c) w.accounts).storage, w.logs)
             else (Diagnostic InvalidCompletion, NONE, [])

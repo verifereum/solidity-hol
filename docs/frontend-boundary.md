@@ -888,8 +888,9 @@ constant getters, can run at the library's own address. The other entries
 revert there and run only when the executing account differs from the code
 account. For library entry, the code account is the address recorded by that
 library's creation, not an account holding a copy of the deployed bytes.
-Standalone library entry signatures with storage references are not yet
-admitted.
+Library entry decodes storage reference parameters as slot words in the
+executing account's storage and encodes storage reference results as slot
+words.
 
 User-defined value types declared at file, contract or library scope are
 imported as their elementary underlying types, including nested mapping,
@@ -1214,8 +1215,8 @@ What storage layout or dispatch depends on still rejects the whole unit
 (`import_source_unit_blockers` gives the unit's blockers alongside the unit,
 and `unit_rejections` lists the source checks it fails):
 function headers (declaring base, kind, mutability, parameter and result
-types, including the internal or private `function` requirement for
-functions imported from a non-target library),
+types, including the requirement that functions imported from a non-target
+library are not `external`),
 modifier parameters and `virtual` modifiers, state variables, constant
 declarations, bases
 and their linearization, using directives, and a core program that fails

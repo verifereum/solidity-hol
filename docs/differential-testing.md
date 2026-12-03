@@ -61,6 +61,13 @@ accounts. No extra suite field is needed. The library's source body is not
 executed by the source evaluator. Storage-reference arguments cross the ABI as
 slot words, while ordinary arguments and results use the shared ABI codec.
 
+For a selected library target, the runtime harness relocates
+`library_deploy_address` to the installed address, just as for linked libraries.
+Raw Yul can still read that implicit immutable when the backend emits no
+relocation, so the Yul runtime seeds it from the selected target's library kind.
+For creation, the Yul comparison checks the emitted address word against the
+address derived from the sender and nonce.
+
 A case may give `"memory_size": n`, the memory size in bytes the frame has
 when it halts, as the compiled code's trace shows it (the size before its
 `RETURN` or `REVERT`, raised to cover the region that instruction reads).
