@@ -1659,6 +1659,16 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
+(* A decoded storage slot refers to the executing account, at offset zero. *)
+Definition call_result_value_def:
+  call_result_value self ty v =
+    case (ty, v) of
+      (LocatedT StorageLoc element, ScalarValue (IntegerValue i)) =>
+        ReferenceValue (StorageReference PersistentStorage self (n2w (Num i)) 0
+                          element (LayoutId 0))
+    | _ => v
+End
+
 (* Decoded memory payloads are written to memory before a procedure sees them.
  * Calldata payloads retain slices into the frame's original call_data. *)
 Definition materialize_arguments_def:
@@ -1666,7 +1676,7 @@ Definition materialize_arguments_def:
   (materialize_arguments env (ty :: tys) (v :: vs) st =
     case (case ty of
             LocatedT MemoryLoc element => materialize_value env element v st
-          | _ => INL (v, st)) of
+          | _ => INL (call_result_value st.frame.self_address ty v, st)) of
       INL (value, st1) =>
         (case materialize_arguments env tys vs st1 of
            INL (values, st2) => INL (value :: values, st2)
@@ -2173,6 +2183,8 @@ Proof
   ho_match_mp_tac materialize_storage_ind >> rpt strip_tac >>
   simp[Once materialize_storage_pre_def] >> rw[] >> gvs[]
 QED
+
+val () = cv_auto_trans call_result_value_def;
 
 val materialize_arguments_pre_def =
   cv_auto_trans_pre "materialize_arguments_pre" materialize_arguments_def;

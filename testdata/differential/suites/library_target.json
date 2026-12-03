@@ -41,6 +41,18 @@
       "name": "nonview_entry_rejects_direct_call",
       "calldata": "0x7b0cb839",
       "expect": {"revert": "0x"}
+    },
+    {
+      "name": "view_entry_reads_storage_slot",
+      "calldata": "0x60b06af80000000000000000000000000000000000000000000000000000000000000007",
+      "storage": {"7": 13},
+      "expect": {"returned": "0x000000000000000000000000000000000000000000000000000000000000000d"}
+    },
+    {
+      "name": "nonview_slot_entry_rejects_direct_call",
+      "calldata": "0xb39f04390000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000002a",
+      "storage": {"7": 13},
+      "expect": {"revert": "0x"}
     }
   ]
 }

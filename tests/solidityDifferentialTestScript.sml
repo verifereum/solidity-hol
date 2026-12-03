@@ -8,7 +8,7 @@ Ancestors
   solidityDifferentialCorpus_pure_core solidityDifferentialCorpus_storage
   solidityDifferentialCorpus_mappings solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transient_values solidityDifferentialCorpus_gas_invalid
-  solidityDifferentialCorpus_library_target
+  solidityDifferentialCorpus_library_target externalCall
 Libs
   solidityImportLib solidityDifferentialLib solidityBytecodeLib cv_transLib wordsLib intLib
 
@@ -427,6 +427,38 @@ Theorem transient_guard_lives_for_one_transaction:
       (case enter_transient_guard (differential_world world.accounts) of
          ContractReturned next _ => next = data | _ => F)
   | _ => F
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition delegated_library_slot_observations_def:
+  delegated_library_slot_observations =
+    let accounts = case_accounts corpus_library_target_code [(7,13)] 0x2000w
+                                 [] [(7,1)] [] in
+    let data = [0xB3w; 0x9Fw; 0x04w; 0x39w] ++
+               num_to_bytes 32 7 ++ num_to_bytes 32 42 in
+    let fr = differential_frame 0x2000w 0 data with self_address := peer_address in
+    let source = call_contract 1000 corpus_library_target_program FEMPTY fr
+                               (differential_world accounts) in
+    let evm = run_delegate_call peer_address fr.sender_address fr.call_value
+                fr.code_address data F 10000000 accounts accounts
+                empty_transient_storage fr.tx_params in
+    let observe = λbs accts.
+      (bs, storage_values (lookup_account peer_address accts).storage [7],
+           storage_values (lookup_account contract_address accts).storage [7]) in
+    ((case source of ContractReturned bs w => SOME (observe bs w.accounts) | _ => NONE),
+     (case evm of
+        SOME r => if r.call_success then SOME (observe r.call_return r.call_accounts)
+                  else NONE
+      | NONE => NONE))
+End
+
+val () = cv_auto_trans delegated_library_slot_observations_def;
+
+Theorem delegated_library_slot_entry:
+  delegated_library_slot_observations =
+    (SOME (num_to_bytes 32 7 ++ num_to_bytes 32 42, [(7,42)], [(7,13)]),
+     SOME (num_to_bytes 32 7 ++ num_to_bytes 32 42, [(7,42)], [(7,13)]))
 Proof
   CONV_TAC cv_eval
 QED

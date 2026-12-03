@@ -1,31 +1,32 @@
 (* Dispatch, call prologue and elementary ABI properties. *)
 Theory solidityEntryProps
 Ancestors
-  solidityEntry solidityABI solidityCoreWf solidityMemory solidityScalar
+  solidityEntry solidityEvaluator solidityABI solidityCoreWf solidityMemory solidityScalar
   yulEvaluator vfmConstants contractABI arithmetic list byte words
 Libs
   wordsLib
 
-Theorem dispatch_accepted_selector:
+Theorem dispatch_accepted_transport:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
   entry_context_ok e fr ∧
   lookup_procedure env e.external_procedure = SOME p ∧
-  decode_arguments env (MAP SND p.parameters) (DROP 4 fr.call_data) 4 128 =
-    INL args ⇒
+  decode_arguments env (MAP (external_abi_type o SND) p.parameters)
+    (DROP 4 fr.call_data) 4 128 = INL args ⇒
   dispatch env prog fr = DispatchCall p args CallEntry
 Proof
   rw[dispatch_def] >> fs[]
 QED
 
 (* With no receive or fallback, every accepted dispatch is an external entry. *)
-Theorem selected_external_entry:
+Theorem selected_external_entry_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
   dispatch env prog fr = DispatchCall p args kind ⇒
   ∃entry. MEM entry prog.external_functions ∧
     lookup_procedure env entry.external_procedure = SOME p ∧
-    decode_arguments env (MAP SND p.parameters) (DROP 4 fr.call_data) 4 128 =
+    decode_arguments env (MAP (external_abi_type o SND) p.parameters)
+      (DROP 4 fr.call_data) 4 128 =
       INL args ∧ kind = CallEntry
 Proof
   ‘∀entries sel e. lookup_external sel entries = SOME e ⇒ MEM e entries’ by
@@ -36,13 +37,13 @@ Proof
   metis_tac[]
 QED
 
-Theorem selected_external_arguments:
+Theorem selected_external_arguments_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
   dispatch env prog fr = DispatchCall p args kind ⇒
-  decode_arguments env (MAP SND p.parameters) (DROP 4 fr.call_data) 4 128 =
-    INL args ∧ kind = CallEntry
+  decode_arguments env (MAP (external_abi_type o SND) p.parameters)
+    (DROP 4 fr.call_data) 4 128 = INL args ∧ kind = CallEntry
 Proof
-  metis_tac[selected_external_entry]
+  metis_tac[selected_external_entry_transport]
 QED
 
 Theorem call_contract_dispatch_call:
@@ -72,19 +73,20 @@ Proof
   strip_tac >> simp[entry_output_def]
 QED
 
-Theorem call_contract_accepted_selector:
+Theorem call_contract_accepted_transport:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
   entry_context_ok e fr ∧
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
-  decode_arguments (core_program_environment prog) (MAP SND p.parameters)
+  decode_arguments (core_program_environment prog)
+    (MAP (external_abi_type o SND) p.parameters)
     (DROP 4 fr.call_data) 4 128 = INL args ⇒
   call_contract fuel prog imm fr w =
   run_entry fuel (core_program_environment prog) p args fr w (SOME imm) 0 NONE CallEntry
 Proof
   strip_tac >> irule call_contract_dispatch_call >>
-  metis_tac[dispatch_accepted_selector]
+  metis_tac[dispatch_accepted_transport]
 QED
 
 Theorem call_entry_frame_return:
@@ -169,13 +171,14 @@ Proof
   Cases_on ‘fr.call_data’ >> gvs[unconsumed_gas_result_def]
 QED
 
-Theorem call_contract_accepted_selector_decode_panic:
+Theorem call_contract_accepted_transport_decode_panic:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   (e.payable ∨ fr.call_value = 0) ∧
   entry_context_ok e fr ∧
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
-  decode_arguments (core_program_environment prog) (MAP SND p.parameters)
+  decode_arguments (core_program_environment prog)
+    (MAP (external_abi_type o SND) p.parameters)
     (DROP 4 fr.call_data) 4 128 = INR (PanicCompletion n) ⇒
   call_contract fuel prog imm fr w = ContractReverted (panic_data n) w
 Proof
@@ -208,7 +211,7 @@ Theorem materialize_arguments_elementary:
 Proof
   Induct_on ‘args’ >> simp[materialize_arguments_def] >>
   gen_tac >> PairCases_on ‘h’ >> Cases_on ‘h0’ >>
-  simp[materialize_arguments_def, is_elementary_type_def]
+  simp[materialize_arguments_def, call_result_value_def, is_elementary_type_def]
 QED
 
 (* Shape of successful decoding for addresses, unsigned integers, enums, and bools. *)
@@ -433,6 +436,14 @@ Proof
   ‘EVERY (is_elementary_type o FST) args’ by
     (qpat_x_assum ‘EVERY _ args’ mp_tac >>
      simp[EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  ‘∀args. EVERY (is_elementary_type o FST) args ⇒
+      MAP external_abi_type (MAP FST args) = MAP FST args ∧
+      entry_return_values st.frame.self_address (MAP FST args)
+        (MAP (λ(ty,a,s). ScalarValue s) args) =
+      SOME (MAP (λ(ty,a,s). ScalarValue s) args)’ by
+    (Induct >> simp[entry_return_values_def] >>
+     gen_tac >> PairCases_on ‘h’ >> Cases_on ‘h0’ >>
+     simp[external_abi_type_def, entry_return_values_def, is_elementary_type_def]) >>
   simp[entry_output_types_def, encoded_runtime_values_def, runtime_abi_values_elementary,
        encoder_state_def, guard_result_def, encoded_abi_tuple_def, encoded_elementary_parts,
        memory_write_empty]
