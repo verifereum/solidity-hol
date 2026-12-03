@@ -1048,6 +1048,21 @@ fun contract_type_member v base arg =
     | member => fail (describe v ^ ": unsupported contract type member " ^ member)
   end
 
+(* An expression with no standalone value: a contract, library, module,
+ * magic, super or type name, a bound function, or a function of a kind
+ * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
+fun has_no_value v =
+  let val t = raw_type_id v in
+    denotes_no_value v orelse is_attached_function v orelse
+    (String.isPrefix "t_function_" t andalso
+     not (String.isPrefix "t_function_internal_" t) andalso
+     not (String.isPrefix "t_function_external_" t))
+  end
+
+fun tuple_expression v components =
+  con "SrcTupleExpression"
+    [info v, listSyntax.mk_list (components, optionSyntax.mk_option expr_ty), type_id v]
+
 fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v (fn v =>
   case library_name v of
     SOME id => library_address v id
@@ -1292,15 +1307,12 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
            type_id v]
       else
       let
-        val components =
-          JSONUtil.arrayMap
-            (fn JSON.NULL => optionSyntax.mk_none expr_ty
-              | c => optionSyntax.mk_some (expr c))
-            (field v "components")
+        val components = JSONUtil.arrayMap I (field v "components")
+        val read_component = case components of [_] => expr | _ => statement_expr
       in
-        con "SrcTupleExpression"
-          [info v, listSyntax.mk_list (components, optionSyntax.mk_option expr_ty),
-           type_id v]
+        tuple_expression v
+          (map (fn JSON.NULL => optionSyntax.mk_none expr_ty
+                 | c => optionSyntax.mk_some (read_component c)) components)
       end
   | "FunctionCall" =>
       let
@@ -1825,6 +1837,38 @@ and external_function delegate bound v = within v (fn v =>
        ("ext_bound", mk_bool bound), ("ext_signature", call_signature)]
   end)
 
+(* A discarded expression still evaluates its value-producing parts. Names,
+ * uncalled new expressions and type(T) have no effects. *)
+and statement_expr v =
+  let val w = unparenthesized v in
+  if not (has_no_value w) then expr v
+  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
+    case node_type w of
+      "IndexAccess" => statement_expr (field w "baseExpression")
+    | "MemberAccess" =>
+        if is_attached_function w then expr w
+        else statement_expr (field w "expression")
+    | "FunctionCallOptions" =>
+        let
+          val base = field w "expression"
+          val target = statement_expr base
+          val opts = call_options (node_type (unparenthesized base) = "NewExpression") w
+        in
+          tuple_expression w (map optionSyntax.mk_some (target :: map #2 opts))
+        end
+    | "Conditional" =>
+        con "SrcConditional"
+          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
+           statement_expr (field w "falseExpression"), mk_str "t_bool"]
+    | k =>
+        if List.exists (fn n => n = k)
+             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
+           (k = "FunctionCall" andalso
+            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
+        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+        else expr w)) w
+  end
+
 fun optional_expr v k =
   mk_opt expr_ty (Option.map expr (optional_field v k))
 
@@ -1905,43 +1949,6 @@ fun inline_assembly v =
               pairSyntax.mk_prod (stringSyntax.string_ty, assembly_reference_ty))]
     | _ => fail (String.concatWith "\n" failures)
   end
-
-(* An expression with no standalone value: a contract, library, module,
- * magic, super or type name, a bound function, or a function of a kind
- * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
-fun has_no_value v =
-  let val t = raw_type_id v in
-    denotes_no_value v orelse is_attached_function v orelse
-    (String.isPrefix "t_function_" t andalso
-     not (String.isPrefix "t_function_internal_" t) andalso
-     not (String.isPrefix "t_function_external_" t))
-  end
-
-(* The expression of an expression statement. One with no value evaluates
- * only the values it is made of, as solc lowers it: a member its base, an
- * array type its base (solc admits only a literal number as its length), ?:
- * its condition and branches. A name, a `new` without its call and type(T)
- * are made of no value and evaluate nothing: each becomes the literal false
- * at its own node, which is not imported otherwise. *)
-fun statement_expr v =
-  if not (has_no_value (unparenthesized v)) then expr v
-  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
-    case node_type w of
-      "IndexAccess" => statement_expr (field w "baseExpression")
-    | "MemberAccess" =>
-        if is_attached_function w then expr w
-        else statement_expr (field w "expression")
-    | "Conditional" =>
-        con "SrcConditional"
-          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
-           statement_expr (field w "falseExpression"), mk_str "t_bool"]
-    | k =>
-        if List.exists (fn n => n = k)
-             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
-           (k = "FunctionCall" andalso
-            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
-        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-        else expr w)) (unparenthesized v)
 
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of

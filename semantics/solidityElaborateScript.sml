@@ -3303,6 +3303,26 @@ Definition declaration_ok_def:
                | NONE => T) decls
 End
 
+Definition declaration_components_def:
+  (declaration_components ((NONE : src_variable option) :: ds) (SOME e :: es) =
+    (case hole_groups e of
+       SOME gs => MAP (K NONE) gs
+     | NONE => [NONE]) ++ declaration_components ds es) ∧
+  (declaration_components (d :: ds) (_ :: es) =
+    d :: declaration_components ds es) ∧
+  (declaration_components ds _ = ds)
+End
+
+(* A declaration hole discards its component's entire subtree. *)
+Definition declaration_slots_def:
+  declaration_slots (ds : src_variable option list) e =
+    case e of
+      SrcTupleExpression _ [SOME e'] _ => declaration_slots ds e'
+    | SrcTupleExpression _ cs _ =>
+        if LENGTH ds = LENGTH cs then declaration_components ds cs else ds
+    | _ => ds
+End
+
 (* The variables of a declaration statement, defined from its values, which
  * are converted to the declared types; holes discard their values.
  *)
@@ -3681,7 +3701,7 @@ Definition elab_stmts_def:
       INL ((ss, vs), n1) =>
         if ¬declaration_ok ctx assigned decls
         then INR [(info.node_id, "unsupported declaration")] else
-        (case declare_values ctx n1 info.node_id decls vs of
+        (case declare_values ctx n1 info.node_id (declaration_slots decls e) vs of
            INL (ds, ctx', n2) => INL ((ss ++ ds, ctx'), n2)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ variables_blockers decls)) ∧
@@ -5120,6 +5140,11 @@ val () = cv_auto_trans
   (REWRITE_RULE [GSYM byteTheory.word_of_bytes_be_def] event_topic_def);
 val () = cv_auto_trans event_parameter_def;
 val () = cv_auto_trans emit_arguments_def;
+
+val () = cv_auto_trans declaration_components_def;
+val () = cv_auto_trans_rec declaration_slots_def (
+  WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
+);
 
 val declare_values_pre_def =
   cv_auto_trans_pre "declare_values_pre" declare_values_def;

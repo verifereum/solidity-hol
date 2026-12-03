@@ -719,10 +719,10 @@ class ImportCoverageTests(unittest.TestCase):
             self.assertIn(f"quoted reason not in the importer sources: {quote!r}", self.check(doc))
 
     def test_status_follows_the_gap_sites(self) -> None:
-        doc = self.doc.replace("| `IndexAccess` | partial |", "| `IndexAccess` | imported |")
-        self.assertIn("IndexAccess: imported, but quotes a gap", self.check(doc))
         line = self.site_line("expr", "array type expressions are not supported")
-        doc = self.doc.replace(line, line.replace("| gap |", "| boundary |"))
+        doc = self.doc.replace(line, line.replace("| guard |", "| gap |"))
+        self.assertIn("IndexAccess: imported, but quotes a gap", self.check(doc))
+        doc = self.doc.replace("| `IndexAccess` | imported |", "| `IndexAccess` | partial |")
         self.assertIn("IndexAccess: partial, but quotes no gap", self.check(doc))
 
     def test_a_row_counts_only_the_sites_of_its_language(self) -> None:
