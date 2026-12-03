@@ -159,9 +159,8 @@ val () =
 
 (* A public constant whose initializer fails to elaborate loses its getter,
  * with the blockers at nodes of its own initializer, and the rest is
- * admitted. No initializer the compiler accepts is known to fail, so HALF's
- * is replaced in the imported unit by the placeholder the importer leaves
- * for a form it rejects, whose node and reason the getter's reason gives. *)
+ * admitted. No initializer the compiler accepts is known to fail, so HALF
+ * and THIRD get distinct rejected initializers in the imported unit. *)
 val () =
   let
     val path = "../testdata/frontend/expected/dropped_getters.json"
@@ -177,23 +176,30 @@ val () =
                           stringSyntax.fromHOLstring n = name
          | NONE => false)
       end
-    val e = #2 (pairSyntax.dest_pair (find_term (constant "HALF") unit))
-    val info = hd (#2 (strip_comb e))
-    val blocked = list_mk_comb
-      (prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"},
-       [info, stringSyntax.fromMLstring "rejected initializer",
-        listSyntax.mk_nil (type_of e)])
-    val functions = #functions (solidityPrepareLib.prepare_unit (subst [e |-> blocked] unit))
+    fun reject_initializer name =
+      let
+        val expr = #2 (pairSyntax.dest_pair (find_term (constant name) unit))
+        val info = hd (#2 (strip_comb expr))
+        val message = "rejected " ^ name ^ " initializer"
+        val blocked = list_mk_comb
+          (prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"},
+           [info, stringSyntax.fromMLstring message, listSyntax.mk_nil (type_of expr)])
+        val node = numSyntax.int_of_term (#2 (valOf (List.find (fn (f, _) => f = "node_id")
+                     (#2 (TypeBase.dest_record info)))))
+      in
+        (expr |-> blocked, Int.toString node ^ ": " ^ message)
+      end
+    val (half, half_reason) = reject_initializer "HALF"
+    val (third, third_reason) = reject_initializer "THIRD"
+    val functions = #functions (solidityPrepareLib.prepare_unit (subst [half, third] unit))
     fun reasons name =
       map #reason (List.filter (fn {name = n, ...} => n = name) functions)
-    val node = numSyntax.int_of_term (#2 (valOf (List.find (fn (f, _) => f = "node_id")
-                 (#2 (TypeBase.dest_record info)))))
-    val expected = Int.toString node ^ ": rejected initializer"
   in
     case (reasons "HALF", reasons "THIRD", reasons "add") of
-      ([SOME h], [], [NONE]) =>
-        if h = expected then () else raise Fail ("dropped getter: reason " ^ h)
-    | _ => raise Fail ("dropped getter: unexpected outcomes " ^
+      ([SOME h], [SOME t], [NONE]) =>
+        if h = half_reason andalso t = third_reason then ()
+        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
+    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
              String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
                (case reason of SOME m => m | NONE => "supported")) functions))
   end;
