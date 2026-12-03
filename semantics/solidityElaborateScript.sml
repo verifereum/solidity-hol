@@ -5143,7 +5143,7 @@ val () = cv_auto_trans emit_arguments_def;
 
 val () = cv_auto_trans declaration_components_def;
 val () = cv_auto_trans_rec declaration_slots_def (
-  WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
+  WF_REL_TAC ‘measure (λ(_,e). cv_size e)’ >> cv_termination_tac
 );
 
 val declare_values_pre_def =
