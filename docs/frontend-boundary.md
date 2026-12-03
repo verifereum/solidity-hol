@@ -145,13 +145,13 @@ Elaboration checks a node's type annotation in one of two ways.
   `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
   `decode_type_identifier` accepts each: byte sequences and structs by name
   and location suffix, arrays by their location suffix and decoded base type,
-  and the two literal forms as literal types. A parenthesized tuple checks
-  the tuple identifier's component delimiters.
-  The constituent expressions check their own annotations. A conditional
-  reads its common type recursively from those delimiters, including the
-  type identifier of each located or scalar leaf. Other decode-only checks
-  report `type annotation mismatch` when the importer has no source type
-  for the compiler's identifier.
+  and the two literal forms as literal types. A parenthesized tuple
+  checks the outer tuple type. Its constituent expressions check their
+  own annotations, including expressions whose values are discarded.
+  A conditional reads its common type recursively, including the type
+  identifier of each located or scalar leaf. Other decode-only checks
+  report `type annotation mismatch` when the importer has no source
+  type for the compiler's identifier.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.

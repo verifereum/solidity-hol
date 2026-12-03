@@ -1,6 +1,7 @@
 contract NestedTupleValues {
     mapping(uint256 => uint256) private first;
     mapping(uint256 => uint256) private second;
+    uint256[] private data;
 
     function grow() external pure returns (uint256, uint256, uint256) {
         bytes memory a;
@@ -29,6 +30,15 @@ contract NestedTupleValues {
         uint256 y;
         (y,) = choose ? (uint256(3), (step += 16, step += 32)) : (uint256(4), (step += 1, step += 2));
         (choose ? (uint256(0), (step += 64, step += 128)) : (uint256(0), (step += 4, step += 8)));
+        return (x, y, step);
+    }
+
+    function parenthesized() external returns (uint256, uint256, uint256) {
+        uint256 step;
+        (uint256 x,) = ((++step, type(uint256)));
+        uint256 y;
+        (y,) = ((++step, data.pop));
+        ((++step, data.pop));
         return (x, y, step);
     }
 

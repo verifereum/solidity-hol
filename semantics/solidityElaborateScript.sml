@@ -1428,8 +1428,8 @@ End
 
 (* An expression the compiler annotated with tid may elaborate to a value of
  * type vt: a scalar of the annotated type, a storage pointer annotated as
- * a pointer or as the storage it refers to, or anything else whose
- * annotation decodes. *)
+ * a pointer or as the storage it refers to, a tuple whose children carry
+ * their own annotations, or anything else whose annotation decodes. *)
 Definition annotation_matches_def:
   annotation_matches tid vt ⇔
     case vt of
@@ -1440,7 +1440,7 @@ Definition annotation_matches_def:
     | ElabType ty =>
         if is_stored_scalar_type ty then source_type_matches ty tid
         else IS_SOME (decode_type_identifier tid)
-    | ElabTuple _ => IS_SOME (tuple_type_identifiers tid)
+    | ElabTuple _ => isPREFIX "t_tuple$" tid
     | _ => IS_SOME (decode_type_identifier tid)
 End
 

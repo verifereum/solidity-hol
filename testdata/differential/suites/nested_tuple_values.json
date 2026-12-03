@@ -131,6 +131,18 @@
       "final_storage": {
         "0xa6eef7e35abe7026729641147f7915573c7e97b47efa546f5f6e3230263bcb49": 9
       }
+    },
+    {
+      "name": "parenthesized_no_value_components",
+      "function": "parenthesized",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2,
+          3
+        ]
+      }
     }
   ]
 }
