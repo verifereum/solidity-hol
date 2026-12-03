@@ -3305,8 +3305,8 @@ End
 
 Definition declaration_components_def:
   (declaration_components ((NONE : src_variable option) :: ds) (SOME e :: es) =
-    (case hole_groups e of
-       SOME gs => MAP (K NONE) gs
+    (case (hole_groups e : src_expr option list list option) of
+       SOME gs => REPLICATE (LENGTH gs) NONE
      | NONE => [NONE]) ++ declaration_components ds es) ∧
   (declaration_components (d :: ds) (_ :: es) =
     d :: declaration_components ds es) ∧

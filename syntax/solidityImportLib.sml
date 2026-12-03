@@ -1134,9 +1134,11 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                   (string_field v "memberName"),
                 type_id v]
            else if node_type base = "FunctionCall" andalso
-                   node_type (field base "expression") = "Identifier" andalso
-                   string_field (field base "expression") "name" = "type" andalso
-                   int_field (field base "expression") "referencedDeclaration" < 0
+                   (let val callee = unparenthesized (field base "expression") in
+                      node_type callee = "Identifier" andalso
+                      string_field callee "name" = "type" andalso
+                      int_field callee "referencedDeclaration" < 0
+                    end)
            then
              (case map unparenthesized (JSONUtil.arrayMap I (field base "arguments")) of
                 [arg] =>

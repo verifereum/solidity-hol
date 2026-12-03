@@ -19,7 +19,7 @@ contract DiscardedTupleComponents {
         (new D, 1);
         (data.pop, 1);
         (address(this).call, 1);
-        return data.length;
+        return data.length + (type)(uint8).max;
     }
 
     function record(uint digit) internal returns (uint) {

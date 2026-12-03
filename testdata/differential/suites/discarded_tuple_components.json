@@ -8,7 +8,7 @@
       "name": "uncalled_names",
       "function": "names",
       "args": [],
-      "expect": {"return": [0]}
+      "expect": {"return": [255]}
     },
     {
       "name": "nested_receiver_order",
