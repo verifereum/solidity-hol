@@ -21,8 +21,8 @@
       "name": "option_effect_order",
       "function": "options",
       "args": [],
-      "expect": {"return": [12345]},
-      "final_storage": {"1": 12345}
+      "expect": {"return": [12345678]},
+      "final_storage": {"1": 12345678}
     },
     {
       "name": "option_panic",
