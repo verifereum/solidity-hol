@@ -685,14 +685,17 @@ class ImportCoverageTests(unittest.TestCase):
                       self.check(sites=sites))
 
     def test_a_site_split_by_class_counts_each_row(self) -> None:
-        guard = "| `normalize_type_id` | `malformed type identifier …` | 2 | guard |"
-        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 1 |"))
+        guard = "| `normalize_type_id` | `malformed type identifier …` | 3 | guard |"
+        one_gap = guard.replace("| 3 | guard |", "| 1 | gap |")
+        doc = self.doc.replace(guard, guard.replace("| 3 |", "| 2 |"))
         self.assertIn("sites: normalize_type_id: 'malformed type identifier …' has 3 sites, "
                       "its rows say 2", self.check(doc))
-        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 02 |"))
-        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '02' sites",
+        doc = self.doc.replace(guard, guard.replace("| 3 |", "| 03 |"))
+        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '03' sites",
                       self.check(doc))
-        doc = self.doc.replace(guard, guard.replace("guard", "gap"))
+        split = guard.replace("| 3 |", "| 1 |")
+        doc = self.doc.replace(guard, split + " `type identifier parentheses` |\n"
+                               + one_gap + " a nominal type |\n" + one_gap)
         self.assertIn("sites: more than one gap row for ('syntax/solidityImportLib.sml', "
                       "'normalize_type_id', 'malformed type identifier …')", self.check(doc))
 
