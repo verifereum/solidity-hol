@@ -1,12 +1,12 @@
 {
   "counts": {
-    "admitted": 1568,
+    "admitted": 1569,
     "compile-failure": 0,
     "elaboration-rejected": 1,
     "import-rejected": 0,
     "invalid-core": 0,
     "malformed-input": 0,
-    "partially-admitted": 1,
+    "partially-admitted": 0,
     "skipped": 100,
     "source-rejected": 0
   },
@@ -20,7 +20,7 @@
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
     "total": 4021,
-    "unsupported": 1
+    "unsupported": 0
   },
   "greedy_order": [
     {
@@ -8674,15 +8674,13 @@
     },
     {
       "blockers": [],
-      "category": "partially-admitted",
+      "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "inlineAssembly/inline_assembly_embedded_function_call.sol",
-      "unsupported": [
-        "InlineAssembly 3: YulFunctionDefinition: unsupported statement YulFunctionDefinition"
-      ]
+      "unsupported": []
     },
     {
       "blockers": [],

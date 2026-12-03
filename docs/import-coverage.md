@@ -71,14 +71,14 @@ and update the rows the test reports.
 ## Summary
 
 - Solidity node kinds: 47 imported, 11 partial, 0 out-of-scope, 0 rejected
-- Yul node kinds: 17 imported, 2 partial, 0 out-of-scope, 0 rejected
+- Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 104 imported, 1 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 187
 - refusal sites: 212
-- gap sites: 17
+- gap sites: 16
 - gap sites with reachability not shown: 0
 - boundary sites: 14
-- guard sites: 181
+- guard sites: 182
 
 ## Solidity node kinds
 
@@ -157,7 +157,7 @@ and update the rows the test reports.
 | `YulExpressionStatement` | imported | | 0 | |
 | `YulForLoop` | imported | | 0 | |
 | `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 1 | |
-| `YulFunctionDefinition` | partial | `unsupported statement …`, `duplicate function name …` | 1 | Nested definitions are hoisted after resolving lexical calls |
+| `YulFunctionDefinition` | imported | `unsupported statement …`, `duplicate function name …` | 2 | Nested definitions are hoisted after resolving lexical calls |
 | `YulIdentifier` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `YulIf` | imported | | 0 | |
 | `YulLeave` | imported | | 0 | |
@@ -481,7 +481,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `import_literal` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
 | `import_runtime` | `the runtime object's code block is empty` | 1 | guard | `runtime code is never empty` |
 | `import_runtime_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
-| `import_statement` | `unsupported statement …` | 1 | gap | the checked-in semanticTests report still has it on a nested Yul function definition in inline assembly (`inline_assembly_embedded_function_call.sol`); the report predates the hoisting of nested functions, and the site becomes a guard once it is regenerated |
+| `import_statement` | `unsupported statement …` | 1 | guard | `unsupported statement …` |
 | `import_switch` | `more than one default case` | 1 | guard | `more than one default case` |
 | `runtime_ast` | `no … for …: …` | 1 | boundary | [contract selection](frontend-boundary.md#contract-selection): a contract or IR output the artifact lacks; `tests/yulImportTestScript.sml` |
 | `word_term` | `literal does not fit 256 bits: …` | 1 | guard | `literal does not fit 256 bits: …` |
@@ -535,7 +535,6 @@ message firing on compiled tests is a gap.
 - `unsupported binary operator …`
 - `unsupported call options`
 - `unsupported expression …`
-- `unsupported statement …`
 
 ## Producer invariants
 

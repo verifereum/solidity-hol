@@ -17,8 +17,8 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 | outcome | tests |
 | --- | ---: |
-| admitted | 1568 |
-| partially-admitted | 1 |
+| admitted | 1569 |
+| partially-admitted | 0 |
 | elaboration-rejected | 1 |
 | import-rejected | 0 |
 | compile-failure | 0 |
@@ -30,11 +30,10 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 ## Functions of admitted units
 
-The 1569 admitted and partially admitted tests have 4021 functions that calls reach, library functions included; 4020 are supported and 1 unsupported, for these reasons (a function can have several):
+The 1569 admitted and partially admitted tests have 4021 functions that calls reach, library functions included; 4021 are supported and 0 unsupported, for these reasons (a function can have several):
 
 | reason | functions |
 | --- | ---: |
-| InlineAssembly: YulFunctionDefinition: unsupported statement YulFunctionDefinition | 1 |
 
 ## Features blocking rejected tests
 
@@ -890,6 +889,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `inlineAssembly/for_loop_continue.sol`
 - `inlineAssembly/for_loop_nested.sol`
 - `inlineAssembly/function_name_clash.sol`
+- `inlineAssembly/inline_assembly_embedded_function_call.sol`
 - `inlineAssembly/inline_assembly_for.sol`
 - `inlineAssembly/inline_assembly_for2.sol`
 - `inlineAssembly/inline_assembly_function_call.sol`
@@ -1644,7 +1644,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 
 ## Partially admitted
 
-- `inlineAssembly/inline_assembly_embedded_function_call.sol`
+None.
 
 ## Source validation rejections
 
