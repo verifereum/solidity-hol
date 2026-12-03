@@ -18,6 +18,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
+  "../testdata/frontend/expected/fixed_point_boundaries.json",
   "../testdata/frontend/expected/fixed_point_shifts.json",
   "../testdata/frontend/expected/abstract_selection.json",
   "../testdata/frontend/expected/external_function_limits.json",
@@ -562,6 +563,44 @@ val () =
   else raise Fail ("unexpected fixed_point_conversions outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
+
+val () =
+  let
+    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/fixed_point_boundaries.json",
+       source = "testdata/frontend/fixed_point_boundaries.sol"}
+    fun diagnostic line =
+      case String.fields (fn c => c = #":") line of
+        [id, reason] =>
+          if size id > 0 andalso CharVector.all Char.isDigit id andalso
+             String.isPrefix " " reason
+          then String.extract (reason, 1, NONE)
+          else raise Fail ("expected an elaboration blocker: " ^ line)
+      | _ => raise Fail ("expected an elaboration blocker: " ^ line)
+    val outcomes = map (fn {name, reason, ...} =>
+      (name, case reason of NONE => []
+             | SOME lines => map diagnostic (String.fields (fn c => c = #"\n") lines)))
+      (#functions prepared)
+    fun check (name, expected) =
+      case List.find (fn (n, _) => n = name) outcomes of
+        SOME (_, actual) =>
+          if actual = expected then ()
+          else raise Fail (name ^ ": expected [" ^ String.concatWith "; " expected ^
+                           "], got [" ^ String.concatWith "; " actual ^ "]")
+      | NONE => raise Fail (name ^ ": no function outcome")
+  in
+    List.app check
+      [("rational", ["rational number value"]),
+       ("conditional", ["unsupported conditional type", "unsupported struct constructor"]),
+       ("inlineArray", ["unsupported inline array"]),
+       ("structConstructor", ["unsupported struct constructor"]),
+       ("encodeCall", ["abi encoding of this type"]),
+       ("encodeStruct", ["abi encoding of this type"]),
+       ("requireError", ["require does not match the error"]),
+       ("revertError", ["revert does not match the error"]),
+       ("emitEvent", ["unsupported event parameter type"]),
+       ("supported", [])]
+  end;
 
 (* The fixed-point shifts solc accepts in functions it leaves out are refused,
  * leaving only those functions unsupported. *)
