@@ -5,7 +5,7 @@ type Unsigned is ufixed64x10;
 type Signed is fixed64x10;
 
 contract AssemblyFixedPoint {
-    function roundTrip(uint256 u, uint256 s) external pure returns (uint256, uint256) {
+    function roundTrip(uint256 u, uint256 s) external pure returns (uint256 unsignedWord, uint256 signedWord) {
         Unsigned a;
         Signed b;
         assembly {
@@ -15,9 +15,8 @@ contract AssemblyFixedPoint {
         Unsigned copiedA = a;
         Signed copiedB = b;
         assembly {
-            u := copiedA
-            s := copiedB
+            unsignedWord := copiedA
+            signedWord := copiedB
         }
-        return (u, s);
     }
 }

@@ -320,19 +320,20 @@ as OpenZeppelin's `StorageSlot` and ERC-7201 namespaced storage getters do,
 points the local at that slot of the executing account, at offset 0, with its
 declared type; the compiler rejects assigning `x.offset`.
 
-Inline assembly reads a calldata reference's `x.offset` and `x.length` (a
-byte sequence or dynamic array), or a struct's or fixed array's plain name, as its
-absolute calldata offset and its length (`assembly_calldata.sol`). Assigning
-them, as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds
-the local to that offset and length with its type. A block that leaves a
-reference whose data runs past the end of the calldata ends with an
+Inline assembly reads a dynamic calldata array, bytes or string through
+`x.offset` and `x.length` (`assembly_calldata.sol`). Assigning to those suffixes,
+as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds the
+local to that offset and length. A bare calldata struct or fixed-array name
+exposes its absolute calldata offset. Assigning to that name changes the
+offset and preserves the reference's length. A block that leaves a reference
+whose data runs past the end of the calldata ends with an
 `InvalidCompletion`: the model has no bytes there to read, where the EVM
 reads zeros.
 
 The compiler's inline assembly type checker allows a bare local name only
 when the variable takes one stack slot and is outside storage. A bare
 constant must be a value-type constant backed by a literal or folded
-number. State variables (including transient variables) and storage
+number. Stored state variables (persistent or transient) and storage
 pointers use `.slot` and `.offset`. Only dynamic calldata arrays, bytes and
 strings use `.offset` and `.length` for their calldata reference. These rules
 leave the elaborator's reference refusals as guards for ill-typed or unbound
