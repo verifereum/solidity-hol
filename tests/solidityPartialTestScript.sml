@@ -85,12 +85,16 @@ fun reasons name =
 (* HOL's blocker lines are "<id>: <tag>"; the importer's name their node
  * type first ("<node type> <id>: <reason>"). *)
 fun hol_blocker line =
-  case String.fields (fn c => c = #":") line of
-    id :: _ :: _ => id <> "" andalso CharVector.all Char.isDigit id
-  | _ => false;
+  let
+    val (id, rest) = Substring.splitl Char.isDigit (Substring.full line)
+  in
+    if Substring.isEmpty id orelse not (Substring.isPrefix ": " rest) then NONE
+    else Option.map (fn n => (n, Substring.string (Substring.triml 2 rest)))
+           (Int.fromString (Substring.string id))
+  end;
 fun elaboration_failure r =
   case r of
-    SOME m => List.all hol_blocker (String.tokens (fn c => c = #"\n") m)
+    SOME m => List.all (isSome o hol_blocker) (String.tokens (fn c => c = #"\n") m)
   | NONE => false;
 fun elaboration_failure_with tag r =
   elaboration_failure r andalso String.isSubstring tag (valOf r);
@@ -570,13 +574,11 @@ val () =
       {root = "..", path = "../testdata/frontend/expected/fixed_point_boundaries.json",
        source = "testdata/frontend/fixed_point_boundaries.sol"}
     fun diagnostic line =
-      case String.fields (fn c => c = #":") line of
-        [id, reason] =>
-          if size id > 0 andalso CharVector.all Char.isDigit id andalso
-             String.isPrefix " " reason
-          then String.extract (reason, 1, NONE)
-          else raise Fail ("expected an elaboration blocker: " ^ line)
-      | _ => raise Fail ("expected an elaboration blocker: " ^ line)
+      case hol_blocker line of
+        SOME blocker => blocker
+      | NONE => raise Fail ("expected an elaboration blocker: " ^ line)
+    fun format blockers =
+      String.concatWith "; " (map (fn (id, reason) => Int.toString id ^ ": " ^ reason) blockers)
     val outcomes = map (fn {name, reason, ...} =>
       (name, case reason of NONE => []
              | SOME lines => map diagnostic (String.fields (fn c => c = #"\n") lines)))
@@ -585,20 +587,20 @@ val () =
       case List.find (fn (n, _) => n = name) outcomes of
         SOME (_, actual) =>
           if actual = expected then ()
-          else raise Fail (name ^ ": expected [" ^ String.concatWith "; " expected ^
-                           "], got [" ^ String.concatWith "; " actual ^ "]")
+          else raise Fail (name ^ ": expected [" ^ format expected ^
+                           "], got [" ^ format actual ^ "]")
       | NONE => raise Fail (name ^ ": no function outcome")
   in
     List.app check
-      [("rational", ["rational number value"]),
-       ("conditional", ["unsupported conditional type", "unsupported struct constructor"]),
-       ("inlineArray", ["unsupported inline array"]),
-       ("structConstructor", ["unsupported struct constructor"]),
-       ("encodeCall", ["abi encoding of this type"]),
-       ("encodeStruct", ["abi encoding of this type"]),
-       ("requireError", ["require does not match the error"]),
-       ("revertError", ["revert does not match the error"]),
-       ("emitEvent", ["unsupported event parameter type"]),
+      [("rational", [(27, "rational number value")]),
+       ("conditional", [(46, "unsupported conditional type"), (45, "unsupported struct constructor")]),
+       ("inlineArray", [(58, "unsupported inline array")]),
+       ("structConstructor", [(69, "unsupported struct constructor")]),
+       ("encodeCall", [(87, "abi encoding of this type")]),
+       ("encodeStruct", [(97, "abi encoding of this type")]),
+       ("requireError", [(112, "require does not match the error")]),
+       ("revertError", [(123, "revert does not match the error")]),
+       ("emitEvent", [(133, "unsupported event parameter type")]),
        ("supported", [])]
   end;
 
