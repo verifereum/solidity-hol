@@ -617,8 +617,10 @@ fun yul_code_constant name path source contract stage unit deploy =
       (if null offsets then [] else
          [pairSyntax.mk_pair (name_tm, listSyntax.mk_list (offsets, numSyntax.num))],
        “:string # num list”)
+    val contracts = fst (listSyntax.dest_list (record_field "unit_contracts" unit))
+    val library = List.exists (aconv T o record_field "contract_is_library") contracts
     val implicit_values = listSyntax.mk_list
-      (if null offsets then [] else [“(^name_tm, w2w contract_address : bytes32)”],
+      (if library then [“(^name_tm, w2w contract_address : bytes32)”] else [],
        “:string # bytes32”)
     val runtime_bytes =
       if null offsets then deployed else

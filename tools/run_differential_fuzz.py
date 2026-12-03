@@ -324,6 +324,14 @@ class Immutable:
     offsets: list[int]
 
 
+def deployed_code_at(deployed: dict[str, Any], address: int) -> bytes:
+    code = bytearray.fromhex(deployed["object"])
+    for ref in deployed.get("immutableReferences", {}).get("library_deploy_address", []):
+        start = ref["start"]
+        code[start:start + 32] = word(address)
+    return bytes(code)
+
+
 class Target:
     """A contract and what fuzzing it needs from its compiler artifact. suite
     is a differential suite (name, source, contract, artifact, optional peer
@@ -345,7 +353,7 @@ class Target:
         self.functions = [f for f in contract["abi"] if f["type"] == "function"]
         self.selectors = {signature(f): bytes.fromhex(evm["methodIdentifiers"][signature(f)])
                           for f in self.functions}
-        self.code = bytes.fromhex(evm["deployedBytecode"]["object"])
+        self.code = deployed_code_at(evm["deployedBytecode"], CONTRACT)
         self.layout = contract.get("storageLayout") or {"storage": [], "types": {}}
         nodes = list(ast_nodes(output["sources"]))
         self.enum_sizes = {n["id"]: len(n["members"]) for n in nodes
@@ -360,10 +368,8 @@ class Target:
         for source, names in artifact["input"]["settings"].get("libraries", {}).items():
             for name, where in names.items():
                 library = output["contracts"][source][name]["evm"]["deployedBytecode"]
-                code = bytearray.fromhex(library["object"])
-                for ref in library.get("immutableReferences", {}).get("library_deploy_address", []):
-                    code[ref["start"]:ref["start"] + 32] = word(int(where, 16))
-                self.libraries.append((int(where, 16), bytes(code)))
+                library_address = int(where, 16)
+                self.libraries.append((library_address, deployed_code_at(library, library_address)))
         peer_output = json.loads((ROOT / peer["artifact"]).read_text())["output"]
         self.peer_code = bytes.fromhex(peer_output["contracts"][peer["source"]][
             peer["contract"]]["evm"]["deployedBytecode"]["object"])
