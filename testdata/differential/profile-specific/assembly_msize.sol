@@ -24,4 +24,14 @@ contract AssemblyMsize {
         }
         return covered;
     }
+
+    function afterCall() external view returns (bool success, uint beforeCall, uint afterOutput, uint copied) {
+        assembly {
+            mstore(0, 0x33)
+            beforeCall := msize()
+            success := staticcall(gas(), 4, 0, 0x20, 0x100, 0x20)
+            afterOutput := msize()
+            copied := mload(0x100)
+        }
+    }
 }

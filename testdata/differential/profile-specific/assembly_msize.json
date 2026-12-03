@@ -19,6 +19,12 @@
           "function": "afterEncoding",
           "args": [7],
           "expect": {"return": [true]}
+        },
+        {
+          "name": "call_output_expands_memory",
+          "function": "afterCall",
+          "args": [],
+          "expect": {"return": [true, 96, 288, 51]}
         }
       ]
     }
