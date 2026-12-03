@@ -1,0 +1,40 @@
+{
+  "name": "assembly_callcode",
+  "source": "testdata/differential/assembly_callcode.sol",
+  "contract": "AssemblyCallcode",
+  "artifact": "testdata/differential/expected/assembly_callcode.json",
+  "peer": {
+    "source": "testdata/differential/assembly_callcode_peer.sol",
+    "contract": "CallcodePeer",
+    "artifact": "testdata/differential/expected/assembly_callcode_peer.json"
+  },
+  "cases": [
+    {
+      "name": "self_context_without_value_transfer",
+      "function": "invoke",
+      "args": [3, 42],
+      "value": 7,
+      "storage": {"0": 9},
+      "expect": {"return": [true, 96, 4096, 4096, 3, 7, 0]},
+      "final_storage": {"0": 42}
+    },
+    {
+      "name": "insufficient_balance",
+      "function": "invoke",
+      "args": [8, 42],
+      "value": 7,
+      "storage": {"0": 9},
+      "expect": {"return": [false, 0, 42, 0, 0, 7, 0]},
+      "final_storage": {"0": 9}
+    },
+    {
+      "name": "revert_copies_data_and_rolls_back",
+      "function": "invoke",
+      "args": [3, 0],
+      "value": 7,
+      "storage": {"0": 9},
+      "expect": {"return": [false, 32, 4660, 0, 0, 7, 0]},
+      "final_storage": {"0": 9}
+    }
+  ]
+}

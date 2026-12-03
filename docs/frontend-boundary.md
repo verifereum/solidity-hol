@@ -418,11 +418,12 @@ case, rather than guessing. There are eleven such cases:
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding.
 
-Inline assembly's `call`, `staticcall` and `delegatecall` (`assembly_calls.sol`,
-`assembly_delegate.sol`) run the callee on Verifereum through `externalCall`,
+Inline assembly's `call`, `staticcall`, `delegatecall` and `callcode` run the callee on Verifereum through `externalCall`,
 as high-level and low-level calls do; `delegatecall` runs the callee's code
-in this contract's account, with its caller and value. The source
-tracks no gas charges. Bare `gas()` as a call's first argument means the
+in this contract's account, with its caller and value. `callcode` also runs
+in this account, sets the callee's caller to this account and supplies the
+explicit value. It checks this account's balance and adds the stipend for a
+positive value without transferring funds. The source tracks no gas charges. Bare `gas()` as a call's first argument means the
 fixed budget every call from the source gets and consumes no observation;
 a literal gas argument is capped at that budget. Value-position `gas()`
 and source `gasleft()` each consume one tagged gas observation, with missing
@@ -439,10 +440,15 @@ to left) then fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its
-own, since the function may be called before any of the block's calls. A block in a static frame that names `call` or
-`delegatecall` fails closed; `staticcall` runs. A block may assign a memory
+own, since the function may be called before any of the block's calls. A block in a static frame that names `call`,
+`delegatecall` or `callcode` fails closed; `staticcall` runs. A block may assign a memory
 reference (`b := ...`): the reference then holds the address the block left
 in it.
+
+In the unoptimized profile, `msize()` observes the active size of the shared
+Solidity and Yul frame memory. Accesses grow it to the end of the highest
+word touched. A zero-length access leaves it unchanged. Solc rejects `msize`
+when the Yul optimizer is enabled.
 
 ## Storage layout
 

@@ -75,6 +75,8 @@ val yul_lookup_names_c =
  * from the callee's own theorem. *)
 val run_external_call_c =
   prim_mk_const {Thy = "externalCall", Name = "run_external_call"}
+val run_call_code_c =
+  prim_mk_const {Thy = "externalCall", Name = "run_call_code"}
 val run_delegate_call_c =
   prim_mk_const {Thy = "externalCall", Name = "run_delegate_call"}
 val run_create_call_c =
@@ -263,7 +265,7 @@ val test_compset =
     (List.foldl (fn (c, cs) => computeLib.scrub_const cs c)
        (computeLib.copy (computeLib.the_compset ()))
        [eval_yul_block_c, invoke_c, eval_yul_loop_c,
-        run_external_call_c, run_delegate_call_c, run_create_call_c])
+        run_external_call_c, run_delegate_call_c, run_call_code_c, run_create_call_c])
 
 fun eval_test tm = computeLib.CBV_CONV test_compset tm
 
@@ -410,7 +412,8 @@ val guarded_helper_defs = [
   yul_update_def,
   yul_memory_byte_def, yul_memory_read_def, yul_memory_write_def,
   touched_size_def, yul_memory_touch_def, yul_memory_region_def, yul_mload_def, yul_mstore_def,
-  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def, yul_call_def, yul_create_def,
+  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def, yul_call_def,
+  yul_call_code_def, finish_yul_call_def, yul_create_def,
   yul_return_data_copy_def, yul_name_of_bytes_def,
   eval_yul_builtin_call_def, yul_set_immutable_def
 ]
@@ -1535,6 +1538,7 @@ val eval_compset =
                        eval_yul_loop_c)
                     run_external_call_c
         val cs1 = computeLib.scrub_const cs1 run_delegate_call_c
+        val cs1 = computeLib.scrub_const cs1 run_call_code_c
         val cs1 = computeLib.scrub_const cs1 run_create_call_c
         val cs4 = add_literal_convs (wordsLib.add_words_compset true cs1)
         val cs4 = computeLib.add_conv (with_zero_c, 3, with_zero_conv)
@@ -1923,7 +1927,7 @@ fun yul_loop_conv defs tm =
 val conversion_consts =
   List.map (const_key o dest_thy_const)
     (flookup_tm :: invoke_c :: eval_yul_loop_c :: eval_yul_builtin_c ::
-     run_external_call_c :: run_delegate_call_c :: run_create_call_c ::
+     run_external_call_c :: run_delegate_call_c :: run_call_code_c :: run_create_call_c ::
      keccak_c :: yul_lookup_c ::
      yul_lookup_names_c ::
      (clause_heads (evaluator_clauses @ helper_defs @ block_def_clauses) @
@@ -1952,6 +1956,7 @@ val permitted_residues =
   ("yulEvaluator", "invoke_yul") :: ("yulEvaluator", "eval_yul_loop")
   :: ("externalCall", "run_external_call")
   :: ("externalCall", "run_delegate_call")
+  :: ("externalCall", "run_call_code")
   :: ("externalCall", "run_create_call")
   :: List.map (const_key o dest_thy_const)
        (flookup_tm :: yul_lookup_c :: yul_lookup_names_c :: keccak_c ::

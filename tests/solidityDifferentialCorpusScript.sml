@@ -16,6 +16,7 @@ Ancestors
   solidityDifferentialCorpus_array_operations
   solidityDifferentialCorpus_assembly_alloc
   solidityDifferentialCorpus_assembly_arrays
+  solidityDifferentialCorpus_assembly_callcode
   solidityDifferentialCorpus_assembly_calldata
   solidityDifferentialCorpus_assembly_calls
   solidityDifferentialCorpus_assembly_code

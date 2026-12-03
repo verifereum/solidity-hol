@@ -1,0 +1,26 @@
+{
+  "format": "solidity-hol-differential-corpus-v1",
+  "fuel": 1000,
+  "suites": [
+    {
+      "name": "assembly_msize",
+      "source": "testdata/differential/profile-specific/assembly_msize.sol",
+      "contract": "AssemblyMsize",
+      "artifact": "testdata/differential/profile-specific/assembly_msize_expected.json",
+      "cases": [
+        {
+          "name": "write_and_empty_copy",
+          "function": "expansion",
+          "args": [],
+          "expect": {"return": [96, 288, 288]}
+        },
+        {
+          "name": "encoding_and_scratch_hash",
+          "function": "afterEncoding",
+          "args": [7],
+          "expect": {"return": [true]}
+        }
+      ]
+    }
+  ]
+}
