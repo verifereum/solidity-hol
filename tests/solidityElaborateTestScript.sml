@@ -499,7 +499,8 @@ QED
  * body's blockers; a reference to the failed parameter, or a return of a
  * value for the failed return variable, adds none. *)
 val empty_contract =
-  “<| contract_info := ^info0; contract_name := "C"; contract_scope := 0;
+  “<| contract_info := ^info0; contract_name := "C"; contract_is_library := F;
+      contract_scope := 0;
       contract_bases := []; contract_state_variables := [];
       contract_immutables := []; contract_initializers := [];
       contract_libraries := []; contract_constants := [];

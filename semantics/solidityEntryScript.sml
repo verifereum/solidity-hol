@@ -80,6 +80,11 @@ Definition fallback_arguments_def:
     | NONE => []
 End
 
+Definition entry_context_ok_def:
+  entry_context_ok (e : core_external_function) (fr : source_frame) ⇔
+    ¬e.delegate_only ∨ fr.self_address ≠ fr.code_address
+End
+
 Definition dispatch_def:
   dispatch env (prog : core_program) (fr : source_frame) =
     let data = fr.call_data in
@@ -91,6 +96,7 @@ Definition dispatch_def:
         (case lookup_procedure env e.external_procedure of
            NONE => DispatchInvalid "unknown procedure"
          | SOME p =>
+             if ¬entry_context_ok e fr then DispatchRevert else
              case decode_arguments env (MAP SND p.parameters) (DROP 4 data) 4 128 of
                INL args => DispatchCall p args CallEntry
              | INR (PanicCompletion n) => DispatchPanic n
@@ -428,6 +434,7 @@ QED
 val () = cv_auto_trans lookup_external_def;
 val () = cv_auto_trans dispatch_procedure_def;
 val () = cv_auto_trans fallback_arguments_def;
+val () = cv_auto_trans entry_context_ok_def;
 val () = cv_auto_trans dispatch_def;
 val () = cv_auto_trans fallback_output_def;
 val () = cv_auto_trans entry_output_def;

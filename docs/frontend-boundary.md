@@ -896,6 +896,15 @@ are imported with the contracts that emit them. Function-list
 same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
 library's address, is not admitted.
 
+A named target may be a library. Creation rejects value, but its runtime
+entry wrappers do not check call value. Pure and view entries, including
+constant getters, can run at the library's own address. The other entries
+revert there and run only when the executing account differs from the code
+account. For library entry, the code account is the address recorded by that
+library's creation, not an account holding a copy of the deployed bytes.
+Standalone library entry signatures with storage references are not yet
+admitted.
+
 User-defined value types declared at file, contract or library scope are
 imported as their elementary underlying types, including nested mapping,
 array and struct-field types and storage-layout annotations. `T.wrap` and
@@ -1224,7 +1233,8 @@ What storage layout or dispatch depends on still rejects the whole unit
 (`import_source_unit_blockers` gives the unit's blockers alongside the unit,
 and `unit_rejections` lists the source checks it fails):
 function headers (declaring base, kind, mutability, parameter and result
-types; a library function must be an internal or private `function`),
+types, including the internal or private `function` requirement for
+functions imported from a non-target library),
 modifier parameters and `virtual` modifiers, state variables, constant
 declarations, bases
 and their linearization, using directives, and a core program that fails

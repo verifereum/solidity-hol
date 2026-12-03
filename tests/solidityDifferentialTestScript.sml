@@ -8,8 +8,9 @@ Ancestors
   solidityDifferentialCorpus_pure_core solidityDifferentialCorpus_storage
   solidityDifferentialCorpus_mappings solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transient_values solidityDifferentialCorpus_gas_invalid
+  solidityDifferentialCorpus_library_target
 Libs
-  solidityImportLib solidityDifferentialLib cv_transLib wordsLib intLib
+  solidityImportLib solidityDifferentialLib solidityBytecodeLib cv_transLib wordsLib intLib
 
 (* Read by holbuild's dependency scanner, which stages the fixture. *)
 fun holbuild_extra_deps (_ : string list) = ()
@@ -18,6 +19,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/negative/bridge.json",
   "../testdata/differential/negative/memory_size.json",
   "../testdata/differential/expected/memory_images.json",
+  "../testdata/differential/expected/library_target.json",
   "../testdata/differential/expected/storage.json",
   "../testdata/differential/storage.sol", "../SOLIDITY_PIN",
   "../testdata/differential/expected/gas_invalid.json",
@@ -68,6 +70,31 @@ fun cv_eval_call name =
       if is_const f andalso fst (dest_const f) = name then cv_eval t
       else NO_CONV t
     end)
+
+val library_target_address = “address_for_create (0x2000w : address) 0”;
+
+val library_target_installed =
+  let
+    val artifact = solidityBytecodeLib.read_bytecode_artifact
+      "../testdata/differential/expected/library_target.json"
+  in
+    solidityBytecodeLib.deployed_code_constant "installed_library_target_code"
+      artifact "testdata/differential/library_target.sol" "LibraryTarget"
+      library_target_address
+  end;
+
+Theorem library_creation_installs_runtime:
+  case run_transaction (Collect empty_domain) F differential_chain_id
+         (test_block_hashes differential_block.number) differential_block
+         (differential_accounts [] [] 0x2000w)
+         (differential_tx 0x2000w 0 corpus_library_target_initcode with to := NONE) of
+    SOME (receipt, accounts) =>
+      receipt.result = NONE ∧
+      (lookup_account ^library_target_address accounts).code = ^library_target_installed
+  | NONE => F
+Proof
+  CONV_TAC cv_eval
+QED
 
 Theorem altered_expectation_detected:
   differential_verdict corpus_pure_core_code corpus_pure_core_unit
