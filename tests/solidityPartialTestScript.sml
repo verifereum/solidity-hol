@@ -19,6 +19,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/assembly_library_reference.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
+  "../testdata/frontend/expected/fixed_point_boundaries.json",
   "../testdata/frontend/expected/fixed_point_shifts.json",
   "../testdata/frontend/expected/abstract_selection.json",
   "../testdata/frontend/expected/external_function_limits.json",
@@ -85,12 +86,16 @@ fun reasons name =
 (* HOL's blocker lines are "<id>: <tag>"; the importer's name their node
  * type first ("<node type> <id>: <reason>"). *)
 fun hol_blocker line =
-  case String.fields (fn c => c = #":") line of
-    id :: _ :: _ => id <> "" andalso CharVector.all Char.isDigit id
-  | _ => false;
+  let
+    val (id, rest) = Substring.splitl Char.isDigit (Substring.full line)
+  in
+    if Substring.isEmpty id orelse not (Substring.isPrefix ": " rest) then NONE
+    else Option.map (fn n => (n, Substring.string (Substring.triml 2 rest)))
+           (Int.fromString (Substring.string id))
+  end;
 fun elaboration_failure r =
   case r of
-    SOME m => List.all hol_blocker (String.tokens (fn c => c = #"\n") m)
+    SOME m => List.all (isSome o hol_blocker) (String.tokens (fn c => c = #"\n") m)
   | NONE => false;
 fun elaboration_failure_with tag r =
   elaboration_failure r andalso String.isSubstring tag (valOf r);
@@ -563,6 +568,42 @@ val () =
   else raise Fail ("unexpected fixed_point_conversions outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
+
+val () =
+  let
+    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/fixed_point_boundaries.json",
+       source = "testdata/frontend/fixed_point_boundaries.sol"}
+    fun diagnostic line =
+      case hol_blocker line of
+        SOME blocker => blocker
+      | NONE => raise Fail ("expected an elaboration blocker: " ^ line)
+    fun format blockers =
+      String.concatWith "; " (map (fn (id, reason) => Int.toString id ^ ": " ^ reason) blockers)
+    val outcomes = map (fn {name, reason, ...} =>
+      (name, case reason of NONE => []
+             | SOME lines => map diagnostic (String.fields (fn c => c = #"\n") lines)))
+      (#functions prepared)
+    fun check (name, expected) =
+      case List.find (fn (n, _) => n = name) outcomes of
+        SOME (_, actual) =>
+          if actual = expected then ()
+          else raise Fail (name ^ ": expected [" ^ format expected ^
+                           "], got [" ^ format actual ^ "]")
+      | NONE => raise Fail (name ^ ": no function outcome")
+  in
+    List.app check
+      [("rational", [(27, "rational number value")]),
+       ("conditional", [(46, "unsupported conditional type"), (45, "unsupported struct constructor")]),
+       ("inlineArray", [(58, "unsupported inline array")]),
+       ("structConstructor", [(69, "unsupported struct constructor")]),
+       ("encodeCall", [(87, "abi encoding of this type")]),
+       ("encodeStruct", [(97, "abi encoding of this type")]),
+       ("requireError", [(112, "require does not match the error")]),
+       ("revertError", [(123, "revert does not match the error")]),
+       ("emitEvent", [(133, "unsupported event parameter type")]),
+       ("supported", [])]
+  end;
 
 (* The fixed-point shifts solc accepts in functions it leaves out are refused,
  * leaving only those functions unsupported. *)
