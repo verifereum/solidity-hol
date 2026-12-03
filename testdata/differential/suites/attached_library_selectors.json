@@ -1,0 +1,33 @@
+{
+  "name": "attached_library_selectors",
+  "source": "testdata/differential/attached_library_selectors.sol",
+  "contract": "AttachedLibrarySelectors",
+  "artifact": "testdata/differential/expected/attached_library_selectors.json",
+  "cases": [
+    {
+      "name": "receiver_evaluated_once",
+      "function": "scalar",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x0bb0b13a",
+          1
+        ]
+      },
+      "final_storage": {
+        "0": 1
+      }
+    },
+    {
+      "name": "receiver_converted_to_memory",
+      "function": "aggregate",
+      "args": [],
+      "expect": {
+        "return": [
+          "0x8768c2bf",
+          160
+        ]
+      }
+    }
+  ]
+}

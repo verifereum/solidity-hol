@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 51 imported, 7 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 52 imported, 6 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 188
 - refusal sites: 213
-- gap sites: 11
+- gap sites: 10
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 187
+- guard sites: 188
 
 ## Solidity node kinds
 
@@ -116,7 +116,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 29 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
+| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
 | `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 4 | reclassified: its refusals are guards and boundaries |
 | `ModifierInvocation` | imported | `unsupported modifier invocation kind …`, `base constructor parameters` | 2 | reclassified: its refusals are guards and boundaries |
 | `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
@@ -425,8 +425,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `operator_call` | `an overloaded operator must name a pure free function` | 1 | guard | `an overloaded operator must name a pure free function` |
 | `read_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `selector_bytes` | `selectors of computed values are not supported` | 1 | guard | `selectors of computed values are not supported` |
-| `selector_bytes` | `selectors of function values are not supported` | 1 | gap | `y.g.selector` of a public library function attached by `using L for uint` ([#432](https://github.com/verifereum/solidity-hol/issues/432)) |
-| `selector_bytes` | `selectors of function values are not supported` | 1 | guard | `selector members` |
+| `selector_bytes` | `selectors of function values are not supported` | 2 | guard | `selector members` |
 | `selector_bytes` | `unsupported selector` | 3 | guard | `selector members`, `declarations in the compilation` |
 | `static_function_id` | `unresolved super call` | 1 | guard | `super targets` |
 | `stmt` | `Error catch requires one string memory parameter` | 1 | guard | `Error catch requires one string memory parameter` |
@@ -530,7 +529,6 @@ message firing on compiled tests is a gap.
 - `duplicate node ids`
 - `invalid hex string …`
 - `malformed type identifier …`
-- `selectors of function values are not supported`
 - `unsupported assignment operator …`
 - `unsupported binary operator …`
 
@@ -638,7 +636,7 @@ Older entries are named by the reason they cover.
 | `ripemd160 takes one argument` | The global declaration for `ripemd160` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `runtime code is never empty` | The runtime object's code always begins with its memory initialization ([runtime object][irgenerator-139], [memory init][irgenerator-1079]). |
 | `salt on creation` | The [call-option checker][call-option] rejects salt on any target other than creation. A creation with options is read as a creation callee or as a discarded expression that evaluates the options. |
-| `selector members` | `selector` is a member only of a declaration in the external interface (a public or external function, or a public state variable), a non-anonymous event or an error ([members][types-3399]). solc records that declaration on the member access ([member access][typechecker-3310], [export][astjsonexporter-958]) and exports its `functionSelector`, `eventSelector` or `errorSelector` ([functions][astjsonexporter-496], [variables][astjsonexporter-521], [events][astjsonexporter-578], [errors][astjsonexporter-597]). A function-typed variable read as a value has a dynamic selector, which the reader reads before [`selector_bytes`](../syntax/solidityImportLib.sml#L787-L830) ([routing](../syntax/solidityImportLib.sml#L1156-L1163)), so a variable reaches it only through a getter receiver. |
+| `selector members` | `selector` is a member only of a declaration in the external interface (a public or external function, or a public state variable), a non-anonymous event or an error ([members][types-3399]). solc records that declaration on the member access ([member access][typechecker-3310], [export][astjsonexporter-958]) and exports its `functionSelector`, `eventSelector` or `errorSelector` ([functions][astjsonexporter-496], [variables][astjsonexporter-521], [events][astjsonexporter-578], [errors][astjsonexporter-597]). The same declaration carries the selector of a public library function attached by a `using` directive. A function-typed variable read as a value has a dynamic selector, which the reader reads before [`selector_bytes`](../syntax/solidityImportLib.sml#L787-L830) ([routing](../syntax/solidityImportLib.sml#L1156-L1163)), so a variable reaches it only through a getter receiver. |
 | `selectors of computed values are not supported` | Only function types declare `selector` ([function members][function-members]). Every kind but `External` needs the named declaration, which only an `Identifier` or `MemberAccess` carries: a [mobile function type][function-mobile] drops it, so a [conditional][conditional-type] has none, and [call options][call-options-type] apply only to external, creation and bare calls. An `External` operand that is not a contract member is read as a function value. A one-component grouping [keeps its component's type][tuple-type], and [`without_receiver_parentheses`](../syntax/solidityImportLib.sml#L863-L880) drops it around a `.selector` operand. |
 | `selfdestruct takes one argument` | The global declaration for `selfdestruct` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `sha256 takes one argument` | The global declaration for `sha256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
