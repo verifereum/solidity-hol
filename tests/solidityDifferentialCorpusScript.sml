@@ -21,6 +21,7 @@ Ancestors
   solidityDifferentialCorpus_assembly_code
   solidityDifferentialCorpus_assembly_constants
   solidityDifferentialCorpus_assembly_delegate
+  solidityDifferentialCorpus_assembly_fixed_point
   solidityDifferentialCorpus_assembly_library_forms
   solidityDifferentialCorpus_assembly_memory
   solidityDifferentialCorpus_assembly_pointers
@@ -108,8 +109,10 @@ Ancestors
   solidityDifferentialCorpus_keccak_literal_memory
   solidityDifferentialCorpus_length_receivers
   solidityDifferentialCorpus_library_calls
+  solidityDifferentialCorpus_library_pure_target
   solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
+  solidityDifferentialCorpus_library_target
   solidityDifferentialCorpus_literal_bytes
   solidityDifferentialCorpus_literal_storage
   solidityDifferentialCorpus_literals

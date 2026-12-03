@@ -1,0 +1,1405 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/library_target.sol": {
+        "content": "pragma solidity >=0.8.0;\n\nlibrary LibraryTarget {\n    struct Cell { uint256 value; }\n\n    event Called();\n    uint256 public constant answer = 42;\n\n    using {increment} for uint256;\n\n    function increment(uint256 x) private pure returns (uint256) {\n        return x + 1;\n    }\n\n    function f(uint256 x) public pure returns (uint256) {\n        return x.increment();\n    }\n\n    function read(Cell storage cell) external view returns (uint256) {\n        return cell.value;\n    }\n\n    function same(Cell storage cell) external pure returns (Cell storage) {\n        return cell;\n    }\n\n    function write(Cell storage cell, uint256 value) external returns (Cell storage, uint256) {\n        cell.value = value;\n        return (cell, cell.value);\n    }\n\n    function emitEvent() external {\n        emit Called();\n    }\n\n    function emitBytes(bytes memory data) external {\n        if (data.length != 0) emit Called();\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/library_target.sol": {
+        "LibraryTarget": {
+          "abi": [
+            {
+              "anonymous": false,
+              "inputs": [],
+              "name": "Called",
+              "type": "event"
+            },
+            {
+              "inputs": [],
+              "name": "answer",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "f",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234602257600e6026565b61069e610031823930816007015261069e90f35b602c565b60405190565b5f80fdfe6080604052307f000000000000000000000000000000000000000000000000000000000000000014156004361015610037575b610489565b6100415f356100c5565b80634a777a20146100c057806360b06af8146100bb5780637b0cb839146100b157806385bb7d69146100ac578063b39f0439146100a2578063b3de648b1461009d5763c76f06351461009457505f610032565b610460576101b1565b610315565b506102ca576101b1565b61022c565b506101c9576101b1565b610186565b610136565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b6100e5816100d9565b036100ec57565b5f80fd5b905035906100fd826100dc565b565b9060208282031261011857610115915f016100f0565b90565b6100d1565b9052565b9190610134905f6020850194019061011d565b565b61015d61014c6101473660046100ff565b61048d565b6101546100cb565b91829182610121565b0390f35b90565b61016d90610161565b9052565b9190610184905f60208501940190610164565b565b6101ad61019c6101973660046100ff565b6104bd565b6101a46100cb565b91829182610171565b0390f35b5f80fd5b5f9103126101bf57565b6100d1565b5f0190565b6101d43660046101b5565b6101dc6104d9565b6101e46100cb565b806101ee816101c4565b0390f35b90565b90565b61020c610207610211926101f2565b6101f5565b610161565b90565b61021e602a6101f8565b90565b610229610214565b90565b6102373660046101b5565b610253610242610221565b61024a6100cb565b91829182610171565b0390f35b61026081610161565b0361026757565b5f80fd5b9050359061027882610257565b565b91906040838203126102a2578061029661029f925f86016100f0565b9360200161026b565b90565b6100d1565b9160206102c89294936102c160408201965f83019061011d565b0190610164565b565b6102de6102d836600461027a565b9061056b565b906102f36102ea6100cb565b928392836102a7565b0390f35b906020828203126103105761030d915f0161026b565b90565b6100d1565b61033c61032b6103263660046102f7565b610590565b6103336100cb565b91829182610171565b0390f35b5f80fd5b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061037090610348565b810190811067ffffffffffffffff82111761038a57604052565b610352565b906103a261039b6100cb565b9283610366565b565b67ffffffffffffffff81116103c2576103be602091610348565b0190565b610352565b90825f939282370152565b909291926103e76103e2826103a4565b61038f565b9381855260208501908284011161040357610401926103c7565b565b610344565b9080601f8301121561042657816020610423933591016103d2565b90565b610340565b9060208282031261045b575f82013567ffffffffffffffff8111610456576104539201610408565b90565b6100d5565b6100d1565b61047361046e36600461042b565b6105c8565b61047b6100cb565b80610485816101c4565b0390f35b5f80fd5b90565b5f90565b5f1c90565b90565b6104a86104ad91610494565b610499565b90565b6104ba905461049c565b90565b5f6104d1916104ca610490565b50016104b0565b90565b5f0190565b7f81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b86105026100cb565b8061050c816104d4565b0390a1565b5f1b90565b906105225f1991610511565b9181191691161790565b61054061053b61054592610161565b6101f5565b610161565b90565b90565b9061056061055b6105679261052c565b610548565b8254610516565b9055565b919061058290610579610490565b505f840161054b565b61058d5f83016104b0565b90565b6105a29061059c610490565b5061067e565b90565b5190565b90565b6105c06105bb6105c5926105a9565b6101f5565b610161565b90565b6105d1906105a5565b6105e36105dd5f6105ac565b91610161565b036105eb575b565b7f81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b86106146100cb565b8061061e816104d4565b0390a16105e9565b90565b61063d61063861064292610626565b6101f5565b610161565b90565b634e487b7160e01b5f52601160045260245ffd5b61066861066e91939293610161565b92610161565b820180921161067957565b610645565b61069b9061068a610490565b506106956001610629565b90610659565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {
+                "library_deploy_address": [
+                  {
+                    "length": 32,
+                    "start": 7
+                  }
+                ]
+              },
+              "object": "6080604052307f000000000000000000000000000000000000000000000000000000000000000014156004361015610037575b610489565b6100415f356100c5565b80634a777a20146100c057806360b06af8146100bb5780637b0cb839146100b157806385bb7d69146100ac578063b39f0439146100a2578063b3de648b1461009d5763c76f06351461009457505f610032565b610460576101b1565b610315565b506102ca576101b1565b61022c565b506101c9576101b1565b610186565b610136565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b6100e5816100d9565b036100ec57565b5f80fd5b905035906100fd826100dc565b565b9060208282031261011857610115915f016100f0565b90565b6100d1565b9052565b9190610134905f6020850194019061011d565b565b61015d61014c6101473660046100ff565b61048d565b6101546100cb565b91829182610121565b0390f35b90565b61016d90610161565b9052565b9190610184905f60208501940190610164565b565b6101ad61019c6101973660046100ff565b6104bd565b6101a46100cb565b91829182610171565b0390f35b5f80fd5b5f9103126101bf57565b6100d1565b5f0190565b6101d43660046101b5565b6101dc6104d9565b6101e46100cb565b806101ee816101c4565b0390f35b90565b90565b61020c610207610211926101f2565b6101f5565b610161565b90565b61021e602a6101f8565b90565b610229610214565b90565b6102373660046101b5565b610253610242610221565b61024a6100cb565b91829182610171565b0390f35b61026081610161565b0361026757565b5f80fd5b9050359061027882610257565b565b91906040838203126102a2578061029661029f925f86016100f0565b9360200161026b565b90565b6100d1565b9160206102c89294936102c160408201965f83019061011d565b0190610164565b565b6102de6102d836600461027a565b9061056b565b906102f36102ea6100cb565b928392836102a7565b0390f35b906020828203126103105761030d915f0161026b565b90565b6100d1565b61033c61032b6103263660046102f7565b610590565b6103336100cb565b91829182610171565b0390f35b5f80fd5b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061037090610348565b810190811067ffffffffffffffff82111761038a57604052565b610352565b906103a261039b6100cb565b9283610366565b565b67ffffffffffffffff81116103c2576103be602091610348565b0190565b610352565b90825f939282370152565b909291926103e76103e2826103a4565b61038f565b9381855260208501908284011161040357610401926103c7565b565b610344565b9080601f8301121561042657816020610423933591016103d2565b90565b610340565b9060208282031261045b575f82013567ffffffffffffffff8111610456576104539201610408565b90565b6100d5565b6100d1565b61047361046e36600461042b565b6105c8565b61047b6100cb565b80610485816101c4565b0390f35b5f80fd5b90565b5f90565b5f1c90565b90565b6104a86104ad91610494565b610499565b90565b6104ba905461049c565b90565b5f6104d1916104ca610490565b50016104b0565b90565b5f0190565b7f81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b86105026100cb565b8061050c816104d4565b0390a1565b5f1b90565b906105225f1991610511565b9181191691161790565b61054061053b61054592610161565b6101f5565b610161565b90565b90565b9061056061055b6105679261052c565b610548565b8254610516565b9055565b919061058290610579610490565b505f840161054b565b61058d5f83016104b0565b90565b6105a29061059c610490565b5061067e565b90565b5190565b90565b6105c06105bb6105c5926105a9565b6101f5565b610161565b90565b6105d1906105a5565b6105e36105dd5f6105ac565b91610161565b036105eb575b565b7f81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b86106146100cb565b8061061e816104d4565b0390a16105e9565b90565b61063d61063861064292610626565b6101f5565b610161565b90565b634e487b7160e01b5f52601160045260245ffd5b61066861066e91939293610161565b92610161565b820180921161067957565b610645565b61069b9061068a610490565b506106956001610629565b90610659565b9056"
+            },
+            "methodIdentifiers": {
+              "answer()": "85bb7d69",
+              "emitBytes(bytes)": "c76f0635",
+              "emitEvent()": "7b0cb839",
+              "f(uint256)": "b3de648b",
+              "read(LibraryTarget.Cell storage)": "60b06af8",
+              "same(LibraryTarget.Cell storage)": "4a777a20",
+              "write(LibraryTarget.Cell storage,uint256)": "b39f0439"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "component": "general",
+        "errorCode": "1878",
+        "formattedMessage": "Warning: SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.\n--> testdata/differential/library_target.sol\n\n",
+        "message": "SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": -1,
+          "file": "testdata/differential/library_target.sol",
+          "start": -1
+        },
+        "type": "Warning"
+      }
+    ],
+    "sources": {
+      "testdata/differential/library_target.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/library_target.sol",
+          "exportedSymbols": {
+            "LibraryTarget": [
+              107
+            ]
+          },
+          "id": 108,
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "0:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "LibraryTarget",
+              "contractDependencies": [],
+              "contractKind": "library",
+              "fullyImplemented": true,
+              "id": 107,
+              "linearizedBaseContracts": [
+                107
+              ],
+              "name": "LibraryTarget",
+              "nameLocation": "34:13:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "canonicalName": "LibraryTarget.Cell",
+                  "id": 4,
+                  "members": [
+                    {
+                      "constant": false,
+                      "id": 3,
+                      "mutability": "mutable",
+                      "name": "value",
+                      "nameLocation": "76:5:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 4,
+                      "src": "68:13:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      },
+                      "typeName": {
+                        "id": 2,
+                        "name": "uint256",
+                        "nodeType": "ElementaryTypeName",
+                        "src": "68:7:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        }
+                      },
+                      "visibility": "internal"
+                    }
+                  ],
+                  "name": "Cell",
+                  "nameLocation": "61:4:0",
+                  "nodeType": "StructDefinition",
+                  "scope": 107,
+                  "src": "54:30:0",
+                  "visibility": "public"
+                },
+                {
+                  "anonymous": false,
+                  "eventSelector": "81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b8",
+                  "id": 6,
+                  "name": "Called",
+                  "nameLocation": "96:6:0",
+                  "nodeType": "EventDefinition",
+                  "parameters": {
+                    "id": 5,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "102:2:0"
+                  },
+                  "src": "90:15:0"
+                },
+                {
+                  "constant": true,
+                  "functionSelector": "85bb7d69",
+                  "id": 9,
+                  "mutability": "constant",
+                  "name": "answer",
+                  "nameLocation": "134:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 107,
+                  "src": "110:35:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 7,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "110:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "value": {
+                    "hexValue": "3432",
+                    "id": 8,
+                    "isConstant": false,
+                    "isLValue": false,
+                    "isPure": true,
+                    "kind": "number",
+                    "lValueRequested": false,
+                    "nodeType": "Literal",
+                    "src": "143:2:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_rational_42_by_1",
+                      "typeString": "int_const 42"
+                    },
+                    "value": "42"
+                  },
+                  "visibility": "public"
+                },
+                {
+                  "functionList": [
+                    {
+                      "function": {
+                        "id": 10,
+                        "name": "increment",
+                        "nameLocations": [
+                          "159:9:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 24,
+                        "src": "159:9:0"
+                      }
+                    }
+                  ],
+                  "global": false,
+                  "id": 12,
+                  "nodeType": "UsingForDirective",
+                  "src": "152:30:0",
+                  "typeName": {
+                    "id": 11,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "174:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  }
+                },
+                {
+                  "body": {
+                    "id": 23,
+                    "nodeType": "Block",
+                    "src": "249:29:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "commonType": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "id": 21,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftExpression": {
+                            "id": 19,
+                            "name": "x",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 14,
+                            "src": "266:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "BinaryOperation",
+                          "operator": "+",
+                          "rightExpression": {
+                            "hexValue": "31",
+                            "id": 20,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "270:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_1_by_1",
+                              "typeString": "int_const 1"
+                            },
+                            "value": "1"
+                          },
+                          "src": "266:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 18,
+                        "id": 22,
+                        "nodeType": "Return",
+                        "src": "259:12:0"
+                      }
+                    ]
+                  },
+                  "id": 24,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "increment",
+                  "nameLocation": "197:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 15,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 14,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "215:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 24,
+                        "src": "207:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 13,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "207:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "206:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 18,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 17,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 24,
+                        "src": "240:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 16,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "240:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "239:9:0"
+                  },
+                  "scope": 107,
+                  "src": "188:90:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "private"
+                },
+                {
+                  "body": {
+                    "id": 35,
+                    "nodeType": "Block",
+                    "src": "336:37:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [],
+                          "expression": {
+                            "argumentTypes": [],
+                            "expression": {
+                              "id": 31,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 26,
+                              "src": "353:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "id": 32,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "355:9:0",
+                            "memberName": "increment",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 24,
+                            "src": "353:11:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$attached_to$_t_uint256_$",
+                              "typeString": "function (uint256) pure returns (uint256)"
+                            }
+                          },
+                          "id": 33,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "353:13:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 30,
+                        "id": 34,
+                        "nodeType": "Return",
+                        "src": "346:20:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "b3de648b",
+                  "id": 36,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "f",
+                  "nameLocation": "293:1:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 27,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 26,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "303:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 36,
+                        "src": "295:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 25,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "295:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "294:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 30,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 29,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 36,
+                        "src": "327:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 28,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "327:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "326:9:0"
+                  },
+                  "scope": 107,
+                  "src": "284:89:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "public"
+                },
+                {
+                  "body": {
+                    "id": 47,
+                    "nodeType": "Block",
+                    "src": "444:34:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 44,
+                            "name": "cell",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 39,
+                            "src": "461:4:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                              "typeString": "struct LibraryTarget.Cell storage pointer"
+                            }
+                          },
+                          "id": 45,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "466:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 3,
+                          "src": "461:10:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 43,
+                        "id": 46,
+                        "nodeType": "Return",
+                        "src": "454:17:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "60b06af8",
+                  "id": 48,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "read",
+                  "nameLocation": "388:4:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 40,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 39,
+                        "mutability": "mutable",
+                        "name": "cell",
+                        "nameLocation": "406:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 48,
+                        "src": "393:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "storage",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                          "typeString": "struct LibraryTarget.Cell"
+                        },
+                        "typeName": {
+                          "id": 38,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 37,
+                            "name": "Cell",
+                            "nameLocations": [
+                              "393:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 4,
+                            "src": "393:4:0"
+                          },
+                          "referencedDeclaration": 4,
+                          "src": "393:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "392:19:0"
+                  },
+                  "returnParameters": {
+                    "id": 43,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 42,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 48,
+                        "src": "435:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 41,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "435:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "434:9:0"
+                  },
+                  "scope": 107,
+                  "src": "379:99:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 59,
+                    "nodeType": "Block",
+                    "src": "554:28:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 57,
+                          "name": "cell",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 51,
+                          "src": "571:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell storage pointer"
+                          }
+                        },
+                        "functionReturnParameters": 56,
+                        "id": 58,
+                        "nodeType": "Return",
+                        "src": "564:11:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "4a777a20",
+                  "id": 60,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "same",
+                  "nameLocation": "493:4:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 52,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 51,
+                        "mutability": "mutable",
+                        "name": "cell",
+                        "nameLocation": "511:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 60,
+                        "src": "498:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "storage",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                          "typeString": "struct LibraryTarget.Cell"
+                        },
+                        "typeName": {
+                          "id": 50,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 49,
+                            "name": "Cell",
+                            "nameLocations": [
+                              "498:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 4,
+                            "src": "498:4:0"
+                          },
+                          "referencedDeclaration": 4,
+                          "src": "498:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "497:19:0"
+                  },
+                  "returnParameters": {
+                    "id": 56,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 55,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 60,
+                        "src": "540:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "storage",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                          "typeString": "struct LibraryTarget.Cell"
+                        },
+                        "typeName": {
+                          "id": 54,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 53,
+                            "name": "Cell",
+                            "nameLocations": [
+                              "540:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 4,
+                            "src": "540:4:0"
+                          },
+                          "referencedDeclaration": 4,
+                          "src": "540:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "539:14:0"
+                  },
+                  "scope": 107,
+                  "src": "484:98:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 84,
+                    "nodeType": "Block",
+                    "src": "678:70:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 77,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "id": 73,
+                              "name": "cell",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 63,
+                              "src": "688:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                                "typeString": "struct LibraryTarget.Cell storage pointer"
+                              }
+                            },
+                            "id": 75,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "693:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "688:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "id": 76,
+                            "name": "value",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 65,
+                            "src": "701:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "688:18:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 78,
+                        "nodeType": "ExpressionStatement",
+                        "src": "688:18:0"
+                      },
+                      {
+                        "expression": {
+                          "components": [
+                            {
+                              "id": 79,
+                              "name": "cell",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 63,
+                              "src": "724:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                                "typeString": "struct LibraryTarget.Cell storage pointer"
+                              }
+                            },
+                            {
+                              "expression": {
+                                "id": 80,
+                                "name": "cell",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 63,
+                                "src": "730:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                                  "typeString": "struct LibraryTarget.Cell storage pointer"
+                                }
+                              },
+                              "id": 81,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "735:5:0",
+                              "memberName": "value",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 3,
+                              "src": "730:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "id": 82,
+                          "isConstant": false,
+                          "isInlineArray": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "TupleExpression",
+                          "src": "723:18:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_struct$_Cell_$4_storage_ptr_$_t_uint256_$",
+                            "typeString": "tuple(struct LibraryTarget.Cell storage pointer,uint256)"
+                          }
+                        },
+                        "functionReturnParameters": 72,
+                        "id": 83,
+                        "nodeType": "Return",
+                        "src": "716:25:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "b39f0439",
+                  "id": 85,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "write",
+                  "nameLocation": "597:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 66,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 63,
+                        "mutability": "mutable",
+                        "name": "cell",
+                        "nameLocation": "616:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 85,
+                        "src": "603:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "storage",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                          "typeString": "struct LibraryTarget.Cell"
+                        },
+                        "typeName": {
+                          "id": 62,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 61,
+                            "name": "Cell",
+                            "nameLocations": [
+                              "603:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 4,
+                            "src": "603:4:0"
+                          },
+                          "referencedDeclaration": 4,
+                          "src": "603:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 65,
+                        "mutability": "mutable",
+                        "name": "value",
+                        "nameLocation": "630:5:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 85,
+                        "src": "622:13:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 64,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "622:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "602:34:0"
+                  },
+                  "returnParameters": {
+                    "id": 72,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 69,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 85,
+                        "src": "655:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "storage",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                          "typeString": "struct LibraryTarget.Cell"
+                        },
+                        "typeName": {
+                          "id": 68,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 67,
+                            "name": "Cell",
+                            "nameLocations": [
+                              "655:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 4,
+                            "src": "655:4:0"
+                          },
+                          "referencedDeclaration": 4,
+                          "src": "655:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Cell_$4_storage_ptr",
+                            "typeString": "struct LibraryTarget.Cell"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 71,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 85,
+                        "src": "669:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 70,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "669:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "654:23:0"
+                  },
+                  "scope": 107,
+                  "src": "588:160:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 91,
+                    "nodeType": "Block",
+                    "src": "784:30:0",
+                    "statements": [
+                      {
+                        "eventCall": {
+                          "arguments": [],
+                          "expression": {
+                            "argumentTypes": [],
+                            "id": 88,
+                            "name": "Called",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 6,
+                            "src": "799:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_event_nonpayable$__$returns$__$",
+                              "typeString": "function ()"
+                            }
+                          },
+                          "id": 89,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "799:8:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 90,
+                        "nodeType": "EmitStatement",
+                        "src": "794:13:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "7b0cb839",
+                  "id": 92,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "emitEvent",
+                  "nameLocation": "763:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 86,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "772:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 87,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "784:0:0"
+                  },
+                  "scope": 107,
+                  "src": "754:60:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 105,
+                    "nodeType": "Block",
+                    "src": "867:52:0",
+                    "statements": [
+                      {
+                        "condition": {
+                          "commonType": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "id": 100,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftExpression": {
+                            "expression": {
+                              "id": 97,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 94,
+                              "src": "881:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_memory_ptr",
+                                "typeString": "bytes memory"
+                              }
+                            },
+                            "id": 98,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "886:6:0",
+                            "memberName": "length",
+                            "nodeType": "MemberAccess",
+                            "src": "881:11:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "BinaryOperation",
+                          "operator": "!=",
+                          "rightExpression": {
+                            "hexValue": "30",
+                            "id": 99,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "896:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_0_by_1",
+                              "typeString": "int_const 0"
+                            },
+                            "value": "0"
+                          },
+                          "src": "881:16:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bool",
+                            "typeString": "bool"
+                          }
+                        },
+                        "id": 104,
+                        "nodeType": "IfStatement",
+                        "src": "877:35:0",
+                        "trueBody": {
+                          "eventCall": {
+                            "arguments": [],
+                            "expression": {
+                              "argumentTypes": [],
+                              "id": 101,
+                              "name": "Called",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 6,
+                              "src": "904:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_event_nonpayable$__$returns$__$",
+                                "typeString": "function ()"
+                              }
+                            },
+                            "id": 102,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "kind": "functionCall",
+                            "lValueRequested": false,
+                            "nameLocations": [],
+                            "names": [],
+                            "nodeType": "FunctionCall",
+                            "src": "904:8:0",
+                            "tryCall": false,
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_tuple$__$",
+                              "typeString": "tuple()"
+                            }
+                          },
+                          "id": 103,
+                          "nodeType": "EmitStatement",
+                          "src": "899:13:0"
+                        }
+                      }
+                    ]
+                  },
+                  "functionSelector": "c76f0635",
+                  "id": 106,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "emitBytes",
+                  "nameLocation": "829:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 95,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 94,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "852:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 106,
+                        "src": "839:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 93,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "839:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "838:19:0"
+                  },
+                  "returnParameters": {
+                    "id": 96,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "867:0:0"
+                  },
+                  "scope": 107,
+                  "src": "820:99:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 108,
+              "src": "26:895:0",
+              "usedErrors": [],
+              "usedEvents": [
+                6
+              ]
+            }
+          ],
+          "src": "0:922:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

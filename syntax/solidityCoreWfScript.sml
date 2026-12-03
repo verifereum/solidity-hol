@@ -1329,6 +1329,7 @@ Definition assembly_elementary_type_def[simp]:
   (assembly_elementary_type (IntT _) ⇔ T) ∧
   (assembly_elementary_type (AddressT _) ⇔ T) ∧
   (assembly_elementary_type (FixedBytesT _) ⇔ T) ∧
+  (assembly_elementary_type (FixedPointT _ _ _) ⇔ T) ∧
   (assembly_elementary_type _ ⇔ F)
 End
 
@@ -1889,7 +1890,9 @@ Definition abi_procedure_def:
   abi_procedure env f ⇔
     case lookup_procedure env f of
       SOME p =>
-        EVERY (λ(_, ty). abi_type_ok env ty)
+        EVERY (λ(_, ty). case ty of
+                 LocatedT StorageLoc element => located_type_ok env StorageLoc element
+               | _ => abi_type_ok env ty)
           (p.parameters ++ p.return_bindings)
     | NONE => F
 End

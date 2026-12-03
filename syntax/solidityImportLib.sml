@@ -968,16 +968,17 @@ fun is_attached v =
   String.isSubstring "_$attached_to$_"
     (string_field (field v "typeDescriptions") "typeIdentifier")
 
+fun is_library_declaration id =
+  List.exists (fn (i, c) => i = id andalso string_field c "contractKind" = "library")
+    (!contract_declarations)
+
 fun library_name v =
   if (node_type v = "Identifier" orelse node_type v = "MemberAccess") andalso
      String.isPrefix "t_type$_t_contract$_" (raw_type_id v) then
     case optional_field v "referencedDeclaration" of
       SOME r =>
-        (case List.find (fn (id, _) => id = JSONUtil.asIntInf r)
-                         (!contract_declarations) of
-           SOME (id, c) =>
-             if string_field c "contractKind" = "library" then SOME id else NONE
-         | NONE => NONE)
+        let val id = JSONUtil.asIntInf r
+        in if is_library_declaration id then SOME id else NONE end
     | NONE => NONE
   else NONE
 
@@ -994,8 +995,7 @@ fun library_function_declaration member =
     val d = function_declaration member (int_field member "referencedDeclaration")
     val scope = int_field d "scope"
     val () = require member
-      (List.exists (fn (id, c) => id = scope andalso
-         string_field c "contractKind" = "library") (!contract_declarations) andalso
+      (is_library_declaration scope andalso
        List.exists (fn x => x = string_field d "visibility") ["public", "external"])
       "delegate call must name a public or external library function"
   in d end
@@ -1907,7 +1907,7 @@ fun inline_assembly v =
     val names = yul_identifiers ast
     fun reference r =
       let
-        val decl = mk_num (int_field r "declaration")
+        val decl = int_field r "declaration"
         val src = string_field r "src"
         val name =
           case List.find (fn (s, _) => s = src) names of
@@ -1915,7 +1915,10 @@ fun inline_assembly v =
           | NONE => fail (describe v ^ ": no identifier at " ^ src)
         val kind =
           case optional_field r "suffix" of
-            NONE => "SrcAssemblyValue"
+            NONE =>
+              if is_library_declaration decl then
+                fail (describe v ^ ": bare library reference in inline assembly")
+              else "SrcAssemblyValue"
           | SOME (JSON.STRING "slot") => "SrcAssemblySlot"
           | SOME (JSON.STRING "offset") => "SrcAssemblyOffset"
           | SOME (JSON.STRING "length") => "SrcAssemblyLength"
@@ -1923,7 +1926,7 @@ fun inline_assembly v =
           | SOME (JSON.STRING "selector") => "SrcAssemblyFunctionSelector"
           | SOME _ => fail (describe v ^ ": unsupported reference " ^ name)
       in
-        (name, con kind [decl])
+        (name, con kind [mk_num decl])
       end
     (* one entry per name, however often the code uses it *)
     fun add (name, r) refs =
@@ -2464,7 +2467,15 @@ fun contract external_structs contracts declared v = within v (fn v =>
              | NONE => fail (describe v ^ ": base contract " ^
                              IntInf.toString id ^ " is not in the compilation"))
         linearization
+    val is_library = string_field v "contractKind" = "library"
     fun nodes c = JSONUtil.arrayMap I (field c "nodes")
+    val other_library_members =
+      if is_library then
+        let val ids = map (fn m => int_field m "id") (nodes v)
+        in List.filter (fn (id, _) => not (List.exists (fn i => i = id) ids))
+             (!library_members)
+        end
+      else !library_members
     fun members_of ty cs =
       List.concat
         (map (fn c => List.filter (fn m => node_type m = ty) (nodes c)) cs)
@@ -2640,7 +2651,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
           map #2 (List.filter (fn (i, m) => List.exists (fn j => j = i) ids andalso
                       (node_type m <> "FunctionDefinition" orelse
                        string_field m "visibility" <> "external"))
-                    (!library_members))
+                    other_library_members)
       in
         if length picked' = length picked then picked else reached picked'
       end
@@ -2676,7 +2687,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
      * check admits it. *)
     val library_structs =
       List.filter (fn m => node_type m = "StructDefinition")
-        (map #2 (!library_members)) @
+        (map #2 other_library_members) @
       List.concat
         (map (fn (_, c) =>
                 if string_field c "contractKind" = "library" orelse
@@ -2731,7 +2742,8 @@ fun contract external_structs contracts declared v = within v (fn v =>
       List.app (fn c => within c (fn c =>
         (recover c (fn () =>
            require c (string_field c "contractKind" = "contract" orelse
-                      string_field c "contractKind" = "interface")
+                      string_field c "contractKind" = "interface" orelse
+                      (is_library andalso same_id c v))
              ("unsupported contract kind " ^ string_field c "contractKind"));
          List.app (fn m => recover m (fn () => within m (fn m =>
                     (require m (node_type m = "FunctionDefinition" orelse
@@ -2807,6 +2819,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
     record "src_contract"
       [("contract_info", info v),
        ("contract_name", mk_str name),
+       ("contract_is_library", if is_library then T else F),
        ("contract_scope", mk_num (int_field v "scope")),
        ("contract_bases", listSyntax.mk_list
           (JSONUtil.arrayMap (mk_num o JSONUtil.asIntInf)
@@ -3015,23 +3028,25 @@ fun import_unit units v contracts selected = within v (fn v =>
       | "EventDefinition" => NONE
       | "UsingForDirective" => NONE
       | "ContractDefinition" =>
-          if string_field m "contractKind" = "interface" orelse
-             string_field m "contractKind" = "library" then NONE
-          else
-            (recover m (fn () =>
-               require m (string_field m "contractKind" = "contract")
-                 ("unsupported contract kind " ^ string_field m "contractKind"));
-             if (case selected of
-                   SOME name => string_field m "name" <> name
-                 | NONE => bool_field m "abstract" orelse
-                           List.exists (fn i => i = int_field m "id")
-                             (inherited @ created))
-             then NONE
-             else
-               (recover m (fn () =>
-                  require m (not (bool_field m "abstract"))
-                    "abstract contract has no bytecode");
-                keep (contract structs contracts declared) m))
+          let val kind = string_field m "contractKind" in
+            if kind = "interface" orelse (kind = "library" andalso not (isSome selected))
+            then NONE
+            else
+              (recover m (fn () =>
+                 require m (kind = "contract" orelse kind = "library")
+                   ("unsupported contract kind " ^ kind));
+               if (case selected of
+                     SOME name => string_field m "name" <> name
+                   | NONE => bool_field m "abstract" orelse
+                             List.exists (fn i => i = int_field m "id")
+                               (inherited @ created))
+               then NONE
+               else
+                 (recover m (fn () =>
+                    require m (not (bool_field m "abstract"))
+                      "abstract contract has no bytecode");
+                  keep (contract structs contracts declared) m))
+          end
       | other => (ignore (note m ("unsupported source unit member " ^ other)); NONE)
     val contracts = List.mapPartial (fn m => within m member) members
   in

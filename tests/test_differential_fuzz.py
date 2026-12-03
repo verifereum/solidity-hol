@@ -45,6 +45,17 @@ class EncodingTests(unittest.TestCase):
             for sig, selector in t.selectors.items():
                 self.assertEqual(fuzz.keccak256(sig.encode())[:4], selector, f"{t.name}: {sig}")
 
+    def test_selected_library_code_contains_the_deployment_address(self) -> None:
+        t = target("library_target")
+        artifact = json.loads((ROOT / t.entry["artifact"]).read_text())
+        deployed = artifact["output"]["contracts"][t.entry["source"]][
+            t.entry["contract"]]["evm"]["deployedBytecode"]
+        refs = deployed["immutableReferences"]["library_deploy_address"]
+        self.assertTrue(refs)
+        for ref in refs:
+            start = ref["start"]
+            self.assertEqual(t.code_with({})[start:start + 32], fuzz.word(fuzz.CONTRACT))
+
     def test_dynamic_values_are_encoded_after_the_heads(self) -> None:
         types = [{"type": "uint256"}, {"type": "bytes"}, {"type": "uint256[]"}]
         encoded = fuzz.encode_tuple(types, [1, b"ab", [2]])
@@ -723,6 +734,12 @@ class ScreeningTests(unittest.TestCase):
                                           for i in range(0, 96, 32))
         self.assertEqual((gas_price, gas_limit), (0, fuzz.BLOCK_GAS_LIMIT))
         self.assertEqual(base_fee, 0)  # pyrevm's message_call zeroes it
+
+    def test_selected_library_nonview_entry_reverts_when_called_directly(self) -> None:
+        t = target("library_target")
+        signature = "emitEvent()"
+        c = call(function=signature, mode="raw", calldata=fuzz.keccak256(signature.encode())[:4])
+        self.assertEqual(fuzz.screen(self.pyrevm, t, c), fuzz.Recording({"revert": "0x"}, {}, []))
 
     def test_recordings_cover_returns_reverts_and_storage_writes(self) -> None:
         t = target()

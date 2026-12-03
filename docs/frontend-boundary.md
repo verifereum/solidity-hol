@@ -303,6 +303,10 @@ is its member's index, and a word past the last member fails closed where
 solc would panic or keep the dirty word; a user-defined value type local is
 its underlying type's word (`assembly_library_forms.sol`). An internal
 function local holds the full dispatch word (`function_values.sol`).
+For a user-defined value type backed by fixed-point, the word holds the
+underlying bits zero-extended to 256 bits, including for a signed underlying
+type (`assembly_fixed_point.sol`). solc rejects a direct reference to a
+local of a plain fixed-point type.
 
 Inline assembly reads a storage pointer local's `x.slot` and `x.offset` as
 its reference's slot and offset (`assembly_pointers.sol`). Assigning `x.slot`,
@@ -310,14 +314,24 @@ as OpenZeppelin's `StorageSlot` and ERC-7201 namespaced storage getters do,
 points the local at that slot of the executing account, at offset 0, with its
 declared type; the compiler rejects assigning `x.offset`.
 
-Inline assembly reads a calldata reference's `x.offset` and `x.length` (a
-byte sequence or dynamic array), or a static array's plain name, as its
-absolute calldata offset and its length (`assembly_calldata.sol`). Assigning
-them, as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds
-the local to that offset and length with its type. A block that leaves a
-reference whose data runs past the end of the calldata ends with an
+Inline assembly reads a dynamic calldata array, bytes or string through
+`x.offset` and `x.length` (`assembly_calldata.sol`). Assigning to those suffixes,
+as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds the
+local to that offset and length. A bare calldata struct or fixed-array name
+exposes its absolute calldata offset. Assigning to that name changes the
+offset and preserves the reference's length. A block that leaves a reference
+whose data runs past the end of the calldata ends with an
 `InvalidCompletion`: the model has no bytes there to read, where the EVM
 reads zeros.
+
+The compiler's inline assembly type checker allows a bare local name only
+when the variable takes one stack slot and is outside storage. A bare
+constant must be a value-type constant backed by a literal or folded
+number. Stored state variables (persistent or transient) and storage
+pointers use `.slot` and `.offset`. Only dynamic calldata arrays, bytes and
+strings use `.offset` and `.length` for their calldata reference. These rules
+leave the elaborator's reference refusals as guards for ill-typed or unbound
+references once their declarations have been admitted.
 
 Inline assembly reads any memory local as its address (`assembly_memory.sol`,
 `assembly_arrays.sol`, `assembly_alloc.sol`). Solidity code and assembly run on
@@ -876,6 +890,16 @@ are imported with the contracts that emit them. Function-list
 same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
 library's address, is not admitted.
 
+A named target may be a library. Creation rejects value, but its runtime
+entry wrappers do not check call value. Pure and view entries, including
+constant getters, can run at the library's own address. The other entries
+revert there and run only when the executing account differs from the code
+account. For library entry, the code account is the address recorded by that
+library's creation, not an account holding a copy of the deployed bytes.
+Library entry decodes storage reference parameters as slot words in the
+executing account's storage and encodes storage reference results as slot
+words.
+
 User-defined value types declared at file, contract or library scope are
 imported as their elementary underlying types, including nested mapping,
 array and struct-field types and storage-layout annotations. `T.wrap` and
@@ -1147,6 +1171,11 @@ that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
 `new C`), or, where the artifact leaves the references out, still holds a
 link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
 
+A bare library name in inline assembly passes Solidity's type checker.
+The pinned via-IR generator rejects it in code it tries to emit (error
+1834). The importer rejects the bare name in the AST of an omitted
+function (`testdata/frontend/assembly_library_reference.sol`).
+
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
@@ -1199,7 +1228,8 @@ What storage layout or dispatch depends on still rejects the whole unit
 (`import_source_unit_blockers` gives the unit's blockers alongside the unit,
 and `unit_rejections` lists the source checks it fails):
 function headers (declaring base, kind, mutability, parameter and result
-types; a library function must be an internal or private `function`),
+types, including the requirement that functions imported from a non-target
+library are not `external`),
 modifier parameters and `virtual` modifiers, state variables, constant
 declarations, bases
 and their linearization, using directives, and a core program that fails

@@ -1,0 +1,14 @@
+{
+  "name": "rejected_assembly_fixed_point",
+  "source": "testdata/differential/assembly_fixed_point.sol",
+  "contract": "AssemblyFixedPoint",
+  "artifact": "testdata/differential/expected/assembly_fixed_point.json",
+  "cases": [
+    {
+      "name": "dirty_fixed_point_local_word",
+      "function": "roundTrip",
+      "args": [17, 18446744073709551616],
+      "expect": {"return": [17, 18446744073709551616]}
+    }
+  ]
+}

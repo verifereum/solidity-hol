@@ -1,0 +1,14 @@
+{
+  "name": "library_pure_target",
+  "source": "testdata/differential/library_pure_target.sol",
+  "contract": "PureLibraryTarget",
+  "artifact": "testdata/differential/expected/library_pure_target.json",
+  "cases": [
+    {
+      "name": "pure_entry_without_library_address_relocation",
+      "function": "f",
+      "args": [],
+      "expect": {"return": [7]}
+    }
+  ]
+}

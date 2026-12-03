@@ -10,6 +10,9 @@ val () = holbuild_extra_deps [
   "../testdata/differential/fail_closed/inline_assembly.json",
   "../testdata/differential/expected/inline_assembly.json",
   "../testdata/differential/inline_assembly.sol",
+  "../testdata/differential/fail_closed/assembly_fixed_point.json",
+  "../testdata/differential/expected/assembly_fixed_point.json",
+  "../testdata/differential/assembly_fixed_point.sol",
   "../testdata/differential/fail_closed/storage.json",
   "../testdata/differential/expected/storage.json",
   "../testdata/differential/storage.sol",
@@ -35,6 +38,9 @@ val () = holbuild_extra_deps [
 
 val () = solidityBytecodeLib.run_suite_file
   {root = "..", suite_file = "testdata/differential/fail_closed/inline_assembly.json"}
+
+val () = solidityBytecodeLib.run_suite_file
+  {root = "..", suite_file = "testdata/differential/fail_closed/assembly_fixed_point.json"}
 
 val () = solidityBytecodeLib.run_suite_file
   {root = "..", suite_file = "testdata/differential/fail_closed/storage.json"}
