@@ -1264,8 +1264,8 @@ Proof
   EVAL_TAC
 QED
 
-(* Operators on a fixed-point value, a literal for one, its ABI encoding, a
- * memory array of them and an assembly reference to one fail at their node. *)
+(* Operators on a fixed-point value, a literal for one, its ABI encoding and
+ * a memory array of them fail at their node. *)
 Theorem fixed_point_uses_refused:
   ^(reports “elab_expr ^fixed_ctx 10
                (SrcBinaryOperation ^(at 30) SrcAdd ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
@@ -1296,21 +1296,35 @@ Theorem fixed_point_uses_refused:
                (SrcNew ^(at 30)
                   (SrcDynamicArrayTypeName ^(at 31) (SrcElementaryTypeName ^(at 32) "ufixed64x10" NONE))
                   ^(one_at 33) "t_array$_t_ufixed64x10_$dyn_memory_ptr")”
-     [“(30, "unsupported new expression")”]) ∧
-  elab_assembly_reference ^fixed_ctx 10 40 (SrcAssemblyValue 1) =
-    INR [(40, "assembly reference of this type")]
+     [“(30, "unsupported new expression")”])
 Proof
   EVAL_TAC
 QED
 
-(* No operation reaches a fixed-point value: no operator has a signature,
- * and the ABI, memory and inline assembly don't hold one, so public getters
- * reaching one, as a value or a key, have no shape. *)
+val assembly_guard_ctx =
+  “^ctx0 with <| variables := [(1, LocatedT MemoryLoc (UintT 256));
+                               (2, LocatedT CalldataLoc BytesT);
+                               (3, FunctionT ExternalFn PureMut [] []);
+                               (4, LocatedT CalldataLoc (ArrayT (UintT 256) (SOME 1)))];
+                 constants := [(5, StringT, 6)] |>”;
+
+Theorem invalid_assembly_references_refused:
+  EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
+             INR [(40, "assembly reference of this type")])
+    [SrcAssemblyValue 1; SrcAssemblyValue 2; SrcAssemblyValue 3; SrcAssemblyValue 5] ∧
+  EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
+             INR [(40, "unsupported assembly reference")])
+    [SrcAssemblyValue 6; SrcAssemblySlot 2; SrcAssemblyOffset 4; SrcAssemblyLength 4]
+Proof
+  EVAL_TAC
+QED
+
+(* No operator has a fixed-point signature. The ABI and memory object rules
+ * exclude fixed-point leaves, and public getters reject them as keys or results. *)
 Theorem fixed_point_operations_refused:
   (∀op. scalar_operator_signature op ^ufixed = NONE) ∧
   ¬abi_scalar_type ^ufixed ∧
   ¬memory_type_ok env n seen ^ufixed ∧
-  ¬assembly_elementary_type ^ufixed ∧
   getter_shape [] ^ufixed = NONE ∧
   getter_shape [] (MappingT ^ufixed (UintT 256)) = NONE ∧
   getter_shape [] (MappingT (UintT 256) ^ufixed) = NONE

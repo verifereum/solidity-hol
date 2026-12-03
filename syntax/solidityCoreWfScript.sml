@@ -1329,6 +1329,7 @@ Definition assembly_elementary_type_def[simp]:
   (assembly_elementary_type (IntT _) ⇔ T) ∧
   (assembly_elementary_type (AddressT _) ⇔ T) ∧
   (assembly_elementary_type (FixedBytesT _) ⇔ T) ∧
+  (assembly_elementary_type (FixedPointT _ _ _) ⇔ T) ∧
   (assembly_elementary_type _ ⇔ F)
 End
 

@@ -73,11 +73,11 @@ and update the rows the test reports.
 - Solidity node kinds: 51 imported, 7 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 187
-- refusal sites: 212
+- importer reasons: 188
+- refusal sites: 213
 - gap sites: 11
 - gap sites with reachability not shown: 0
-- boundary sites: 14
+- boundary sites: 15
 - guard sites: 187
 
 ## Solidity node kinds
@@ -113,7 +113,7 @@ and update the rows the test reports.
 | `IndexAccess` | imported | `array type expressions are not supported` | 1 | An array type expression is read as a conversion target, in `abi.decode`'s type list or as a discarded expression, including `uint[0]`. |
 | `IndexRangeAccess` | imported | | 0 | |
 | `InheritanceSpecifier` | imported | `base constructor parameters` | 1 | reclassified: its refusals are guards and boundaries |
-| `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations` | 0 | its Yul has its own rows |
+| `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
 | `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 29 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
@@ -410,6 +410,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `import_unit` | `no contract … in the source` | 1 | boundary | [Contract selection](frontend-boundary.md#contract-selection), `tests/solidityImportTestScript.sml` |
 | `import_unit` | `unsupported contract kind …` | 1 | guard | `unsupported contract kind …` |
 | `import_unit` | `unsupported source unit member …` | 1 | guard | `unsupported source unit member …` |
+| `inline_assembly` | `bare library reference in inline assembly` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPartialTestScript.sml` |
 | `inline_assembly` | `no identifier at …` | 1 | gap | inline assembly reference forms |
 | `inline_assembly` | `unsupported reference …` | 1 | gap | inline assembly reference forms |
 | `inline_assembly` | `… names two declarations` | 1 | gap | one name for two declarations in one block |
