@@ -979,8 +979,9 @@ pointer identifiers where state variables use storage reference identifiers.
 The importer preserves that distinction and ignores only the display name
 inside a struct type identifier, retaining its declaration ID and location.
 `storageLayout.types` supplies each used struct's ordered members, relative
-slots/offsets and size. Member IDs/types must match the declaration; sizes must
-be positive multiples of a slot. Core layout checks reject fields outside the
+slots/offsets and size. Member IDs/types must match the declaration. The
+exported size is a byte count modulo 2^256 and may wrap to zero. Core layout
+checks use a positive whole-slot stride and reject fields outside the
 struct's stride, scalar fields crossing a slot boundary, unaligned aggregates,
 and cyclic inline containment. When solc omits a struct layout (for example, a
 type used only through a storage pointer), elaboration computes it from the declared member types using
