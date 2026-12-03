@@ -7,6 +7,97 @@ Theory solidityEvaluatorProps
 Ancestors
   solidityEvaluator yulEvaluatorProps
 
+Theorem eval_builtin_account_words:
+  eval_builtin st CodeLengthBuiltin [ScalarValue (AddressValue addr)] =
+    INL (ScalarValue (IntegerValue (wrap_integer F 256
+      (&(LENGTH (lookup_account addr st.world.accounts).code)))), st) ∧
+  eval_builtin st BalanceBuiltin [ScalarValue (AddressValue addr)] =
+    INL (ScalarValue (IntegerValue (wrap_integer F 256
+      (&(lookup_account addr st.world.accounts).balance))), st)
+Proof
+  simp[eval_builtin_def]
+QED
+
+Theorem eval_builtin_account_uint256:
+  (b = CodeLengthBuiltin ∨ b = BalanceBuiltin) ∧
+  eval_builtin st b vs = INL (ScalarValue s, st1) ⇒
+  scalar_has_type env (UintT 256) s
+Proof
+  rw[] >>
+  gvs[eval_builtin_def, AllCaseEqs()] >>
+  simp[solidityScalarTheory.scalar_has_type_cases,
+      solidityScalarTheory.wrap_integer_in_range]
+QED
+
+Theorem eval_array_length_memory_out_of_range:
+  eval_atom st.scopes a =
+    SOME (ReferenceValue (MemoryReference p (ArrayT element (SOME n)))) ∧
+  2 ** 256 ≤ n ⇒
+  eval_operation env st (ArrayLengthOperation a) =
+    INR (InvalidCompletion "array length out of range")
+Proof
+  rw[eval_operation_def, solidityMemoryTheory.memory_length_def] >>
+  gvs[arithmeticTheory.NOT_LESS]
+QED
+
+Theorem eval_array_length_calldata_out_of_range:
+  eval_atom st.scopes a = SOME (ReferenceValue (CalldataReference p n ty)) ∧
+  2 ** 256 ≤ n ⇒
+  eval_operation env st (ArrayLengthOperation a) =
+    INR (InvalidCompletion "array length out of range")
+Proof
+  rw[eval_operation_def] >> gvs[arithmeticTheory.NOT_LESS]
+QED
+
+Theorem eval_array_length_bad_reference:
+  (eval_atom st.scopes a = SOME (ReferenceValue (MemoryWordReference p ty)) ∨
+   eval_atom st.scopes a = SOME (ReferenceValue (ImmutableReference x))) ⇒
+  eval_operation env st (ArrayLengthOperation a) =
+    INR (InvalidCompletion "bad byte sequence reference")
+Proof
+  rw[eval_operation_def] >> gvs[]
+QED
+
+Theorem storage_array_length_uint256[local]:
+  storage_array_length accounts (StorageReference space addr slot offset ty layout) =
+    ValueOk (ScalarValue s) ⇒ scalar_has_type env (UintT 256) s
+Proof
+  Cases_on ‘space’ >> Cases_on ‘offset’ >>
+  Cases_on ‘ty’ >>
+  gvs[solidityStorageTheory.storage_array_length_def,
+      solidityCoreWfTheory.byte_sequence_type_def, AllCaseEqs()] >>
+  gvs[solidityScalarTheory.scalar_has_type_cases,
+      solidityCoreWfTheory.integer_in_range_def] >>
+  qabbrev_tac ‘n = w2n (lookup_storage slot (lookup_account addr accounts).storage)’ >>
+  ‘n < 2 ** 256’ by
+    (simp[Abbr‘n’] >>
+     qspec_then ‘lookup_storage slot (lookup_account addr accounts).storage’
+       mp_tac wordsTheory.w2n_lt >>
+     simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [wordsTheory.dimword_def]) >>
+  gvs[solidityStorageTheory.storage_byte_length_def, GSYM markerTheory.Abbrev_def,
+      LET_THM, AllCaseEqs()] >>
+  rw[] >> gvs[] >>
+  ‘n DIV 2 ≤ n’ by simp[arithmeticTheory.DIV_LESS_EQ] >>
+  ‘(n DIV 2) MOD 128 < 128’ by simp[arithmeticTheory.MOD_LESS] >>
+  decide_tac
+QED
+
+Theorem eval_array_length_uint256:
+  eval_operation env st (ArrayLengthOperation a) = INL (ScalarValue s, st1) ⇒
+  scalar_has_type env (UintT 256) s
+Proof
+  Cases_on ‘eval_atom st.scopes a’ >> gvs[eval_operation_def] >>
+  rename1 ‘SOME v’ >> Cases_on ‘v’ >> gvs[eval_operation_def] >>
+  rename1 ‘ReferenceValue r’ >> Cases_on ‘r’ >> gvs[eval_operation_def]
+  >~ [‘storage_array_length _ _’] >-
+   (gvs[outcome_result_def, AllCaseEqs()] >>
+    strip_tac >> imp_res_tac storage_array_length_uint256 >> simp[]) >>
+  gvs[LET_THM, pairTheory.UNCURRY, AllCaseEqs(),
+      solidityScalarTheory.scalar_has_type_cases,
+      solidityCoreWfTheory.integer_in_range_def] >>
+  rw[] >> gvs[]
+QED
+
 (* An inline assembly block runs the Yul evaluator with the same fuel. *)
 Theorem eval_assembly_fuel_stable[local]:
   (eval_assembly n env code refs st gas).completion ≠ FuelExhausted ∧ n ≤ m ⇒
@@ -156,7 +247,7 @@ Proof
     IF_CASES_TAC >> simp[] >>
     Cases_on ‘byte_sequence_type dst’ >> simp[] >>
     Cases_on ‘dst’ >> simp[] >> Cases_on ‘src’ >> simp[LET_THM] >>
-    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
     imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
@@ -164,13 +255,15 @@ Proof
   >~ [‘store_storage_elements env _ addr data layout src dst v i n st = _’] >-
    (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
     Cases_on ‘n = 0’ >> simp[] >>
-    BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+    rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
     imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
     rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
   once_rewrite_tac[solidityABITheory.store_storage_value_def] >> simp[LET_THM] >>
-  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  qmatch_goalsub_rename_tac ‘is_stored_scalar_type field_ty’ >>
+  Cases_on ‘is_stored_scalar_type field_ty’ >> gvs[] >>
+  rpt (BasicProvers.CASE_TAC >> gvs[]) >>
   rpt strip_tac >> gvs[] >>
   spose_not_then strip_assume_tac >> gvs[] >>
   rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
@@ -192,6 +285,12 @@ Proof
   simp[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   rpt strip_tac >> irule (cj 1 store_storage_value_fuel_stable) >> simp[]
 QED
+
+val unfold_simple_stmt_tac = PURE_ONCE_REWRITE_TAC [simple_stmt_def];
+val reduce_simple_stmt_cases_tac = GEN_REWRITE_TAC
+  (fn rewrite => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV, rewrite]))
+  Rewrite.empty_rewrites
+  [TypeBase.case_def_of “:core_stmt”, TypeBase.case_def_of “:core_operation”];
 
 Theorem simple_stmt_fuel_stable[local]:
   (simple_stmt n env s st gas).completion <> FuelExhausted /\ n <= m ==>
@@ -220,7 +319,9 @@ Proof
     irule copy_to_storage_fuel_stable >> simp[] >> strip_tac >>
     Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’ >>
     gvs[abrupt_result_def]) >>
-  simp[simple_stmt_def, pop_storage_array_fuel_stable, reset_target_fuel_stable]
+  unfold_simple_stmt_tac >>
+  reduce_simple_stmt_cases_tac >>
+  simp[pop_storage_array_fuel_stable, reset_target_fuel_stable]
 QED
 
 Theorem eval_fuel_stable[local]:

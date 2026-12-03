@@ -2,14 +2,17 @@
 Theory solidityDifferentialCorpus
 Ancestors
   solidityDifferentialCorpus_abi_arrays
+  solidityDifferentialCorpus_abi_decode_operands
   solidityDifferentialCorpus_abi_decode_udvt
   solidityDifferentialCorpus_abi_decodes
   solidityDifferentialCorpus_abi_encoding
   solidityDifferentialCorpus_abi_parenthesized_types
   solidityDifferentialCorpus_abi_signatures
   solidityDifferentialCorpus_abi_values
+  solidityDifferentialCorpus_abi_zero_length_arrays
   solidityDifferentialCorpus_abstract_child_unit
   solidityDifferentialCorpus_array_events
+  solidityDifferentialCorpus_array_member_receivers
   solidityDifferentialCorpus_array_operations
   solidityDifferentialCorpus_assembly_alloc
   solidityDifferentialCorpus_assembly_arrays
@@ -35,11 +38,14 @@ Ancestors
   solidityDifferentialCorpus_call_calldata
   solidityDifferentialCorpus_call_locations
   solidityDifferentialCorpus_call_options_values
+  solidityDifferentialCorpus_callable_type_shapes
   solidityDifferentialCorpus_calldata_arrays
   solidityDifferentialCorpus_calldata_bytes
   solidityDifferentialCorpus_calldata_fixed_dynamic
+  solidityDifferentialCorpus_calldata_slice_elements
   solidityDifferentialCorpus_calldata_slices
   solidityDifferentialCorpus_calls
+  solidityDifferentialCorpus_caught_call_shapes
   solidityDifferentialCorpus_code_hashes
   solidityDifferentialCorpus_code_lengths
   solidityDifferentialCorpus_concats
@@ -55,30 +61,36 @@ Ancestors
   solidityDifferentialCorpus_contract_selection
   solidityDifferentialCorpus_contract_types
   solidityDifferentialCorpus_control
+  solidityDifferentialCorpus_copy_conversions
   solidityDifferentialCorpus_creation_dispatch
   solidityDifferentialCorpus_creation_tail
   solidityDifferentialCorpus_dirty_bits
   solidityDifferentialCorpus_dynamic_bytes
   solidityDifferentialCorpus_dynamic_storage_arrays
   solidityDifferentialCorpus_ecrecovers
+  solidityDifferentialCorpus_encode_call_receivers
   solidityDifferentialCorpus_encode_calls
   solidityDifferentialCorpus_encoder_reach
   solidityDifferentialCorpus_enum_bounds
   solidityDifferentialCorpus_enum_errors
+  solidityDifferentialCorpus_enum_imports
   solidityDifferentialCorpus_enum_keys_getters
   solidityDifferentialCorpus_enums
   solidityDifferentialCorpus_environment_code
   solidityDifferentialCorpus_errors
+  solidityDifferentialCorpus_event_scopes
   solidityDifferentialCorpus_expression_members
   solidityDifferentialCorpus_external
   solidityDifferentialCorpus_external_function_values
   solidityDifferentialCorpus_fallback
   solidityDifferentialCorpus_fixed_point
+  solidityDifferentialCorpus_folded_rationals
   solidityDifferentialCorpus_free_pointer_moves
   solidityDifferentialCorpus_function_references
   solidityDifferentialCorpus_function_types
   solidityDifferentialCorpus_function_values
   solidityDifferentialCorpus_gas_invalid
+  solidityDifferentialCorpus_getter_shapes
   solidityDifferentialCorpus_hashes
   solidityDifferentialCorpus_immutable_kinds
   solidityDifferentialCorpus_immutables
@@ -93,6 +105,7 @@ Ancestors
   solidityDifferentialCorpus_inline_assembly
   solidityDifferentialCorpus_interface_ids
   solidityDifferentialCorpus_keccak_literal_memory
+  solidityDifferentialCorpus_length_receivers
   solidityDifferentialCorpus_library_calls
   solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
@@ -107,14 +120,17 @@ Ancestors
   solidityDifferentialCorpus_memory_images
   solidityDifferentialCorpus_memory_structs
   solidityDifferentialCorpus_minor_builtins
+  solidityDifferentialCorpus_modifier_reach
   solidityDifferentialCorpus_modifier_return_arguments
   solidityDifferentialCorpus_modifiers
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
   solidityDifferentialCorpus_no_value_statements
+  solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
+  solidityDifferentialCorpus_parenthesized_selectors
   solidityDifferentialCorpus_partial_encodings
   solidityDifferentialCorpus_pointer_only_structs
   solidityDifferentialCorpus_public_getters
@@ -124,6 +140,7 @@ Ancestors
   solidityDifferentialCorpus_read_failure_guards
   solidityDifferentialCorpus_receive
   solidityDifferentialCorpus_recursive_memory_structs
+  solidityDifferentialCorpus_recursive_storage_delete
   solidityDifferentialCorpus_reference_forms
   solidityDifferentialCorpus_revert_arguments
   solidityDifferentialCorpus_revert_payloads
@@ -141,6 +158,7 @@ Ancestors
   solidityDifferentialCorpus_storage_bytes_aliases
   solidityDifferentialCorpus_storage_bytes_audit
   solidityDifferentialCorpus_storage_call_data
+  solidityDifferentialCorpus_storage_call_results
   solidityDifferentialCorpus_storage_copy_order
   solidityDifferentialCorpus_storage_enum_arrays
   solidityDifferentialCorpus_storage_mapping_audit
@@ -153,6 +171,8 @@ Ancestors
   solidityDifferentialCorpus_storage_value_roots
   solidityDifferentialCorpus_struct_getters
   solidityDifferentialCorpus_super_calls
+  solidityDifferentialCorpus_super_contexts
+  solidityDifferentialCorpus_super_dispatch
   solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transfers
   solidityDifferentialCorpus_transient_values

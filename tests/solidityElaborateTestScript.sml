@@ -365,7 +365,7 @@ val info0 = “<| node_id := 0;
                                     loc_source := 0 |> |>”;
 fun at id = “^info0 with node_id := ^(numSyntax.term_of_int id)”;
 val ctx0 = “<| functions := []; static_functions := [];
-               supers := []; structs := []; enums := [];
+               structs := []; enums := [];
                events := []; variables := []; state := []; locations := [];
                immutables := []; constants := []; returns := [];
                placeholder := NONE; mode := CheckedArithmetic;
@@ -386,18 +386,13 @@ val local_declaration =
      NONE”;
 val true_condition = “SrcLiteral ^info0 BoolLiteral "true" "t_bool"”;
 
-(* Statements the compiler does not produce: a declaration as the body of an
- * if or a loop (it must be a statement of a block), and a fractional literal
- * in a tuple, even at a hole. *)
-Theorem declaration_body_and_tuple_fraction_rejected:
+(* A declaration in a branch or loop must be a statement of a block. *)
+Theorem declaration_as_body_rejected:
   ISL (elab_stmt ^ctx0 2 ^local_declaration) ∧
   elab_stmt ^ctx0 2 (SrcIfStatement ^info0 ^true_condition ^local_declaration NONE) =
     INR [(0, "declaration as a body")] ∧
   elab_stmt ^ctx0 2 (SrcWhileStatement ^info0 ^true_condition ^local_declaration) =
-    INR [(0, "declaration as a body")] ∧
-  elab_stmt ^ctx0 2 (SrcVariableDeclarationStatement ^info0 [NONE] [NONE]
-    (SOME (SrcLiteral ^info0 NumberLiteral "" "t_rational_1_by_2"))) =
-    INR [(0, "rational number value")]
+    INR [(0, "declaration as a body")]
 Proof
   EVAL_TAC
 QED
@@ -495,7 +490,7 @@ Theorem failed_declaration_reference_adds_no_blocker:
     [SrcVariableDeclarationStatement ^(at 3) [SOME 4] [SOME ^supported_y]
        (SOME (SrcLiteral ^(at 8) NumberLiteral "" "t_rational_1_by_2"));
      ^read_y] =
-  INR [(8, "rational number value")]
+  INR [(4, "rational number value")]
 Proof
   EVAL_TAC
 QED
@@ -508,7 +503,8 @@ val empty_contract =
       contract_bases := []; contract_state_variables := [];
       contract_immutables := []; contract_initializers := [];
       contract_libraries := []; contract_constants := [];
-      contract_base_arguments := []; contract_static_calls := []; contract_storage := [];
+      contract_base_arguments := [];
+      contract_static_calls := []; contract_storage := [];
       contract_structs := []; contract_enums := []; contract_events := [];
       contract_modifiers := []; contract_functions := [];
       contract_library_functions := []; contract_getters := [];
@@ -518,9 +514,8 @@ fun function_of ps rs ss =
       fn_kind := FunctionKind; fn_visibility := InternalVisibility;
       fn_mutability := NonpayableMut; fn_selector := NONE;
       fn_base_functions := []; fn_parameters_id := 2; fn_parameters := ^ps;
-      fn_nominal_parameters := [];
       fn_returns_id := 3; fn_returns := ^rs; fn_modifiers := [];
-      fn_super_calls := []; fn_static_calls := []; fn_body := SrcBlock ^(at 9) ^ss;
+      fn_static_calls := []; fn_body := SrcBlock ^(at 9) ^ss;
       fn_unsupported := NONE |>”;
 val break_11 = “SrcBreak ^(at 11)”;
 val return_1 = “SrcReturn ^(at 12) 3
@@ -530,9 +525,9 @@ val failed_parameter = function_of “[^unsupported_y]” “[] : src_variable l
 val failed_return = function_of “[] : src_variable list” “[^unsupported_y]” “[^return_1; ^break_11]”;
 
 Theorem failed_variables_keep_body_blockers:
-  elab_function ^ctx0 ^empty_contract T F 10 ^failed_parameter =
+  elab_function ^ctx0 ^empty_contract F 10 ^failed_parameter =
   INR [(7, "function type"); (11, "break outside a loop")] ∧
-  elab_function ^ctx0 ^empty_contract T F 10 ^failed_return =
+  elab_function ^ctx0 ^empty_contract F 10 ^failed_return =
   INR [(7, "function type"); (11, "break outside a loop")]
 Proof
   EVAL_TAC

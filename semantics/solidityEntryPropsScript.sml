@@ -395,7 +395,7 @@ Proof
   gen_tac >> PairCases_on ‘h’ >> rw[] >>
   drule_all runtime_abi_value_elementary >> strip_tac >>
   drule elementary_abi_layout >> strip_tac >>
-  simp[later_spill_def]
+  simp[later_spill_def, writes_abi_tail_def]
 QED
 
 Triviality encoded_elementary_parts:

@@ -41,12 +41,16 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/byte_mapping_keys.json",
   "../testdata/differential/expected/virtual_modifiers.json",
   "../testdata/differential/expected/modifiers.json",
+  "../testdata/differential/expected/super_contexts.json",
   "../testdata/differential/expected/literals.json",
   "../testdata/differential/expected/contract_creation.json",
   "../testdata/differential/expected/abstract_child_unit.json",
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/type_members.json",
-  "../testdata/differential/expected/immutable_kinds.json"
+  "../testdata/differential/expected/immutable_kinds.json",
+  "../testdata/differential/expected/modifier_reach.json",
+  "../testdata/differential/expected/parenthesized_selectors.json",
+  "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
 val fixture = "../testdata/frontend/expected/pure_core.json"
@@ -159,6 +163,10 @@ Theorem array_identifier_locations:
     SOME (SrcTupleType [ArrayT (EnumT (AstId 37)) NONE; UintT 256]) ∧
   decode_type_identifier "t_array$_t_enum_37_$dyn_memory_ptr" =
     SOME (SrcType (LocatedT MemoryLoc (ArrayT (EnumT (AstId 37)) NONE))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_memory_ptr" =
+    SOME (SrcType (LocatedT MemoryLoc (ArrayT (UintT 256) (SOME 0)))) ∧
+  decode_type_identifier "t_array$_t_uint256_$0_calldata_ptr" = NONE ∧
+  decode_type_identifier "t_array$_t_uint256_$0_storage" = NONE ∧
   decode_type_identifier "t_array$_t_bytes_storage_$dyn_memory_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_string_storage_$dyn_calldata_ptr" = NONE ∧
   decode_type_identifier "t_array$_t_struct$_S_$1_storage_$dyn_memory_ptr" = NONE ∧
@@ -825,6 +833,21 @@ val () = import_error_with Unsupported array_contracts "malformed resolved array
        (type_identifier "t_rational_35x_by_1" (JSONUtil.lookupField v "length")) v)
      array_ast)
 
+(* A zero-length declaration is rejected even if present in the input AST. *)
+val () =
+  case import_rejection []
+         (edit_first "ArrayTypeName"
+           (fn v => set_field "length"
+             (type_identifier "t_rational_0_by_1" (JSONUtil.lookupField v "length")) v)
+           array_ast)
+         array_contracts of
+    SOME (Unsupported, msg) =>
+      if List.exists (String.isSuffix "nonpositive array length")
+           (String.fields (fn c => c = #"\n") msg)
+      then ()
+      else raise Fail ("zero-length declaration: " ^ msg)
+  | _ => raise Fail "expected rejection of a zero-length declaration"
+
 val () = edited_unit_with array_contracts "array_dimension_mismatch"
   (edit_first "ArrayTypeName"
      (fn v => set_field "length"
@@ -1195,6 +1218,27 @@ val modifiers_contracts = artifact_part modifiers_fixture ["contracts", modifier
 
 val () = ignore (import_source_unit [] modifiers_ast modifiers_contracts)
 
+(* Root.selected has a modifier used only by its overridden body.
+ * The declaration selector should record no static call and leave that
+ * modifier out of the import. *)
+val () =
+  let
+    fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+    fun items name t = fst (listSyntax.dest_list (field name t))
+    val unit = import_artifact "../testdata/differential/expected/super_contexts.json"
+      "testdata/differential/super_contexts.sol"
+    val [contract] = items "unit_contracts" unit
+    val selectors = List.filter
+      (fn f => stringSyntax.fromHOLstring (field "fn_name" f) = "selector")
+      (items "contract_functions" contract)
+  in
+    case (selectors, items "contract_modifiers" contract) of
+      ([f], [_]) =>
+        if null (items "fn_static_calls" f) then ()
+        else raise Fail "super selector recorded a static call"
+    | _ => raise Fail "super selector imported an unused modifier"
+  end
+
 val () =
   case import_rejection []
     (edit_first_where
@@ -1353,6 +1397,36 @@ fun declaration_id ty name v =
     valOf (find v)
   end
 
+(* The modifiers each fixture imports, by name. modifier_reach leaves out
+ * neverRuns, which only an overridden function no call reaches invokes, and
+ * brings the library modifier the reached library function names qualified.
+ * failed_modifier_invoker imports baseOnly, which only the base implementation
+ * that the override's super call runs invokes. *)
+local
+  fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+  fun items name t = fst (listSyntax.dest_list (field name t))
+  fun node_id m = numSyntax.int_of_term (field "node_id" (field "modifier_info" m))
+  fun imports fixture source expected =
+    let
+      val ast = artifact_part fixture ["sources", source, "ast"]
+      val unit = import_artifact fixture source
+      val imported = List.concat
+        (map (map node_id o items "contract_modifiers") (items "unit_contracts" unit))
+      val wanted = map (fn name =>
+        JSONUtil.asInt (declaration_id "ModifierDefinition" name ast)) expected
+    in
+      if length imported = length wanted andalso
+         List.all (fn i => mem i imported) wanted then ()
+      else raise Fail (source ^ ": imported modifiers differ")
+    end
+in
+  val () = imports "../testdata/differential/expected/modifier_reach.json"
+    "testdata/differential/modifier_reach.sol"
+    ["viaSuper", "viaStatic", "viaInitializer", "callsStatic", "positive"]
+  val () = imports "../testdata/frontend/expected/failed_modifier_invoker.json"
+    "testdata/frontend/failed_modifier_invoker.sol" ["mark", "baseOnly", "fixedBody"]
+end
+
 fun hashes_error name v = import_units_error_with UnsupportedFunction [hashes_base] hashes_contracts name v
 
 val _ = import_source_unit [hashes_base] hashes_ast hashes_contracts
@@ -1372,6 +1446,35 @@ val () = hashes_error "selector of a state variable by name"
   (edit_first_where (named "Identifier" "Denied") "Denied"
      (set_field "referencedDeclaration"
         (declaration_id "VariableDeclaration" "total" hashes_ast)) hashes_ast)
+
+(* Every function of the fixture imports, and a parenthesized declaration's
+ * selector records no static call. An operand other than a name or a member,
+ * here an inline array, still fails closed. *)
+local
+  val fixture = "../testdata/differential/expected/parenthesized_selectors.json"
+  val source = "testdata/differential/parenthesized_selectors.sol"
+  val ast = artifact_part fixture ["sources", source, "ast"]
+  fun field name t = Lib.assoc name (snd (TypeBase.dest_record t))
+  fun items name t = fst (listSyntax.dest_list (field name t))
+  val [contract] = items "unit_contracts" (import_artifact fixture source)
+  val [declarations] = List.filter
+    (fn f => stringSyntax.fromHOLstring (field "fn_name" f) = "declarations")
+    (items "contract_functions" contract)
+  val computed = edit_first_where (member "selector") "(g).selector"
+    (fn m => set_field "expression"
+               (set_field "isInlineArray" (JSON.BOOL true)
+                  (JSONUtil.lookupField m "expression")) m) ast
+in
+  val () = if null (function_reasons contract) then ()
+           else raise Fail "parenthesized selector rejected"
+  val () = if null (items "fn_static_calls" declarations) then ()
+           else raise Fail "parenthesized selector recorded a static call"
+  val () =
+    if List.exists (String.isSubstring "selectors of computed values are not supported")
+         (function_reasons (import_source_unit [] computed
+            (artifact_part fixture ["contracts", source])))
+    then () else raise Fail "inline array selector operand imported"
+end
 
 (* Conditionals: the checker takes one whose type is a value or a memory
  * reference. The first conditional is c ? 1 : 300, typed uint16. *)
@@ -1403,9 +1506,7 @@ val () = edited_unit_with conditionals_contracts "calldata_conditional"
 val () = edited_unit_with conditionals_contracts "function_conditional"
   (edit_first "Conditional" (type_identifier "t_function_internal_pure$__$returns$__$") conditionals_ast)
 
-(* abi.encodeCall leaves out its receiver's read, which a constant's would
- * not be: the compiler evaluates its initializer, which may fail. So a
- * function encoding a call through a constant receiver is unsupported. *)
+(* abi.encodeCall imports declared functions and simple receivers. *)
 
 val encode_calls_fixture = "../testdata/differential/expected/encode_calls.json"
 val encode_calls_source = "testdata/differential/encode_calls.sol"
@@ -1413,34 +1514,6 @@ val encode_calls_ast = artifact_part encode_calls_fixture ["sources", encode_cal
 val encode_calls_contracts = artifact_part encode_calls_fixture ["contracts", encode_calls_source]
 
 val _ = import_source_unit [] encode_calls_ast encode_calls_contracts
-
-(* token made a constant, initialized by a literal of the fixture. *)
-val encode_calls_literal =
-  let
-    val found = ref NONE
-    val _ = edit_first_where (is_node "Literal") "Literal"
-              (fn v => (found := SOME v; v)) encode_calls_ast
-  in
-    valOf (!found)
-  end
-
-fun make_constant (JSON.OBJECT kvs) =
-      set_field "constant" (JSON.BOOL true)
-        (JSON.OBJECT (kvs @ [("value", encode_calls_literal)]))
-  | make_constant v = v
-
-val () =
-  case import_rejection []
-         (edit_first_where (named "VariableDeclaration" "token") "token"
-            make_constant encode_calls_ast)
-         encode_calls_contracts of
-    NONE => raise Fail "encodeCall through a constant: imported"
-  | SOME (UnsupportedFunction, msg) =>
-      if String.isSubstring "constant receiver" msg then ()
-      else raise Fail ("encodeCall through a constant: " ^ msg)
-  | SOME (actual, msg) =>
-      raise Fail ("encodeCall through a constant: expected unsupported " ^
-                  "function, got " ^ failure_name actual ^ ": " ^ msg)
 
 (* Constants: a number literal initializes a bytes32 constant. *)
 
@@ -1496,7 +1569,8 @@ val () = import_units_error_with UnsupportedFunction [udvt_types] udvt_contracts
      (set_field "function" (declaration_id "FunctionDefinition" "bump" udvt_ast)) udvt_ast)
 
 (* wrap/unwrap between a user-defined value type and a fixed-point type,
- * which the compiler refuses, rejects the function using it. *)
+ * which the compiler admits only in functions it generates no code for,
+ * rejects the function using it. *)
 val () =
   let
     fun retype d =
@@ -1612,6 +1686,12 @@ val () = literal_error "short address literal" "addressValue"
 val () = literal_error "nonhex address literal" "addressValue"
   (set_field "value" (JSON.STRING "0xgg175474E89094C44Da98b954EedeAC495271d0F"))
 
+val () = List.app (fn (name, spelling) =>
+    literal_error name "addressValue" (set_field "value" (JSON.STRING spelling)))
+  [("leading address separator", "0x_0000000000000000000000000000000000000001"),
+   ("trailing address separator", "0x0000000000000000000000000000000000000001_"),
+   ("consecutive address separators", "0x0000__000000000000000000000000000000000001")]
+
 (* Unlinked constructor bytecode rejects the affected functions at the new
  * expression, including artifacts whose output selection omits linkReferences. *)
 val () =
@@ -1645,6 +1725,33 @@ val () =
     val () = if null blockers andalso null (function_reasons unit) then ()
              else raise Fail "hex creation bytecode with omitted links rejected"
   in () end
+
+(* A unit imported alone has only its own contracts' code, so creating a
+ * contract another unit defines is refused. *)
+val () =
+  let
+    val fixture = "../testdata/differential/expected/contract_creation.json"
+    val source = "testdata/differential/contract_creation.sol"
+    val units = case artifact_part fixture ["sources"] of
+                  JSON.OBJECT kvs => map (fn (_, s) => JSONUtil.get (s, [JSONUtil.SEL "ast"])) kvs
+                | _ => raise Fail "sources: not an object"
+    val (unit, blockers) = import_source_unit_blockers units
+      (artifact_part fixture ["sources", source, "ast"])
+      (artifact_part fixture ["contracts", source])
+  in
+    if List.exists (String.isSubstring "no creation bytecode") (blockers @ function_reasons unit)
+    then () else raise Fail "single-unit import created another unit's contract"
+  end
+
+(* A contract the artifact has no output for has no deployed bytecode. *)
+val () =
+  (ignore (artifact_deployed_bytecode
+     "../testdata/differential/expected/contract_creation.json"
+     "testdata/differential/contract_creation.sol" "Missing");
+   raise Fail "missing contract: deployed bytecode read")
+  handle ImportError msg =>
+    if String.isSubstring "no deployed bytecode for Missing" msg then ()
+    else raise Fail msg
 
 (* The unit's contracts: the one named, or else those no concrete contract of
  * the source inherits and whose code no other concrete contract embeds. *)
@@ -1715,6 +1822,16 @@ val () =
     if List.exists (String.isSubstring "abstract contract has no bytecode") blockers
     then () else raise Fail "abstract contract selected: not rejected"
   end
+
+(* A contract the source does not define cannot be selected. *)
+val () =
+  (ignore (import_contract_artifact_unit_blockers
+     (JSONParser.parseFile "../testdata/differential/expected/abstract_child_unit.json")
+     "testdata/differential/abstract_child_unit.sol" (SOME "Missing"));
+   raise Fail "missing contract selected: not rejected")
+  handle ImportError msg =>
+    if String.isSubstring "no contract Missing in the source" msg then ()
+    else raise Fail ("missing contract selected: " ^ msg)
 
 (* abi.encodeWithSignature keeps its signature as its first argument, a
  * literal or not (a parameter, a state variable, a struct field), as

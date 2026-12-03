@@ -1,0 +1,2663 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/abi_zero_length_arrays.sol": {
+        "content": "// SPDX-License-Identifier: UNLICENSED\npragma solidity 0.8.37;\n\ncontract AbiZeroLengthArrays {\n    function decodeLength(bytes memory data) external pure returns (uint256) {\n        return abi.decode(data, (uint256[0])).length;\n    }\n\n    function decodeLeadingArray(bytes calldata data) external pure returns (uint256) {\n        (, uint256 value) = abi.decode(data, (uint256[0], uint256));\n        return value;\n    }\n\n    function decodeTrailingArray(bytes calldata data) external pure returns (uint256) {\n        (uint256 value,) = abi.decode(data, (uint256, uint256[0]));\n        return value;\n    }\n\n    function encodeArray(bytes calldata data) external pure returns (bytes memory) {\n        return abi.encode(abi.decode(data, (uint256[0])));\n    }\n\n    function encodeLeadingArray(bytes calldata data) external pure returns (bytes memory) {\n        return abi.encode(abi.decode(data, (uint256[0])), uint256(7));\n    }\n\n    function encodePackedArray(bytes calldata data) external pure returns (bytes memory) {\n        return abi.encodePacked(abi.decode(data, (uint256[0])), uint8(7));\n    }\n\n    function encodeDynamicElementArray(bytes calldata data) external pure returns (bytes memory) {\n        return abi.encode(abi.decode(data, (bytes[0])));\n    }\n\n    function encodeBeforeEmptyTail(bytes calldata data) external pure {\n        abi.encode(data, abi.decode(data, (bytes[0])));\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/abi_zero_length_arrays.sol": {
+        "AbiZeroLengthArrays": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "decodeLeadingArray",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "decodeLength",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "decodeTrailingArray",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "encodeArray",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "encodeBeforeEmptyTail",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "encodeDynamicElementArray",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "encodeLeadingArray",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "data",
+                  "type": "bytes"
+                }
+              ],
+              "name": "encodePackedArray",
+              "outputs": [
+                {
+                  "internalType": "bytes",
+                  "name": "",
+                  "type": "bytes"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b610bc461002b8239610bc490f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610489565b61001d5f3561009c565b8063070289d9146100975780632fbe319c14610092578063436efdfe1461008d5780634e0f81b2146100885780636cf42c9214610083578063842d1d191461007e57806398813d33146100795763a1d923800361000e57610453565b61041d565b6103e7565b6103b2565b61026c565b610231565b6101fb565b61015a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156100fa5781359167ffffffffffffffff83116100f55760200192600183028401116100f057565b6100bc565b6100b8565b6100b4565b90602082820312610130575f82013567ffffffffffffffff811161012b5761012792016100c0565b9091565b6100b0565b6100ac565b90565b61014190610135565b9052565b9190610158905f60208501940190610138565b565b3461018b576101876101766101703660046100ff565b9061056b565b61017e6100a2565b91829182610145565b0390f35b6100a8565b5190565b60209181520190565b90825f9392825e0152565b601f801991011690565b6101d16101da6020936101df936101c881610190565b93848093610194565b9586910161019d565b6101a8565b0190565b6101f89160208201915f8184039101526101b2565b90565b3461022c576102286102176102113660046100ff565b90610639565b61021f6100a2565b918291826101e3565b0390f35b6100a8565b346102625761025e61024d6102473660046100ff565b90610757565b6102556100a2565b918291826101e3565b0390f35b6100a8565b5f0190565b3461029b5761028561027f3660046100ff565b9061098e565b61028d6100a2565b8061029781610267565b0390f35b6100a8565b5f80fd5b634e487b7160e01b5f52604160045260245ffd5b906102c2906101a8565b810190811067ffffffffffffffff8211176102dc57604052565b6102a4565b906102f46102ed6100a2565b92836102b8565b565b67ffffffffffffffff8111610314576103106020916101a8565b0190565b6102a4565b90825f939282370152565b90929192610339610334826102f6565b6102e1565b938185526020850190828401116103555761035392610319565b565b6102a0565b9080601f830112156103785781602061037593359101610324565b90565b6100b4565b906020828203126103ad575f82013567ffffffffffffffff81116103a8576103a5920161035a565b90565b6100b0565b6100ac565b346103e2576103de6103cd6103c836600461037d565b610a67565b6103d56100a2565b91829182610145565b0390f35b6100a8565b34610418576104146104036103fd3660046100ff565b90610ac2565b61040b6100a2565b91829182610145565b0390f35b6100a8565b3461044e5761044a6104396104333660046100ff565b90610af5565b6104416100a2565b918291826101e3565b0390f35b6100a8565b346104845761048061046f6104693660046100ff565b90610b76565b6104776100a2565b918291826101e3565b0390f35b6100a8565b5f80fd5b5f90565b67ffffffffffffffff81116104a65760200290565b6102a4565b6104b481610135565b036104bb57565b5f80fd5b905035906104cc826104ab565b565b909291926104e36104de82610491565b6102e1565b93602085920283019281841161051b57915b8383106105025750505050565b6020809161051084866104bf565b8152019201916104f5565b6100bc565b9080601f8301121561053a57610537915f906104ce565b90565b6100b4565b9190602083820312610566578061055b610563925f8601610520565b935f016104bf565b90565b6100ac565b906105829161057861048d565b509081019061053f565b905090565b606090565b905f828203126105a4576105a1915f01610520565b90565b6100ac565b505f90565b905090565b90565b6105bf90610135565b9052565b906105d0816020936105b6565b0190565b60200190565b6105f66105f06105e9836105a9565b80946105ae565b916105b3565b5f915b8383106106065750505050565b61061c61061660019284516105c3565b926105d4565b920191906105f9565b9190610637905f8085019401906105da565b565b61065661066a926106799261064c610587565b509081019061058c565b61065e6100a2565b92839160208301610625565b602082018103825203826102b8565b90565b90565b60ff1690565b90565b61069c6106976106a19261067c565b610685565b61067f565b90565b905090565b6106b290610135565b9052565b906106c3816020936106a9565b0190565b6106e36106dd6106d6836105a9565b80946106a4565b916105b3565b5f915b8383106106f35750505050565b61070961070360019284516106b6565b926105d4565b920191906106e6565b60f81b90565b61072190610712565b90565b6107306107359161067f565b610718565b9052565b5f8161074b61075393600196956106c7565b018092610724565b0190565b9061076e91610764610587565b509081019061058c565b6107a261077b6007610688565b916107936107876100a2565b93849260208401610739565b602082018103825203826102b8565b90565b67ffffffffffffffff81116107ba5760200290565b6102a4565b9291906107d36107ce826107a5565b6102e1565b9360208592028101918383116108255781905b8382106107f4575050505050565b813567ffffffffffffffff811161082057602091610815878493870161035a565b8152019101906107e6565b6100b4565b6100bc565b9080601f8301121561084457610841915f906107bf565b90565b6100b4565b90602082820312610879575f82013567ffffffffffffffff811161087457610871920161082a565b90565b6100b0565b6100ac565b9190610898816108918161089d95610194565b8095610319565b6101a8565b0190565b505f90565b905090565b90565b60209181520190565b6108d66108df6020936108e4936108cd81610190565b938480936108ae565b9586910161019d565b6101a8565b0190565b906108f2916108b7565b90565b60200190565b9061090f610908836108a1565b80926108a6565b9081610920602083028401946108ab565b925f915b83831061093357505050505090565b9091929394602061095561094f838560019503875289516108e8565b976108f5565b9301930191939290610924565b9161098b939161097d9160408501918583035f87015261087e565b9160208184039101526108fb565b90565b6109c8916109b96109a58392809490810190610849565b6109ad6100a2565b93849360208501610962565b602082018103825203906102b8565b565b905051906109d7826104ab565b565b909291926109ee6109e982610491565b6102e1565b936020859202830192818411610a2657915b838310610a0d5750505050565b60208091610a1b84866109ca565b815201920191610a00565b6100bc565b9080601f83011215610a4557610a42915f906109d9565b90565b6100b4565b905f82820312610a6257610a5f915f01610a2b565b90565b6100ac565b610a8d610a9291610a7661048d565b506020610a8282610190565b818301019101610a4a565b6105a9565b90565b9190602083820312610abd5780610ab1610aba925f86016104bf565b93602001610520565b90565b6100ac565b90610ad991610acf61048d565b5090810190610a95565b5090565b610af29160208201915f8184039101526108fb565b90565b610b12610b2692610b3592610b08610587565b5090810190610849565b610b1a6100a2565b92839160208301610add565b602082018103825203826102b8565b90565b610b4c610b47610b519261067c565b610685565b610135565b90565b915f610b74929493610b6d6020820196838301906105da565b0190610138565b565b90610b8d91610b83610587565b509081019061058c565b610bc1610b9a6007610b38565b91610bb2610ba66100a2565b93849260208401610b54565b602082018103825203826102b8565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610489565b61001d5f3561009c565b8063070289d9146100975780632fbe319c14610092578063436efdfe1461008d5780634e0f81b2146100885780636cf42c9214610083578063842d1d191461007e57806398813d33146100795763a1d923800361000e57610453565b61041d565b6103e7565b6103b2565b61026c565b610231565b6101fb565b61015a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156100fa5781359167ffffffffffffffff83116100f55760200192600183028401116100f057565b6100bc565b6100b8565b6100b4565b90602082820312610130575f82013567ffffffffffffffff811161012b5761012792016100c0565b9091565b6100b0565b6100ac565b90565b61014190610135565b9052565b9190610158905f60208501940190610138565b565b3461018b576101876101766101703660046100ff565b9061056b565b61017e6100a2565b91829182610145565b0390f35b6100a8565b5190565b60209181520190565b90825f9392825e0152565b601f801991011690565b6101d16101da6020936101df936101c881610190565b93848093610194565b9586910161019d565b6101a8565b0190565b6101f89160208201915f8184039101526101b2565b90565b3461022c576102286102176102113660046100ff565b90610639565b61021f6100a2565b918291826101e3565b0390f35b6100a8565b346102625761025e61024d6102473660046100ff565b90610757565b6102556100a2565b918291826101e3565b0390f35b6100a8565b5f0190565b3461029b5761028561027f3660046100ff565b9061098e565b61028d6100a2565b8061029781610267565b0390f35b6100a8565b5f80fd5b634e487b7160e01b5f52604160045260245ffd5b906102c2906101a8565b810190811067ffffffffffffffff8211176102dc57604052565b6102a4565b906102f46102ed6100a2565b92836102b8565b565b67ffffffffffffffff8111610314576103106020916101a8565b0190565b6102a4565b90825f939282370152565b90929192610339610334826102f6565b6102e1565b938185526020850190828401116103555761035392610319565b565b6102a0565b9080601f830112156103785781602061037593359101610324565b90565b6100b4565b906020828203126103ad575f82013567ffffffffffffffff81116103a8576103a5920161035a565b90565b6100b0565b6100ac565b346103e2576103de6103cd6103c836600461037d565b610a67565b6103d56100a2565b91829182610145565b0390f35b6100a8565b34610418576104146104036103fd3660046100ff565b90610ac2565b61040b6100a2565b91829182610145565b0390f35b6100a8565b3461044e5761044a6104396104333660046100ff565b90610af5565b6104416100a2565b918291826101e3565b0390f35b6100a8565b346104845761048061046f6104693660046100ff565b90610b76565b6104776100a2565b918291826101e3565b0390f35b6100a8565b5f80fd5b5f90565b67ffffffffffffffff81116104a65760200290565b6102a4565b6104b481610135565b036104bb57565b5f80fd5b905035906104cc826104ab565b565b909291926104e36104de82610491565b6102e1565b93602085920283019281841161051b57915b8383106105025750505050565b6020809161051084866104bf565b8152019201916104f5565b6100bc565b9080601f8301121561053a57610537915f906104ce565b90565b6100b4565b9190602083820312610566578061055b610563925f8601610520565b935f016104bf565b90565b6100ac565b906105829161057861048d565b509081019061053f565b905090565b606090565b905f828203126105a4576105a1915f01610520565b90565b6100ac565b505f90565b905090565b90565b6105bf90610135565b9052565b906105d0816020936105b6565b0190565b60200190565b6105f66105f06105e9836105a9565b80946105ae565b916105b3565b5f915b8383106106065750505050565b61061c61061660019284516105c3565b926105d4565b920191906105f9565b9190610637905f8085019401906105da565b565b61065661066a926106799261064c610587565b509081019061058c565b61065e6100a2565b92839160208301610625565b602082018103825203826102b8565b90565b90565b60ff1690565b90565b61069c6106976106a19261067c565b610685565b61067f565b90565b905090565b6106b290610135565b9052565b906106c3816020936106a9565b0190565b6106e36106dd6106d6836105a9565b80946106a4565b916105b3565b5f915b8383106106f35750505050565b61070961070360019284516106b6565b926105d4565b920191906106e6565b60f81b90565b61072190610712565b90565b6107306107359161067f565b610718565b9052565b5f8161074b61075393600196956106c7565b018092610724565b0190565b9061076e91610764610587565b509081019061058c565b6107a261077b6007610688565b916107936107876100a2565b93849260208401610739565b602082018103825203826102b8565b90565b67ffffffffffffffff81116107ba5760200290565b6102a4565b9291906107d36107ce826107a5565b6102e1565b9360208592028101918383116108255781905b8382106107f4575050505050565b813567ffffffffffffffff811161082057602091610815878493870161035a565b8152019101906107e6565b6100b4565b6100bc565b9080601f8301121561084457610841915f906107bf565b90565b6100b4565b90602082820312610879575f82013567ffffffffffffffff811161087457610871920161082a565b90565b6100b0565b6100ac565b9190610898816108918161089d95610194565b8095610319565b6101a8565b0190565b505f90565b905090565b90565b60209181520190565b6108d66108df6020936108e4936108cd81610190565b938480936108ae565b9586910161019d565b6101a8565b0190565b906108f2916108b7565b90565b60200190565b9061090f610908836108a1565b80926108a6565b9081610920602083028401946108ab565b925f915b83831061093357505050505090565b9091929394602061095561094f838560019503875289516108e8565b976108f5565b9301930191939290610924565b9161098b939161097d9160408501918583035f87015261087e565b9160208184039101526108fb565b90565b6109c8916109b96109a58392809490810190610849565b6109ad6100a2565b93849360208501610962565b602082018103825203906102b8565b565b905051906109d7826104ab565b565b909291926109ee6109e982610491565b6102e1565b936020859202830192818411610a2657915b838310610a0d5750505050565b60208091610a1b84866109ca565b815201920191610a00565b6100bc565b9080601f83011215610a4557610a42915f906109d9565b90565b6100b4565b905f82820312610a6257610a5f915f01610a2b565b90565b6100ac565b610a8d610a9291610a7661048d565b506020610a8282610190565b818301019101610a4a565b6105a9565b90565b9190602083820312610abd5780610ab1610aba925f86016104bf565b93602001610520565b90565b6100ac565b90610ad991610acf61048d565b5090810190610a95565b5090565b610af29160208201915f8184039101526108fb565b90565b610b12610b2692610b3592610b08610587565b5090810190610849565b610b1a6100a2565b92839160208301610add565b602082018103825203826102b8565b90565b610b4c610b47610b519261067c565b610685565b610135565b90565b915f610b74929493610b6d6020820196838301906105da565b0190610138565b565b90610b8d91610b83610587565b509081019061058c565b610bc1610b9a6007610b38565b91610bb2610ba66100a2565b93849260208401610b54565b602082018103825203826102b8565b9056"
+            },
+            "methodIdentifiers": {
+              "decodeLeadingArray(bytes)": "070289d9",
+              "decodeLength(bytes)": "6cf42c92",
+              "decodeTrailingArray(bytes)": "842d1d19",
+              "encodeArray(bytes)": "2fbe319c",
+              "encodeBeforeEmptyTail(bytes)": "4e0f81b2",
+              "encodeDynamicElementArray(bytes)": "98813d33",
+              "encodeLeadingArray(bytes)": "a1d92380",
+              "encodePackedArray(bytes)": "436efdfe"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/differential/abi_zero_length_arrays.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/abi_zero_length_arrays.sol",
+          "exportedSymbols": {
+            "AbiZeroLengthArrays": [
+              182
+            ]
+          },
+          "id": 183,
+          "license": "UNLICENSED",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "0.8",
+                ".37"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "39:23:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "AbiZeroLengthArrays",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 182,
+              "linearizedBaseContracts": [
+                182
+              ],
+              "name": "AbiZeroLengthArrays",
+              "nameLocation": "73:19:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 19,
+                    "nodeType": "Block",
+                    "src": "172:61:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "arguments": [
+                              {
+                                "id": 10,
+                                "name": "data",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 3,
+                                "src": "200:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_bytes_memory_ptr",
+                                  "typeString": "bytes memory"
+                                }
+                              },
+                              {
+                                "components": [
+                                  {
+                                    "baseExpression": {
+                                      "id": 12,
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "ElementaryTypeNameExpression",
+                                      "src": "207:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_uint256_$",
+                                        "typeString": "type(uint256)"
+                                      },
+                                      "typeName": {
+                                        "id": 11,
+                                        "name": "uint256",
+                                        "nodeType": "ElementaryTypeName",
+                                        "src": "207:7:0",
+                                        "typeDescriptions": {}
+                                      }
+                                    },
+                                    "id": 14,
+                                    "indexExpression": {
+                                      "hexValue": "30",
+                                      "id": 13,
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "kind": "number",
+                                      "lValueRequested": false,
+                                      "nodeType": "Literal",
+                                      "src": "215:1:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_rational_0_by_1",
+                                        "typeString": "int_const 0"
+                                      },
+                                      "value": "0"
+                                    },
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "lValueRequested": false,
+                                    "nodeType": "IndexAccess",
+                                    "src": "207:10:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                      "typeString": "type(uint256[0] memory)"
+                                    }
+                                  }
+                                ],
+                                "id": 15,
+                                "isConstant": false,
+                                "isInlineArray": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "nodeType": "TupleExpression",
+                                "src": "206:12:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                  "typeString": "type(uint256[0] memory)"
+                                }
+                              }
+                            ],
+                            "expression": {
+                              "argumentTypes": [
+                                {
+                                  "typeIdentifier": "t_bytes_memory_ptr",
+                                  "typeString": "bytes memory"
+                                },
+                                {
+                                  "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                  "typeString": "type(uint256[0] memory)"
+                                }
+                              ],
+                              "expression": {
+                                "id": 8,
+                                "name": "abi",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": -1,
+                                "src": "189:3:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_magic_abi",
+                                  "typeString": "abi"
+                                }
+                              },
+                              "id": 9,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "memberLocation": "193:6:0",
+                              "memberName": "decode",
+                              "nodeType": "MemberAccess",
+                              "src": "189:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                "typeString": "function () pure"
+                              }
+                            },
+                            "id": 16,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "kind": "functionCall",
+                            "lValueRequested": false,
+                            "nameLocations": [],
+                            "names": [],
+                            "nodeType": "FunctionCall",
+                            "src": "189:30:0",
+                            "tryCall": false,
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                              "typeString": "uint256[0] memory"
+                            }
+                          },
+                          "id": 17,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "220:6:0",
+                          "memberName": "length",
+                          "nodeType": "MemberAccess",
+                          "src": "189:37:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 7,
+                        "id": 18,
+                        "nodeType": "Return",
+                        "src": "182:44:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "6cf42c92",
+                  "id": 20,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "decodeLength",
+                  "nameLocation": "108:12:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 4,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 3,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "134:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 20,
+                        "src": "121:17:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 2,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "121:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "120:19:0"
+                  },
+                  "returnParameters": {
+                    "id": 7,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 6,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 20,
+                        "src": "163:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 5,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "163:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "162:9:0"
+                  },
+                  "scope": 182,
+                  "src": "99:134:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 43,
+                    "nodeType": "Block",
+                    "src": "320:98:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          null,
+                          28
+                        ],
+                        "declarations": [
+                          null,
+                          {
+                            "constant": false,
+                            "id": 28,
+                            "mutability": "mutable",
+                            "name": "value",
+                            "nameLocation": "341:5:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 43,
+                            "src": "333:13:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "typeName": {
+                              "id": 27,
+                              "name": "uint256",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "333:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 40,
+                        "initialValue": {
+                          "arguments": [
+                            {
+                              "id": 31,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 22,
+                              "src": "361:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "baseExpression": {
+                                    "id": 33,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "lValueRequested": false,
+                                    "nodeType": "ElementaryTypeNameExpression",
+                                    "src": "368:7:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_type$_t_uint256_$",
+                                      "typeString": "type(uint256)"
+                                    },
+                                    "typeName": {
+                                      "id": 32,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "368:7:0",
+                                      "typeDescriptions": {}
+                                    }
+                                  },
+                                  "id": 35,
+                                  "indexExpression": {
+                                    "hexValue": "30",
+                                    "id": 34,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "376:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_0_by_1",
+                                      "typeString": "int_const 0"
+                                    },
+                                    "value": "0"
+                                  },
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "IndexAccess",
+                                  "src": "368:10:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                },
+                                {
+                                  "id": 37,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "ElementaryTypeNameExpression",
+                                  "src": "380:7:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_uint256_$",
+                                    "typeString": "type(uint256)"
+                                  },
+                                  "typeName": {
+                                    "id": 36,
+                                    "name": "uint256",
+                                    "nodeType": "ElementaryTypeName",
+                                    "src": "380:7:0",
+                                    "typeDescriptions": {}
+                                  }
+                                }
+                              ],
+                              "id": 38,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "367:21:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$_t_type$_t_array$_t_uint256_$0_memory_ptr_$_$_t_type$_t_uint256_$_$",
+                                "typeString": "tuple(type(uint256[0] memory),type(uint256))"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$_t_type$_t_array$_t_uint256_$0_memory_ptr_$_$_t_type$_t_uint256_$_$",
+                                "typeString": "tuple(type(uint256[0] memory),type(uint256))"
+                              }
+                            ],
+                            "expression": {
+                              "id": 29,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "350:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 30,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "354:6:0",
+                            "memberName": "decode",
+                            "nodeType": "MemberAccess",
+                            "src": "350:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                              "typeString": "function () pure"
+                            }
+                          },
+                          "id": 39,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "350:39:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_array$_t_uint256_$0_memory_ptr_$_t_uint256_$",
+                            "typeString": "tuple(uint256[0] memory,uint256)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "330:59:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 41,
+                          "name": "value",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 28,
+                          "src": "406:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 26,
+                        "id": 42,
+                        "nodeType": "Return",
+                        "src": "399:12:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "070289d9",
+                  "id": 44,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "decodeLeadingArray",
+                  "nameLocation": "248:18:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 23,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 22,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "282:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 44,
+                        "src": "267:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 21,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "267:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "266:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 26,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 25,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 44,
+                        "src": "311:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 24,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "311:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "310:9:0"
+                  },
+                  "scope": 182,
+                  "src": "239:179:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 67,
+                    "nodeType": "Block",
+                    "src": "506:97:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          52,
+                          null
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 52,
+                            "mutability": "mutable",
+                            "name": "value",
+                            "nameLocation": "525:5:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 67,
+                            "src": "517:13:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "typeName": {
+                              "id": 51,
+                              "name": "uint256",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "517:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "visibility": "internal"
+                          },
+                          null
+                        ],
+                        "id": 64,
+                        "initialValue": {
+                          "arguments": [
+                            {
+                              "id": 55,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 46,
+                              "src": "546:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              }
+                            },
+                            {
+                              "components": [
+                                {
+                                  "id": 57,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "ElementaryTypeNameExpression",
+                                  "src": "553:7:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_uint256_$",
+                                    "typeString": "type(uint256)"
+                                  },
+                                  "typeName": {
+                                    "id": 56,
+                                    "name": "uint256",
+                                    "nodeType": "ElementaryTypeName",
+                                    "src": "553:7:0",
+                                    "typeDescriptions": {}
+                                  }
+                                },
+                                {
+                                  "baseExpression": {
+                                    "id": 59,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "lValueRequested": false,
+                                    "nodeType": "ElementaryTypeNameExpression",
+                                    "src": "562:7:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_type$_t_uint256_$",
+                                      "typeString": "type(uint256)"
+                                    },
+                                    "typeName": {
+                                      "id": 58,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "562:7:0",
+                                      "typeDescriptions": {}
+                                    }
+                                  },
+                                  "id": 61,
+                                  "indexExpression": {
+                                    "hexValue": "30",
+                                    "id": 60,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "570:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_0_by_1",
+                                      "typeString": "int_const 0"
+                                    },
+                                    "value": "0"
+                                  },
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "IndexAccess",
+                                  "src": "562:10:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                }
+                              ],
+                              "id": 62,
+                              "isConstant": false,
+                              "isInlineArray": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "nodeType": "TupleExpression",
+                              "src": "552:21:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_tuple$_t_type$_t_uint256_$_$_t_type$_t_array$_t_uint256_$0_memory_ptr_$_$",
+                                "typeString": "tuple(type(uint256),type(uint256[0] memory))"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              },
+                              {
+                                "typeIdentifier": "t_tuple$_t_type$_t_uint256_$_$_t_type$_t_array$_t_uint256_$0_memory_ptr_$_$",
+                                "typeString": "tuple(type(uint256),type(uint256[0] memory))"
+                              }
+                            ],
+                            "expression": {
+                              "id": 53,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "535:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 54,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "539:6:0",
+                            "memberName": "decode",
+                            "nodeType": "MemberAccess",
+                            "src": "535:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                              "typeString": "function () pure"
+                            }
+                          },
+                          "id": 63,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "535:39:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_uint256_$_t_array$_t_uint256_$0_memory_ptr_$",
+                            "typeString": "tuple(uint256,uint256[0] memory)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "516:58:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 65,
+                          "name": "value",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 52,
+                          "src": "591:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 50,
+                        "id": 66,
+                        "nodeType": "Return",
+                        "src": "584:12:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "842d1d19",
+                  "id": 68,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "decodeTrailingArray",
+                  "nameLocation": "433:19:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 47,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 46,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "468:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 68,
+                        "src": "453:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 45,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "453:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "452:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 50,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 49,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 68,
+                        "src": "497:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 48,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "497:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "496:9:0"
+                  },
+                  "scope": 182,
+                  "src": "424:179:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 88,
+                    "nodeType": "Block",
+                    "src": "688:66:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [
+                                {
+                                  "id": 79,
+                                  "name": "data",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 70,
+                                  "src": "727:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  }
+                                },
+                                {
+                                  "components": [
+                                    {
+                                      "baseExpression": {
+                                        "id": 81,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "ElementaryTypeNameExpression",
+                                        "src": "734:7:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_type$_t_uint256_$",
+                                          "typeString": "type(uint256)"
+                                        },
+                                        "typeName": {
+                                          "id": 80,
+                                          "name": "uint256",
+                                          "nodeType": "ElementaryTypeName",
+                                          "src": "734:7:0",
+                                          "typeDescriptions": {}
+                                        }
+                                      },
+                                      "id": 83,
+                                      "indexExpression": {
+                                        "hexValue": "30",
+                                        "id": 82,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "kind": "number",
+                                        "lValueRequested": false,
+                                        "nodeType": "Literal",
+                                        "src": "742:1:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_rational_0_by_1",
+                                          "typeString": "int_const 0"
+                                        },
+                                        "value": "0"
+                                      },
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "IndexAccess",
+                                      "src": "734:10:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                        "typeString": "type(uint256[0] memory)"
+                                      }
+                                    }
+                                  ],
+                                  "id": 84,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "733:12:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 77,
+                                  "name": "abi",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": -1,
+                                  "src": "716:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_magic_abi",
+                                    "typeString": "abi"
+                                  }
+                                },
+                                "id": 78,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "memberLocation": "720:6:0",
+                                "memberName": "decode",
+                                "nodeType": "MemberAccess",
+                                "src": "716:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                  "typeString": "function () pure"
+                                }
+                              },
+                              "id": 85,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "716:30:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              }
+                            ],
+                            "expression": {
+                              "id": 75,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "705:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 76,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "709:6:0",
+                            "memberName": "encode",
+                            "nodeType": "MemberAccess",
+                            "src": "705:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencode_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 86,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "705:42:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 74,
+                        "id": 87,
+                        "nodeType": "Return",
+                        "src": "698:49:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "2fbe319c",
+                  "id": 89,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "encodeArray",
+                  "nameLocation": "618:11:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 71,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 70,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "645:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 89,
+                        "src": "630:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 69,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "630:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "629:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 74,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 73,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 89,
+                        "src": "674:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 72,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "674:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "673:14:0"
+                  },
+                  "scope": 182,
+                  "src": "609:145:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 113,
+                    "nodeType": "Block",
+                    "src": "846:78:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [
+                                {
+                                  "id": 100,
+                                  "name": "data",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 91,
+                                  "src": "885:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  }
+                                },
+                                {
+                                  "components": [
+                                    {
+                                      "baseExpression": {
+                                        "id": 102,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "ElementaryTypeNameExpression",
+                                        "src": "892:7:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_type$_t_uint256_$",
+                                          "typeString": "type(uint256)"
+                                        },
+                                        "typeName": {
+                                          "id": 101,
+                                          "name": "uint256",
+                                          "nodeType": "ElementaryTypeName",
+                                          "src": "892:7:0",
+                                          "typeDescriptions": {}
+                                        }
+                                      },
+                                      "id": 104,
+                                      "indexExpression": {
+                                        "hexValue": "30",
+                                        "id": 103,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "kind": "number",
+                                        "lValueRequested": false,
+                                        "nodeType": "Literal",
+                                        "src": "900:1:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_rational_0_by_1",
+                                          "typeString": "int_const 0"
+                                        },
+                                        "value": "0"
+                                      },
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "IndexAccess",
+                                      "src": "892:10:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                        "typeString": "type(uint256[0] memory)"
+                                      }
+                                    }
+                                  ],
+                                  "id": 105,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "891:12:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 98,
+                                  "name": "abi",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": -1,
+                                  "src": "874:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_magic_abi",
+                                    "typeString": "abi"
+                                  }
+                                },
+                                "id": 99,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "memberLocation": "878:6:0",
+                                "memberName": "decode",
+                                "nodeType": "MemberAccess",
+                                "src": "874:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                  "typeString": "function () pure"
+                                }
+                              },
+                              "id": 106,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "874:30:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              }
+                            },
+                            {
+                              "arguments": [
+                                {
+                                  "hexValue": "37",
+                                  "id": 109,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "914:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_7_by_1",
+                                    "typeString": "int_const 7"
+                                  },
+                                  "value": "7"
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_rational_7_by_1",
+                                    "typeString": "int_const 7"
+                                  }
+                                ],
+                                "id": 108,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "nodeType": "ElementaryTypeNameExpression",
+                                "src": "906:7:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_uint256_$",
+                                  "typeString": "type(uint256)"
+                                },
+                                "typeName": {
+                                  "id": 107,
+                                  "name": "uint256",
+                                  "nodeType": "ElementaryTypeName",
+                                  "src": "906:7:0",
+                                  "typeDescriptions": {}
+                                }
+                              },
+                              "id": 110,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "typeConversion",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "906:10:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              },
+                              {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            ],
+                            "expression": {
+                              "id": 96,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "863:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 97,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "867:6:0",
+                            "memberName": "encode",
+                            "nodeType": "MemberAccess",
+                            "src": "863:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencode_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 111,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "863:54:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 95,
+                        "id": 112,
+                        "nodeType": "Return",
+                        "src": "856:61:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "a1d92380",
+                  "id": 114,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "encodeLeadingArray",
+                  "nameLocation": "769:18:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 92,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 91,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "803:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 114,
+                        "src": "788:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 90,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "788:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "787:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 95,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 94,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 114,
+                        "src": "832:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 93,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "832:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "831:14:0"
+                  },
+                  "scope": 182,
+                  "src": "760:164:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 138,
+                    "nodeType": "Block",
+                    "src": "1015:82:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [
+                                {
+                                  "id": 125,
+                                  "name": "data",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 116,
+                                  "src": "1060:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  }
+                                },
+                                {
+                                  "components": [
+                                    {
+                                      "baseExpression": {
+                                        "id": 127,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "ElementaryTypeNameExpression",
+                                        "src": "1067:7:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_type$_t_uint256_$",
+                                          "typeString": "type(uint256)"
+                                        },
+                                        "typeName": {
+                                          "id": 126,
+                                          "name": "uint256",
+                                          "nodeType": "ElementaryTypeName",
+                                          "src": "1067:7:0",
+                                          "typeDescriptions": {}
+                                        }
+                                      },
+                                      "id": 129,
+                                      "indexExpression": {
+                                        "hexValue": "30",
+                                        "id": 128,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "kind": "number",
+                                        "lValueRequested": false,
+                                        "nodeType": "Literal",
+                                        "src": "1075:1:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_rational_0_by_1",
+                                          "typeString": "int_const 0"
+                                        },
+                                        "value": "0"
+                                      },
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "IndexAccess",
+                                      "src": "1067:10:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                        "typeString": "type(uint256[0] memory)"
+                                      }
+                                    }
+                                  ],
+                                  "id": 130,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "1066:12:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_type$_t_array$_t_uint256_$0_memory_ptr_$",
+                                    "typeString": "type(uint256[0] memory)"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 123,
+                                  "name": "abi",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": -1,
+                                  "src": "1049:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_magic_abi",
+                                    "typeString": "abi"
+                                  }
+                                },
+                                "id": 124,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "memberLocation": "1053:6:0",
+                                "memberName": "decode",
+                                "nodeType": "MemberAccess",
+                                "src": "1049:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                  "typeString": "function () pure"
+                                }
+                              },
+                              "id": 131,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1049:30:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              }
+                            },
+                            {
+                              "arguments": [
+                                {
+                                  "hexValue": "37",
+                                  "id": 134,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "1087:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_7_by_1",
+                                    "typeString": "int_const 7"
+                                  },
+                                  "value": "7"
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_rational_7_by_1",
+                                    "typeString": "int_const 7"
+                                  }
+                                ],
+                                "id": 133,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "nodeType": "ElementaryTypeNameExpression",
+                                "src": "1081:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_uint8_$",
+                                  "typeString": "type(uint8)"
+                                },
+                                "typeName": {
+                                  "id": 132,
+                                  "name": "uint8",
+                                  "nodeType": "ElementaryTypeName",
+                                  "src": "1081:5:0",
+                                  "typeDescriptions": {}
+                                }
+                              },
+                              "id": 135,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "typeConversion",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1081:8:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_array$_t_uint256_$0_memory_ptr",
+                                "typeString": "uint256[0] memory"
+                              },
+                              {
+                                "typeIdentifier": "t_uint8",
+                                "typeString": "uint8"
+                              }
+                            ],
+                            "expression": {
+                              "id": 121,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1032:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 122,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1036:12:0",
+                            "memberName": "encodePacked",
+                            "nodeType": "MemberAccess",
+                            "src": "1032:16:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencodepacked_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 136,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1032:58:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 120,
+                        "id": 137,
+                        "nodeType": "Return",
+                        "src": "1025:65:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "436efdfe",
+                  "id": 139,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "encodePackedArray",
+                  "nameLocation": "939:17:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 117,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 116,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "972:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 139,
+                        "src": "957:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 115,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "957:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "956:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 120,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 119,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 139,
+                        "src": "1001:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 118,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1001:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1000:14:0"
+                  },
+                  "scope": 182,
+                  "src": "930:167:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 159,
+                    "nodeType": "Block",
+                    "src": "1196:64:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [
+                                {
+                                  "id": 150,
+                                  "name": "data",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 141,
+                                  "src": "1235:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  }
+                                },
+                                {
+                                  "components": [
+                                    {
+                                      "baseExpression": {
+                                        "id": 152,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "ElementaryTypeNameExpression",
+                                        "src": "1242:5:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_type$_t_bytes_storage_ptr_$",
+                                          "typeString": "type(bytes storage pointer)"
+                                        },
+                                        "typeName": {
+                                          "id": 151,
+                                          "name": "bytes",
+                                          "nodeType": "ElementaryTypeName",
+                                          "src": "1242:5:0",
+                                          "typeDescriptions": {}
+                                        }
+                                      },
+                                      "id": 154,
+                                      "indexExpression": {
+                                        "hexValue": "30",
+                                        "id": 153,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "kind": "number",
+                                        "lValueRequested": false,
+                                        "nodeType": "Literal",
+                                        "src": "1248:1:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_rational_0_by_1",
+                                          "typeString": "int_const 0"
+                                        },
+                                        "value": "0"
+                                      },
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "IndexAccess",
+                                      "src": "1242:8:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                        "typeString": "type(bytes memory[0] memory)"
+                                      }
+                                    }
+                                  ],
+                                  "id": 155,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "1241:10:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                    "typeString": "type(bytes memory[0] memory)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                    "typeString": "type(bytes memory[0] memory)"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 148,
+                                  "name": "abi",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": -1,
+                                  "src": "1224:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_magic_abi",
+                                    "typeString": "abi"
+                                  }
+                                },
+                                "id": 149,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "memberLocation": "1228:6:0",
+                                "memberName": "decode",
+                                "nodeType": "MemberAccess",
+                                "src": "1224:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                  "typeString": "function () pure"
+                                }
+                              },
+                              "id": 156,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1224:28:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_bytes_memory_ptr_$0_memory_ptr",
+                                "typeString": "bytes memory[0] memory"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_array$_t_bytes_memory_ptr_$0_memory_ptr",
+                                "typeString": "bytes memory[0] memory"
+                              }
+                            ],
+                            "expression": {
+                              "id": 146,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1213:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 147,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1217:6:0",
+                            "memberName": "encode",
+                            "nodeType": "MemberAccess",
+                            "src": "1213:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencode_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 157,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1213:40:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "functionReturnParameters": 145,
+                        "id": 158,
+                        "nodeType": "Return",
+                        "src": "1206:47:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "98813d33",
+                  "id": 160,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "encodeDynamicElementArray",
+                  "nameLocation": "1112:25:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 142,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 141,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "1153:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 160,
+                        "src": "1138:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 140,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1138:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1137:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 145,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 144,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 160,
+                        "src": "1182:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_memory_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 143,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1182:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1181:14:0"
+                  },
+                  "scope": 182,
+                  "src": "1103:157:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 180,
+                    "nodeType": "Block",
+                    "src": "1332:63:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 168,
+                              "name": "data",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 162,
+                              "src": "1353:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              }
+                            },
+                            {
+                              "arguments": [
+                                {
+                                  "id": 171,
+                                  "name": "data",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 162,
+                                  "src": "1370:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  }
+                                },
+                                {
+                                  "components": [
+                                    {
+                                      "baseExpression": {
+                                        "id": 173,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "ElementaryTypeNameExpression",
+                                        "src": "1377:5:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_type$_t_bytes_storage_ptr_$",
+                                          "typeString": "type(bytes storage pointer)"
+                                        },
+                                        "typeName": {
+                                          "id": 172,
+                                          "name": "bytes",
+                                          "nodeType": "ElementaryTypeName",
+                                          "src": "1377:5:0",
+                                          "typeDescriptions": {}
+                                        }
+                                      },
+                                      "id": 175,
+                                      "indexExpression": {
+                                        "hexValue": "30",
+                                        "id": 174,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "kind": "number",
+                                        "lValueRequested": false,
+                                        "nodeType": "Literal",
+                                        "src": "1383:1:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_rational_0_by_1",
+                                          "typeString": "int_const 0"
+                                        },
+                                        "value": "0"
+                                      },
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "lValueRequested": false,
+                                      "nodeType": "IndexAccess",
+                                      "src": "1377:8:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                        "typeString": "type(bytes memory[0] memory)"
+                                      }
+                                    }
+                                  ],
+                                  "id": 176,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "1376:10:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                    "typeString": "type(bytes memory[0] memory)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_bytes_calldata_ptr",
+                                    "typeString": "bytes calldata"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_type$_t_array$_t_bytes_memory_ptr_$0_memory_ptr_$",
+                                    "typeString": "type(bytes memory[0] memory)"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 169,
+                                  "name": "abi",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": -1,
+                                  "src": "1359:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_magic_abi",
+                                    "typeString": "abi"
+                                  }
+                                },
+                                "id": 170,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "memberLocation": "1363:6:0",
+                                "memberName": "decode",
+                                "nodeType": "MemberAccess",
+                                "src": "1359:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_abidecode_pure$__$returns$__$",
+                                  "typeString": "function () pure"
+                                }
+                              },
+                              "id": 177,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1359:28:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_bytes_memory_ptr_$0_memory_ptr",
+                                "typeString": "bytes memory[0] memory"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bytes_calldata_ptr",
+                                "typeString": "bytes calldata"
+                              },
+                              {
+                                "typeIdentifier": "t_array$_t_bytes_memory_ptr_$0_memory_ptr",
+                                "typeString": "bytes memory[0] memory"
+                              }
+                            ],
+                            "expression": {
+                              "id": 165,
+                              "name": "abi",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": -1,
+                              "src": "1342:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_magic_abi",
+                                "typeString": "abi"
+                              }
+                            },
+                            "id": 167,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "memberLocation": "1346:6:0",
+                            "memberName": "encode",
+                            "nodeType": "MemberAccess",
+                            "src": "1342:10:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_abiencode_pure$__$returns$_t_bytes_memory_ptr_$",
+                              "typeString": "function () pure returns (bytes memory)"
+                            }
+                          },
+                          "id": 178,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1342:46:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_memory_ptr",
+                            "typeString": "bytes memory"
+                          }
+                        },
+                        "id": 179,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1342:46:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "4e0f81b2",
+                  "id": 181,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "encodeBeforeEmptyTail",
+                  "nameLocation": "1275:21:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 163,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 162,
+                        "mutability": "mutable",
+                        "name": "data",
+                        "nameLocation": "1312:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 181,
+                        "src": "1297:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bytes_calldata_ptr",
+                          "typeString": "bytes"
+                        },
+                        "typeName": {
+                          "id": 161,
+                          "name": "bytes",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1297:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bytes_storage_ptr",
+                            "typeString": "bytes"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1296:21:0"
+                  },
+                  "returnParameters": {
+                    "id": 164,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1332:0:0"
+                  },
+                  "scope": 182,
+                  "src": "1266:129:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 183,
+              "src": "64:1333:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "39:1359:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

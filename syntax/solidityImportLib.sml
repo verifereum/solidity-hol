@@ -397,7 +397,7 @@ fun address_type_name v =
 
 (* Type names *)
 
-(* The length of a fixed array type v, a positive integer constant: the
+(* The length of a fixed array type v, a nonnegative integer constant: the
  * length's rational number type, or for a constant's name, the last
  * dimension "_$<n>" of v's own type identifier, such as
  * t_array$_t_uint256_$2_storage_ptr, as solc evaluated it. A "$" in a name
@@ -431,7 +431,7 @@ fun array_dimension v length =
       else last 0 NONE
   in
     case dimension of
-      SOME d => if d > 0 then d else fail "nonpositive array length"
+      SOME d => d
     | NONE => fail (describe v ^ ": array length is not a positive integer constant")
   end
 
@@ -476,8 +476,11 @@ fun type_name v = guarded (fn _ => []) unsupported_type_name (fn v => within v (
       (case optional_field v "length" of
          NONE => con "SrcDynamicArrayTypeName" [info v, type_name (field v "baseType")]
        | SOME length =>
-           con "SrcArrayTypeName"
-             [info v, type_name (field v "baseType"), mk_num (array_dimension v length)])
+           let val dimension = array_dimension v length in
+             require v (dimension > 0) "nonpositive array length";
+             con "SrcArrayTypeName"
+               [info v, type_name (field v "baseType"), mk_num dimension]
+           end)
   | "FunctionTypeName" =>
       (require v (List.exists (fn vis => vis = string_field v "visibility")
                      ["internal", "external"])
@@ -631,11 +634,8 @@ fun is_super_member callee =
        (string_field (field base "typeDescriptions") "typeIdentifier")
    end)
 
-(* The declarations the super calls of the function being imported name,
- * and whether one is being imported: super calls are admitted only in a
- * function's body and its modifier invocations' arguments. *)
-val super_calls = ref ([] : IntInf.int list)
-val in_function = ref false
+(* A super member's implementation can differ between deployed contracts. *)
+val super_functions = ref ([] : (IntInf.int * IntInf.int) list)
 
 (* Whether a modifier's body is being imported: its returns name no return
  * parameters, so only there may a return lack functionReturnParameters. *)
@@ -758,6 +758,7 @@ fun is_selector v =
  * qualified by a module. *)
 fun unevaluated_receiver r =
   let val named = String.isPrefix "t_type$_t_contract$_" (raw_type_id r) orelse
+                  String.isPrefix "t_type$_t_super$_" (raw_type_id r) orelse
                   String.isPrefix "t_module_" (raw_type_id r)
   in
     case node_type r of
@@ -856,14 +857,15 @@ fun denotes_no_value v =
  * parentheses. Around a value receiver they stay: solc picks some lowerings
  * by the receiver's syntax ((a.code).length allocates the code, a.code.length
  * does not). A parenthesized function name as a callee changes lowering (a
- * value call), so the callee of a call is left as written. The units are
+ * value call), so the callee of a call is left as written. .selector is
+ * lowered by its operand's type, which parentheses keep. The units are
  * read without the parentheses that change nothing. *)
-fun without_receiver_parentheses (JSON.OBJECT fields) =
+fun without_receiver_parentheses (v as JSON.OBJECT fields) =
       let
         fun is kind = List.exists (fn ("nodeType", JSON.STRING k) => k = kind
                                     | _ => false) fields
         fun strip x = within x (fn x =>
-          if is "FunctionCallOptions" then unparenthesized x
+          if is "FunctionCallOptions" orelse is_selector v then unparenthesized x
           else if is "MemberAccess" andalso denotes_no_value (unparenthesized x)
           then unparenthesized x
           else x)
@@ -948,6 +950,20 @@ fun is_base_member v =
      SOME d => not (isSome (contract_variable_member v (JSONUtil.asIntInf d)))
    | NONE => true)
 
+fun is_static_function v = is_base_member v orelse is_super_member v
+
+fun static_function v =
+  if is_super_member v then
+    let val id = int_field v "id" in
+      Option.map #2 (List.find (fn (node, _) => node = id) (!super_functions))
+    end
+  else SOME (int_field v "referencedDeclaration")
+
+fun static_function_id v =
+  case static_function v of
+    SOME id => id
+  | NONE => fail (describe v ^ ": unresolved super call")
+
 fun is_attached v =
   String.isSubstring "_$attached_to$_"
     (string_field (field v "typeDescriptions") "typeIdentifier")
@@ -972,6 +988,24 @@ fun library_address v id =
 fun is_external_library_call callee =
   is_library_member callee andalso
   String.isPrefix "t_function_delegatecall_" (raw_type_id callee)
+
+fun library_function_declaration member =
+  let
+    val d = function_declaration member (int_field member "referencedDeclaration")
+    val scope = int_field d "scope"
+    val () = require member
+      (List.exists (fn (id, c) => id = scope andalso
+         string_field c "contractKind" = "library") (!contract_declarations) andalso
+       List.exists (fn x => x = string_field d "visibility") ["public", "external"])
+      "delegate call must name a public or external library function"
+  in d end
+
+fun is_attached_function v =
+  is_library_member v andalso
+  let val tid = raw_type_id v in
+    (String.isPrefix "t_function_internal_" tid orelse
+     String.isPrefix "t_function_delegatecall_" tid) andalso is_attached v
+  end
 
 (* Expressions *)
 
@@ -1045,29 +1079,32 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
             | NONE =>
               let
                 val id = JSONUtil.asIntInf declaration
-                val variable = contract_variable_member v id
+                val qualified_variable = contract_variable_member v id
                 val () = Option.app (fn d =>
                   require v (has_external_function_type d = has_external_function_type v)
-                    "contract variable function type annotation mismatch") variable
+                    "contract variable function type annotation mismatch") qualified_variable
               in
                 if is_external_member v then
                   con "SrcExternalFunction"
                     [info v, expr (field v "expression"), selector_bytes v v, type_id v]
-                else if is_base_member v then
-                  con "SrcStaticFunction" [info v, mk_bool false, mk_num id, type_id v]
-                else if is_super_member v andalso
-                        String.isPrefix "t_function_internal_" (raw_type_id v) then
-                  (require v (!in_function) "super outside a function body is not supported";
-                   if List.exists (fn x => x = id) (!super_calls) then ()
-                   else super_calls := !super_calls @ [id];
-                   con "SrcStaticFunction" [info v, mk_bool true, mk_num id, type_id v])
-                else if is_library_member v orelse isSome variable then
-                  (if is_attached v then
-                     (ignore (expr (field v "expression"));
-                      fail (describe v ^ ": an attached function is supported only as a callee"))
-                   else ();
-                   con "SrcIdentifier"
-                     [info v, mk_str (string_field v "memberName"), mk_num id, type_id v])
+                else if is_static_function v then
+                  con "SrcStaticFunction"
+                    [info v, mk_num (static_function_id v), type_id v]
+                else if is_attached_function v then
+                  let
+                    val receiver = expr (field v "expression")
+                    val target =
+                      if is_external_library_call v then
+                        let
+                          val d = library_function_declaration v
+                          val param = JSONUtil.get (d,
+                            [JSONUtil.SEL "parameters", JSONUtil.SEL "parameters", JSONUtil.SUB 0])
+                        in sumSyntax.mk_inl (variable param, numSyntax.num) end
+                      else sumSyntax.mk_inr (mk_num id, variable_ty)
+                  in con "SrcAttachedFunction" [info v, receiver, target] end
+                else if is_library_member v orelse isSome qualified_variable then
+                  con "SrcIdentifier"
+                    [info v, mk_str (string_field v "memberName"), mk_num id, type_id v]
                 else
                   con "SrcMemberAccess"
                     [info v, expr (field v "expression"), mk_num id, type_id v]
@@ -1174,13 +1211,18 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
         val value =
           if kind = "number" andalso tid = "t_address" then
             let
-              val s = string_field v "value"
-              val () = require v (size s = 42 andalso String.isPrefix "0x" s)
-                         "invalid address literal"
+              val spelling = string_field v "value"
+              val normalized = String.translate (fn #"_" => "" | c => str c) spelling
+              val () = require v
+                (size normalized = 42 andalso String.isPrefix "0x" spelling andalso
+                 not (String.isPrefix "0x_" spelling orelse
+                      String.isSuffix "_" spelling orelse
+                      String.isSubstring "__" spelling))
+                "invalid address literal"
             in
               IntInf.toString
                 (foldl (fn (b, n) => 256 * n + IntInf.fromInt b) 0
-                  (hex_bytes v (String.extract (s, 2, NONE))))
+                  (hex_bytes v (String.extract (normalized, 2, NONE))))
             end
           else if List.exists (fn k => k = kind)
                        ["string", "unicodeString", "hexString"] then
@@ -1416,22 +1458,11 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                con "SrcNew"
                  [info v, type_name (field callee "typeName"), hd args,
                   type_id v])
-            else if is_super_member callee then
-              let
-                val () = require v (!in_function)
-                           "super outside a function body is not supported"
-                val r = int_field callee "referencedDeclaration"
-              in
-                if List.exists (fn x => x = r) (!super_calls) then ()
-                else super_calls := !super_calls @ [r];
-                con "SrcSuperCall"
-                  [info v, through_value, mk_num r, listSyntax.mk_list (args, expr_ty),
-                   argument_order v r 0, type_id v]
-              end
-            else if is_base_member callee then
+            else if is_static_function callee then
               let val r = int_field callee "referencedDeclaration" in
                 con "SrcBaseCall"
-                  [info v, through_value, mk_num r, listSyntax.mk_list (args, expr_ty),
+                  [info v, through_value, mk_num (static_function_id callee),
+                   listSyntax.mk_list (args, expr_ty),
                    argument_order v r 0, type_id v]
               end
             else if is_library_member callee andalso is_attached callee then
@@ -1576,13 +1607,10 @@ and abi_decode_call v callee args =
        listSyntax.mk_list (map valOf types, type_name_ty), type_id v]
   end
 
-(* abi.encodeCall(f, (a, b)): f's selector, then the arguments, which the
- * elaborator converts to the types of f's parameters, given by their type
- * identifiers. A single argument may stand without parentheses. A function
- * value f is evaluated, before the arguments, for its selector. A declared
- * f's receiver is one the compiler does not evaluate, or a variable other
- * than a constant, whose read has no effect and is left out (a constant's
- * initializer is evaluated, and may fail). *)
+(* abi.encodeCall(f, args) encodes the selector and converts the arguments
+ * to f's parameter types. A single argument may stand without parentheses.
+ * Like .selector, it evaluates the function value or the declared member's
+ * receiver before the arguments, even if the selector is known. *)
 and abi_encode_call v callee =
   let
     val (f, values) =
@@ -1595,15 +1623,20 @@ and abi_encode_call v callee =
       else [values]
     val imported = map expr arguments
     val f = unparenthesized f
-    val (selector, parameters) =
+    val (selector, declared_parameters) =
       if has_dynamic_selector f then
         (con "SrcFunctionMember"
            [fresh_info v, prim_mk_const {Thy = "solidityCore", Name = "FunctionSelector"},
             expr f, mk_str "t_bytes4"],
-         case function_parameter_ids (normalize_type_id (raw_type_id f)) of
-           SOME ids => ids
-         | NONE => fail (describe v ^ ": abi.encodeCall of a function of this type"))
+         NONE)
       else declared_encode_call v f
+    val parameters =
+      case declared_parameters of
+        SOME ids => ids
+      | NONE =>
+          (case function_parameter_ids (normalize_type_id (raw_type_id f)) of
+             SOME ids => ids
+           | NONE => fail (describe v ^ ": abi.encodeCall of a function of this type"))
     val () = require v (length arguments = length parameters)
                "abi.encodeCall takes one argument per parameter"
   in
@@ -1618,20 +1651,7 @@ and abi_encode_call v callee =
 and declared_encode_call v f =
   let
     val () = require v (node_type f = "MemberAccess") "abi.encodeCall of an unnamed function"
-    val receiver = field f "expression"
-    val () =
-      if unevaluated_receiver receiver orelse
-         (node_type receiver = "Identifier" andalso
-          int_field receiver "referencedDeclaration" > 0) then ()
-      else (ignore (expr receiver);
-            fail (describe v ^ ": abi.encodeCall through a computed receiver is not supported"))
-    val () =
-      require v (unevaluated_receiver receiver orelse
-                 (case List.find (fn (i, _) => i = int_field receiver "referencedDeclaration")
-                                 (!selector_declarations) of
-                    SOME (_, rdecl) => not (bool_field rdecl "constant")
-                  | NONE => true))
-        "abi.encodeCall through a constant receiver is not supported"
+    val receiver = Option.map expr (selector_receiver f)
     val d =
       case optional_field f "referencedDeclaration" of
         SOME id =>
@@ -1639,12 +1659,22 @@ and declared_encode_call v f =
              SOME (_, d) => d
            | NONE => fail (describe v ^ ": encodeCall of a function outside the compilation"))
       | NONE => fail (describe v ^ ": unsupported encodeCall function")
-    val () = require v (node_type d = "FunctionDefinition") "abi.encodeCall of a getter is not supported"
+    val parameters =
+      case node_type d of
+        "FunctionDefinition" =>
+          SOME (JSONUtil.arrayMap (normalize_type_id o raw_type_id)
+                  (field (field d "parameters") "parameters"))
+      | "VariableDeclaration" =>
+          (* solc annotates the member with the getter's synthesized signature. *)
+          (require v (is_external_member f andalso
+                      isSome (optional_field d "functionSelector"))
+             "unsupported encodeCall function";
+           NONE)
+      | _ => fail (describe v ^ ": unsupported encodeCall function")
   in
     (con "SrcSelector" [info f, mk_bytes d (string_field d "functionSelector"),
-                        mk_opt expr_ty NONE, mk_str "t_bytes4"],
-     JSONUtil.arrayMap (normalize_type_id o raw_type_id)
-       (field (field d "parameters") "parameters"))
+                        mk_opt expr_ty receiver, mk_str "t_bytes4"],
+     parameters)
   end
 
 (* A callee's call options {value: v, gas: g}, in source order. Their
@@ -1757,15 +1787,10 @@ and function_value_call v callee args =
  * and is converted while the callee is formed, before the other arguments. *)
 and library_call v member args =
   let
-    val d = function_declaration member (int_field member "referencedDeclaration")
     val bound = not (isSome (library_name (field member "expression")))
     val receiver = if bound then [expr (field member "expression")] else []
+    val d = library_function_declaration member
     val scope = int_field d "scope"
-    val () = require member
-      (List.exists (fn (id, c) => id = scope andalso
-         string_field c "contractKind" = "library") (!contract_declarations) andalso
-       List.exists (fn x => x = string_field d "visibility") ["public", "external"])
-      "delegate call must name a public or external library function"
   in
     con "SrcExternalCall"
       [info v, external_function true bound d, listSyntax.mk_nil call_option_ty,
@@ -1881,13 +1906,12 @@ fun inline_assembly v =
     | _ => fail (String.concatWith "\n" failures)
   end
 
-(* An expression with no runtime value: a contract, library, module, magic,
- * super or type name, or a function of a kind other than internal or
- * external (a built-in member such as abi.encode, a.pop or U.wrap, or a
- * library function called by delegatecall). *)
+(* An expression with no standalone value: a contract, library, module,
+ * magic, super or type name, a bound function, or a function of a kind
+ * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
 fun has_no_value v =
   let val t = raw_type_id v in
-    denotes_no_value v orelse
+    denotes_no_value v orelse is_attached_function v orelse
     (String.isPrefix "t_function_" t andalso
      not (String.isPrefix "t_function_internal_" t) andalso
      not (String.isPrefix "t_function_external_" t))
@@ -1905,12 +1929,8 @@ fun statement_expr v =
     case node_type w of
       "IndexAccess" => statement_expr (field w "baseExpression")
     | "MemberAccess" =>
-        let val base = statement_expr (field w "expression") in
-          require w (not (is_attached w andalso
-                          isSome (optional_field w "referencedDeclaration")))
-            "an attached function is supported only as a callee";
-          base
-        end
+        if is_attached_function w then expr w
+        else statement_expr (field w "expression")
     | "Conditional" =>
         con "SrcConditional"
           [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
@@ -2132,7 +2152,6 @@ val failed_modifiers : (IntInf.int * string list) list ref = ref []
  * returns is unsupported likewise: the core's fallback takes neither. *)
 fun function modifier_target function_statics v = within v (fn v =>
   let
-    val () = super_calls := []
     val ((params_id, params, returns_id, returns), header) = with_blockers (fn () =>
       let
         val (params_id, params) = parameter_list (field v "parameters")
@@ -2159,14 +2178,10 @@ fun function modifier_target function_statics v = within v (fn v =>
           SOME (pairSyntax.mk_pair (mk_num id, listSyntax.mk_list (args, expr_ty)))
         end)
     val ((modifiers, body), lines) = with_blockers (fn () =>
-      (in_function := true;
-       (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
-        stmt (field v "body"))
-       before in_function := false)
-      handle e => (in_function := false; raise e))
+      (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
+       stmt (field v "body")))
     val () = blockers := !blockers @ header
     val reasons = header @ lines
-    val supers = !super_calls
   in
     (expect v "FunctionDefinition";
     record "src_function"
@@ -2182,14 +2197,10 @@ fun function modifier_target function_statics v = within v (fn v =>
        ("fn_base_functions",
         listSyntax.mk_list (map mk_num (overridden v), numSyntax.num)),
        ("fn_parameters_id", params_id), ("fn_parameters", params),
-       ("fn_nominal_parameters", listSyntax.mk_list
-          (JSONUtil.arrayMap (mk_str o raw_type_id)
-             (field (field v "parameters") "parameters"), stringSyntax.string_ty)),
        ("fn_returns_id", returns_id), ("fn_returns", returns),
        ("fn_modifiers", listSyntax.mk_list
           (modifiers, pairSyntax.mk_prod
                         (numSyntax.num, listSyntax.mk_list_type expr_ty))),
-       ("fn_super_calls", listSyntax.mk_list (map mk_num supers, numSyntax.num)),
        ("fn_static_calls", listSyntax.mk_list
           (map mk_num (function_statics v), numSyntax.num)),
        ("fn_body", body),
@@ -2203,7 +2214,7 @@ fun function modifier_target function_statics v = within v (fn v =>
 
 (* Only invoked implementations are imported. A failed body makes the
  * functions invoking it unsupported; parameter blockers reject the unit. *)
-fun modifier v = within v (fn v =>
+fun modifier scope v = within v (fn v =>
   let
     val (params_id, params) = parameter_list (field v "parameters")
     val () = expect v "ModifierDefinition"
@@ -2219,11 +2230,11 @@ fun modifier v = within v (fn v =>
       else failed_modifiers := !failed_modifiers @ [(int_field v "id", lines)]
   in
     record "src_modifier"
-      [("modifier_info", info v), ("modifier_parameters_id", params_id),
-       ("modifier_parameters", params), ("modifier_body", body)]
+      [("modifier_info", info v), ("modifier_scope", mk_num scope),
+       ("modifier_parameters_id", params_id),
+       ("modifier_parameters", params),
+       ("modifier_body", body)]
   end)
-
-fun modifiers ms = (failed_modifiers := []; keep_all modifier ms)
 
 fun event v = within v (fn v =>
   (expect v "EventDefinition";
@@ -2280,14 +2291,19 @@ fun struct_declaration types v = within v (fn v =>
 
 (* The super.f member accesses within a JSON value. *)
 fun super_members (v as JSON.OBJECT fields) =
-      (if List.exists (fn (k, _) => k = "nodeType") fields andalso
-          is_super_member v then [v] else []) @
-      List.concat (map (super_members o #2) fields)
+      if is_selector v then
+        (case selector_operand v of
+           SOME x => super_members x
+         | NONE => [])
+      else
+        (if List.exists (fn (k, _) => k = "nodeType") fields andalso
+            is_super_member v then [v] else []) @
+        List.concat (map (super_members o #2) fields)
   | super_members (JSON.ARRAY vs) = List.concat (map super_members vs)
   | super_members _ = []
 
-(* The base functions Base.f names, called or as a value. A declared
- * selector (Base.f.selector) names none and evaluates only its receiver, as
+(* Implementations named by Base.f and super.f, called or as a value. A
+ * declared selector names none and evaluates only its receiver, as
  * in declaration_references. *)
 fun static_references (v as JSON.OBJECT fields) =
       if is_selector v then
@@ -2297,8 +2313,9 @@ fun static_references (v as JSON.OBJECT fields) =
       else
         (if JSONUtil.testField "nodeType"
               (fn JSON.STRING s => s = "MemberAccess" | _ => false) v andalso
-            is_base_member v
-         then [int_field v "referencedDeclaration"] else []) @
+            is_static_function v
+         then (case static_function v of SOME id => [id] | NONE => [])
+         else []) @
         List.concat (map (static_references o #2) fields)
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
@@ -2442,13 +2459,42 @@ fun contract external_structs contracts declared v = within v (fn v =>
     fun members_of ty cs =
       List.concat
         (map (fn c => List.filter (fn m => node_type m = ty) (nodes c)) cs)
-    (* The bases without what calls cannot reach: the functions another
-     * function of the bases overrides, unless a super call runs them, and the
-     * modifiers no reachable function invokes. A super call runs the first
-     * implemented function, along the bases after the caller's, with the name
-     * and parameter types of the declaration it names (super_target in
-     * solidityImport). Modifier targets are resolved below before selecting
-     * their bodies for library discovery and import. *)
+    (* The base constructor arguments base x gives: those of its inheritance
+     * specifiers and its constructor's base constructor specifiers, in the
+     * order of x's own linearization. *)
+    fun base_argument_groups x =
+      let
+        val specifiers =
+          map (fn b => (field b "baseName", optional_field b "arguments"))
+            (JSONUtil.arrayMap I (field x "baseContracts")) @
+          List.concat
+            (map (fn f =>
+                    if string_field f "kind" = "constructor" then
+                      List.mapPartial
+                        (fn m => if string_field m "kind" = "baseConstructorSpecifier"
+                                 then SOME (field m "modifierName", optional_field m "arguments")
+                                 else NONE)
+                        (JSONUtil.arrayMap I (field f "modifiers"))
+                    else [])
+               (members_of "FunctionDefinition" [x]))
+        val given =
+          List.mapPartial
+            (fn (n, SOME args) => SOME (int_field n "referencedDeclaration", args)
+              | (_, NONE) => NONE)
+            specifiers
+      in
+        List.mapPartial
+          (fn b => case List.find (fn (i, _) => i = b) given of
+                   SOME (_, args) => SOME (int_field x "id", b, args)
+                   | NONE => NONE)
+          (JSONUtil.arrayMap JSONUtil.asIntInf (field x "linearizedBaseContracts"))
+      end
+    val base_args = List.concat (map base_argument_groups bases)
+    val initializers =
+      List.mapPartial
+        (fn d => if bool_field d "constant" then NONE else
+                   Option.map (fn e => (d, e)) (optional_field d "value"))
+        (members_of "VariableDeclaration" (rev bases))
     (* A getter can replace only external functions, so no internal or super
      * call can reach the replaced implementation. *)
     val getter_overrides =
@@ -2472,28 +2518,36 @@ fun contract external_structs contracts declared v = within v (fn v =>
       JSONUtil.arrayMap
         (fn p => string_field (field p "typeDescriptions") "typeIdentifier")
         (field (field f "parameters") "parameters")
-    fun after f =
+    fun later_bases id [] = []
+      | later_bases id (c :: cs) =
+          if int_field c "id" = id then cs else later_bases id cs
+    (* Start after the lexical owner, including for modifier and creation code. *)
+    fun super_targets base =
       let
-        fun go [] = []
-          | go (c :: cs) = if int_field c "id" = int_field f "scope" then cs else go cs
-      in go bases end
-    fun super_targets f =
-      List.mapPartial
-        (fn m =>
-           let
-             val d = function_declaration m (int_field m "referencedDeclaration")
-             val later = after f
-           in
-             List.find
-               (fn g => List.exists (fn c => int_field c "id" = int_field g "scope") later andalso
-                        bool_field g "implemented" andalso
-                        string_field g "kind" = "function" andalso
-                        string_field g "name" = string_field d "name" andalso
-                        parameter_types g = parameter_types d)
-               functions
-           end)
-        (super_members f)
+        val later = map (fn c => int_field c "id") (later_bases (int_field base "id") bases)
+        val candidates =
+          List.filter (fn f => List.exists (fn id => id = int_field f "scope") later andalso
+                               bool_field f "implemented" andalso
+                               string_field f "kind" = "function") functions
+        fun target m =
+          let
+            val d = function_declaration m (int_field m "referencedDeclaration")
+            val name = string_field d "name"
+            val params = parameter_types d
+          in
+            Option.map (fn g => (int_field m "id", int_field g "id"))
+              (List.find (fn g => string_field g "name" = name andalso
+                                  parameter_types g = params) candidates)
+          end
+      in
+        List.mapPartial target (super_members base)
+      end
+    val () = super_functions := List.concat (map super_targets bases)
     val modifier_definitions = members_of "ModifierDefinition" bases
+    fun modifier_scope m =
+      case List.find (fn (_, c) => List.exists (same_id m) (nodes c)) declared of
+        SOME (scope, _) => scope
+      | NONE => fail (describe m ^ ": modifier has no declaring contract")
     fun overridden_modifiers m =
       case optional_field m "baseModifiers" of
         NONE => []
@@ -2539,7 +2593,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
             val new = List.foldl
                         (fn (g, acc) =>
                            if List.exists (same_id g) (live @ acc) then acc else acc @ [g])
-                        [] (super_targets f @ static_targets (function_statics f))
+                        [] (static_targets (function_statics f))
           in close (live @ new) (fs @ new) end
     val live =
       let val start = List.filter (not o is_overridden) functions @ static_targets root_statics
@@ -2709,37 +2763,6 @@ fun contract external_structs contracts declared v = within v (fn v =>
     val ordered_entries = merge_layout state_variables
       (JSONUtil.arrayMap I (field layout "storage"))
       (JSONUtil.arrayMap I (field transient_layout "storage"))
-    (* The base constructor arguments base x gives: those of its inheritance
-     * specifiers and its constructor's base constructor specifiers, in the
-     * order of x's own linearization. *)
-    fun base_arguments x =
-      let
-        val specifiers =
-          map (fn b => (field b "baseName", optional_field b "arguments"))
-            (JSONUtil.arrayMap I (field x "baseContracts")) @
-          List.concat
-            (map (fn f =>
-                    if string_field f "kind" = "constructor" then
-                      map (fn m => (field m "modifierName",
-                                    optional_field m "arguments"))
-                        (JSONUtil.arrayMap I (field f "modifiers"))
-                    else [])
-               (members_of "FunctionDefinition" [x]))
-        val given =
-          List.mapPartial
-            (fn (n, SOME args) => SOME (int_field n "referencedDeclaration", args)
-              | (_, NONE) => NONE)
-            specifiers
-      in
-        List.mapPartial
-          (fn b => case List.find (fn (i, _) => i = b) given of
-                     SOME (_, args) =>
-                       SOME (pairSyntax.list_mk_pair
-                         [mk_num (int_field x "id"), mk_num b,
-                          listSyntax.mk_list (JSONUtil.arrayMap expr args, expr_ty)])
-                   | NONE => NONE)
-          (JSONUtil.arrayMap JSONUtil.asIntInf (field x "linearizedBaseContracts"))
-      end
     val candidate_structs = used_structs @ members_of "StructDefinition" (rev bases)
     val structs = importable_structs (field layout "types") candidate_structs
     (* A state variable of a struct left out has no layout in the core, so
@@ -2761,9 +2784,15 @@ fun contract external_structs contracts declared v = within v (fn v =>
         (!selector_declarations)
     (* before the functions, which need the modifiers that failed *)
     val imported_modifiers =
-      modifiers (List.filter reachable modifier_definitions @
-                 List.filter (fn m => node_type m = "ModifierDefinition")
-                   used_members)
+      (failed_modifiers := [];
+       keep_all (fn m => modifier (modifier_scope m) m)
+         (List.filter reachable modifier_definitions @
+          List.filter (fn m => node_type m = "ModifierDefinition") used_members))
+    val imported_initializers =
+      map (fn (d, e) => pairSyntax.mk_pair (mk_num (int_field d "id"), expr e)) initializers
+    val imported_base_args =
+      map (fn (x, b, args) => pairSyntax.list_mk_pair
+        [mk_num x, mk_num b, listSyntax.mk_list (JSONUtil.arrayMap expr args, expr_ty)]) base_args
   in
     recover v (fn () => expect v "ContractDefinition");
     record "src_contract"
@@ -2779,12 +2808,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
         listSyntax.mk_list
           (keep_all (declaration true) (List.filter immutable assigned), variable_ty)),
        ("contract_initializers", listSyntax.mk_list
-          (List.mapPartial
-             (fn d => Option.map (fn e => pairSyntax.mk_pair
-                                    (mk_num (int_field d "id"), expr e))
-                        (optional_field d "value"))
-             assigned,
-           pairSyntax.mk_prod (numSyntax.num, expr_ty))),
+          (imported_initializers, pairSyntax.mk_prod (numSyntax.num, expr_ty))),
        ("contract_libraries", listSyntax.mk_list
           (map mk_num libraries, numSyntax.num)),
        ("contract_constants", listSyntax.mk_list
@@ -2795,7 +2819,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
            pairSyntax.mk_prod (variable_ty, expr_ty))),
        ("contract_static_calls", listSyntax.mk_list (map mk_num root_statics, numSyntax.num)),
        ("contract_base_arguments", listSyntax.mk_list
-          (List.concat (map base_arguments bases),
+          (imported_base_args,
            pairSyntax.list_mk_prod
              [numSyntax.num, numSyntax.num, listSyntax.mk_list_type expr_ty])),
        ("contract_storage",

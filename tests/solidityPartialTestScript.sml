@@ -16,21 +16,52 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
+  "../testdata/frontend/expected/binding_layout_limits.json",
+  "../testdata/frontend/expected/fixed_point_conversions.json",
+  "../testdata/frontend/expected/fixed_point_shifts.json",
+  "../testdata/frontend/expected/abstract_selection.json",
   "../testdata/frontend/expected/external_function_limits.json",
+  "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
   "../testdata/frontend/expected/helper_contracts.json"
 ]
 
-val prepared = #prepared (solidityPrepareLib.prepare_artifact
-  {root = "..", path = "../testdata/frontend/expected/partial.json",
-   source = "testdata/frontend/partial.sol"});
+(* Exercise per-function admission with an unsupported expression in
+ * Mid.twice, digest and the fallback. Keep using this fixture when the
+ * language features in it become supported. *)
+val prepared =
+  let
+    val path = "../testdata/frontend/expected/partial.json"
+    val source = "testdata/frontend/partial.sol"
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unit = solidityPrepareLib.import_unit artifact source
+    val abi_encode = prim_mk_const {Thy = "solidityImport", Name = "SrcAbiEncode"}
+    val abi_call = prim_mk_const {Thy = "solidityImport", Name = "AbiCall"}
+    val unsupported = prim_mk_const {Thy = "solidityImport", Name = "SrcUnsupportedExpr"}
+    fun is_encode_call t =
+      case strip_comb t of
+        (ctor, [_, _, form, _, _]) =>
+          aconv ctor abi_encode andalso aconv (#1 (strip_comb form)) abi_call
+      | _ => false
+    fun block e =
+      let val [info, _, _, operands, _] = #2 (strip_comb e) in
+        e |-> list_mk_comb (unsupported,
+          [info, stringSyntax.fromMLstring "fixture expression is unsupported", operands])
+      end
+    val calls = find_terms is_encode_call unit
+  in
+    if length calls = 3 then
+      solidityPrepareLib.prepare_unit (subst (map block calls) unit)
+    else raise Fail "partial fixture: expected three encodeCall expressions"
+  end;
 
-(* add is supported; digest, the fallback and Mid.twice use abi.encodeCall
- * through a computed receiver. Partial.twice reaches Mid.twice by super,
- * so Partial.twice, digestTwice and callsTwice call unsupported functions,
- * which their reasons name.
+(* add is supported. Partial.twice reaches Mid.twice by super, so
+ * Partial.twice, digestTwice and callsTwice call unsupported functions,
+ * which their reasons name. twiceValue and superTwiceValue take Mid.twice
+ * as a value, through its base and through super; a value naming an
+ * unsupported function is unsupported too, and their reasons say so.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
- * Once Partial.twice is unsupported its super calls
+ * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
  * functions calls reach. The constant DIGITS and digits, which reads it,
  * elaborate through the shared fixed-byte indexed access;
@@ -62,24 +93,33 @@ fun elaboration_failure r =
   | NONE => false;
 fun elaboration_failure_with tag r =
   elaboration_failure r andalso String.isSubstring tag (valOf r);
-fun computed_receiver_failure r =
-  case r of
-    SOME m => String.isSubstring "abi.encodeCall through a computed receiver is not supported" m
-  | NONE => false;
+val fixture_failure = elaboration_failure_with "fixture expression is unsupported";
 val () =
   if reasons "add" = [NONE] andalso
      reasons "total" = [] andalso
-     List.all computed_receiver_failure (reasons "digest") andalso
+     List.all fixture_failure (reasons "digest") andalso
      length (reasons "digest") = 1 andalso
      length (reasons "") = 2 andalso
-     List.exists computed_receiver_failure (reasons "") andalso
+     List.exists fixture_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
      length (reasons "digestTwice") = 1 andalso
+     (case reasons "computedCallee" of
+        [r as SOME m] =>
+          elaboration_failure_with "abi decoding of these types" r andalso
+          String.isSubstring "unsupported new expression" m andalso
+          not (String.isSubstring "type annotation mismatch" m) andalso
+          not (String.isSubstring ".length of this" m) andalso
+          not (String.isSubstring "unsupported callee" m)
+      | _ => false) andalso
      List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
      length (reasons "callsTwice") = 1 andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "twice") andalso
+     List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
      length (reasons "twice") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "twiceValue") andalso
+     length (reasons "twiceValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value") (reasons "superTwiceValue") andalso
+     length (reasons "superTwiceValue") = 1 andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -93,7 +133,7 @@ val () =
      reasons "grantParam" = [NONE] andalso
      reasons "nodeModified" = [NONE] andalso
      reasons "treeTuple" = [NONE] andalso
-     length outcomes = 20
+     length outcomes = 23
   then ()
   else raise Fail ("unexpected function outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
@@ -242,6 +282,19 @@ QED
 
 Theorem partial_calls_twice_refused:
   partial_call ^(with_word "b8afe286" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+(* Neither value of Mid.twice runs as Base.twice or another procedure. *)
+Theorem partial_twice_value_refused:
+  partial_call ^(with_word "2b2ed440" 5) = ContractInvalid "unknown procedure"
+Proof
+  CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
+QED
+
+Theorem partial_super_twice_value_refused:
+  partial_call ^(with_word "44b6cff6" 5) = ContractInvalid "unknown procedure"
 Proof
   CONV_TAC (LAND_CONV cv_eval) >> REFL_TAC
 QED
@@ -448,6 +501,109 @@ Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
 QED
 
+(* These declarations reach layouts that the core does not represent. *)
+val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/binding_layout_limits.json",
+   source = "testdata/frontend/binding_layout_limits.sol"});
+
+val binding_limits_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
+
+fun binding_limit_reason name diagnostic =
+  List.exists (fn (n, reason) =>
+    n = name andalso
+    (case reason of SOME why => String.isSubstring diagnostic why | NONE => false))
+    binding_limits_outcomes;
+
+val () =
+  if binding_limit_reason "fixedArray" "unsupported new expression" andalso
+     binding_limit_reason "fixedStruct" "unsupported declaration" andalso
+     binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
+     binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
+     binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
+     binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
+     binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
+     binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
+     binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
+     binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
+     binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
+     binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
+     binding_limit_reason "fixedGetterResult" "unsupported external call" andalso
+     binding_limit_reason "fixedCaughtGetter" "unsupported external call" andalso
+     binding_limit_reason "fixedGetterKey" "unsupported external call" andalso
+     List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
+  then ()
+  else raise Fail ("unexpected binding_layout_limits outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) binding_limits_outcomes));
+
+(* Implicit conversions to fixed-point types, which the compiler accepts in
+ * functions it leaves out of its code, reach the conversion refusal. *)
+val fixed_conversions_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/fixed_point_conversions.json",
+   source = "testdata/frontend/fixed_point_conversions.sol"});
+
+val fixed_conversions_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions fixed_conversions_prepared);
+
+fun fixed_conversion_refused name =
+  List.exists (fn (n, reason) =>
+    n = name andalso
+    (case reason of
+       SOME why => String.isSubstring "type conversion between these types" why
+     | NONE => false))
+    fixed_conversions_outcomes;
+
+val () =
+  if List.all fixed_conversion_refused
+       ["intToFixedReturn", "intToFixedLocal", "fixedWiden", "fixedCompare"] andalso
+     List.exists (fn item => item = ("supported", NONE)) fixed_conversions_outcomes
+  then ()
+  else raise Fail ("unexpected fixed_point_conversions outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
+
+(* The fixed-point shifts solc accepts in functions it leaves out are refused,
+ * leaving only those functions unsupported. *)
+val fixed_shifts_outcomes =
+  map (fn {name, reason, ...} => (name, reason))
+    (#functions (#prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/fixed_point_shifts.json",
+       source = "testdata/frontend/fixed_point_shifts.sol"})));
+
+fun fixed_shift_refused (name, why) =
+  List.exists (fn (n, SOME reason) => n = name andalso String.isSubstring why reason
+                | _ => false)
+    fixed_shifts_outcomes;
+
+val () =
+  if fixed_shift_refused ("shift", "unsupported binary operator >>>") andalso
+     fixed_shift_refused ("shiftAssign", "unsupported assignment operator >>>=") andalso
+     List.exists (fn item => item = ("supported", NONE)) fixed_shifts_outcomes
+  then ()
+  else raise Fail ("unexpected fixed_point_shifts outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) fixed_shifts_outcomes));
+
+(* Selecting an abstract contract is refused: it has no bytecode, a bodyless
+ * modifier and a fixed-point getter, which solc compiles since it generates
+ * no code for it. *)
+val () =
+  let
+    val reasons =
+      (ignore (solidityPrepareLib.prepare_contract_artifact
+         {root = "..", path = "../testdata/frontend/expected/abstract_selection.json",
+          source = "testdata/frontend/abstract_selection.sol",
+          contract = SOME "AbstractSelection"});
+       "")
+      handle solidityPrepareLib.PreparationError (_, message) => message
+  in
+    if List.all (fn r => String.isSubstring r reasons)
+         ["abstract contract has no bytecode", "modifier without a body", "getter type",
+          "duplicate node ids"]
+    then () else raise Fail ("abstract selection: " ^ reasons)
+  end;
+
 (* A function value can be called normally and through try/catch. *)
 val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/external_function_limits.json",
@@ -465,3 +621,33 @@ val () =
   else raise Fail ("unexpected external_function_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) external_limits_outcomes));
+
+(* check has a calldata struct parameter holding an internal function, which
+ * the core does not represent, so check is unsupported with its own reason.
+ * baseValue and superValue take it as a value, through its base and through
+ * super, and are unsupported because the value names an unsupported
+ * function. *)
+val value_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/function_value_limits.json",
+   source = "testdata/frontend/function_value_limits.sol"});
+
+val value_limits_outcomes =
+  map (fn {name, reason, ...} => (name, reason)) (#functions value_limits_prepared);
+fun value_limits_reasons name =
+  map #2 (List.filter (fn (n, _) => n = name) value_limits_outcomes);
+val () =
+  if value_limits_reasons "supported" = [NONE] andalso
+     List.all (elaboration_failure_with "unsupported parameter or return type")
+       (value_limits_reasons "check") andalso
+     length (value_limits_reasons "check") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "baseValue") andalso
+     length (value_limits_reasons "baseValue") = 1 andalso
+     List.all (elaboration_failure_with "unsupported function value")
+       (value_limits_reasons "superValue") andalso
+     length (value_limits_reasons "superValue") = 1 andalso
+     length value_limits_outcomes = 4
+  then ()
+  else raise Fail ("unexpected function_value_limits outcomes: " ^
+    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
+      (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));

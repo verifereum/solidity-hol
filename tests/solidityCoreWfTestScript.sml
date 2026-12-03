@@ -1,7 +1,7 @@
 (* Positive and negative well-formedness witnesses. *)
 Theory solidityCoreWfTest
 Ancestors
-  solidityCoreWf
+  solidityCoreWf yulEvaluator
 Libs
   intLib wordsLib cv_transLib
 
@@ -803,6 +803,31 @@ Proof
   EVAL_TAC
 QED
 
+Theorem function_values_do_not_need_parameter_layouts:
+  abi_type_ok struct_env
+    (FunctionT ExternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
+  ¬abi_type_ok struct_env (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)) ∧
+  core_binding_type struct_env
+    (FunctionT InternalFn NonpayableMut
+      [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)] []) ∧
+  ¬core_binding_type struct_env
+    (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE))
+Proof
+  EVAL_TAC
+QED
+
+Theorem function_value_call_rejects_unsupported_result_layout:
+  ¬wf_core_operation struct_env
+    <| bindings := [(AstId 1, SingleType (FunctionT InternalFn PureMut []
+         [LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)]))];
+       targets := []; returns := []; in_loop := F |>
+    (SingleType (LocatedT MemoryLoc (ArrayT (FixedPointT T 256 18) NONE)))
+    (FunctionValueCallOperation (BoundAtom (AstId 1)) [])
+Proof
+  EVAL_TAC
+QED
+
 Theorem storage_struct_mapping_admitted:
   declared_type_ok struct_env (LocatedT StorageLoc (StructT (AstId 911)))
 Proof
@@ -1486,7 +1511,8 @@ Theorem packed_array_shape_checked:
   packed_type (LocatedT MemoryLoc (ArrayT (UintT 8) NONE)) ∧
   packed_type (LocatedT MemoryLoc (ArrayT (IntT 16) (SOME 2))) ∧
   packed_type (LocatedT MemoryLoc (ArrayT (FixedBytesT 2) NONE)) ∧
-  ¬packed_type (LocatedT MemoryLoc (ArrayT (UintT 8) (SOME 0))) ∧
+  packed_type (LocatedT MemoryLoc (ArrayT (UintT 8) (SOME 0))) ∧
+  ¬packed_type (LocatedT MemoryLoc (ArrayT (UintT 8) (SOME (2 ** 256)))) ∧
   packed_type (LocatedT MemoryLoc (ArrayT (ArrayT (UintT 8) (SOME 2)) NONE)) ∧
   packed_type (LocatedT MemoryLoc
     (ArrayT (ArrayT (ArrayT (FixedBytesT 3) (SOME 2)) (SOME 2)) (SOME 1))) ∧
@@ -1505,9 +1531,10 @@ Theorem assembly_balances_are_read_only_and_datacopy_is_unsupported:
     (YulBuiltin YBalance [YulLit (LitNumber 0w)]) ∧
   assembly_expr_ok (assembly_unsupported ++ assembly_state_writes)
     (YulBuiltin YSelfBalance []) ∧
-  ¬assembly_expr_ok assembly_unsupported
-    (YulBuiltin YDataCopy
-      [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 0w)])
+  ¬assembly_stmt_ok assembly_unsupported
+    (YulExprStmt
+      (YulBuiltin YDataCopy
+        [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 0w)]))
 Proof
   EVAL_TAC
 QED
@@ -1516,9 +1543,90 @@ QED
  * them at run time). *)
 Theorem assembly_code_builtins_are_supported:
   assembly_expr_ok assembly_unsupported (YulBuiltin YCodeSize []) ∧
-  assembly_expr_ok assembly_unsupported
-    (YulBuiltin YCodeCopy
-      [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 32w)])
+  assembly_stmt_ok assembly_unsupported
+    (YulExprStmt
+      (YulBuiltin YCodeCopy
+        [YulLit (LitNumber 0w); YulLit (LitNumber 0w); YulLit (LitNumber 32w)]))
 Proof
   EVAL_TAC
+QED
+
+Theorem assembly_rejects_bad_builtin_arity:
+  ¬assembly_expr_ok assembly_unsupported
+    (YulBuiltin YAdd [YulLit (LitNumber 1w)]) ∧
+  ¬assembly_stmt_ok assembly_unsupported
+    (YulExprStmt (YulBuiltin YMStore [YulLit (LitNumber 0w)])) ∧
+  ¬assembly_stmt_ok assembly_unsupported (YulExprStmt (YulBuiltin YCodeSize [])) ∧
+  ¬assembly_stmt_ok assembly_unsupported
+    (YulBlock [YulBlock
+      [YulLet ["x"] (SOME (YulBuiltin YMStore
+        [YulLit (LitNumber 0w); YulLit (LitNumber 0w)]))]])
+Proof
+  EVAL_TAC
+QED
+
+Theorem yul_call_eval_values[local]:
+  yul_call m static delegate g callee value i isz o_off osz = EvalValues vs m' ⇒
+  LENGTH vs = 1
+Proof
+  rw[yulEvaluatorTheory.yul_call_def] >>
+  pairarg_tac >> gvs[AllCaseEqs()]
+QED
+
+Theorem yul_create_eval_values[local]:
+  yul_create m salt value i isz = EvalValues vs m' ⇒
+  LENGTH vs = 1
+Proof
+  rw[yulEvaluatorTheory.yul_create_def] >>
+  pairarg_tac >> gvs[AllCaseEqs()]
+QED
+
+Theorem yul_return_data_copy_eval_values[local]:
+  yul_return_data_copy m d s z = EvalValues vs m' ⇒
+  LENGTH vs = 0
+Proof
+  rw[yulEvaluatorTheory.yul_return_data_copy_def, AllCaseEqs()]
+QED
+
+Theorem eval_yul_builtin_arity[local]:
+  ∀b ws m vs m'.
+    eval_yul_builtin b ws m = EvalValues vs m' ⇒
+    builtin_arity b = (LENGTH ws, LENGTH vs)
+Proof
+  Cases >>
+  rw[solidityCoreWfTheory.builtin_arity_def,
+     yulEvaluatorTheory.eval_yul_builtin_def] >>
+  gvs[AllCaseEqs()] >>
+  imp_res_tac yul_call_eval_values >>
+  imp_res_tac yul_create_eval_values >>
+  imp_res_tac yul_return_data_copy_eval_values >>
+  gvs[] >>
+  gvs[pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem builtin_arity_matches_evaluator:
+  (∀b ws m vs m'.
+     eval_yul_builtin b ws m = EvalValues vs m' ⇒
+     builtin_arity b = (LENGTH ws, LENGTH vs)) ∧
+  (∀b args vs m ws m'.
+     LENGTH vs = LENGTH (yul_builtin_value_args b args) ∧
+     eval_yul_builtin_call b args vs m = EvalValues ws m' ⇒
+     builtin_arity b = (LENGTH args, LENGTH ws))
+Proof
+  conj_tac >- ACCEPT_TAC eval_yul_builtin_arity >>
+  rpt strip_tac >>
+  Cases_on ‘yul_call_budget b args’ >>
+  gvs[yulEvaluatorTheory.eval_yul_builtin_call_def]
+  >- (drule eval_yul_builtin_arity >>
+      Cases_on ‘args’ >>
+      gvs[yulEvaluatorTheory.yul_builtin_value_args_def,
+          yulEvaluatorTheory.yul_call_budget_def, AllCaseEqs()]) >>
+  Cases_on ‘b’ >>
+  gvs[solidityCoreWfTheory.builtin_arity_def,
+      yulEvaluatorTheory.yul_builtin_value_args_def] >>
+  gvs[AllCaseEqs()] >>
+  drule eval_yul_builtin_arity >>
+  TRY (Cases_on ‘args’) >>
+  gvs[solidityCoreWfTheory.builtin_arity_def] >>
+  gvs[yulEvaluatorTheory.eval_yul_builtin_def]
 QED

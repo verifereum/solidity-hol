@@ -352,10 +352,10 @@ Definition eval_builtin_def:
              | NONE => st3)
     | (CodeLengthBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
-          (&(LENGTH (lookup_account address st.world.accounts).code))), st)
+          (wrap_integer F 256 (&(LENGTH (lookup_account address st.world.accounts).code)))), st)
     | (BalanceBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
-          (&(lookup_account address st.world.accounts).balance)), st)
+          (wrap_integer F 256 (&(lookup_account address st.world.accounts).balance))), st)
     | (CodeHashBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (BytesValue (num_to_bytes 32
           (w2n (ext_code_hash st.world.accounts address)))), st)
@@ -591,12 +591,13 @@ Definition eval_operation_def:
               | MemoryReference p ty =>
                   if (case ty of ArrayT _ _ => T | _ => byte_sequence_type ty) then
                     let (n, st1) = memory_length ty p st in
-                    INL (ScalarValue (IntegerValue (&n)), st1)
+                    if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), st1)
+                    else INR (InvalidCompletion "array length out of range")
                   else INR (InvalidCompletion "bad memory array reference")
-              | CalldataReference _ n _ => INL (ScalarValue (IntegerValue (&n)), st)
-              | _ => case byte_contents st r of
-                       INL (bs, st1) => INL (ScalarValue (IntegerValue (&(LENGTH bs))), st1)
-                     | INR c => INR c)
+              | CalldataReference _ n _ =>
+                  if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), st)
+                  else INR (InvalidCompletion "array length out of range")
+              | _ => INR (InvalidCompletion "bad byte sequence reference"))
          | _ => INR (InvalidCompletion "bad array reference"))
     | NavigateOperation ty root_expr (FieldNavigation member_id) =>
         (case eval_atom st.scopes root_expr of
@@ -1350,11 +1351,17 @@ End
 (* An ABI encoding as a new memory bytes, or string (string.concat), as the
  * compiler makes it at the free memory pointer p: the selector word and the
  * encoding at p + 32, the length at p, then the free memory pointer moved
- * past them, Panic(0x41) past 2^64 - 1. *)
+ * past them. The compiled encoder writes before finalizing, so an oversized
+ * payload can run out of gas before the finalizer's Panic(0x41) check. *)
 Definition allocate_encoding_def:
-  allocate_encoding x ty prefix bs spill st gas =
-    let (p, st1) = memory_load 64 st in
+  allocate_encoding x ty prefix bs spill entry st gas =
     let n = LENGTH prefix + LENGTH bs in
+    if 2 ** 64 ≤ n then
+      abrupt_result
+        (InvalidCompletion "unsupported: ABI encoding of 2^64 or more bytes")
+        entry gas
+    else
+    let (p, st1) = memory_load 64 st in
     case finalize_allocation p (32 + n)
            (memory_store p n (memory_write (p + 32 + n) spill
               (write_call_data (p + 32) prefix bs st1))) of
@@ -1375,7 +1382,7 @@ Definition abi_encode_def:
         INR (c, st0) => abrupt_result c (if abi_read_failure c then st0 else st) gas
       | INL (prefix, st0) =>
         case encoded_runtime_values env st0 tys vs of
-          (INL (bs, spill), st1) => allocate_encoding x ty prefix bs spill st1 gas
+          (INL (bs, spill), st1) => allocate_encoding x ty prefix bs spill st st1 gas
         | (INR (c, ws), st1) =>
             let p = FST (memory_load 64 st1) in
             abrupt_result c
@@ -1390,7 +1397,7 @@ Definition abi_encode_packed_def:
     case eval_atoms st.scopes args of
       SOME vs =>
         (case packed_encoding env st tys vs of
-           (INL (bs, spill), st1) => allocate_encoding x ty [] bs spill st1 gas
+           (INL (bs, spill), st1) => allocate_encoding x ty [] bs spill st st1 gas
          | (INR (c, ws), st1) =>
              abrupt_result c (apply_writes (FST (memory_load 64 st1) + 32) ws st1) gas)
     | NONE => abrupt_result (InvalidCompletion "bad abi.encodePacked operands") st gas
@@ -1488,10 +1495,11 @@ Definition simple_stmt_def:
      * free memory pointer as it reads, so a decode that reads there is left
      * unsupported, as is a failing one whose input reaches past the memory
      * size or the free memory pointer, since its failure does not say how
-     * far it read. Its allocations rewrite the pointer's own word, so a
-     * decode reading [64, 96) is unsupported too. The decoder compares the input's length with the heads'
-     * as signed words, slt(sub(dataEnd, headStart), size), so a length word
-     * of 2^255 or more reverts before anything is read. *)
+     * far it read. A nonempty decode may rewrite the pointer's own word
+     * while reading, so overlap with [64, 96) fails closed. An empty decode
+     * reads only the length and allocates nothing. The decoder compares
+     * the input's length with the heads' size as signed words, so a length
+     * word of 2^255 or more reverts before any payload read. *)
     | DefineStmt x ty (AbiDecodeOperation tys a) =>
         (case eval_atom st.scopes a of
            SOME (ReferenceValue r) =>
@@ -1506,7 +1514,7 @@ Definition simple_stmt_def:
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode reading at the free memory pointer")
                            st gas
-                       else if decode_reads_free_pointer r reach then
+                       else if ¬NULL tys ∧ decode_reads_free_pointer r reach then
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode input overlapping the free memory pointer")
                            st gas

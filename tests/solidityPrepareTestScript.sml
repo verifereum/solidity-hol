@@ -11,14 +11,17 @@ fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
   "../testdata/frontend/expected/pure_core.json",
+  "../testdata/frontend/expected/interface_only.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
   "../testdata/frontend/expected/external_library.json",
   "../testdata/frontend/expected/library_mapping_results.json",
   "../testdata/differential/expected/contract_creation.json",
+  "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
   "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
-  "../testdata/frontend/expected/stack_depth.json"
+  "../testdata/frontend/expected/stack_depth.json",
+  "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
 val checked_artifact = solidityPrepareLib.prepare_artifact
@@ -88,15 +91,54 @@ QED
 val () = rejects solidityPrepareLib.InvalidCore
   (fn () => ignore (solidityPrepareLib.prepare_unit “invalid_generated_layout”));
 
-(* A unit with no contract is refused as a whole, with that reason. *)
-val () =
-  (ignore (solidityPrepareLib.prepare_unit
-     “pure_core with unit_contracts := []”);
-   raise Fail "preparation unexpectedly accepted input")
+fun rejects_unselected source path expected =
+  (ignore (solidityPrepareLib.prepare_artifact
+     {root = "..", path = path, source = source});
+   raise Fail (source ^ ": preparation unexpectedly accepted unselected input"))
   handle solidityPrepareLib.PreparationError
            (solidityPrepareLib.UnsupportedLowering, msg) =>
-    if String.isSubstring ": no contract" msg then ()
-    else raise Fail ("unit-level reason missing: " ^ msg);
+    if List.exists (String.isSuffix (": " ^ expected))
+         (String.fields (fn c => c = #"\n") msg) then ()
+    else raise Fail (source ^ ": wrong unit-level reason: " ^ msg);
+
+val () = rejects_unselected "testdata/frontend/interface_only.sol"
+  "../testdata/frontend/expected/interface_only.json" "no contract";
+
+val () =
+  let
+    val source = "testdata/differential/contract_selection.sol"
+    val path = "../testdata/differential/expected/contract_selection.json"
+    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val unselected = solidityPrepareLib.import_unit artifact source
+    (* The combined preparation error also gets this reason from the
+     * per-contract failure scan. Check the unit-level guard directly. *)
+    val unit_reasons = rhs (concl (EVAL
+      “LENGTH (^unselected).unit_contracts = 3 ∧
+       elaborate_unit_reason ^unselected =
+         INR (MAP (λc. (c.contract_info.node_id, "more than one contract"))
+                  (^unselected).unit_contracts)”))
+    fun check_target name =
+      let
+        val {unit, program, functions, creation, ...} =
+          #prepared (solidityPrepareLib.prepare_contract_artifact
+            {root = "..", path = path, source = source, contract = SOME name})
+        val names = rhs (concl (EVAL
+          “MAP (λc. c.contract_name) (^unit).unit_contracts”))
+        val expected_names =
+          listSyntax.mk_list ([stringSyntax.fromMLstring name], stringSyntax.string_ty)
+        val has_creation = rhs (concl (EVAL “IS_SOME (^program).creation_procedure”))
+      in
+        if names ~~ expected_names andalso has_creation ~~ boolSyntax.T
+           andalso null creation andalso not (null functions)
+           andalso List.all (fn {reason, ...} => reason = NONE) functions
+        then () else raise Fail (name ^ ": selected contract did not prepare completely")
+      end
+  in
+    if unit_reasons ~~ boolSyntax.T then ()
+    else raise Fail (source ^ ": wrong elaborator reasons for unselected contracts");
+    rejects_unselected source path "more than one contract";
+    List.app check_target ["SelectionStub", "SelectionProxy", "SelectionOther"]
+  end;
 
 (* A function header the source check rejects (here a parameter's scope or
  * type) rejects the unit: only a body is confined to its function. *)
@@ -118,8 +160,7 @@ val () =
       String.concatWith "; "
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
-(* A library call's lone storage return is admitted; several results that
- * include a mapping are not, with their own reason. *)
+(* A library call can return a mapping alone or among several results. *)
 val mapping_results = #prepared (solidityPrepareLib.prepare_artifact
   {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
    source = "testdata/frontend/library_mapping_results.sol"});
@@ -128,9 +169,7 @@ val mapping_results_reasons =
 val () =
   case (Lib.assoc1 "loneMapping" mapping_results_reasons,
         Lib.assoc1 "mappingAmongResults" mapping_results_reasons) of
-    (SOME (_, NONE), SOME (_, SOME reason)) =>
-      if String.isSubstring "unsupported call result type" reason then ()
-      else raise Fail ("mapping among library results: " ^ reason)
+    (SOME (_, NONE), SOME (_, NONE)) => ()
   | _ =>
     raise Fail ("library mapping results differ: " ^
       String.concatWith "; "
@@ -142,18 +181,58 @@ val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit
                       (edited_unit "declaration_type_mismatch")));
 
-(* A modifier whose body fails import makes its invokers unsupported, but its
- * header is still checked with the unit. *)
+(* A modifier whose body fails import makes its invokers unsupported with the
+ * importer's reason, but its header is still checked with the unit. Elaborating
+ * the invoker for further reasons finds the modifier imported. *)
 val modifier_failed = solidityPrepareLib.prepare_unit
   (edited_unit "modifier_failed_body");
 val () =
   case List.find (fn {name, ...} => name = "inverse")
          (#functions modifier_failed) of
-    SOME {reason = SOME _, ...} => ()
+    SOME {reason = SOME r, ...} =>
+      if String.isSubstring "unsupported statement UnknownStatement" r andalso
+         not (String.isSubstring "unknown modifier" r)
+      then () else raise Fail ("inverse: " ^ r)
   | _ => raise Fail "inverse: not marked unsupported";
 val () = rejects solidityPrepareLib.SourceRejected
   (fn () => ignore (solidityPrepareLib.prepare_unit
                       (edited_unit "modifier_failed_body_wrong_scope")));
+
+(* Compiled unsupported functions invoking modifiers are elaborated for their
+ * reasons with every invoked modifier imported: each reports its own reason,
+ * never an unknown modifier. *)
+val failed_invoker_functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+  {root = "..", path = "../testdata/frontend/expected/failed_modifier_invoker.json",
+   source = "testdata/frontend/failed_modifier_invoker.sol"}));
+fun failed_invoker_reason name =
+  case List.find (fn {name = n, ...} => n = name) failed_invoker_functions of
+    SOME {reason, ...} => reason
+  | NONE => raise Fail (name ^ ": not prepared");
+val () =
+  if List.exists (fn {reason = SOME r, ...} => String.isSubstring "unknown modifier" r
+                   | _ => false) failed_invoker_functions
+  then raise Fail "failed_modifier_invoker: unknown modifier" else ();
+val () =
+  case failed_invoker_reason "supported" of
+    NONE => ()
+  | SOME r => raise Fail ("supported: " ^ r);
+val () =
+  List.app (fn (name, expected) =>
+    case failed_invoker_reason name of
+      SOME r => if String.isSubstring expected r then ()
+                else raise Fail (name ^ ": " ^ r)
+    | NONE => raise Fail (name ^ ": not marked unsupported"))
+  [("failedModifier", "unsupported operator type"),
+   ("doubled", "unsupported operator type")];
+(* The override's super call runs the unsupported base implementation, so
+ * the override reports that call. The base implementation, reached only
+ * from the now unsupported override, is not among the reached functions. *)
+val () =
+  case List.filter (fn {name, ...} => name = "base") failed_invoker_functions of
+    [{reason = SOME r, ...}] =>
+      if String.isSubstring "static call of an unsupported function" r then ()
+      else raise Fail ("base: " ^ r)
+  | _ => raise Fail "base: not one unsupported override";
 
 val bad_artifact_path = OS.FileSys.tmpName ();
 val bad_artifact_stream = TextIO.openOut bad_artifact_path;

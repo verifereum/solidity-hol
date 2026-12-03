@@ -601,8 +601,9 @@ Proof
   TRY (Cases_on ‘src’) >>
   gvs[core_convertible_def, elementary_convertible_def, AllCaseEqs()] >>
   TRY (Cases_on ‘v’) >>
-  gvs[scalar_has_type_cases, convert_scalar_def, scalar_has_type_def,
-      elementary_scalar_has_type_def, AllCaseEqs()] >>
+  gvs[scalar_has_type_cases, scalar_has_type_def,
+      elementary_scalar_has_type_def] >>
+  gvs[convert_scalar_def, AllCaseEqs()] >>
   gvs[AllCasePreds()]
 QED
 
@@ -769,8 +770,9 @@ Proof
           elementary_scalar_has_type_def, convert_scalar_def] >>
       gvs[AllCasePreds()] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
   Cases_on ‘src’ >> Cases_on ‘dst’ >>
-  gvs[AllCaseEqs(), scalar_has_type_cases, convert_scalar_def] >>
-  gvs[scalar_has_type_def, AllCasePreds()] >>
+  gvs[AllCaseEqs()] >>
+  gvs[scalar_has_type_cases, scalar_has_type_def] >>
+  gvs[convert_scalar_def, AllCasePreds()] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
 

@@ -97,8 +97,10 @@ Numeric literals retain solc's exact rational type annotation, including the
 scale of `wei`, `gwei`, `ether`, `seconds`, `minutes`, `hours`, `days` and
 `weeks`. Elaboration uses that annotation for decimal, hexadecimal and
 scientific notation and folded integer expressions; it does not round through
-floating point or multiply a unit literal a second time. Fractional literals
-are admitted as operands of supported expressions folded to integers.
+floating point or multiply a unit literal a second time. A fractional
+rational can be an intermediate of an integral fold or can be discarded in
+an expression statement or tuple hole. A runtime value requires a
+conversion, which still rejects fractions.
 Address literals have the distinct `t_address` annotation. The importer
 validates their 40 hexadecimal digits and normalizes their value to decimal;
 elaboration checks the 160-bit bound and produces an address value.
@@ -114,6 +116,56 @@ The AST already supplies useful analyzed annotations:
 - expression nodes record `isConstant`, `isLValue`, `isPure`, and
   `lValueRequested`; and
 - calls record positional arguments, optional argument names, and `tryCall`.
+
+Elaboration checks a node's type annotation in one of two ways.
+
+- Most checks compare the annotation with a type (`source_type_matches`, or
+  `annotation_matches` on a stored scalar or storage reference):
+  - a stored scalar, function values included, with its own type, so a
+    `t_function_internal...` or `t_function_external...` annotation must
+    decode to the value's function type;
+  - a storage reference other than `bytes` or `string` with either the
+    storage pointer (`..._storage_ptr`) or the storage it refers to
+    (`..._storage`), since the compiler annotates storage expressions both
+    ways;
+  - otherwise the result type the compiler fixes for the node (`delete`,
+    `push(x)`, `transfer` and `send`, the built-in functions, `abi.encode*`,
+    environment members and `type(T)` members), or the one the compiler's
+    rule gives from the operands that elaborated.
+
+  The type never comes from an operand that failed. `ensure` can run the
+  check beside a failed operand and keep both reasons. An index access does
+  this: it compares its annotation with its base's element type, whatever
+  happens to the index.
+- On memory and calldata references, storage `bytes` and `string`, tuples and
+  literals, `annotation_matches` only checks that the identifier decodes. The
+  compiler annotates these as `t_bytes_memory_ptr`, `t_string_calldata_ptr`,
+  `t_bytes_storage` and the like, `t_array$..._memory_ptr` or
+  `..._calldata_ptr`, `t_struct$_..._memory_ptr` or `..._calldata_ptr`,
+  `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
+  `decode_type_identifier` accepts each: byte sequences and structs by name
+  and location suffix, arrays by their location suffix and decoded base type,
+  and the two literal forms as literal types. A tuple decodes component by
+  component, but only where each component is a decodable type, a string
+  literal or an integer literal: a fractional literal component
+  (`t_rational_3_by_2`) doesn't decode. Such a tuple still never reports
+  `type annotation mismatch`. A tuple of several components decodes its own
+  `t_tuple$...$` annotation and reports `unsupported tuple type` when that
+  fails. `annotation_matches` sees a tuple annotation only on a parenthesized
+  tuple, whose inner tuple has failed first. A tuple in an expression
+  statement, a tuple assignment, a declaration or a `return` goes through
+  `elab_values`, which never reads the outer annotation. Elsewhere, `type annotation
+  mismatch` from a decode-only check means the importer has no source type
+  for the compiler's identifier, which is a missing type form, not a typing
+  disagreement.
+
+The coverage census of the compiler's semantic, syntax and SMT-checker tests
+reports no `type annotation mismatch`.
+
+The compiler gives `.length` only to arrays and `bytes` in any location (not
+`string`) and to fixed-size byte arrays. A receiver of such a type either
+elaborates to a value of that type, which `.length` reads (storage arrays as
+located references), or fails and reports its own reasons.
 
 Not every builtin member operation has a declaration ID. In the corpus,
 array `push` and `pop` are member accesses with no `referencedDeclaration` and
@@ -150,15 +202,17 @@ contract's linearization; explicitly qualified `Base.modifier` invocations
 keep their declared target (`virtual_modifiers.sol`). Only invoked modifier
 implementations are imported, so overridden bodyless declarations do not
 reject a concrete contract. A bodyless modifier still reached by an invocation
-makes that function unsupported. A `super.f(...)` call
-(`super_calls.sol`) runs what the compiler's lookup finds in the deployed
-contract's linearization: the first function after the caller's contract with
-the name and parameter types of the declaration the call's
-`referencedDeclaration` names. That declaration is resolved from the caller's
-own contract, so in a diamond it can differ from the function that runs. The
-overridden functions super calls reach are checked and elaborated, but not
-dispatched. `super` in a modifier body, an initializer or a base-constructor
-argument is rejected.
+makes that function unsupported. The importer resolves `super.f` to the first
+implemented function in the deployed contract's linearization after the
+contract that contains the expression, matching the analysed declaration's
+name and parameter types. Named arguments use the analysed declaration's
+parameter names. This lookup also applies in modifier bodies, initializers and
+base-constructor arguments (`super_contexts.sol`, `super_dispatch.sol`).
+The importer writes the selected declaration into `SrcBaseCall` for a call
+and `SrcStaticFunction` for a function value. Overridden implementations reached
+this way are checked and elaborated without entering virtual dispatch. `super.g.selector` uses the
+named declaration's selector without evaluating the receiver or reaching
+`g`'s implementation.
 
 An explicit `Base.f(...)` call (`qualified_base_calls.sol`) runs the named
 declaration's implementation, including its modifiers, even when a derived
@@ -170,6 +224,48 @@ reach. Calls through bodyless declarations use the same transitive
 `baseFunctions` table as other virtual calls; an unsupported most-derived
 override remains unsupported rather than falling back to a base body.
 
+The elaborator still rejects an invocation whose modifier was not imported
+with `unknown modifier`, but no source the pinned compiler accepts reaches
+that rejection:
+
+- A contract's function may invoke only a modifier of its own contract or a
+  base (solc: "Can only use modifiers defined in the current contract or in
+  base contracts"), and the importer resolves every invocation to one of
+  those: a qualified name to its own declaration, an unqualified one to the
+  most derived override along `baseModifiers`. A library function invokes its
+  library's modifiers, which it references, so they come with it as library
+  members.
+- The importer imports the modifier every invocation of a reachable function
+  resolves to. Reachable functions are the ones no function overrides and,
+  transitively, the implementations that `Base.f` and `super.f` name (the
+  importer resolves a super member to the implementation it runs) in
+  initializers, base-constructor arguments, functions and the modifiers they
+  invoke. The elaborator checks the functions `checked_contract_functions`
+  gives, from the same roots by the same steps, but it stops at unsupported
+  functions, so it reaches no more. Both agree on what is overridden: solc
+  rejects an unimplemented function that overrides an implemented one, and a
+  function without a body takes no modifiers.
+- Every reached modifier is imported, also on the compiler's partially
+  supported input. Unsupported parameter types and statements become
+  placeholders with their reasons, so a modifier whose body has blockers is
+  imported and makes the functions invoking it unsupported. What can still
+  stop a modifier's or a function's import, dropping it with a blocker that
+  rejects the unit, are checks on the shape of the AST (node kinds, type
+  identifiers, storage locations), which the compiler's output meets.
+  Input of another shape would be rejected with the importer's reason; the
+  diagnostic elaboration of that partial unit could then add `unknown
+  modifier` beside it.
+
+The `modifier_reach` differential suite covers modifiers reached through a
+super call, a static call in a modifier body and one in a state variable
+initializer, a library modifier named by its qualified name, and a modifier
+whose only invoker is overridden, which the importer test checks is not
+imported. The preparation test of `failed_modifier_invoker.sol` checks that
+unsupported functions invoking modifiers, one whose body fails to elaborate
+among them, report their own reasons and no `unknown modifier`; for a
+modifier body with an importer blocker, the preparation test edits the AST
+and checks the same of its invoker.
+
 Event emission resolves a declaration ID for unqualified names, library and
 interface names, and names qualified through an imported module
 (`qualified_events.sol`). Referenced events from outside the contract's bases,
@@ -177,6 +273,32 @@ including file-level declarations, accompany the imported contract. Qualifiers
 are declaration names with no runtime evaluation; event arguments retain their
 written order, including named arguments. Log encoding and transaction rollback
 use the ordinary event semantics.
+
+The elaborator still rejects an emit whose event is not in the contract's
+event table with `unknown event`, but no source the pinned compiler accepts
+reaches that rejection:
+
+- solc declares events only at file level or in a contract, interface or
+  library body, and the emit's event name carries the declaration's
+  `referencedDeclaration`, which the importer keeps as the emitted event.
+- The importer's event table holds every event of the contract's bases and
+  every event of the compilation that the reachable base members (functions
+  no other overrides, closed under super and static calls; the modifiers they
+  invoke; initializers and base arguments) or the reached library and free
+  members refer to. One context carries that table into runtime functions,
+  library functions and creation.
+- Elaboration reaches only those bodies: it elaborates the functions no
+  other overrides, closed under the same static calls. solc rejects overriding
+  an implemented function with an unimplemented one
+  (`OverrideChecker::checkOverride`), so the importer, which also sees
+  bodyless declarations, counts no live implementation as overridden.
+- An event the importer cannot represent rejects the unit at import.
+
+The `qualified_events` and `event_scopes` differential suites cover these
+paths: creation through base constructor modifiers, base arguments in the
+constructor and in the inheritance list, and initializers, super chains across a diamond, static calls in modifiers and as
+function values, library chains and library modifiers, free and globally
+attached functions, and overloaded file-level and interface events.
 
 Inline assembly writes a scalar local back only if decoding its word and
 encoding the resulting value reproduces that exact word. Non-canonical
@@ -238,7 +360,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are ten such cases:
+case, rather than guessing. There are eleven such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
@@ -259,8 +381,8 @@ case, rather than guessing. There are ten such cases:
   on an argument before it is read, or a scratch hash on the log's data;
 - an `abi.decode` of memory that reads at or past the free memory pointer,
   where the compiled decoder allocates while it reads;
-- an `abi.decode` of memory whose input covers the free memory pointer's
-  word `[0x40, 0x60)`, which the compiled decoder's allocations rewrite while
+- an `abi.decode` with results whose memory input covers the free memory
+  pointer's word `[0x40, 0x60)`, which the compiled decoder can rewrite while
   it reads;
 - a decoding into memory (from calldata, an `abi.decode` or a call's
   results) that allocates with the free memory pointer below 96, where an
@@ -276,7 +398,11 @@ case, rather than guessing. There are ten such cases:
 - a stored byte sequence or array of 2^64 or more elements that is encoded,
   packed or copied to memory by encoding: the compiled encoder has no length
   check, so it does not panic with 0x41. (A stored array of references copied
-  to memory allocates first, and panics with 0x41.)
+  to memory allocates first, and panics with 0x41);
+- an `abi.encode` variant, `bytes.concat` or `string.concat` producing a
+  payload of 2^64 bytes or more, including any selector. The compiled encoder
+  writes the payload before checking the free memory pointer, so it can run
+  out of gas during encoding.
 
 Inline assembly's `call`, `staticcall` and `delegatecall` (`assembly_calls.sol`,
 `assembly_delegate.sol`) run the callee on Verifereum through `externalCall`,
@@ -379,6 +505,40 @@ ABI encodes, so a getter whose struct member holds a mapping fails closed. A
 struct with no member to return has no getter here, and neither has a mapping
 whose key is neither an elementary value type, an enum nor bytes/string.
 
+The elaborator still rejects a getter it cannot lower with `unsupported
+getter`, but no contract that has bytecode and passes the source check is
+rejected that way:
+
+- The source check requires a getter shape for every state-variable and
+  immutable getter (a constant's getter returns the constant and has no
+  shape) and a lowered type for every struct member, so the shape exists
+  and the type declarations lower. A shape needs every mapping key to be an
+  ABI scalar or a byte sequence: solc's keys are value types, contracts, enums,
+  user-defined value types, `bytes` and `string`, which lower to those, and
+  code generation stops on a fixed-point key.
+- solc builds a getter's type (`FunctionType(VariableDeclaration)`) as the
+  getter shape does, and its type checker requires every result to have an
+  interface type. That rejects member structs that are recursive or hold
+  mappings or internal functions, and internal function results; code
+  generation stops on fixed-point results. What is left is ABI scalars, byte
+  sequences and non-recursive member structs of ABI leaves, which the ABI
+  check admits.
+- Reading a result converts a scalar to itself, and copies a byte sequence or
+  member struct from storage to memory at the same type, which is always an
+  admitted copy.
+
+The rejection diagnostics of a unit the importer or the source check already
+rejected can still list `unsupported getter`, since they elaborate it anyway.
+The compiler-accepted cases are abstract contracts with a fixed-point type in
+a getter, which solc generates no code for and the importer rejects for having
+no bytecode. A fixed-point getter result or key has no getter shape, so the
+source check's `getter type` stands beside the reason. A fixed-point leaf in a
+member struct (`struct I { ufixed128x18 a; } struct S { I i; } S public s;`)
+has one, since the shape takes a member struct whole, so only the ABI check
+rejects it. Suite `getter_shapes` pins getters over user-defined value types,
+contract types, external function types and nested structs declared in
+libraries, interfaces and at file level.
+
 Constants of elementary value types, enums, `string` and `bytes`, declared in the
 contract, a base, a reached library or at file level are imported with their
 values when reachable. Each elaborates to two
@@ -432,8 +592,8 @@ bytecode from the compiler's output, copied as solc's `datacopy` does: the
 code's bytes only, the rest of the last word left as memory held it.
 `type(I).interfaceId` is below. External calls admit public getters and
 function values with the same argument and return codec.
-Nominal parameter type identifiers keep overloads distinct for `super`
-lookup even when their runtime representations agree.
+The importer compares nominal parameter type identifiers during `super` lookup
+to distinguish overloads whose runtime representations agree.
 
 Enums, declared at file level, in a contract or in a library, are read by
 their declaration id: type identifiers `t_enum$_E_$n` and storage-layout
@@ -477,11 +637,12 @@ for an event), also of a library's public function or event, and
 value in `x.f.selector` or `x.getter.selector` is evaluated first, including
 its effects and failures; the selector still comes from the declaration.
 `this`, contract, interface, library and module names need no evaluation.
+Parentheses around the operand, as in `(f).selector` or `(x.f).selector`,
+change none of this.
 `type(I).interfaceId` is the constant XOR of the selectors of the functions
 the interface `I` declares itself, not those it inherits, nor its `fallback`
 or `receive`; `I` must name an interface directly, not through a module, and
-an abstract contract's `interfaceId` is rejected. A selector of any other
-function-typed value is rejected. `sha256(b)` and `ripemd160(b)` hash bytes
+an abstract contract's `interfaceId` is rejected. `sha256(b)` and `ripemd160(b)` hash bytes
 as the precompiles at addresses 2 and 3 do. The RIPEMD-160 call returns a
 `bytes20` digest and leaves the padded return word in scratch memory and in
 returndata. `blockhash(n)` is the hash of one of the 256 blocks before the
@@ -506,7 +667,8 @@ expression first and copies its value, then the arguments in order; the zero
 value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
-`!=`. Mapping keys exclude function types. ABI encodings exclude internal
+`!=`. Calling through the value checks the argument and result layouts.
+Mapping keys exclude function types. ABI encodings exclude internal
 function types. Calldata objects require an ABI representation for every
 field and array element, including when a local calldata reference is set
 in assembly.
@@ -519,8 +681,11 @@ Indirect calls capture both components before evaluating the options and
 arguments, using the same external call as a direct member call. The
 function type controls payability and whether the call is static. The ABI
 encodes the value as `bytes24`, including when a getter returns it or an
-event indexes it. `try` takes an external call, through a member or a
-function value, or a creation.
+event indexes it. Encoding a function value can use a signature with
+fixed-point arrays because only the address and selector enter the payload.
+Calling through the value checks the argument and result layouts.
+`try` takes an external call, through a member or a function value, or a
+creation.
 
 `abi.encode`, `abi.encodePacked`, `abi.encodeWithSelector` and
 `abi.encodeWithSignature` give a new memory `bytes`, allocated as the
@@ -548,30 +713,28 @@ the compiler rejects too) are rejected.
 `abi.encodeCall(f, (a, b))` gives `f`'s selector followed by the standard ABI
 encoding of the arguments, each converted to its parameter's type as an
 internal call's argument is; a single argument may stand without parentheses.
-`f` is either a member access naming a declared function of a contract or
-interface, whose receiver is one the compiler does not evaluate (as for
-`x.f.selector`) or a variable other than a constant, which is not read
-(reading it has no effect); or an external function value (a local, a state
-variable, a struct field), which is evaluated for its selector before the
-arguments, as the compiler does, with the parameters of its function type.
-Parameters use the same ABI types as unpacked encoding, including nested
-arrays and structs. Other receivers of a declared function (a constant, whose
-initializer the compiler evaluates and which may fail, included) are rejected.
+A declared function or public getter supplies the selector from its
+declaration. Its receiver is evaluated as for `x.f.selector`, so a computed
+receiver can have effects and a constant's checked initializer can panic.
+For a getter, the compiler's member type supplies the parameter types,
+including mapping keys and array indices. An external function value is
+evaluated to read its selector and supplies the parameter types from its
+function type. In each case the receiver or function value is evaluated before
+the encoding arguments. Parameters use the same ABI types as unpacked
+encoding, including nested arrays and structs.
 
-`abi.decode(data, (T1, ..., Tk))` decodes memory or calldata `bytes`, or
-storage `bytes` copied to memory first as the compiler does, into values of
-any ABI type (scalars, enums, byte sequences, arrays and structs, nested), as
-the compiler's decoder from memory does: arrays, structs and byte sequences
-are allocated in memory in the compiler's order, an enum out of range reverts
-with no data, and memory running out panics with 0x41. The result keeps the compiler's annotated types:
-a plain `address` target decodes as `address payable`, while a user-defined
+`abi.decode(data, (T1, ..., Tk))` decodes memory and calldata `bytes`,
+including slices, in place. It copies storage bytes to memory and materializes
+byte literals in memory before decoding. It handles ABI scalars, enums, byte
+sequences, arrays and structs, including nested types. Decoded arrays, structs
+and byte sequences are allocated in the compiler's order. Running out of
+memory panics with 0x41. The result keeps the compiler's annotated types.
+A plain `address` target decodes as `address payable`, while a user-defined
 value type backed by nonpayable `address` keeps that underlying type.
-Each result must match its requested elementary type or its payable-address
-decoding variant. Data shorter than the
-encoding, or a word that is not a value of its type, reverts with no data, and
-data after the encoding is ignored. Memory and calldata bytes, including
-slices, decode in place; scalar results allocate no memory. Storage input is
-rejected.
+Data shorter than the encoding, or a word outside its type, reverts with no
+data. Trailing data is ignored. The empty result list `()` still evaluates and
+converts the input and checks its length. It reads no payload and allocates no
+result values.
 
 A type in parentheses, `(T)` or `((T))`, is the type it encloses, here and
 wherever a type is written as an expression: `type((T))`, conversions
@@ -636,6 +799,55 @@ arrays and structs included. `try new C(...)` catches only a failed
 creation, which yields no address: the success clause binds the new contract,
 and the catch clauses read the creation's return data as a call's.
 
+The elaborator still rejects a call, creation or `try` outside the shapes
+above with `unsupported external call`, `unsupported contract creation` or
+`unsupported try statement`. Of what the pinned compiler accepts, only
+fixed-point parameters and results reach these rejections: those of an
+external function, and a getter's fixed-point result or key (a getter's
+parameters are its mapping keys and array indices). The compiler analyzes
+such a call in a function its code generator omits, but cannot encode
+fixed-point values in code it emits, so the call stays rejected.
+Every other check follows from the compiler's own:
+
+- Call options. The importer reads `salt` only on `new`, and passes no
+  options to a library call; solc rejects `gas` on `new`, `value` on a
+  callee or constructor that is not payable, and options on internal and
+  library calls. The importer takes a creation's mutability from the
+  contract's own constructor, nonpayable without one, as solc's
+  `FunctionType::newExpressionType` does.
+- Parameter and result types. Only a public or external library function
+  may take or return a storage reference, so only a library call carries
+  one, as a slot word. solc gives every other parameter and result of an
+  external function or getter an ABI type (`interfaceType`): no internal
+  function types, mappings or recursive memory structs. A contract `new`
+  can create has a constructor without calldata, storage or internal
+  function parameters. A getter returns the
+  members solc's getter returns, and solc rejects one with none left.
+- Creation type. solc types `new C` as contract `C`, which normalizes to a
+  nonpayable address, the type `create_contract` requires.
+- Arity and argument order come from solc's checked call, with the bound
+  receiver as the first argument of an attached library function.
+- `try`. The importer builds a `try` only on an external call, a library
+  call, a call through an external function value, or a creation, as solc
+  requires. Each of these elaborates only through the shared external call
+  or `create_contract`, whose last statement defines the atom the call
+  returns with an external call or creation operation, the form `try`
+  catches; and the call's value has a type or tuple of types, so its
+  result types are defined. solc requires the success clause's types to
+  equal the callee's results, with calldata results turned into memory,
+  as the importer's call types and a getter's memory results are. solc
+  scopes the clause's parameters to the success clause and requires them
+  in memory or as value types, which have a declared type; and the
+  clause's body is a block, never a declaration.
+
+The `caught_call_shapes` differential suite covers these forms: library
+calls with storage parameters and results, direct, attached and named,
+inside and outside `try`; getters of nested mappings and struct arrays
+under `try`; `try new` with value and named arguments of user-defined value
+type, enum, address, external function, struct and array types; call
+options with named arguments; and success clauses binding contract, enum,
+user-defined value type, external function and calldata results.
+
 Internal and private library functions, their modifiers, and library
 constants come with the contracts that use them, also through each other,
 from the functions calls can reach (an overridden function counts only when
@@ -662,9 +874,7 @@ are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
 remaining arguments. A storage-reference return also crosses as its slot word:
 the caller reads it as the reference at that slot, offset zero, in its own
-storage, where the library ran. As for any call, several results that include
-a mapping storage pointer are not admitted; an external or library call gives
-"unsupported call result type". A library call may be caught by `try`, as an
+storage, where the library ran. A library call may be caught by `try`, as an
 external call is; the success clause can't bind a storage return, which the
 compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list
@@ -680,8 +890,7 @@ ABI signatures, event topics and error selectors use the compiler's underlying
 types. Constants and reachable free functions accompany their callers; a
 resolved user-defined operator is an internal call of its pure free function,
 with operands evaluated left to right. Its checked arithmetic context belongs
-to the callee. Raw parameter type identifiers are retained separately for
-nominal `super` overload lookup after runtime type erasure.
+to the callee.
 
 Named arguments, `f({b: y, a: x})`, are implemented for internal, bound
 library, `super` and external calls, `emit` and `revert` with a custom error.
@@ -849,7 +1058,8 @@ Admitted: one contract, flattened along its bases, with
   and `x.f(args)` through a using directive) and library constants (`L.c`),
   `super` and explicit base calls, external calls of contract types with
   `value` and `gas` options; low-level `call`, `staticcall` and `delegatecall`
-  of addresses;
+  of addresses. Raw HOL inputs use `SrcBaseCall` and `SrcStaticFunction` directly
+  with the resolved declaration id for a static call or function value;
 - `require`, `assert` and `revert` with boolean conditions and computed string
   messages; reads of `msg`, `tx` and `block` members and `address(this)`;
   emits of events with scalar, byte-sequence and array parameters (including
@@ -859,6 +1069,12 @@ Admitted: one contract, flattened along its bases, with
 - constants, state-variable initializers, constructors and base-constructor
   arguments (inheritance specifiers or constructor modifiers), which form one
   creation procedure.
+
+The selected contract's constructor decodes its parameters from the creation
+input using the ABI. Base constructors take internal bindings. The pinned
+compiler's via-IR creation decoder copies constructor arguments into memory
+and cannot decode fixed-point leaves. A base constructor can still take a
+fixed-point scalar from an internal binding.
 
 Event arrays use their existing memory, calldata or storage references until
 serialization, so later argument side effects are visible in the log. Data
@@ -885,9 +1101,9 @@ annotations, at the node whose type it computes:
 - declaration statements are statements of a block or a `for` initializer,
   list exactly their declarations' ids, and are scoped by that block or
   `for`; returns name the enclosing function's return
-  list; `break` and `continue` occur in loop bodies; conditions are boolean;
-  modifier bodies make no super call, and modifier arguments see the
-  function's parameters and return variables; an argument may write either,
+  list; `break` and `continue` occur in loop bodies; conditions are boolean.
+  Modifier arguments see the function's parameters and return
+  variables; an argument may write either,
   and as in the compiler's modifier frame the placeholder passes on what it
   wrote, while the modifier returns the values from before its arguments if
   the placeholder never runs;
@@ -908,6 +1124,56 @@ annotations, at the node whose type it computes:
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
 function overrides, and that functions come most derived first).
+
+## Import boundaries
+
+The importer refuses these forms on purpose; [import coverage](import-coverage.md)
+classifies their refusals as boundaries.
+
+### Fixed-point values
+
+solc type-checks fixed-point values but generates little code for them. The
+importer reads fixed-point types and refuses two forms, which solc compiles
+only in functions it leaves out of its code (elsewhere its code generation
+fails), leaving the function unsupported:
+
+- `wrap` and `unwrap` of a user-defined value type whose underlying type is
+  fixed-point, which the source AST would show as an identity conversion;
+- the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
+  (`testdata/frontend/fixed_point_shifts.sol`).
+
+The elaborator refuses their conversions, arithmetic and stores (below).
+
+### Unlinked libraries
+
+Code calling a public or external library function holds a placeholder for
+the library's address until it is linked. The importer runs library calls
+against a deterministic linked address (above), but refuses a contract's code
+that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
+`new C`), or, where the artifact leaves the references out, still holds a
+link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+
+### Contract selection
+
+A unit is imported for a contract with bytecode: selecting an abstract
+contract, or a name the source does not define, is refused. A selected
+abstract contract can also hold what solc compiles only because it
+generates no code for it, a bodyless modifier (`modifier without a body`) or
+a fixed-point getter (`getter type`), which are refused with it
+(`testdata/frontend/abstract_selection.sol`); the bodyless modifier's
+placeholder body takes the modifier's id (`duplicate node ids`). Reading a
+contract's deployed bytecode or its Yul likewise refuses a contract the
+artifact has no output for, or an artifact without the IR the Yul reader
+takes (`tools/export_solc_yul.py` asks for it, `tools/export_solc_artifacts.py`
+does not).
+
+### Single-unit import
+
+`import_source_unit` takes one source unit's compiler outputs, so it has
+the code of that unit's contracts only: `new C` or `type(C).creationCode`
+for a contract another unit defines is refused (`no creation bytecode`).
+An artifact import (`import_contract_artifact_unit_blockers`), which
+preparation uses, takes every unit's outputs.
 
 ## Partial admission
 
@@ -1017,9 +1283,51 @@ Bounds may be omitted; the defaults are zero and the input view's length.
 Bounds outside the input view or in reverse order revert with empty data,
 whereas indexing an empty view still produces the ordinary index panic.
 Slices support `bytes`, `string` and dynamic calldata arrays with statically
-encoded elements, including fixed-size arrays. Slicing again adds to the existing
-offset, using each element's ABI stride. The importer normalizes solc's slice
-identifier suffix to the existing calldata-reference type.
+encoded elements, including fixed-size arrays and structs. Slicing again adds
+to the existing offset, using each element's ABI stride. The importer
+normalizes solc's slice identifier suffix to the existing calldata-reference
+type.
+
+The elaborator still rejects any other slice with `unsupported calldata slice
+type`, but no source the pinned compiler accepts reaches that rejection:
+
+- solc's `TypeChecker::visit(IndexRangeAccess)` accepts only a dynamically
+  sized calldata array or a slice of one, whose base type is not dynamically
+  encoded, and annotates the result as a slice of that array type. The
+  sliced expression's own elaboration checks its annotation, so it arrives as
+  a calldata `bytes`, `string` or `T[]` reference, with `T` statically
+  encoded.
+- The slice's annotation is the base's array type with the
+  `_calldata_ptr_slice` suffix, which the importer's type normalization maps
+  to `_calldata_ptr`. A slice of a slice and a slice of a `bytes(s)`
+  conversion have such annotations too, so the annotation check holds.
+- `static_object_type` agrees with solc's `isDynamicallyEncoded` on calldata
+  types: fixed-size arrays and structs are static when their components are,
+  dynamic arrays, `bytes` and `string` are dynamic, and every other leaf is
+  static. Its fuel, the number of declarations, bounds the nesting of static
+  structs, because solc rejects a struct cycle that does not pass through a
+  dynamic array (`DeclarationTypeChecker::visit(StructDefinition)`), and a
+  path through one is dynamic anyway.
+- The declarations `static_binding_ok` checks against hold every struct the
+  slice can name. The importer keeps exactly the structs whose members all
+  have a core type (`importable_structs`, using the same
+  `field_variable_type` as `elab_type_declarations`), so an imported unit's
+  declarations always elaborate. A struct it leaves out has a member with no
+  core type, such as a mapping with an enum or `string` key; structs with
+  the member kinds solc allows in calldata (value types, enums, UDVTs,
+  contracts, fixed-point and external function types) are kept. Even if
+  one were left out, its slice would not be admitted: a calldata reference comes
+  from a parameter, return or local variable, a modifier parameter or a call
+  result, and each of their types must pass `memory_binding_ok`, which
+  rejects a type naming a missing struct (`memory_type_ok`). A function
+  whose signature fails is rejected before its body is elaborated; a failing
+  local declaration or function value is rejected, and so is a call to a
+  rejected function. A modifier's body is still elaborated after its
+  parameter check fails, so there the slice could only add a second reason
+  beside `unsupported modifier parameter type`.
+
+The `calldata_slices` and `calldata_slice_elements` differential suites cover
+these forms.
 
 `bytesN(data)` reads the first N bytes of a dynamic `bytes` reference in
 memory, calldata or storage, right-padding shorter inputs with zeros. It
@@ -1050,14 +1358,97 @@ its arity (a call returning several values, a conditional over flat tuples). Par
 a single component are the component itself. Each right-hand expression is
 evaluated once, left to right across all levels, before any destination, and
 each value checks its own type annotation, so a tuple written in the source
-may carry storage pointers such as mappings. Not admitted: a conditional whose
-branches are nested tuples as the source of nested destinations, or under a
-hole; a call or a
-conditional whose several results include a mapping storage pointer (its whole
-tuple type must decode); a right-hand value that is itself a fractional constant, under a hole
-too (an operation that folds to an integer is admitted).
+may carry storage pointers such as mappings. Direct, function-value and library
+calls check the same result annotation against their return types. The compiler
+omits the location from mapping identifiers, so a mapping component of a result
+tuple or function signature denotes a storage reference. A conditional with
+nested tuples still cannot supply nested destinations or sit under a hole. A
+fractional constant on the right can be discarded under a hole, with the rest
+of its subtree still evaluated in order.
 
 Scalar and tuple conditional joins bind the selected memory reference without
 allocating a default object. Their temporary references cannot be read as fixed
 arrays before assignment; declarations of fixed memory arrays still allocate
 their normal zero-filled objects.
+
+## Implicit conversions and copies
+
+Three functions decide implicit conversions, each for its own targets:
+`plain_assignment` for assignments into a storage reference, `convert_operand`
+for ABI operands read in place, and `coerce` for every other conversion.
+`copy_convertible` decides which objects copy between locations and
+`implicitly_convertible` which scalars convert. Their rejections
+(`type conversion between these types`, `string literal conversion`,
+`storage copy between these types`) stay as fail-closed guards. On input from
+the pinned compiler, only one family reaches them: fixed-point conversions.
+
+- Each conversion's operand has already matched its own type annotation. Its
+  target is the type the compiler converts it to at that node: a declared
+  variable, parameter or return type, the destination's type, an operation's
+  annotated common type, a conditional's annotated type, `uint256` for an
+  index, a `new` length, a shift or exponent amount and a transfer value,
+  `bool` for `&&`, `||` and `require`, `address payable` for `selfdestruct`,
+  the attached function's first parameter, a getter's result type, or, for
+  `abi.decode`, `bytes calldata` when the data already is and `bytes memory`
+  otherwise. In each case the compiler requires the operand to be implicitly
+  convertible to that target. The importer keeps
+  locations only at the top of a type, lowers contract types to addresses,
+  and maps a calldata slice's type to its array type.
+- Into memory, a storage pointer or calldata, the compiler's
+  `ArrayType::isImplicitlyConvertibleTo` requires the same base type, length
+  and dynamic size, `StructType::isImplicitlyConvertibleTo` the same
+  declaration, and both refuse memory or calldata into a storage pointer and
+  anything into calldata from another location. Slices convert as their array
+  type. So the operand's element type equals the target's, and a conversion
+  that changes the location is a copy into memory from storage or calldata,
+  which `copy_convertible` admits. Fixed point has no memory type, so a
+  fixed-point memory target is rejected earlier, by the check on the
+  declaration, parameter or operand that has it.
+- Into a storage reference, the compiler converts arrays element by element
+  (base types implicitly convertible, recursively; a dynamic target, or a fixed
+  target at least as long), structs of the same declaration, and `bytes` or
+  `string` into the same kind. That is `copy_convertible`'s rule. A storage
+  reference is reached only through assignment, `push` and tuple assignment,
+  which first check `copy_target_ok`, so its element types have a memory
+  shape and are not fixed point.
+- Between non-located types the compiler converts integers of the same sign
+  to wider ones, `address payable` to `address`, `bytesN` to wider fixed
+  bytes, contracts to their bases (lowered to the same or a less payable
+  address), function types of the same kind and parameters to a weaker or
+  equal mutability (payable to non-payable), and integers or fixed-point
+  values to fixed-point types. `implicitly_convertible` has every one of
+  these except the fixed-point targets.
+- A string literal converts to `bytesN` with N at least its length, the same
+  rule for explicit conversions, or to `bytes` or `string` outside calldata
+  and storage pointers. The remaining byte-sequence target is a storage
+  reference, which `plain_assignment` and tuple assignment take before
+  `coerce`.
+- `convert_operand` reads ABI operands in place: arguments of external calls
+  and contract creation, event and error arguments, `abi.encodeCall`, `sha256`
+  and `ripemd160` operands, and byte-sequence mapping keys. Their located
+  targets are memory types: the compiler calls an external function with its
+  calldata parameters as memory (`FunctionType::asExternallyCallableFunction`)
+  and gives mapping keys a memory location (`DeclarationTypeChecker`). As
+  above, a memory target needs the same element type. The exception is a
+  library function's storage parameter, a storage pointer, which needs the
+  same type; `abi.encodeCall` refuses library functions. A call through an
+  external function value keeps the value's parameter types, so a `calldata`
+  parameter stays a calldata target, which accepts only a calldata operand of
+  the same type (as above, nothing converts into calldata from another
+  location). A literal operand follows the string literal rule above.
+
+So the guards can be reached only by a conversion of a value to a fixed-point
+type, such as `ufixed128x18 x = a` with `a` a `uint8`, or a comparison whose
+common type is fixed point. The compiler accepts these only in functions its
+code generation leaves out, since it does not generate code for fixed-point
+values. `testdata/frontend/fixed_point_conversions.sol` has four such
+functions (returns and locals converted from integers, a widening between
+fixed-point types, a comparison with an integer), and the partial admission
+test checks that each is refused with `type conversion between these types`. They stay rejected along with fixed-point arithmetic and stores.
+
+The `copy_conversions` differential suite checks the nearest accepted
+forms against the compiler. These include string literals in nested tuples,
+pushes, elements, mapping keys and conditionals. They also include copies into
+storage that widen elements, lengthen a fixed array, drop address payability
+and upcast contracts, calldata slices copied into memory and storage, and
+storage, calldata and literal operands of external calls, events and errors.
