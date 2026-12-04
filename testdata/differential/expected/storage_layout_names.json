@@ -1,0 +1,1251 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/storage_layout_names.sol": {
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity ^0.8.37;\n\nstruct t_enum$_x {\n    uint256 value;\n}\n\nstruct Outer {\n    t_enum$_x inner;\n    uint256 other;\n}\n\ncontract StorageLayoutNames {\n    t_enum$_x private direct;\n    Outer private outer;\n    t_enum$_x[2] private items;\n    mapping(uint256 => t_enum$_x) private byKey;\n\n    function write(uint256 x) external returns (uint256, uint256, uint256, uint256) {\n        direct.value = x;\n        outer.inner.value = x + 1;\n        items[1].value = x + 2;\n        return (direct.value, outer.inner.value, items[1].value, byKey[x].value);\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/storage_layout_names.sol": {
+        "StorageLayoutNames": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "write",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61033461002b823961033490f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610108565b61001d5f3561002c565b632f048afa0361000e576100cf565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b9060208282031261007f5761007c915f01610057565b90565b61003c565b61008d90610040565b9052565b6100c66100cd946100bc6060949897956100b2608086019a5f870190610084565b6020850190610084565b6040830190610084565b0190610084565b565b34610103576100ff6100ea6100e5366004610066565b610268565b906100f6949294610032565b94859485610091565b0390f35b610038565b5f80fd5b5f90565b5f1b90565b906101215f1991610110565b9181191691161790565b90565b61014261013d61014792610040565b61012b565b610040565b90565b90565b9061016261015d6101699261012e565b61014a565b8254610115565b9055565b90565b61018461017f6101899261016d565b61012b565b610040565b90565b634e487b7160e01b5f52601160045260245ffd5b6101af6101b591939293610040565b92610040565b82018092116101c057565b61018c565b90565b6101dc6101d76101e1926101c5565b61012b565b610040565b90565b634e487b7160e01b5f52603260045260245ffd5b50600290565b90565b61020a816101f8565b8210156102245761021c6001916101fe565b910201905f90565b6101e4565b5f1c90565b90565b61023d61024291610229565b61022e565b90565b61024f9054610231565b90565b9061025c9061012e565b5f5260205260405f2090565b61027061010c565b5061027961010c565b5061028261010c565b5061028b61010c565b50610298815f800161014d565b6102ba6102af826102a96001610170565b906101a0565b5f806001010161014d565b6102e66102d1826102cb60026101c8565b906101a0565b5f6102df6003600190610201565b500161014d565b6102f15f8001610245565b6102ff5f8060010101610245565b9261032d5f61032761031f826103186003600190610201565b5001610245565b956005610252565b01610245565b919392919056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610108565b61001d5f3561002c565b632f048afa0361000e576100cf565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b9060208282031261007f5761007c915f01610057565b90565b61003c565b61008d90610040565b9052565b6100c66100cd946100bc6060949897956100b2608086019a5f870190610084565b6020850190610084565b6040830190610084565b0190610084565b565b34610103576100ff6100ea6100e5366004610066565b610268565b906100f6949294610032565b94859485610091565b0390f35b610038565b5f80fd5b5f90565b5f1b90565b906101215f1991610110565b9181191691161790565b90565b61014261013d61014792610040565b61012b565b610040565b90565b90565b9061016261015d6101699261012e565b61014a565b8254610115565b9055565b90565b61018461017f6101899261016d565b61012b565b610040565b90565b634e487b7160e01b5f52601160045260245ffd5b6101af6101b591939293610040565b92610040565b82018092116101c057565b61018c565b90565b6101dc6101d76101e1926101c5565b61012b565b610040565b90565b634e487b7160e01b5f52603260045260245ffd5b50600290565b90565b61020a816101f8565b8210156102245761021c6001916101fe565b910201905f90565b6101e4565b5f1c90565b90565b61023d61024291610229565b61022e565b90565b61024f9054610231565b90565b9061025c9061012e565b5f5260205260405f2090565b61027061010c565b5061027961010c565b5061028261010c565b5061028b61010c565b50610298815f800161014d565b6102ba6102af826102a96001610170565b906101a0565b5f806001010161014d565b6102e66102d1826102cb60026101c8565b906101a0565b5f6102df6003600190610201565b500161014d565b6102f15f8001610245565b6102ff5f8060010101610245565b9261032d5f61032761031f826103186003600190610201565b5001610245565b956005610252565b01610245565b919392919056"
+            },
+            "methodIdentifiers": {
+              "write(uint256)": "2f048afa"
+            }
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 13,
+                "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                "label": "direct",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_struct(t_enum$_x)4_storage"
+              },
+              {
+                "astId": 16,
+                "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                "label": "outer",
+                "offset": 0,
+                "slot": "1",
+                "type": "t_struct(Outer)10_storage"
+              },
+              {
+                "astId": 21,
+                "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                "label": "items",
+                "offset": 0,
+                "slot": "3",
+                "type": "t_array(t_struct(t_enum$_x)4_storage)2_storage"
+              },
+              {
+                "astId": 26,
+                "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                "label": "byKey",
+                "offset": 0,
+                "slot": "5",
+                "type": "t_mapping(t_uint256,t_struct(t_enum$_x)4_storage)"
+              }
+            ],
+            "types": {
+              "t_array(t_struct(t_enum$_x)4_storage)2_storage": {
+                "base": "t_struct(t_enum$_x)4_storage",
+                "encoding": "inplace",
+                "label": "struct t_enum$_x[2]",
+                "numberOfBytes": "64"
+              },
+              "t_mapping(t_uint256,t_struct(t_enum$_x)4_storage)": {
+                "encoding": "mapping",
+                "key": "t_uint256",
+                "label": "mapping(uint256 => struct t_enum$_x)",
+                "numberOfBytes": "32",
+                "value": "t_struct(t_enum$_x)4_storage"
+              },
+              "t_struct(Outer)10_storage": {
+                "encoding": "inplace",
+                "label": "struct Outer",
+                "members": [
+                  {
+                    "astId": 7,
+                    "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                    "label": "inner",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(t_enum$_x)4_storage"
+                  },
+                  {
+                    "astId": 9,
+                    "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                    "label": "other",
+                    "offset": 0,
+                    "slot": "1",
+                    "type": "t_uint256"
+                  }
+                ],
+                "numberOfBytes": "64"
+              },
+              "t_struct(t_enum$_x)4_storage": {
+                "encoding": "inplace",
+                "label": "struct t_enum$_x",
+                "members": [
+                  {
+                    "astId": 3,
+                    "contract": "testdata/differential/storage_layout_names.sol:StorageLayoutNames",
+                    "label": "value",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_uint256"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_uint256": {
+                "encoding": "inplace",
+                "label": "uint256",
+                "numberOfBytes": "32"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/differential/storage_layout_names.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/storage_layout_names.sol",
+          "exportedSymbols": {
+            "Outer": [
+              10
+            ],
+            "StorageLayoutNames": [
+              81
+            ],
+            "t_enum$_x": [
+              4
+            ]
+          },
+          "id": 82,
+          "license": "CC0-1.0",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "^",
+                "0.8",
+                ".37"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "36:24:0"
+            },
+            {
+              "canonicalName": "t_enum$_x",
+              "id": 4,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 3,
+                  "mutability": "mutable",
+                  "name": "value",
+                  "nameLocation": "93:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 4,
+                  "src": "85:13:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 2,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "85:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "t_enum$_x",
+              "nameLocation": "69:9:0",
+              "nodeType": "StructDefinition",
+              "scope": 82,
+              "src": "62:39:0",
+              "visibility": "public"
+            },
+            {
+              "canonicalName": "Outer",
+              "id": 10,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 7,
+                  "mutability": "mutable",
+                  "name": "inner",
+                  "nameLocation": "132:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 10,
+                  "src": "122:15:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage_ptr",
+                    "typeString": "struct t_enum$_x"
+                  },
+                  "typeName": {
+                    "id": 6,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 5,
+                      "name": "t_enum$_x",
+                      "nameLocations": [
+                        "122:9:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 4,
+                      "src": "122:9:0"
+                    },
+                    "referencedDeclaration": 4,
+                    "src": "122:9:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage_ptr",
+                      "typeString": "struct t_enum$_x"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 9,
+                  "mutability": "mutable",
+                  "name": "other",
+                  "nameLocation": "151:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 10,
+                  "src": "143:13:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 8,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "143:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Outer",
+              "nameLocation": "110:5:0",
+              "nodeType": "StructDefinition",
+              "scope": 82,
+              "src": "103:56:0",
+              "visibility": "public"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StorageLayoutNames",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 81,
+              "linearizedBaseContracts": [
+                81
+              ],
+              "name": "StorageLayoutNames",
+              "nameLocation": "170:18:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "id": 13,
+                  "mutability": "mutable",
+                  "name": "direct",
+                  "nameLocation": "213:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 81,
+                  "src": "195:24:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                    "typeString": "struct t_enum$_x"
+                  },
+                  "typeName": {
+                    "id": 12,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 11,
+                      "name": "t_enum$_x",
+                      "nameLocations": [
+                        "195:9:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 4,
+                      "src": "195:9:0"
+                    },
+                    "referencedDeclaration": 4,
+                    "src": "195:9:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage_ptr",
+                      "typeString": "struct t_enum$_x"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "constant": false,
+                  "id": 16,
+                  "mutability": "mutable",
+                  "name": "outer",
+                  "nameLocation": "239:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 81,
+                  "src": "225:19:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Outer_$10_storage",
+                    "typeString": "struct Outer"
+                  },
+                  "typeName": {
+                    "id": 15,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 14,
+                      "name": "Outer",
+                      "nameLocations": [
+                        "225:5:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 10,
+                      "src": "225:5:0"
+                    },
+                    "referencedDeclaration": 10,
+                    "src": "225:5:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Outer_$10_storage_ptr",
+                      "typeString": "struct Outer"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "constant": false,
+                  "id": 21,
+                  "mutability": "mutable",
+                  "name": "items",
+                  "nameLocation": "271:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 81,
+                  "src": "250:26:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_array$_t_struct$_t_enum$$$_x_$4_storage_$2_storage",
+                    "typeString": "struct t_enum$_x[2]"
+                  },
+                  "typeName": {
+                    "baseType": {
+                      "id": 18,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 17,
+                        "name": "t_enum$_x",
+                        "nameLocations": [
+                          "250:9:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 4,
+                        "src": "250:9:0"
+                      },
+                      "referencedDeclaration": 4,
+                      "src": "250:9:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage_ptr",
+                        "typeString": "struct t_enum$_x"
+                      }
+                    },
+                    "id": 20,
+                    "length": {
+                      "hexValue": "32",
+                      "id": 19,
+                      "isConstant": false,
+                      "isLValue": false,
+                      "isPure": true,
+                      "kind": "number",
+                      "lValueRequested": false,
+                      "nodeType": "Literal",
+                      "src": "260:1:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_rational_2_by_1",
+                        "typeString": "int_const 2"
+                      },
+                      "value": "2"
+                    },
+                    "nodeType": "ArrayTypeName",
+                    "src": "250:12:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_array$_t_struct$_t_enum$$$_x_$4_storage_$2_storage_ptr",
+                      "typeString": "struct t_enum$_x[2]"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "constant": false,
+                  "id": 26,
+                  "mutability": "mutable",
+                  "name": "byKey",
+                  "nameLocation": "320:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 81,
+                  "src": "282:43:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_t_enum$$$_x_$4_storage_$",
+                    "typeString": "mapping(uint256 => struct t_enum$_x)"
+                  },
+                  "typeName": {
+                    "id": 25,
+                    "keyName": "",
+                    "keyNameLocation": "-1:-1:-1",
+                    "keyType": {
+                      "id": 22,
+                      "name": "uint256",
+                      "nodeType": "ElementaryTypeName",
+                      "src": "290:7:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      }
+                    },
+                    "nodeType": "Mapping",
+                    "src": "282:29:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_t_enum$$$_x_$4_storage_$",
+                      "typeString": "mapping(uint256 => struct t_enum$_x)"
+                    },
+                    "valueName": "",
+                    "valueNameLocation": "-1:-1:-1",
+                    "valueType": {
+                      "id": 24,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 23,
+                        "name": "t_enum$_x",
+                        "nameLocations": [
+                          "301:9:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 4,
+                        "src": "301:9:0"
+                      },
+                      "referencedDeclaration": 4,
+                      "src": "301:9:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage_ptr",
+                        "typeString": "struct t_enum$_x"
+                      }
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "body": {
+                    "id": 79,
+                    "nodeType": "Block",
+                    "src": "412:182:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 43,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "id": 39,
+                              "name": "direct",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 13,
+                              "src": "422:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                "typeString": "struct t_enum$_x storage ref"
+                              }
+                            },
+                            "id": 41,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "429:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "422:12:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "id": 42,
+                            "name": "x",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 28,
+                            "src": "437:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "422:16:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 44,
+                        "nodeType": "ExpressionStatement",
+                        "src": "422:16:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 53,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 45,
+                                "name": "outer",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 16,
+                                "src": "448:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$10_storage",
+                                  "typeString": "struct Outer storage ref"
+                                }
+                              },
+                              "id": 48,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "454:5:0",
+                              "memberName": "inner",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 7,
+                              "src": "448:11:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                "typeString": "struct t_enum$_x storage ref"
+                              }
+                            },
+                            "id": 49,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "460:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "448:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "commonType": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "id": 52,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "id": 50,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 28,
+                              "src": "468:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "+",
+                            "rightExpression": {
+                              "hexValue": "31",
+                              "id": 51,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "472:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              },
+                              "value": "1"
+                            },
+                            "src": "468:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "448:25:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 54,
+                        "nodeType": "ExpressionStatement",
+                        "src": "448:25:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 62,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "baseExpression": {
+                                "id": 55,
+                                "name": "items",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 21,
+                                "src": "483:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_struct$_t_enum$$$_x_$4_storage_$2_storage",
+                                  "typeString": "struct t_enum$_x storage ref[2] storage ref"
+                                }
+                              },
+                              "id": 57,
+                              "indexExpression": {
+                                "hexValue": "31",
+                                "id": 56,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "489:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_1_by_1",
+                                  "typeString": "int_const 1"
+                                },
+                                "value": "1"
+                              },
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "IndexAccess",
+                              "src": "483:8:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                "typeString": "struct t_enum$_x storage ref"
+                              }
+                            },
+                            "id": 58,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "492:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "483:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "commonType": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "id": 61,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "id": 59,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 28,
+                              "src": "500:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "+",
+                            "rightExpression": {
+                              "hexValue": "32",
+                              "id": 60,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "504:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_2_by_1",
+                                "typeString": "int_const 2"
+                              },
+                              "value": "2"
+                            },
+                            "src": "500:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "483:22:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 63,
+                        "nodeType": "ExpressionStatement",
+                        "src": "483:22:0"
+                      },
+                      {
+                        "expression": {
+                          "components": [
+                            {
+                              "expression": {
+                                "id": 64,
+                                "name": "direct",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 13,
+                                "src": "523:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                  "typeString": "struct t_enum$_x storage ref"
+                                }
+                              },
+                              "id": 65,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "530:5:0",
+                              "memberName": "value",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 3,
+                              "src": "523:12:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            {
+                              "expression": {
+                                "expression": {
+                                  "id": 66,
+                                  "name": "outer",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 16,
+                                  "src": "537:5:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Outer_$10_storage",
+                                    "typeString": "struct Outer storage ref"
+                                  }
+                                },
+                                "id": 67,
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "543:5:0",
+                                "memberName": "inner",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 7,
+                                "src": "537:11:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                  "typeString": "struct t_enum$_x storage ref"
+                                }
+                              },
+                              "id": 68,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "549:5:0",
+                              "memberName": "value",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 3,
+                              "src": "537:17:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            {
+                              "expression": {
+                                "baseExpression": {
+                                  "id": 69,
+                                  "name": "items",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 21,
+                                  "src": "556:5:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_array$_t_struct$_t_enum$$$_x_$4_storage_$2_storage",
+                                    "typeString": "struct t_enum$_x storage ref[2] storage ref"
+                                  }
+                                },
+                                "id": 71,
+                                "indexExpression": {
+                                  "hexValue": "31",
+                                  "id": 70,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "562:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                },
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "nodeType": "IndexAccess",
+                                "src": "556:8:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                  "typeString": "struct t_enum$_x storage ref"
+                                }
+                              },
+                              "id": 72,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "565:5:0",
+                              "memberName": "value",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 3,
+                              "src": "556:14:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            {
+                              "expression": {
+                                "baseExpression": {
+                                  "id": 73,
+                                  "name": "byKey",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 26,
+                                  "src": "572:5:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_t_enum$$$_x_$4_storage_$",
+                                    "typeString": "mapping(uint256 => struct t_enum$_x storage ref)"
+                                  }
+                                },
+                                "id": 75,
+                                "indexExpression": {
+                                  "id": 74,
+                                  "name": "x",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 28,
+                                  "src": "578:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                },
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "nodeType": "IndexAccess",
+                                "src": "572:8:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_t_enum$$$_x_$4_storage",
+                                  "typeString": "struct t_enum$_x storage ref"
+                                }
+                              },
+                              "id": 76,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "581:5:0",
+                              "memberName": "value",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 3,
+                              "src": "572:14:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "id": 77,
+                          "isConstant": false,
+                          "isInlineArray": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "TupleExpression",
+                          "src": "522:65:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_uint256_$_t_uint256_$_t_uint256_$_t_uint256_$",
+                            "typeString": "tuple(uint256,uint256,uint256,uint256)"
+                          }
+                        },
+                        "functionReturnParameters": 38,
+                        "id": 78,
+                        "nodeType": "Return",
+                        "src": "515:72:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "2f048afa",
+                  "id": 80,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "write",
+                  "nameLocation": "341:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 29,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 28,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "355:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 80,
+                        "src": "347:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 27,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "347:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "346:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 38,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 31,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 80,
+                        "src": "376:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 30,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "376:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 33,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 80,
+                        "src": "385:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 32,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "385:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 35,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 80,
+                        "src": "394:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 34,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "394:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 37,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 80,
+                        "src": "403:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 36,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "403:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "375:36:0"
+                  },
+                  "scope": 81,
+                  "src": "332:262:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 82,
+              "src": "161:435:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "36:561:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}
