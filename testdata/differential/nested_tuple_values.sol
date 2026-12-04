@@ -19,6 +19,12 @@ contract NestedTupleValues {
         ((a, (a, b))) = choose ? (uint256(4), pair(8)) : (uint256(5), pair(12));
     }
 
+    function nested(bool choose) external pure returns (uint256 a, uint256 b, uint256 c, uint256 d) {
+        (a, (b, (c, d))) = choose
+            ? (uint256(1), (uint256(2), pair(3)))
+            : (uint256(5), (uint256(6), (uint256(7), uint256(8))));
+    }
+
     function snapshots(bool choose) external pure returns (uint256 a, uint256 b, uint256 c) {
         a = 10;
         (a, (b, c)) = choose ? (a, (++a, a += 2)) : (a, (a += 3, a += 4));

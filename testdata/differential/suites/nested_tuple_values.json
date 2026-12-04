@@ -143,6 +143,36 @@
           3
         ]
       }
+    },
+    {
+      "name": "three_level_first_arm",
+      "function": "nested",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "name": "three_level_second_arm",
+      "function": "nested",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
     }
   ]
 }
