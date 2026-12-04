@@ -643,7 +643,9 @@ compiler records on the function, error or event they name (four bytes, or 32
 for an event), also of a library's public function or event, and
 `this.x.selector` is that of a public state variable's getter. A contract
 value in `x.f.selector` or `x.getter.selector` is evaluated first, including
-its effects and failures; the selector still comes from the declaration.
+its effects and failures. A receiver attached to a public library function
+by `using` is evaluated and converted to the function's first parameter
+type. Both forms take the selector from the declared function or getter.
 `this`, contract, interface, library and module names need no evaluation.
 Parentheses around the operand, as in `(f).selector` or `(x.f).selector`,
 change none of this.

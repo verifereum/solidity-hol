@@ -790,6 +790,14 @@ fun unevaluated_receiver r =
     | _ => false
   end
 
+fun is_delegate_call_reference v =
+  case optional_field v "typeDescriptions" of
+    SOME d =>
+      (case optional_field d "typeIdentifier" of
+         SOME (JSON.STRING s) => String.isPrefix "t_function_delegatecall_" s
+       | _ => false)
+  | NONE => false
+
 (* A bound external function's receiver is evaluated even though its selector
  * is fixed by the declaration. Contract/module names and this need no work. *)
 fun selector_receiver base =
@@ -802,7 +810,10 @@ fun selector_receiver base =
  * reads, or a declared function's receiver when the compiler evaluates it. *)
 fun selector_operand v =
   let val base = field v "expression" in
-    if has_dynamic_selector base then SOME base else selector_receiver base
+    if has_dynamic_selector base then SOME base
+    else case selector_receiver base of
+           SOME r => SOME (if is_delegate_call_reference base then base else r)
+         | NONE => NONE
   end
 
 (* The selector the compiler records on the named declaration, including a
@@ -814,7 +825,8 @@ fun selector_bytes v base =
         "Identifier" => int_field base "referencedDeclaration"
       | "MemberAccess" =>
           (require v (unevaluated_receiver (field base "expression") orelse
-                      String.isPrefix "t_function_external_" (raw_type_id base))
+                      has_external_function_type base orelse
+                      is_delegate_call_reference base)
              "selectors of function values are not supported";
            case optional_field base "referencedDeclaration" of
              SOME d => JSONUtil.asIntInf d
@@ -1207,7 +1219,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                  (* a base that is not admitted is imported for its blockers *)
                  (selector_bytes v base
                   handle ImportError msg => (ignore (expr base); raise ImportError msg)),
-                 mk_opt expr_ty (Option.map expr (selector_receiver base)), type_id v]
+                 mk_opt expr_ty (Option.map expr (selector_operand v)), type_id v]
             else
             let
               (* a.balance or a.codehash: a builtin of the address a *)
@@ -2354,14 +2366,6 @@ fun static_references (v as JSON.OBJECT fields) =
         List.concat (map (static_references o #2) fields)
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
-
-fun is_delegate_call_reference v =
-  case optional_field v "typeDescriptions" of
-    SOME d =>
-      (case optional_field d "typeIdentifier" of
-         SOME (JSON.STRING s) => String.isPrefix "t_function_delegatecall_" s
-       | _ => false)
-  | NONE => false
 
 (* The declarations the nodes of v refer to; when internal, without the
  * callee of a delegate call, which runs as the linked library's code. *)
