@@ -43,6 +43,10 @@ contract PropagatedRefusals {
     function supported() external pure returns (uint256) {
         return 42;
     }
+
+    function namedCall(uint256 n) external pure returns (uint256) {
+        return Refusals.refused({n: (new ufixed64x10[](n)).length});
+    }
 }
 
 contract RefusedConstructor {

@@ -3063,11 +3063,10 @@ Definition elab_expr_def:
               | INR bs => INR bs)
          | INL _ => INR [(info.node_id, "index access on this type")]
          | INR _ =>
-             let i = elab_expr ctx n index in
-             INR (case (r, i) of
-                    (INR bs, _) => bs ++ blockers i
-                  | (_, INR bs) => bs
-                  | _ => [(info.node_id, "index access on this type")]))
+             INR ((case r of
+                     INL _ => [(info.node_id, "index access on this type")]
+                   | INR bs => bs) ++
+                  blockers (elab_expr ctx n index)))
     | SrcFunctionCall info _ (SrcArrayMember _ member root_expr _) [] [] tid =>
         (case elab_root ctx n root_expr of
            INL ((ss, ref, rty), n1) =>

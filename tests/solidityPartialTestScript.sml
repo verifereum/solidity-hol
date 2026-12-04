@@ -7,7 +7,7 @@ Theory solidityPartialTest
 Ancestors
   solidityDifferential
 Libs
-  solidityPrepareLib cv_transLib wordsLib
+  solidityPrepareLib solidityImportLib cv_transLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
@@ -521,6 +521,9 @@ fun binding_limit_reason name diagnostic =
 val () =
   if binding_limit_reason "fixedArray" "unsupported new expression" andalso
      binding_limit_reason "fixedStruct" "unsupported declaration" andalso
+     mem ("fixedStructDelete",
+          SOME "312: unsupported declaration\n314: delete of this type or location")
+       binding_limits_outcomes andalso
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
      binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
@@ -708,7 +711,7 @@ val () =
     val artifact = solidityPrepareLib.read_artifact
       {root = "..", path = "../testdata/frontend/expected/propagated_refusals.json"}
     fun prepare name = solidityPrepareLib.prepare_contract_source artifact source (SOME name)
-    val {functions, ...} = prepare "PropagatedRefusals"
+    val {functions, unit_def, ...} = prepare "PropagatedRefusals"
     fun outcome name =
       case List.filter (fn {name = n, ...} => n = name) functions of
         [{reason, ...}] => reason
@@ -723,6 +726,30 @@ val () =
       else raise Fail (name ^ ": " ^ getOpt (outcome name, "admitted")))
       ["twice", "value", "attached", "storageMember", "memoryMember", "memoryDestination"]
     val () = if outcome "supported" = NONE then () else raise Fail "supported function refused"
+    val strict_unit = lhs (concl unit_def)
+    val named_call = rhs (concl (cv_eval
+      “ALOOKUP (unit_elaboration_failures T ^strict_unit) 169”))
+    val () =
+      if aconv named_call “SOME [(17, "12: unsupported new expression");
+                                 (163, "unsupported new expression")]”
+      then () else raise Fail ("namedCall blockers: " ^ term_to_string named_call)
+    val (constructor_unit, import_blockers) =
+      solidityImportLib.import_contract_artifact_unit_blockers
+        artifact source (SOME "RefusedConstructor")
+    val () =
+      if null import_blockers then ()
+      else raise Fail "constructor unexpectedly refused at import"
+    (* Exercise the unit-level fallback after preparation marks the constructor. *)
+    val marked_constructor_reason = rhs (concl (EVAL
+      “elaborate_unit_reason
+         (^constructor_unit with unit_contracts :=
+           MAP (λc. c with contract_functions :=
+             MAP (λf. f with fn_unsupported := SOME "180: unsupported new expression")
+               c.contract_functions) (^constructor_unit).unit_contracts) =
+       INR [(188, "180: unsupported new expression")]”))
+    val () =
+      if aconv marked_constructor_reason “T” then ()
+      else raise Fail "expected the marked constructor's original blocker"
   in
     (ignore (prepare "RefusedConstructor"); raise Fail "constructor unexpectedly admitted")
     handle solidityPrepareLib.PreparationError (solidityPrepareLib.UnsupportedLowering, reason) =>
