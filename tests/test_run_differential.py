@@ -189,6 +189,11 @@ class CorpusTests(unittest.TestCase):
             encoding="utf-8")
         self.assertEqual(rollup, driver.theories.rollup(loaded))
 
+    def test_unoptimized_msize_artifact_is_current(self) -> None:
+        corpus_path = ROOT / "testdata/differential/profile-specific/assembly_msize.json"
+        checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
+        self.assertEqual([check for check in checks if check["status"] != "pass"], [])
+
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}
         with tempfile.TemporaryDirectory() as temporary:

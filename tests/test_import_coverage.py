@@ -685,14 +685,17 @@ class ImportCoverageTests(unittest.TestCase):
                       self.check(sites=sites))
 
     def test_a_site_split_by_class_counts_each_row(self) -> None:
-        guard = "| `normalize_type_id` | `malformed type identifier …` | 2 | guard |"
-        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 1 |"))
+        guard = "| `normalize_type_id` | `malformed type identifier …` | 3 | guard |"
+        one_gap = guard.replace("| 3 | guard |", "| 1 | gap |")
+        doc = self.doc.replace(guard, guard.replace("| 3 |", "| 2 |"))
         self.assertIn("sites: normalize_type_id: 'malformed type identifier …' has 3 sites, "
                       "its rows say 2", self.check(doc))
-        doc = self.doc.replace(guard, guard.replace("| 2 |", "| 02 |"))
-        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '02' sites",
+        doc = self.doc.replace(guard, guard.replace("| 3 |", "| 03 |"))
+        self.assertIn("sites: normalize_type_id: 'malformed type identifier …' counts '03' sites",
                       self.check(doc))
-        doc = self.doc.replace(guard, guard.replace("guard", "gap"))
+        split = guard.replace("| 3 |", "| 1 |")
+        doc = self.doc.replace(guard, split + " `type identifier parentheses` |\n"
+                               + one_gap + " a nominal type |\n" + one_gap)
         self.assertIn("sites: more than one gap row for ('syntax/solidityImportLib.sml', "
                       "'normalize_type_id', 'malformed type identifier …')", self.check(doc))
 
@@ -719,10 +722,10 @@ class ImportCoverageTests(unittest.TestCase):
             self.assertIn(f"quoted reason not in the importer sources: {quote!r}", self.check(doc))
 
     def test_status_follows_the_gap_sites(self) -> None:
-        doc = self.doc.replace("| `IndexAccess` | partial |", "| `IndexAccess` | imported |")
-        self.assertIn("IndexAccess: imported, but quotes a gap", self.check(doc))
         line = self.site_line("expr", "array type expressions are not supported")
-        doc = self.doc.replace(line, line.replace("| gap |", "| boundary |"))
+        doc = self.doc.replace(line, line.replace("| guard |", "| gap |"))
+        self.assertIn("IndexAccess: imported, but quotes a gap", self.check(doc))
+        doc = self.doc.replace("| `IndexAccess` | imported |", "| `IndexAccess` | partial |")
         self.assertIn("IndexAccess: partial, but quotes no gap", self.check(doc))
 
     def test_a_row_counts_only_the_sites_of_its_language(self) -> None:
@@ -862,7 +865,9 @@ class ImportCoverageTests(unittest.TestCase):
 
     def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
         reason = "call to …, which is neither a builtin nor a function in scope"
-        doc = self.doc.replace(f", `{reason}`", "")
+        line = self.site_line("import_call", reason)
+        doc = self.doc.replace(line, line.replace("| guard |", "| gap |"))
+        doc = doc.replace(f", `{reason}`", "")
         self.assertIn(f"Yul gap reason {reason!r} is quoted on no Yul row", self.check(doc))
 
     def test_shared_reasons_are_listed(self) -> None:

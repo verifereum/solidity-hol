@@ -708,7 +708,8 @@ QED
  *)
 Definition external_def:
   external selector f =
-    <| selector := selector; external_procedure := AstId f; payable := F |>
+    <| selector := selector; external_procedure := AstId f;
+       payable := F; delegate_only := F |>
 End
 
 Theorem dispatch_admitted:
@@ -1573,6 +1574,14 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()]
 QED
 
+Theorem yul_call_code_eval_values[local]:
+  yul_call_code m g callee value i isz o_off osz = EvalValues vs m' ⇒
+  LENGTH vs = 1
+Proof
+  rw[yulEvaluatorTheory.yul_call_code_def] >>
+  pairarg_tac >> gvs[yulEvaluatorTheory.finish_yul_call_def, AllCaseEqs()]
+QED
+
 Theorem yul_create_eval_values[local]:
   yul_create m salt value i isz = EvalValues vs m' ⇒
   LENGTH vs = 1
@@ -1588,16 +1597,31 @@ Proof
   rw[yulEvaluatorTheory.yul_return_data_copy_def, AllCaseEqs()]
 QED
 
+val unfold_eval_yul_builtin_cases =
+  let
+    val definition = SPEC_ALL (BETA_RULE
+      (PURE_ONCE_REWRITE_RULE [pairTheory.pair_case_def]
+         yulEvaluatorTheory.eval_yul_builtin_def))
+    val builtin = hd (snd (strip_comb (lhs (concl definition))))
+    fun specialize constructor =
+      PURE_ONCE_REWRITE_RULE [yulASTTheory.yul_builtin_case_def]
+        (INST [builtin |-> constructor] definition)
+  in
+    PURE_ONCE_REWRITE_TAC
+      (map specialize (TypeBase.constructors_of (type_of builtin)))
+  end;
+
 Theorem eval_yul_builtin_arity[local]:
   ∀b ws m vs m'.
     eval_yul_builtin b ws m = EvalValues vs m' ⇒
     builtin_arity b = (LENGTH ws, LENGTH vs)
 Proof
   Cases >>
-  rw[solidityCoreWfTheory.builtin_arity_def,
-     yulEvaluatorTheory.eval_yul_builtin_def] >>
-  gvs[AllCaseEqs()] >>
+  unfold_eval_yul_builtin_cases >>
+  rpt strip_tac >>
+  gvs[AllCaseEqs(), solidityCoreWfTheory.builtin_arity_def] >>
   imp_res_tac yul_call_eval_values >>
+  imp_res_tac yul_call_code_eval_values >>
   imp_res_tac yul_create_eval_values >>
   imp_res_tac yul_return_data_copy_eval_values >>
   gvs[] >>

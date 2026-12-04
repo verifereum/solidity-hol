@@ -46,6 +46,7 @@ Definition builtin_name_def:
   builtin_name YMLoad = "mload" ∧
   builtin_name YMStore = "mstore" ∧
   builtin_name YMStore8 = "mstore8" ∧
+  builtin_name YMSize = "msize" ∧
   builtin_name YMCopy = "mcopy" ∧
   builtin_name YSLoad = "sload" ∧
   builtin_name YSStore = "sstore" ∧
@@ -83,6 +84,7 @@ Definition builtin_name_def:
   builtin_name YCall = "call" ∧
   builtin_name YStaticCall = "staticcall" ∧
   builtin_name YDelegateCall = "delegatecall" ∧
+  builtin_name YCallCode = "callcode" ∧
   builtin_name YCreate = "create" ∧
   builtin_name YCreate2 = "create2" ∧
   builtin_name YExtCodeSize = "extcodesize" ∧
@@ -136,6 +138,7 @@ Definition builtin_of_name_def:
     else if name = "mload" then SOME YMLoad
     else if name = "mstore" then SOME YMStore
     else if name = "mstore8" then SOME YMStore8
+    else if name = "msize" then SOME YMSize
     else if name = "mcopy" then SOME YMCopy
     else if name = "sload" then SOME YSLoad
     else if name = "sstore" then SOME YSStore
@@ -173,6 +176,7 @@ Definition builtin_of_name_def:
     else if name = "call" then SOME YCall
     else if name = "staticcall" then SOME YStaticCall
     else if name = "delegatecall" then SOME YDelegateCall
+    else if name = "callcode" then SOME YCallCode
     else if name = "create" then SOME YCreate
     else if name = "create2" then SOME YCreate2
     else if name = "extcodesize" then SOME YExtCodeSize
@@ -254,6 +258,7 @@ Definition builtin_effect_def:
   builtin_effect YMLoad = EffectMemory ∧
   builtin_effect YMStore = EffectMemory ∧
   builtin_effect YMStore8 = EffectMemory ∧
+  builtin_effect YMSize = EffectMemory ∧
   builtin_effect YMCopy = EffectMemory ∧
   builtin_effect YSLoad = EffectStorage ∧
   builtin_effect YSStore = EffectStorage ∧
@@ -291,6 +296,7 @@ Definition builtin_effect_def:
   builtin_effect YCall = EffectCall ∧
   builtin_effect YStaticCall = EffectCall ∧
   builtin_effect YDelegateCall = EffectCall ∧
+  builtin_effect YCallCode = EffectCall ∧
   builtin_effect YCreate = EffectCall ∧
   builtin_effect YCreate2 = EffectCall ∧
   builtin_effect YExtCodeSize = EffectCall ∧

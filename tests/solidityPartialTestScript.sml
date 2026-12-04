@@ -7,17 +7,20 @@ Theory solidityPartialTest
 Ancestors
   solidityDifferential
 Libs
-  solidityPrepareLib cv_transLib wordsLib
+  solidityPrepareLib solidityImportLib cv_transLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
   "../testdata/frontend/expected/partial.json",
+  "../testdata/frontend/expected/propagated_refusals.json",
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
+  "../testdata/frontend/expected/assembly_library_reference.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
+  "../testdata/frontend/expected/fixed_point_boundaries.json",
   "../testdata/frontend/expected/fixed_point_shifts.json",
   "../testdata/frontend/expected/abstract_selection.json",
   "../testdata/frontend/expected/external_function_limits.json",
@@ -57,9 +60,9 @@ val prepared =
 
 (* add is supported. Partial.twice reaches Mid.twice by super, so
  * Partial.twice, digestTwice and callsTwice call unsupported functions,
- * which their reasons name. twiceValue and superTwiceValue take Mid.twice
+ * whose original blockers they report. twiceValue and superTwiceValue take Mid.twice
  * as a value, through its base and through super; a value naming an
- * unsupported function is unsupported too, and their reasons say so.
+ * unsupported function reports that function's blockers too.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -84,12 +87,16 @@ fun reasons name =
 (* HOL's blocker lines are "<id>: <tag>"; the importer's name their node
  * type first ("<node type> <id>: <reason>"). *)
 fun hol_blocker line =
-  case String.fields (fn c => c = #":") line of
-    id :: _ :: _ => id <> "" andalso CharVector.all Char.isDigit id
-  | _ => false;
+  let
+    val (id, rest) = Substring.splitl Char.isDigit (Substring.full line)
+  in
+    if Substring.isEmpty id orelse not (Substring.isPrefix ": " rest) then NONE
+    else Option.map (fn n => (n, Substring.string (Substring.triml 2 rest)))
+           (Int.fromString (Substring.string id))
+  end;
 fun elaboration_failure r =
   case r of
-    SOME m => List.all hol_blocker (String.tokens (fn c => c = #"\n") m)
+    SOME m => List.all (isSome o hol_blocker) (String.tokens (fn c => c = #"\n") m)
   | NONE => false;
 fun elaboration_failure_with tag r =
   elaboration_failure r andalso String.isSubstring tag (valOf r);
@@ -102,8 +109,7 @@ val () =
      length (reasons "") = 2 andalso
      List.exists fixture_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
-     length (reasons "digestTwice") = 1 andalso
+     reasons "digestTwice" = reasons "digest" andalso
      (case reasons "computedCallee" of
         [r as SOME m] =>
           elaboration_failure_with "abi decoding of these types" r andalso
@@ -112,14 +118,11 @@ val () =
           not (String.isSubstring ".length of this" m) andalso
           not (String.isSubstring "unsupported callee" m)
       | _ => false) andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
-     length (reasons "callsTwice") = 1 andalso
-     List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
-     length (reasons "twice") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value") (reasons "twiceValue") andalso
-     length (reasons "twiceValue") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value") (reasons "superTwiceValue") andalso
-     length (reasons "superTwiceValue") = 1 andalso
+     (case reasons "twice" of
+        [r] => fixture_failure r andalso
+               List.all (fn name => reasons name = [r])
+                 ["callsTwice", "twiceValue", "superTwiceValue"]
+      | _ => false) andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -518,6 +521,9 @@ fun binding_limit_reason name diagnostic =
 val () =
   if binding_limit_reason "fixedArray" "unsupported new expression" andalso
      binding_limit_reason "fixedStruct" "unsupported declaration" andalso
+     mem ("fixedStructDelete",
+          SOME "312: unsupported declaration\n314: delete of this type or location")
+       binding_limits_outcomes andalso
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
      binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
@@ -563,6 +569,42 @@ val () =
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_conversions_outcomes));
 
+val () =
+  let
+    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/fixed_point_boundaries.json",
+       source = "testdata/frontend/fixed_point_boundaries.sol"}
+    fun diagnostic line =
+      case hol_blocker line of
+        SOME blocker => blocker
+      | NONE => raise Fail ("expected an elaboration blocker: " ^ line)
+    fun format blockers =
+      String.concatWith "; " (map (fn (id, reason) => Int.toString id ^ ": " ^ reason) blockers)
+    val outcomes = map (fn {name, reason, ...} =>
+      (name, case reason of NONE => []
+             | SOME lines => map diagnostic (String.fields (fn c => c = #"\n") lines)))
+      (#functions prepared)
+    fun check (name, expected) =
+      case List.find (fn (n, _) => n = name) outcomes of
+        SOME (_, actual) =>
+          if actual = expected then ()
+          else raise Fail (name ^ ": expected [" ^ format expected ^
+                           "], got [" ^ format actual ^ "]")
+      | NONE => raise Fail (name ^ ": no function outcome")
+  in
+    List.app check
+      [("rational", [(27, "rational number value")]),
+       ("conditional", [(46, "unsupported conditional type"), (45, "unsupported struct constructor")]),
+       ("inlineArray", [(58, "unsupported inline array")]),
+       ("structConstructor", [(69, "unsupported struct constructor")]),
+       ("encodeCall", [(87, "abi encoding of this type")]),
+       ("encodeStruct", [(97, "abi encoding of this type")]),
+       ("requireError", [(112, "require does not match the error")]),
+       ("revertError", [(123, "revert does not match the error")]),
+       ("emitEvent", [(133, "unsupported event parameter type")]),
+       ("supported", [])]
+  end;
+
 (* The fixed-point shifts solc accepts in functions it leaves out are refused,
  * leaving only those functions unsupported. *)
 val fixed_shifts_outcomes =
@@ -584,6 +626,21 @@ val () =
   else raise Fail ("unexpected fixed_point_shifts outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) fixed_shifts_outcomes));
+
+val () =
+  let
+    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/assembly_library_reference.json",
+       source = "testdata/frontend/assembly_library_reference.sol"}
+    val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared)
+  in
+    if List.exists (fn (name, SOME reason) => name = "libraryWord" andalso
+                        String.isSubstring "bare library reference in inline assembly" reason
+                     | _ => false) outcomes andalso
+       List.exists (fn item => item = ("supported", NONE)) outcomes
+    then ()
+    else raise Fail "unexpected admission of the bare assembly library reference"
+  end;
 
 (* Selecting an abstract contract is refused: it has no bytecode, a bodyless
  * modifier and a fixed-point getter, which solc compiles since it generates
@@ -640,14 +697,63 @@ val () =
      List.all (elaboration_failure_with "unsupported parameter or return type")
        (value_limits_reasons "check") andalso
      length (value_limits_reasons "check") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value")
-       (value_limits_reasons "baseValue") andalso
-     length (value_limits_reasons "baseValue") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value")
-       (value_limits_reasons "superValue") andalso
-     length (value_limits_reasons "superValue") = 1 andalso
+     value_limits_reasons "baseValue" = value_limits_reasons "check" andalso
+     value_limits_reasons "superValue" = value_limits_reasons "check" andalso
      length value_limits_outcomes = 4
   then ()
   else raise Fail ("unexpected function_value_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));
+
+val () =
+  let
+    val source = "testdata/frontend/propagated_refusals.sol"
+    val artifact = solidityPrepareLib.read_artifact
+      {root = "..", path = "../testdata/frontend/expected/propagated_refusals.json"}
+    fun prepare name = solidityPrepareLib.prepare_contract_source artifact source (SOME name)
+    val {functions, unit_def, ...} = prepare "PropagatedRefusals"
+    fun outcome name =
+      case List.filter (fn {name = n, ...} => n = name) functions of
+        [{reason, ...}] => reason
+      | _ => raise Fail (name ^ ": expected one function outcome")
+    val original = outcome "refused"
+    val () =
+      if elaboration_failure_with "unsupported new expression" original andalso
+         length (String.tokens (fn c => c = #"\n") (valOf original)) = 1
+      then () else raise Fail "expected one allocation blocker"
+    val () = List.app (fn name =>
+      if outcome name = original then ()
+      else raise Fail (name ^ ": " ^ getOpt (outcome name, "admitted")))
+      ["twice", "value", "attached", "storageMember", "memoryMember", "memoryDestination"]
+    val () = if outcome "supported" = NONE then () else raise Fail "supported function refused"
+    val strict_unit = lhs (concl unit_def)
+    val named_call = rhs (concl (cv_eval
+      “ALOOKUP (unit_elaboration_failures T ^strict_unit) 169”))
+    val () =
+      if aconv named_call “SOME [(17, "12: unsupported new expression");
+                                 (163, "unsupported new expression")]”
+      then () else raise Fail ("namedCall blockers: " ^ term_to_string named_call)
+    val (constructor_unit, import_blockers) =
+      solidityImportLib.import_contract_artifact_unit_blockers
+        artifact source (SOME "RefusedConstructor")
+    val () =
+      if null import_blockers then ()
+      else raise Fail "constructor unexpectedly refused at import"
+    (* Exercise the unit-level fallback after preparation marks the constructor. *)
+    val marked_constructor_reason = rhs (concl (EVAL
+      “elaborate_unit_reason
+         (^constructor_unit with unit_contracts :=
+           MAP (λc. c with contract_functions :=
+             MAP (λf. f with fn_unsupported := SOME "180: unsupported new expression")
+               c.contract_functions) (^constructor_unit).unit_contracts) =
+       INR [(188, "180: unsupported new expression")]”))
+    val () =
+      if aconv marked_constructor_reason “T” then ()
+      else raise Fail "expected the marked constructor's original blocker"
+  in
+    (ignore (prepare "RefusedConstructor"); raise Fail "constructor unexpectedly admitted")
+    handle solidityPrepareLib.PreparationError (solidityPrepareLib.UnsupportedLowering, reason) =>
+      if String.isSubstring "unsupported new expression" reason andalso
+         not (String.isSubstring "no supported function or creation" reason)
+      then () else raise Fail ("constructor: " ^ reason)
+  end;

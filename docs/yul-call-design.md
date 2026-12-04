@@ -1,6 +1,6 @@
 # How a Yul frame's message calls relate to Verifereum's `run_call`
 
-Status: implemented. It adds `call`, `staticcall`, `delegatecall`,
+Status: implemented. It adds `call`, `staticcall`, `delegatecall`, `callcode`,
 `extcodesize`, `returndatasize`, `returndatacopy` and `gas` to
 `semantics/yulEvaluatorScript.sml`, and two fields to the Yul frame; the limits
 are listed at the end.
@@ -123,6 +123,7 @@ output at all and still read what came back.
 | `call(g, a, v, in, insz, out, outsz)` | `EffectCall` | success flag |
 | `staticcall(g, a, in, insz, out, outsz)` | `EffectCall` | success flag |
 | `delegatecall(g, a, in, insz, out, outsz)` | `EffectCall` | success flag |
+| `callcode(g, a, v, in, insz, out, outsz)` | `EffectCall` | success flag |
 | `extcodesize(a)` | `EffectCall` | `LENGTH (lookup_account a accounts).code` |
 | `returndatasize()` | `EffectFrame` | `LENGTH return_data` |
 | `returndatacopy(d, o, s)` | `EffectMemory` | none |
@@ -171,3 +172,11 @@ follow the same table as `call`'s.
   would let it write storage and transient storage. The callee's static-ness
   is Verifereum's and is right. No corpus case needs the top-level frame to be static; giving the
   frame a static flag is a small change if one does.
+
+## `callcode`
+
+`callcode` uses the target's code in the current account and takes an
+explicit call value. The child sees the current account as both its address
+and its caller. The current account must be able to cover the value, which
+adds the call stipend when positive. The call moves no funds. It shares the
+input memory, output copying and return-data handling of the call family.

@@ -145,19 +145,13 @@ Elaboration checks a node's type annotation in one of two ways.
   `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
   `decode_type_identifier` accepts each: byte sequences and structs by name
   and location suffix, arrays by their location suffix and decoded base type,
-  and the two literal forms as literal types. A tuple decodes component by
-  component, but only where each component is a decodable type, a string
-  literal or an integer literal: a fractional literal component
-  (`t_rational_3_by_2`) doesn't decode. Such a tuple still never reports
-  `type annotation mismatch`. A tuple of several components decodes its own
-  `t_tuple$...$` annotation and reports `unsupported tuple type` when that
-  fails. `annotation_matches` sees a tuple annotation only on a parenthesized
-  tuple, whose inner tuple has failed first. A tuple in an expression
-  statement, a tuple assignment, a declaration or a `return` goes through
-  `elab_values`, which never reads the outer annotation. Elsewhere, `type annotation
-  mismatch` from a decode-only check means the importer has no source type
-  for the compiler's identifier, which is a missing type form, not a typing
-  disagreement.
+  and the two literal forms as literal types. A parenthesized tuple
+  checks the `t_tuple$` prefix. Its constituent expressions check their
+  own annotations, including expressions whose values are discarded.
+  A conditional reads its common type recursively, including the type
+  identifier of each located or scalar leaf. Other decode-only checks
+  report `type annotation mismatch` when the importer has no source
+  type for the compiler's identifier.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.
@@ -309,6 +303,10 @@ is its member's index, and a word past the last member fails closed where
 solc would panic or keep the dirty word; a user-defined value type local is
 its underlying type's word (`assembly_library_forms.sol`). An internal
 function local holds the full dispatch word (`function_values.sol`).
+For a user-defined value type backed by fixed-point, the word holds the
+underlying bits zero-extended to 256 bits, including for a signed underlying
+type (`assembly_fixed_point.sol`). solc rejects a direct reference to a
+local of a plain fixed-point type.
 
 Inline assembly reads a storage pointer local's `x.slot` and `x.offset` as
 its reference's slot and offset (`assembly_pointers.sol`). Assigning `x.slot`,
@@ -316,14 +314,24 @@ as OpenZeppelin's `StorageSlot` and ERC-7201 namespaced storage getters do,
 points the local at that slot of the executing account, at offset 0, with its
 declared type; the compiler rejects assigning `x.offset`.
 
-Inline assembly reads a calldata reference's `x.offset` and `x.length` (a
-byte sequence or dynamic array), or a static array's plain name, as its
-absolute calldata offset and its length (`assembly_calldata.sol`). Assigning
-them, as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds
-the local to that offset and length with its type. A block that leaves a
-reference whose data runs past the end of the calldata ends with an
+Inline assembly reads a dynamic calldata array, bytes or string through
+`x.offset` and `x.length` (`assembly_calldata.sol`). Assigning to those suffixes,
+as OpenZeppelin's `Calldata.emptyBytes` and slicing helpers do, rebinds the
+local to that offset and length. A bare calldata struct or fixed-array name
+exposes its absolute calldata offset. Assigning to that name changes the
+offset and preserves the reference's length. A block that leaves a reference
+whose data runs past the end of the calldata ends with an
 `InvalidCompletion`: the model has no bytes there to read, where the EVM
 reads zeros.
+
+The compiler's inline assembly type checker allows a bare local name only
+when the variable takes one stack slot and is outside storage. A bare
+constant must be a value-type constant backed by a literal or folded
+number. Stored state variables (persistent or transient) and storage
+pointers use `.slot` and `.offset`. Only dynamic calldata arrays, bytes and
+strings use `.offset` and `.length` for their calldata reference. These rules
+leave the elaborator's reference refusals as guards for ill-typed or unbound
+references once their declarations have been admitted.
 
 Inline assembly reads any memory local as its address (`assembly_memory.sol`,
 `assembly_arrays.sol`, `assembly_alloc.sol`). Solidity code and assembly run on
@@ -404,11 +412,14 @@ case, rather than guessing. There are eleven such cases:
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding.
 
-Inline assembly's `call`, `staticcall` and `delegatecall` (`assembly_calls.sol`,
-`assembly_delegate.sol`) run the callee on Verifereum through `externalCall`,
-as high-level and low-level calls do; `delegatecall` runs the callee's code
-in this contract's account, with its caller and value. The source
-tracks no gas charges. Bare `gas()` as a call's first argument means the
+Inline assembly's `call`, `staticcall`, `delegatecall` and `callcode` run the
+callee on Verifereum through `externalCall` as high-level and low-level calls
+do (`assembly_calls.sol`, `assembly_delegate.sol`, `assembly_callcode.sol`).
+`delegatecall` runs the callee's code in this contract's account, with its
+caller and value. `callcode` also runs
+in this account, sets the callee's caller to this account and supplies the
+explicit value. It checks this account's balance and adds the stipend for a
+positive value without transferring funds. The source tracks no gas charges. Bare `gas()` as a call's first argument means the
 fixed budget every call from the source gets and consumes no observation;
 a literal gas argument is capped at that budget. Value-position `gas()`
 and source `gasleft()` each consume one tagged gas observation, with missing
@@ -425,10 +436,15 @@ to left) then fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its
-own, since the function may be called before any of the block's calls. A block in a static frame that names `call` or
-`delegatecall` fails closed; `staticcall` runs. A block may assign a memory
+own, since the function may be called before any of the block's calls. A block in a static frame that names `call`,
+`delegatecall` or `callcode` fails closed; `staticcall` runs. A block may assign a memory
 reference (`b := ...`): the reference then holds the address the block left
 in it.
+
+In the unoptimized profile, `msize()` observes the active size of the shared
+Solidity and Yul frame memory. Accesses grow it to the end of the highest
+word touched. A zero-length access leaves it unchanged. Solc rejects `msize`
+when the Yul optimizer is enabled (see `profile-specific/assembly_msize.sol`).
 
 ## Storage layout
 
@@ -635,7 +651,9 @@ compiler records on the function, error or event they name (four bytes, or 32
 for an event), also of a library's public function or event, and
 `this.x.selector` is that of a public state variable's getter. A contract
 value in `x.f.selector` or `x.getter.selector` is evaluated first, including
-its effects and failures; the selector still comes from the declaration.
+its effects and failures. A receiver attached to a public library function
+by `using` is evaluated and converted to the function's first parameter
+type. Both forms take the selector from the declared function or getter.
 `this`, contract, interface, library and module names need no evaluation.
 Parentheses around the operand, as in `(f).selector` or `(x.f).selector`,
 change none of this.
@@ -882,6 +900,16 @@ are imported with the contracts that emit them. Function-list
 same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
 library's address, is not admitted.
 
+A named target may be a library. Creation rejects value, but its runtime
+entry wrappers do not check call value. Pure and view entries, including
+constant getters, can run at the library's own address. The other entries
+revert there and run only when the executing account differs from the code
+account. For library entry, the code account is the address recorded by that
+library's creation, not an account holding a copy of the deployed bytes.
+Library entry decodes storage reference parameters as slot words in the
+executing account's storage and encodes storage reference results as slot
+words.
+
 User-defined value types declared at file, contract or library scope are
 imported as their elementary underlying types, including nested mapping,
 array and struct-field types and storage-layout annotations. `T.wrap` and
@@ -955,8 +983,9 @@ pointer identifiers where state variables use storage reference identifiers.
 The importer preserves that distinction and ignores only the display name
 inside a struct type identifier, retaining its declaration ID and location.
 `storageLayout.types` supplies each used struct's ordered members, relative
-slots/offsets and size. Member IDs/types must match the declaration; sizes must
-be positive multiples of a slot. Core layout checks reject fields outside the
+slots/offsets and size. Member IDs/types must match the declaration. The
+exported size is a byte count modulo 2^256 and may wrap to zero. Core layout
+checks use a positive whole-slot stride and reject fields outside the
 struct's stride, scalar fields crossing a slot boundary, unaligned aggregates,
 and cyclic inline containment. When solc omits a struct layout (for example, a
 type used only through a storage pointer), elaboration computes it from the declared member types using
@@ -964,10 +993,14 @@ Solidity's [storage packing rules](https://docs.soliditylang.org/en/v0.8.37/inte
 It packs scalar members into slots and aligns structs, arrays, mappings and
 byte sequences to whole slots. Nested struct sizes are resolved in bounded
 rounds over all declarations, independently of declaration order. A struct
-whose members cannot be laid out is omitted. Supplied layouts still undergo
-the same checks and are used unchanged; the differential corpus checks that
-computed layouts equal them. Byte disjointness of supplied layouts remains
-trusted compiler work.
+whose members cannot be laid out is omitted. For a supplied layout, elaboration
+keeps the supplied field positions. It takes the full stride from the
+independently packed layout when the fields match and 32 times that stride
+equals the supplied byte count modulo 2^256. Otherwise it uses the supplied
+byte count divided by 32 and applies the core layout checks. The differential
+corpus compares the packed and elaborated layouts. Where the stride comes from
+packing, the comparison checks the compiler's size only modulo 2^256. Byte
+disjointness of supplied layouts remains trusted compiler work.
 
 The core program owns semantic struct declarations independently of keyed
 storage layouts, including unused structs with no runtime layout. Its environment
@@ -1114,12 +1147,15 @@ annotations, at the node whose type it computes:
   members. Memory references are rebound to their zero value, leaving aliases
   to the previous object intact. Calldata, local storage pointers and direct
   mapping deletion are rejected;
-- every scalar result is annotated with its own type, and every other
-  annotation decodes to an elementary, rational literal or tuple type, or,
-  for a conditional over storage references (of a mapping, say), matches
-  their type; a tuple written in the source that is assigned, returned or
-  declared from is checked component by component instead, so it may hold
-  storage pointers.
+- scalar results match their type annotations. Tuple expressions check
+  their constituent expressions, and parentheses around a tuple check
+  the `t_tuple$` prefix. A conditional reads the common tuple type
+  recursively and checks each leaf, including its type and location for
+  storage references such as mappings;
+- for a parenthesized expression returning a storage pointer other than a
+  byte sequence, the annotation can name either the pointer type or the
+  type it points to. For other non-scalar, non-tuple results, including
+  memory references and rational literals, the annotation must decode.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -1152,6 +1188,11 @@ against a deterministic linked address (above), but refuses a contract's code
 that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
 `new C`), or, where the artifact leaves the references out, still holds a
 link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+
+A bare library name in inline assembly passes Solidity's type checker.
+The pinned via-IR generator rejects it in code it tries to emit (error
+1834). The importer rejects the bare name in the AST of an omitted
+function (`testdata/frontend/assembly_library_reference.sol`).
 
 ### Contract selection
 
@@ -1187,7 +1228,8 @@ leaving a placeholder (`SrcUnsupportedTypeName`, `SrcUnsupportedExpr`,
 `SrcUnsupportedStmt`) with the children it could import, so the reason has a
 line for every unsupported node, each naming it. `solidityPrepareLib` then marks, until nothing changes,
 every function that fails to elaborate, also by calling an unsupported one (by
-an ordinary, `super` or explicit base call). The elaborator builds no
+an ordinary, `super` or explicit base call). Calls and function values of
+a refused declaration report that declaration's blockers. The elaborator builds no
 procedure for them and lists their ids in `core_program.unsupported_procedures`,
 so their selectors, and receive, fallback or the constructor when unsupported,
 still dispatch to them and an external call of one is invalid
@@ -1205,14 +1247,15 @@ What storage layout or dispatch depends on still rejects the whole unit
 (`import_source_unit_blockers` gives the unit's blockers alongside the unit,
 and `unit_rejections` lists the source checks it fails):
 function headers (declaring base, kind, mutability, parameter and result
-types; a library function must be an internal or private `function`),
+types, including the requirement that functions imported from a non-target
+library are not `external`),
 modifier parameters and `virtual` modifiers, state variables, constant
 declarations, bases
 and their linearization, using directives, and a core program that fails
 `wf_core_program`. A core program needs an entry procedure, so a unit whose
 lowering has no procedure at all (no supported function, getter, library
 function or constant procedure, and an unsupported constructor) is rejected
-whole too, without the constructor's reason.
+whole too and reports the constructor's blockers.
 
 ## Built-in failures
 
@@ -1312,19 +1355,13 @@ type`, but no source the pinned compiler accepts reaches that rejection:
   slice can name. The importer keeps exactly the structs whose members all
   have a core type (`importable_structs`, using the same
   `field_variable_type` as `elab_type_declarations`), so an imported unit's
-  declarations always elaborate. A struct it leaves out has a member with no
-  core type, such as a mapping with an enum or `string` key; structs with
-  the member kinds solc allows in calldata (value types, enums, UDVTs,
-  contracts, fixed-point and external function types) are kept. Even if
-  one were left out, its slice would not be admitted: a calldata reference comes
-  from a parameter, return or local variable, a modifier parameter or a call
-  result, and each of their types must pass `memory_binding_ok`, which
-  rejects a type naming a missing struct (`memory_type_ok`). A function
-  whose signature fails is rejected before its body is elaborated; a failing
-  local declaration or function value is rejected, and so is a call to a
-  rejected function. A modifier's body is still elaborated after its
-  parameter check fails, so there the slice could only add a second reason
-  beside `unsupported modifier parameter type`.
+  declarations always elaborate. If a member fails to import or has no
+  core type, the importer drops the struct and any structs that name it.
+  Bindings of those types carry the original member blocker. A local binding
+  invalidates its function, while a function or modifier header, a state
+  variable or an immutable invalidates the unit. Calldata references also
+  pass `memory_binding_ok` for their location, including references returned
+  by calls.
 
 The `calldata_slices` and `calldata_slice_elements` differential suites cover
 these forms.
@@ -1338,38 +1375,34 @@ they do not copy the complete array or impose a memory-allocation length cap.
 
 ## Tuple expressions and assignments
 
-Tuple literals and conditional tuple results use the existing product values.
-Conditional components convert to the conditional expression's annotated types;
-only the selected branch runs. Destructuring supports the same destinations as
-ordinary assignment, including storage members, indexed storage locations and
-memory elements. It first evaluates and snapshots the right-hand values, then
-evaluates left-hand operands from left to right, then writes from right to left.
-Storage navigation checks bounds during operand evaluation; memory indices are
-saved and bounds-checked at each write. Holes consume a value without
-capturing a location. Repeated destinations therefore retain the leftmost
-assigned component.
+Tuple expressions retain their component tree during elaboration. A call
+supplies the components of its core product whenever a consumer needs
+them. The compiler omits the location from mapping identifiers, so a
+mapping component of a call result or a function signature denotes a
+storage reference. A conditional converts the selected arm's leaves to the
+annotated common type after evaluating the arm. It uses the scalar join for
+each leaf, including storage, memory and calldata references. Temporary
+join references start as placeholders and are assigned before their first read.
 
-The destinations are matched against the right-hand side level by level, as
-the compiler matches them: a nested destination tuple takes the components of
-the right-hand tuple at the same position, a hole takes a value or a whole
-right-hand subtree (still evaluated, its values discarded), and a tuple of
-destinations takes the components of any other expression of a tuple type of
-its arity (a call returning several values, a conditional over flat tuples). Parentheses around
-a single component are the component itself. Each right-hand expression is
-evaluated once, left to right across all levels, before any destination, and
-each value checks its own type annotation, so a tuple written in the source
-may carry storage pointers such as mappings. Direct, function-value and library
-calls check the same result annotation against their return types. The compiler
-omits the location from mapping identifiers, so a mapping component of a result
-tuple or function signature denotes a storage reference. A conditional with
-nested tuples still cannot supply nested destinations or sit under a hole. A
-fractional constant on the right can be discarded under a hole, with the rest
-of its subtree still evaluated in order.
+Destructuring matches destinations and values level by level. A nested
+destination tuple takes the components of its corresponding value. A
+hole consumes the whole corresponding subtree, including any effects of
+evaluating it. This lets a hole discard a fractional constant without
+converting it. Declaration slots take the top-level components and
+convert them left to right. A tuple assignment evaluates and snapshots
+the entire right-hand side, captures destinations left to right, then
+writes the leaves right to left, so repeated destinations keep the
+leftmost value. Storage bounds checks happen while capturing targets.
+Saved memory indices are checked at the write.
 
-Scalar and tuple conditional joins bind the selected memory reference without
-allocating a default object. Their temporary references cannot be read as fixed
-arrays before assignment; declarations of fixed memory arrays still allocate
-their normal zero-filled objects.
+On the pinned compiler path, `TupleType::isImplicitlyConvertibleTo`
+requires equal arity at each level with destinations, and skips the
+type check at holes. `TypeChecker` rejects compound tuple assignment,
+tuples as scalar operands, empty RHS components, declarations and
+returns with the wrong component count, and miscounted call arguments.
+Malformed inputs still fail at these guards. Binary operators supply two
+targets and two operands, and a successful conversion produces exactly
+two atoms.
 
 ## Implicit conversions and copies
 

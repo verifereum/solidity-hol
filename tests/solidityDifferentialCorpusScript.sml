@@ -16,11 +16,13 @@ Ancestors
   solidityDifferentialCorpus_array_operations
   solidityDifferentialCorpus_assembly_alloc
   solidityDifferentialCorpus_assembly_arrays
+  solidityDifferentialCorpus_assembly_callcode
   solidityDifferentialCorpus_assembly_calldata
   solidityDifferentialCorpus_assembly_calls
   solidityDifferentialCorpus_assembly_code
   solidityDifferentialCorpus_assembly_constants
   solidityDifferentialCorpus_assembly_delegate
+  solidityDifferentialCorpus_assembly_fixed_point
   solidityDifferentialCorpus_assembly_library_forms
   solidityDifferentialCorpus_assembly_memory
   solidityDifferentialCorpus_assembly_pointers
@@ -28,6 +30,7 @@ Ancestors
   solidityDifferentialCorpus_assembly_return_data
   solidityDifferentialCorpus_assembly_scratch
   solidityDifferentialCorpus_assembly_structs
+  solidityDifferentialCorpus_attached_library_selectors
   solidityDifferentialCorpus_audit_elab
   solidityDifferentialCorpus_audit_forms
   solidityDifferentialCorpus_base_argument_order
@@ -65,6 +68,7 @@ Ancestors
   solidityDifferentialCorpus_creation_dispatch
   solidityDifferentialCorpus_creation_tail
   solidityDifferentialCorpus_dirty_bits
+  solidityDifferentialCorpus_discarded_tuple_components
   solidityDifferentialCorpus_dynamic_bytes
   solidityDifferentialCorpus_dynamic_storage_arrays
   solidityDifferentialCorpus_ecrecovers
@@ -107,8 +111,10 @@ Ancestors
   solidityDifferentialCorpus_keccak_literal_memory
   solidityDifferentialCorpus_length_receivers
   solidityDifferentialCorpus_library_calls
+  solidityDifferentialCorpus_library_pure_target
   solidityDifferentialCorpus_library_storage_returns
   solidityDifferentialCorpus_library_structs
+  solidityDifferentialCorpus_library_target
   solidityDifferentialCorpus_literal_bytes
   solidityDifferentialCorpus_literal_storage
   solidityDifferentialCorpus_literals
@@ -126,6 +132,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_nested_tuple_values
   solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
@@ -161,6 +168,7 @@ Ancestors
   solidityDifferentialCorpus_storage_call_results
   solidityDifferentialCorpus_storage_copy_order
   solidityDifferentialCorpus_storage_enum_arrays
+  solidityDifferentialCorpus_storage_layout_names
   solidityDifferentialCorpus_storage_mapping_audit
   solidityDifferentialCorpus_storage_memory_padding
   solidityDifferentialCorpus_storage_pointer_base
@@ -190,4 +198,5 @@ Ancestors
   solidityDifferentialCorpus_uninitialized_storage_pointers
   solidityDifferentialCorpus_using_for
   solidityDifferentialCorpus_virtual_modifiers
+  solidityDifferentialCorpus_wrapped_struct_layout
   solidityDifferentialCorpus_zero_reset

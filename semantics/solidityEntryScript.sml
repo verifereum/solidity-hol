@@ -80,6 +80,11 @@ Definition fallback_arguments_def:
     | NONE => []
 End
 
+Definition entry_context_ok_def:
+  entry_context_ok (e : core_external_function) (fr : source_frame) ⇔
+    ¬e.delegate_only ∨ fr.self_address ≠ fr.code_address
+End
+
 Definition dispatch_def:
   dispatch env (prog : core_program) (fr : source_frame) =
     let data = fr.call_data in
@@ -91,7 +96,9 @@ Definition dispatch_def:
         (case lookup_procedure env e.external_procedure of
            NONE => DispatchInvalid "unknown procedure"
          | SOME p =>
-             case decode_arguments env (MAP SND p.parameters) (DROP 4 data) 4 128 of
+             if ¬entry_context_ok e fr then DispatchRevert else
+             case decode_arguments env (MAP (external_abi_type o SND) p.parameters)
+                    (DROP 4 data) 4 128 of
                INL args => DispatchCall p args CallEntry
              | INR (PanicCompletion n) => DispatchPanic n
              | INR (InvalidCompletion reason) => DispatchInvalid reason
@@ -120,6 +127,17 @@ Definition fallback_output_def:
     | _ => (INR (InvalidCompletion "bad fallback return"), st)
 End
 
+Definition entry_return_values_def:
+  (entry_return_values self [] [] = SOME []) ∧
+  (entry_return_values self (ty :: tys) (v :: vs) =
+    case (case ty of
+            LocatedT StorageLoc element => storage_slot_value self element v
+          | _ => SOME v) of
+      SOME value => OPTION_MAP (CONS value) (entry_return_values self tys vs)
+    | NONE => NONE) ∧
+  (entry_return_values _ _ _ = NONE)
+End
+
 (* A frame's output, and the state after the compiled code writes the
  * encoding of its return values, and the encoder's spill past it, at the free
  * memory pointer; when reading a value ends the frame, what the encoder wrote
@@ -127,12 +145,15 @@ End
 Definition entry_output_types_def:
   entry_output_types env return_types kind st vs =
     if kind = FallbackEntry then fallback_output st vs
-    else case encoded_runtime_values env st return_types vs of
-      (INL (data, spill), st1) =>
-        (INL data, let q = FST (memory_load 64 st1) in
-                   memory_write (q + LENGTH data) spill (memory_write q data st1))
-    | (INR (c, ws), st1) =>
-        (INR c, completion_memory c (apply_writes (FST (memory_load 64 st1)) ws st1))
+    else case entry_return_values st.frame.self_address return_types vs of
+      NONE => (INR (InvalidCompletion "bad ABI arguments"), st)
+    | SOME values =>
+        case encoded_runtime_values env st (MAP external_abi_type return_types) values of
+          (INL (data, spill), st1) =>
+            (INL data, let q = FST (memory_load 64 st1) in
+                       memory_write (q + LENGTH data) spill (memory_write q data st1))
+        | (INR (c, ws), st1) =>
+            (INR c, completion_memory c (apply_writes (FST (memory_load 64 st1)) ws st1))
 End
 
 Definition entry_output_def:
@@ -428,8 +449,18 @@ QED
 val () = cv_auto_trans lookup_external_def;
 val () = cv_auto_trans dispatch_procedure_def;
 val () = cv_auto_trans fallback_arguments_def;
+val () = cv_auto_trans entry_context_ok_def;
 val () = cv_auto_trans dispatch_def;
 val () = cv_auto_trans fallback_output_def;
+val entry_return_values_pre_def =
+  cv_auto_trans_pre "entry_return_values_pre" entry_return_values_def;
+
+Theorem entry_return_values_pre[cv_pre,local]:
+  ∀self tys vs. entry_return_values_pre self tys vs
+Proof
+  ho_match_mp_tac entry_return_values_ind >> rpt strip_tac >>
+  simp[Once entry_return_values_pre_def] >> rw[] >> gvs[]
+QED
 val () = cv_auto_trans entry_output_def;
 val () = cv_auto_trans settle_source_world_def;
 val memory_immutables_pre_def =

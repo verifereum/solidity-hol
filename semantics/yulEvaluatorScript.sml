@@ -373,32 +373,52 @@ End
  * the width free -- and a free type variable in one clause of the builtin
  * dispatch is a definition the kernel will not accept.
  *)
-Definition yul_call_def:
+Definition finish_yul_call_def:
+  finish_yul_call (m : yul_machine) (output : bytes32)
+                  (output_size : bytes32) result =
+    case result of
+      NONE => EvalAbrupt (YulInvalid "call outside the model") m
+    | SOME outcome =>
+        let m2 = m with <| accounts := outcome.call_accounts;
+                             transient := outcome.call_transient;
+                             logs := m.logs ++ outcome.call_logs;
+                             original := outcome.call_original;
+                             to_delete := m.to_delete ++ outcome.call_to_delete;
+                             return_data := outcome.call_return |> in
+          EvalValues [b2w outcome.call_success]
+            (yul_memory_write
+               (yul_memory_touch m2 (w2n output) (w2n output_size))
+               (w2n output) (TAKE (w2n output_size) outcome.call_return))
+End
+
+Definition yul_call_with_result_def:
   yul_call (m : yul_machine) (static : bool) (delegate : bool) (gas : bytes32)
            (callee : bytes32) (value : bytes32) (input : bytes32)
            (input_size : bytes32) (output : bytes32) (output_size : bytes32) =
     let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
-      case (if delegate then
-              run_delegate_call m1.self_address m1.caller_address
-                (w2n m1.call_value) (w2w callee) args static
-                (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-                m1.transient m1.transaction_parameters
-            else
-              run_external_call m1.self_address (w2w callee) args (w2n value)
-                static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-                m1.transient m1.transaction_parameters) of
-        NONE => EvalAbrupt (YulInvalid "call outside the model") m1
-      | SOME outcome =>
-          let m2 = m1 with <| accounts := outcome.call_accounts;
-                               transient := outcome.call_transient;
-                               logs := m1.logs ++ outcome.call_logs;
-                               original := outcome.call_original;
-                               to_delete := m1.to_delete ++ outcome.call_to_delete;
-                               return_data := outcome.call_return |> in
-            EvalValues [b2w outcome.call_success]
-              (yul_memory_write
-                 (yul_memory_touch m2 (w2n output) (w2n output_size))
-                 (w2n output) (TAKE (w2n output_size) outcome.call_return))
+    finish_yul_call m1 output output_size
+      (if delegate then
+          run_delegate_call m1.self_address m1.caller_address
+            (w2n m1.call_value) (w2w callee) args static
+            (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+            m1.transient m1.transaction_parameters
+        else
+          run_external_call m1.self_address (w2w callee) args (w2n value)
+            static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+            m1.transient m1.transaction_parameters)
+End
+
+Theorem yul_call_def = REWRITE_RULE [finish_yul_call_def] yul_call_with_result_def
+
+Definition yul_call_code_def:
+  yul_call_code (m : yul_machine) (gas : bytes32) (callee : bytes32)
+                (value : bytes32) (input : bytes32) (input_size : bytes32)
+                (output : bytes32) (output_size : bytes32) =
+    let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
+    finish_yul_call m1 output output_size
+      (run_call_code m1.self_address (w2n value) (w2w callee) args
+        (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+        m1.transient m1.transaction_parameters)
 End
 
 (* Creation reads initcode from memory and installs the resulting world. *)
@@ -541,6 +561,7 @@ Definition eval_yul_builtin_def:
     | (YMStore8, [p; v]) =>
         EvalValues [] (yul_memory_write (yul_memory_touch m (w2n p) 1)
           (w2n p) [(n2w (w2n v) : byte)])
+    | (YMSize, []) => EvalValues [n2w m.memory_size] m
     | (YMCopy, [d; s; l]) =>
         (* both ranges are touched, whichever of them reaches further, and the
          * bytes are read before any is written, so overlapping regions copy as
@@ -651,6 +672,8 @@ Definition eval_yul_builtin_def:
     (* delegatecall(gas, address, args, argsSize, ret, retSize) *)
     | (YDelegateCall, [gl; ad; inp; insz; outp; outsz]) =>
         yul_call m F T gl ad 0w inp insz outp outsz
+    | (YCallCode, [gl; ad; v; inp; insz; outp; outsz]) =>
+        yul_call_code m gl ad v inp insz outp outsz
     | (YCreate, [v; p; n]) => yul_create m NONE v p n
     | (YCreate2, [v; p; n; salt]) => yul_create m (SOME salt) v p n
     | (YStop, []) => EvalAbrupt (YulReturn []) m
@@ -683,7 +706,7 @@ End
  * whole budget, not a reading of the gas left, so it is not evaluated. *)
 Definition yul_call_budget_def:
   yul_call_budget op args ⇔
-    (op = YCall ∨ op = YStaticCall ∨ op = YDelegateCall) ∧
+    (op = YCall ∨ op = YStaticCall ∨ op = YDelegateCall ∨ op = YCallCode) ∧
     case args of
       YulBuiltin b [] :: _ => b = YGas
     | _ => F
@@ -1031,6 +1054,8 @@ Proof
 QED
 
 val () = cv_auto_trans yul_call_def;
+val () = cv_auto_trans finish_yul_call_def;
+val () = cv_auto_trans yul_call_code_def;
 val () = cv_auto_trans yul_create_def;
 val () = cv_auto_trans yul_return_data_copy_def;
 val () = cv_auto_trans yul_self_destruct_def;

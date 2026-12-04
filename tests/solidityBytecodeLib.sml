@@ -276,6 +276,35 @@ fun read_bytecode_artifact path =
 fun artifact_contract artifact source contract =
   JSONUtil.get (artifact, map JSONUtil.SEL ["output", "contracts", source, contract])
 
+val library_address_key = "library_deploy_address"
+
+fun library_address_offsets deployed =
+  case Option.mapPartial (fn refs => JSONUtil.findField refs library_address_key)
+         (JSONUtil.findField deployed "immutableReferences") of
+    NONE => []
+  | SOME entries => JSONUtil.arrayMap (fn entry =>
+      if integer (field entry "length") = 32 then num_term (integer (field entry "start"))
+      else fail "library deployment address must occupy one ABI word") entries
+
+fun deployed_code_constant name artifact source contract address =
+  let
+    val code = code_constant name "deployedBytecode" artifact source contract
+    val deployed = field (field (artifact_contract artifact source contract) "evm") "deployedBytecode"
+  in
+    case library_address_offsets deployed of
+      [] => code
+    | offsets =>
+        let
+          val positions = listSyntax.mk_list (offsets, numSyntax.num)
+          val patched = define (name ^ "_deployed")
+            “FOLDL (patch_word (word_to_bytes_be (w2w ^address : bytes32))) ^code ^positions”
+          val () = cv_auto_trans patched
+        in lhs (concl patched) end
+  end
+
+fun named_immutable_references refs =
+  List.filter (fn (key, _) => key <> library_address_key) refs
+
 (* Peer code and every library linked by the suite's compiler artifact. *)
 fun fixture_code root prefix s =
   let
@@ -292,22 +321,9 @@ fun fixture_code root prefix s =
     fun linked_code (source, name, addr) =
       let
         val label = prefix ^ "_library_" ^ IntInf.toString addr
-        val code = code_constant label "deployedBytecode" artifact source name
-        val deployed = field (field (artifact_contract artifact source name) "evm") "deployedBytecode"
-        val offsets = case JSONUtil.findField (field deployed "immutableReferences")
-                                           "library_deploy_address" of
-            NONE => []
-          | SOME entries => JSONUtil.arrayMap (fn entry =>
-              if integer (field entry "length") = 32 then integer (field entry "start")
-              else fail "library deployment address must occupy one ABI word") entries
-        val address_bytes = bytes_term
-          (hex_bytes ("0x" ^ StringCvt.padLeft #"0" 64 (IntInf.fmt StringCvt.HEX addr)))
-        val positions = listSyntax.mk_list (map num_term offsets, numSyntax.num)
-        val patched = define (label ^ "_deployed")
-          “FOLDL (patch_word ^address_bytes) ^code ^positions”
-        val () = cv_auto_trans patched
+        val address = word_term 160 addr
       in
-        pairSyntax.mk_pair (word_term 160 addr, lhs (concl patched))
+        pairSyntax.mk_pair (address, deployed_code_constant label artifact source name address)
       end
     val libraries = listSyntax.mk_list (map linked_code links, “:address # byte list”)
   in
@@ -511,7 +527,7 @@ fun artifact_immutables artifact source contract =
       listSyntax.mk_list (map (fn r => num_term (integer (field r "start")))
         (Vector.foldr (op ::) [] (JSONUtil.asArray rs)), numSyntax.num))
   in
-    (map immutable imms, listSyntax.mk_list (map reference refs, “:num # num list”))
+    (map immutable imms, listSyntax.mk_list (map reference (named_immutable_references refs), “:num # num list”))
   end
 
 fun immutable_words declarations c =
@@ -607,7 +623,7 @@ fun run_suite_file {root, suite_file} =
     val artifact = read_bytecode_artifact (root ^ "/" ^ string_field s "artifact")
     val target = artifact_contract artifact source contract
     val prefix = "bytecode_" ^ suite
-    val code = code_constant (prefix ^ "_code") "deployedBytecode" artifact source contract
+    val code = deployed_code_constant (prefix ^ "_code") artifact source contract “contract_address”
     val fixture = fixture_code root prefix s
     val init = ref NONE
     fun initcode () = case !init of

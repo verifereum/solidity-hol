@@ -499,7 +499,8 @@ QED
  * body's blockers; a reference to the failed parameter, or a return of a
  * value for the failed return variable, adds none. *)
 val empty_contract =
-  “<| contract_info := ^info0; contract_name := "C"; contract_scope := 0;
+  “<| contract_info := ^info0; contract_name := "C"; contract_is_library := F;
+      contract_scope := 0;
       contract_bases := []; contract_state_variables := [];
       contract_immutables := []; contract_initializers := [];
       contract_libraries := []; contract_constants := [];
@@ -556,7 +557,7 @@ val success_call = “SrcExternalCall ^(at 30)
      ext_signature := FunctionSignature [] [^success_n; ^success_b] |>
   [] [SrcIdentifier ^(at 31) "target" 40 "t_address"] []
   "t_tuple$_t_uint256_$_t_bool_$"”;
-val success_results = “ElabTuple [UintT 256; BoolT]”;
+val success_results = “ElabProduct [UintT 256; BoolT]”;
 val success_body = “SrcBlock ^(at 22) []”;
 
 Theorem try_success_requires_all_types_and_scope:
@@ -615,6 +616,85 @@ fun reports r bs =
   list_mk_conj (map (fn b => “MEM ^b (blockers ^r)”) bs);
 val string_32_33 = [“(32, "string literal conversion")”, “(33, "string literal conversion")”];
 val bad_32_33 = [“(32, "bad")”, “(33, "bad")”];
+
+val two_values =
+  “SrcTupleExpression ^(at 31) [SOME ^(one_at 32); SOME ^(one_at 33)]
+     "t_tuple$_t_rational_1_by_1_$_t_rational_1_by_1_$"”;
+val two_destinations =
+  “SrcTupleExpression ^(at 36)
+     [SOME (SrcIdentifier ^(at 37) "y" 4 "t_uint256"); NONE]
+     "t_tuple$_t_uint256_$__$"”;
+
+Theorem index_reports_invalid_root_and_index:
+  elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
+    (SrcIndexAccess ^(at 30) (SrcIdentifier ^(at 31) "y" 4 "t_uint256")
+       ^(bad_at 32) "t_uint256") =
+    INR [(30, "index access on this type"); (32, "bad")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem tuple_scalar_and_assignment_guards:
+  elab_expr ^ctx0 40
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 34) "uint256" NONE)
+       ^two_values "t_uint256") = INR [(31, "tuple used as a value")] ∧
+  elab_args ^ctx0 40 30 0 [] [ValueOf (UintT 256)] [^two_values] =
+    INR [(31, "tuple used as a value")] ∧
+  elab_expr ^ctx0 40
+    (SrcAssignment ^(at 30) (SOME SrcAdd) ^two_destinations ^two_values "t_tuple$__$") =
+    INR [(30, "unsupported tuple assignment")] ∧
+  elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
+    (SrcAssignment ^(at 30) NONE ^two_destinations ^(one_at 32) "t_tuple$__$") =
+    INR [(30, "unsupported tuple assignment")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem tuple_count_guards:
+  elab_stmt ^ctx0 40
+    (SrcVariableDeclarationStatement ^(at 30) [SOME 4] [SOME ^supported_y]
+       (SOME ^two_values)) = INR [(30, "declaration count differs from values")] ∧
+  elab_args ^ctx0 40 30 0 [] [ValueOf (UintT 256)] [] =
+    INR [(30, "call with this argument count")] ∧
+  elab_expr ^ctx0 40 (SrcConditional ^(at 30) ^true_condition ^two_values ^two_values
+    "t_tuple$_t_uint256_$_t_uint256_$_t_uint256_$") = INR [(30, "value count mismatch")] ∧
+  elab_expr ^ctx0 40 (SrcConditional ^(at 30) ^true_condition ^two_values ^two_values
+    "t_tuple$_t_uint256_$_invalid_$") = INR [(30, "unsupported conditional type")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem tuple_conditional_operands_all_report:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(bad_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "bad"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(one_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "condition not a bool"); (32, "bad"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem conditional_mixed_arm_failures_report:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^true_condition ^(string_at 32) ^(bad_at 33)
+       "t_uint256") = INR [(32, "string literal conversion"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem binary_operand_conversion_count:
+  convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
+  ∃a b. atoms = [a; b]
+Proof
+  Cases_on ‘lv’ >> Cases_on ‘rv’ >> simp[convert_operands_def] >-
+    (rename1 ‘[INL left; INL right]’ >> Cases_on ‘left’ >> Cases_on ‘right’ >>
+     rw[convert_operands_def, AllCaseEqs()] >> gvs[]) >>
+  rename1 ‘[INL left; INR right]’ >> Cases_on ‘left’ >>
+  simp[convert_operands_def, AllCaseEqs()]
+QED
 
 Theorem modular_operands_all_report:
   ^(reports “elab_expr ^ctx0 10
@@ -1263,8 +1343,8 @@ Proof
   EVAL_TAC
 QED
 
-(* Operators on a fixed-point value, a literal for one, its ABI encoding, a
- * memory array of them and an assembly reference to one fail at their node. *)
+(* Operators on a fixed-point value, a literal for one, its ABI encoding and
+ * a memory array of them fail at their node. *)
 Theorem fixed_point_uses_refused:
   ^(reports “elab_expr ^fixed_ctx 10
                (SrcBinaryOperation ^(at 30) SrcAdd ^(fixed_id 31 "p" 1) ^(fixed_id 32 "p" 1)
@@ -1295,21 +1375,35 @@ Theorem fixed_point_uses_refused:
                (SrcNew ^(at 30)
                   (SrcDynamicArrayTypeName ^(at 31) (SrcElementaryTypeName ^(at 32) "ufixed64x10" NONE))
                   ^(one_at 33) "t_array$_t_ufixed64x10_$dyn_memory_ptr")”
-     [“(30, "unsupported new expression")”]) ∧
-  elab_assembly_reference ^fixed_ctx 10 40 (SrcAssemblyValue 1) =
-    INR [(40, "assembly reference of this type")]
+     [“(30, "unsupported new expression")”])
 Proof
   EVAL_TAC
 QED
 
-(* No operation reaches a fixed-point value: no operator has a signature,
- * and the ABI, memory and inline assembly don't hold one, so public getters
- * reaching one, as a value or a key, have no shape. *)
+val assembly_guard_ctx =
+  “^ctx0 with <| variables := [(1, LocatedT MemoryLoc (UintT 256));
+                               (2, LocatedT CalldataLoc BytesT);
+                               (3, FunctionT ExternalFn PureMut [] []);
+                               (4, LocatedT CalldataLoc (ArrayT (UintT 256) (SOME 1)))];
+                 constants := [(5, StringT, 6)] |>”;
+
+Theorem invalid_assembly_references_refused:
+  EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
+             INR [(40, "assembly reference of this type")])
+    [SrcAssemblyValue 1; SrcAssemblyValue 2; SrcAssemblyValue 3; SrcAssemblyValue 5] ∧
+  EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
+             INR [(40, "unsupported assembly reference")])
+    [SrcAssemblyValue 6; SrcAssemblySlot 2; SrcAssemblyOffset 4; SrcAssemblyLength 4]
+Proof
+  EVAL_TAC
+QED
+
+(* No operator has a fixed-point signature. The ABI and memory object rules
+ * exclude fixed-point leaves, and public getters reject them as keys or results. *)
 Theorem fixed_point_operations_refused:
   (∀op. scalar_operator_signature op ^ufixed = NONE) ∧
   ¬abi_scalar_type ^ufixed ∧
   ¬memory_type_ok env n seen ^ufixed ∧
-  ¬assembly_elementary_type ^ufixed ∧
   getter_shape [] ^ufixed = NONE ∧
   getter_shape [] (MappingT ^ufixed (UintT 256)) = NONE ∧
   getter_shape [] (MappingT (UintT 256) ^ufixed) = NONE

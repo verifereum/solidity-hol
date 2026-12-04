@@ -1,0 +1,178 @@
+{
+  "name": "nested_tuple_values",
+  "source": "testdata/differential/nested_tuple_values.sol",
+  "contract": "NestedTupleValues",
+  "artifact": "testdata/differential/expected/nested_tuple_values.json",
+  "cases": [
+    {
+      "name": "multi_slot_bytes",
+      "function": "grow",
+      "args": [],
+      "expect": {
+        "return": [
+          48,
+          49,
+          50
+        ]
+      }
+    },
+    {
+      "name": "leftmost_destination_first_arm",
+      "function": "calls",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          4,
+          9
+        ]
+      }
+    },
+    {
+      "name": "leftmost_destination_second_arm",
+      "function": "calls",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          5,
+          13
+        ]
+      }
+    },
+    {
+      "name": "snapshot_first_arm",
+      "function": "snapshots",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          10,
+          11,
+          13
+        ]
+      }
+    },
+    {
+      "name": "snapshot_second_arm",
+      "function": "snapshots",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          10,
+          13,
+          17
+        ]
+      }
+    },
+    {
+      "name": "discard_first_arm",
+      "function": "holes",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1,
+          3,
+          242
+        ]
+      }
+    },
+    {
+      "name": "discard_second_arm",
+      "function": "holes",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          2,
+          4,
+          27
+        ]
+      }
+    },
+    {
+      "name": "first_storage_reference",
+      "function": "references",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          9,
+          0,
+          65
+        ]
+      },
+      "final_storage": {
+        "0xad3228b676f7d3cd4284a5443f17f1962b36e491b30a40b2405849e597ba5fb5": 9
+      }
+    },
+    {
+      "name": "second_storage_reference",
+      "function": "references",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          0,
+          9,
+          66
+        ]
+      },
+      "final_storage": {
+        "0xa6eef7e35abe7026729641147f7915573c7e97b47efa546f5f6e3230263bcb49": 9
+      }
+    },
+    {
+      "name": "parenthesized_no_value_components",
+      "function": "parenthesized",
+      "args": [],
+      "expect": {
+        "return": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "three_level_first_arm",
+      "function": "nested",
+      "args": [
+        true
+      ],
+      "expect": {
+        "return": [
+          1,
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "name": "three_level_second_arm",
+      "function": "nested",
+      "args": [
+        false
+      ],
+      "expect": {
+        "return": [
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    }
+  ]
+}

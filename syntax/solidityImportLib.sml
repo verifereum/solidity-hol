@@ -50,6 +50,9 @@ fun expect v ty = require v (node_type v = ty) ("expected " ^ ty)
  * is put after the name of the node it was raised for. *)
 val blockers : string list ref = ref []
 
+fun distinct_blockers lines =
+  rev (List.foldl (fn (line, seen) => Lib.insert line seen) [] lines)
+
 (* Record the reason msg, raised for v, and return it as recorded. *)
 fun note v msg =
   let
@@ -356,6 +359,14 @@ fun normalize_type_id s =
       | NONE => fail ("malformed type identifier " ^ s)
     fun go i acc =
       if i >= n then String.concat (rev acc)
+      else if at i "t_struct$_" then
+        let val stop = #2 (name_id (i + 10)) in
+          go stop (String.substring (s, i, stop - i) :: acc)
+        end
+      else if at i "t_struct(" then
+        let val stop = #2 (paren_id (i + 9)) in
+          go stop (String.substring (s, i, stop - i) :: acc)
+        end
       else if at i "t_contract$_" then go (#2 (name_id (i + 12))) ("t_address" :: acc)
       else if at i "t_contract(" then go (#2 (paren_id (i + 11))) ("t_address" :: acc)
       else if at i "t_enum$_" then
@@ -490,11 +501,19 @@ fun type_name v = guarded (fn _ => []) unsupported_type_name (fn v => within v (
 
 (* Declarations *)
 
-fun variable_record v =
+(* Set only while importing a contract's bindings. *)
+val struct_binding_blockers : (JSON.value -> string list) ref = ref (K [])
+
+fun binding_type_name v =
+  case (!struct_binding_blockers) v of
+    [] => type_name v
+  | lines => unsupported_type_name v (note v (String.concatWith "\n" lines)) ()
+
+fun variable_record read_type_name v =
   record "src_variable"
     [("var_info", info v), ("var_name", mk_str (string_field v "name")),
      ("var_scope", mk_num (int_field v "scope")),
-     ("var_type_name", type_name (field v "typeName")),
+     ("var_type_name", read_type_name (field v "typeName")),
      ("var_type_id", type_id v),
      ("var_transient", mk_bool (string_field v "storageLocation" = "transient")),
      ("var_location",
@@ -505,10 +524,10 @@ fun variable_record v =
 
 (* A local, parameter or return variable, or, given state, a state variable
  * or an immutable. *)
-fun declaration state v = within v (fn v =>
+fun declaration read_type_name state v = within v (fn v =>
   let
     val () = expect v "VariableDeclaration"
-    val imported = variable_record v
+    val imported = variable_record read_type_name v
   in
     recover v (fn () =>
       (require v (not (bool_field v "constant")) "constants are not supported";
@@ -528,14 +547,18 @@ fun declaration state v = within v (fn v =>
     imported
   end)
 
-val variable = declaration false
+val variable = declaration binding_type_name false
+val raw_variable = declaration type_name false
 
 
-fun parameter_list v = within v (fn v =>
+fun read_parameters read_variable v = within v (fn v =>
   (expect v "ParameterList";
    (mk_num (int_field v "id"),
     listSyntax.mk_list
-      (JSONUtil.arrayMap variable (field v "parameters"), variable_ty))))
+      (JSONUtil.arrayMap read_variable (field v "parameters"), variable_ty))))
+
+val parameter_list = read_parameters raw_variable
+val binding_parameters = read_parameters variable
 
 (* The function declarations of the compilation, by id: the targets
  * of high-level calls. *)
@@ -767,6 +790,14 @@ fun unevaluated_receiver r =
     | _ => false
   end
 
+fun is_delegate_call_reference v =
+  case optional_field v "typeDescriptions" of
+    SOME d =>
+      (case optional_field d "typeIdentifier" of
+         SOME (JSON.STRING s) => String.isPrefix "t_function_delegatecall_" s
+       | _ => false)
+  | NONE => false
+
 (* A bound external function's receiver is evaluated even though its selector
  * is fixed by the declaration. Contract/module names and this need no work. *)
 fun selector_receiver base =
@@ -779,7 +810,10 @@ fun selector_receiver base =
  * reads, or a declared function's receiver when the compiler evaluates it. *)
 fun selector_operand v =
   let val base = field v "expression" in
-    if has_dynamic_selector base then SOME base else selector_receiver base
+    if has_dynamic_selector base then SOME base
+    else case selector_receiver base of
+           SOME r => SOME (if is_delegate_call_reference base then base else r)
+         | NONE => NONE
   end
 
 (* The selector the compiler records on the named declaration, including a
@@ -791,7 +825,8 @@ fun selector_bytes v base =
         "Identifier" => int_field base "referencedDeclaration"
       | "MemberAccess" =>
           (require v (unevaluated_receiver (field base "expression") orelse
-                      String.isPrefix "t_function_external_" (raw_type_id base))
+                      has_external_function_type base orelse
+                      is_delegate_call_reference base)
              "selectors of function values are not supported";
            case optional_field base "referencedDeclaration" of
              SOME d => JSONUtil.asIntInf d
@@ -968,16 +1003,17 @@ fun is_attached v =
   String.isSubstring "_$attached_to$_"
     (string_field (field v "typeDescriptions") "typeIdentifier")
 
+fun is_library_declaration id =
+  List.exists (fn (i, c) => i = id andalso string_field c "contractKind" = "library")
+    (!contract_declarations)
+
 fun library_name v =
   if (node_type v = "Identifier" orelse node_type v = "MemberAccess") andalso
      String.isPrefix "t_type$_t_contract$_" (raw_type_id v) then
     case optional_field v "referencedDeclaration" of
       SOME r =>
-        (case List.find (fn (id, _) => id = JSONUtil.asIntInf r)
-                         (!contract_declarations) of
-           SOME (id, c) =>
-             if string_field c "contractKind" = "library" then SOME id else NONE
-         | NONE => NONE)
+        let val id = JSONUtil.asIntInf r
+        in if is_library_declaration id then SOME id else NONE end
     | NONE => NONE
   else NONE
 
@@ -994,8 +1030,7 @@ fun library_function_declaration member =
     val d = function_declaration member (int_field member "referencedDeclaration")
     val scope = int_field d "scope"
     val () = require member
-      (List.exists (fn (id, c) => id = scope andalso
-         string_field c "contractKind" = "library") (!contract_declarations) andalso
+      (is_library_declaration scope andalso
        List.exists (fn x => x = string_field d "visibility") ["public", "external"])
       "delegate call must name a public or external library function"
   in d end
@@ -1047,6 +1082,21 @@ fun contract_type_member v base arg =
           [info v, mk_bytes v (contract_code "deployedBytecode" v id), type_id v]
     | member => fail (describe v ^ ": unsupported contract type member " ^ member)
   end
+
+(* An expression with no standalone value: a contract, library, module,
+ * magic, super or type name, a bound function, or a function of a kind
+ * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
+fun has_no_value v =
+  let val t = raw_type_id v in
+    denotes_no_value v orelse is_attached_function v orelse
+    (String.isPrefix "t_function_" t andalso
+     not (String.isPrefix "t_function_internal_" t) andalso
+     not (String.isPrefix "t_function_external_" t))
+  end
+
+fun tuple_expression v components =
+  con "SrcTupleExpression"
+    [info v, listSyntax.mk_list (components, optionSyntax.mk_option expr_ty), type_id v]
 
 fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v (fn v =>
   case library_name v of
@@ -1119,9 +1169,11 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                   (string_field v "memberName"),
                 type_id v]
            else if node_type base = "FunctionCall" andalso
-                   node_type (field base "expression") = "Identifier" andalso
-                   string_field (field base "expression") "name" = "type" andalso
-                   int_field (field base "expression") "referencedDeclaration" < 0
+                   (let val callee = unparenthesized (field base "expression") in
+                      node_type callee = "Identifier" andalso
+                      string_field callee "name" = "type" andalso
+                      int_field callee "referencedDeclaration" < 0
+                    end)
            then
              (case map unparenthesized (JSONUtil.arrayMap I (field base "arguments")) of
                 [arg] =>
@@ -1167,7 +1219,7 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
                  (* a base that is not admitted is imported for its blockers *)
                  (selector_bytes v base
                   handle ImportError msg => (ignore (expr base); raise ImportError msg)),
-                 mk_opt expr_ty (Option.map expr (selector_receiver base)), type_id v]
+                 mk_opt expr_ty (Option.map expr (selector_operand v)), type_id v]
             else
             let
               (* a.balance or a.codehash: a builtin of the address a *)
@@ -1292,15 +1344,12 @@ fun expr v = guarded (fn e => [ExprChild e]) unsupported_expr (fn v => within v 
            type_id v]
       else
       let
-        val components =
-          JSONUtil.arrayMap
-            (fn JSON.NULL => optionSyntax.mk_none expr_ty
-              | c => optionSyntax.mk_some (expr c))
-            (field v "components")
+        val components = JSONUtil.arrayMap I (field v "components")
+        val read_component = case components of [_] => expr | _ => statement_expr
       in
-        con "SrcTupleExpression"
-          [info v, listSyntax.mk_list (components, optionSyntax.mk_option expr_ty),
-           type_id v]
+        tuple_expression v
+          (map (fn JSON.NULL => optionSyntax.mk_none expr_ty
+                 | c => optionSyntax.mk_some (read_component c)) components)
       end
   | "FunctionCall" =>
       let
@@ -1812,7 +1861,7 @@ and external_function delegate bound v = within v (fn v =>
           (require v (bool_field v "stateVariable" andalso
                       string_field v "visibility" = "public")
              "external getter must name a public state variable";
-           (con "GetterSignature" [variable_record v], "view"))
+           (con "GetterSignature" [variable_record type_name v], "view"))
       | _ => fail (describe v ^ ": unsupported external declaration")
   in
     record "src_external"
@@ -1824,6 +1873,38 @@ and external_function delegate bound v = within v (fn v =>
            then "ExternalStaticCall" else "ExternalCall")}),
        ("ext_bound", mk_bool bound), ("ext_signature", call_signature)]
   end)
+
+(* A discarded expression still evaluates its value-producing parts. Names,
+ * uncalled new expressions and type(T) have no effects. *)
+and statement_expr v =
+  let val w = unparenthesized v in
+  if not (has_no_value w) then expr v
+  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
+    case node_type w of
+      "IndexAccess" => statement_expr (field w "baseExpression")
+    | "MemberAccess" =>
+        if is_attached_function w then expr w
+        else statement_expr (field w "expression")
+    | "FunctionCallOptions" =>
+        let
+          val base = field w "expression"
+          val target = statement_expr base
+          val opts = call_options (node_type (unparenthesized base) = "NewExpression") w
+        in
+          tuple_expression w (map optionSyntax.mk_some (target :: map #2 opts))
+        end
+    | "Conditional" =>
+        con "SrcConditional"
+          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
+           statement_expr (field w "falseExpression"), mk_str "t_bool"]
+    | k =>
+        if List.exists (fn n => n = k)
+             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
+           (k = "FunctionCall" andalso
+            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
+        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
+        else expr w)) w
+  end
 
 fun optional_expr v k =
   mk_opt expr_ty (Option.map expr (optional_field v k))
@@ -1861,7 +1942,7 @@ fun inline_assembly v =
     val names = yul_identifiers ast
     fun reference r =
       let
-        val decl = mk_num (int_field r "declaration")
+        val decl = int_field r "declaration"
         val src = string_field r "src"
         val name =
           case List.find (fn (s, _) => s = src) names of
@@ -1869,7 +1950,10 @@ fun inline_assembly v =
           | NONE => fail (describe v ^ ": no identifier at " ^ src)
         val kind =
           case optional_field r "suffix" of
-            NONE => "SrcAssemblyValue"
+            NONE =>
+              if is_library_declaration decl then
+                fail (describe v ^ ": bare library reference in inline assembly")
+              else "SrcAssemblyValue"
           | SOME (JSON.STRING "slot") => "SrcAssemblySlot"
           | SOME (JSON.STRING "offset") => "SrcAssemblyOffset"
           | SOME (JSON.STRING "length") => "SrcAssemblyLength"
@@ -1877,7 +1961,7 @@ fun inline_assembly v =
           | SOME (JSON.STRING "selector") => "SrcAssemblyFunctionSelector"
           | SOME _ => fail (describe v ^ ": unsupported reference " ^ name)
       in
-        (name, con kind [decl])
+        (name, con kind [mk_num decl])
       end
     (* one entry per name, however often the code uses it *)
     fun add (name, r) refs =
@@ -1905,43 +1989,6 @@ fun inline_assembly v =
               pairSyntax.mk_prod (stringSyntax.string_ty, assembly_reference_ty))]
     | _ => fail (String.concatWith "\n" failures)
   end
-
-(* An expression with no standalone value: a contract, library, module,
- * magic, super or type name, a bound function, or a function of a kind
- * other than internal or external (such as abi.encode, a.pop or U.wrap). *)
-fun has_no_value v =
-  let val t = raw_type_id v in
-    denotes_no_value v orelse is_attached_function v orelse
-    (String.isPrefix "t_function_" t andalso
-     not (String.isPrefix "t_function_internal_" t) andalso
-     not (String.isPrefix "t_function_external_" t))
-  end
-
-(* The expression of an expression statement. One with no value evaluates
- * only the values it is made of, as solc lowers it: a member its base, an
- * array type its base (solc admits only a literal number as its length), ?:
- * its condition and branches. A name, a `new` without its call and type(T)
- * are made of no value and evaluate nothing: each becomes the literal false
- * at its own node, which is not imported otherwise. *)
-fun statement_expr v =
-  if not (has_no_value (unparenthesized v)) then expr v
-  else guarded (fn e => [ExprChild e]) unsupported_expr (fn w => within w (fn w =>
-    case node_type w of
-      "IndexAccess" => statement_expr (field w "baseExpression")
-    | "MemberAccess" =>
-        if is_attached_function w then expr w
-        else statement_expr (field w "expression")
-    | "Conditional" =>
-        con "SrcConditional"
-          [info w, expr (field w "condition"), statement_expr (field w "trueExpression"),
-           statement_expr (field w "falseExpression"), mk_str "t_bool"]
-    | k =>
-        if List.exists (fn n => n = k)
-             ["Identifier", "ElementaryTypeNameExpression", "NewExpression"] orelse
-           (k = "FunctionCall" andalso
-            String.isPrefix "t_magic_meta_type_" (raw_type_id w))
-        then con "SrcLiteral" [info w, con "BoolLiteral" [], mk_str "false", mk_str "t_bool"]
-        else expr w)) (unparenthesized v)
 
 fun stmt v = guarded (fn st => [StmtChild st]) unsupported_stmt (fn v => within v (fn v =>
   case node_type v of
@@ -2154,8 +2201,8 @@ fun function modifier_target function_statics v = within v (fn v =>
   let
     val ((params_id, params, returns_id, returns), header) = with_blockers (fn () =>
       let
-        val (params_id, params) = parameter_list (field v "parameters")
-        val (returns_id, returns) = parameter_list (field v "returnParameters")
+        val (params_id, params) = binding_parameters (field v "parameters")
+        val (returns_id, returns) = binding_parameters (field v "returnParameters")
       in
         (params_id, params, returns_id, returns)
       end)
@@ -2181,7 +2228,7 @@ fun function modifier_target function_statics v = within v (fn v =>
       (List.mapPartial I (keep_all invocation (JSONUtil.arrayMap I (field v "modifiers"))),
        stmt (field v "body")))
     val () = blockers := !blockers @ header
-    val reasons = header @ lines
+    val reasons = distinct_blockers (header @ lines)
   in
     (expect v "FunctionDefinition";
     record "src_function"
@@ -2216,7 +2263,7 @@ fun function modifier_target function_statics v = within v (fn v =>
  * functions invoking it unsupported; parameter blockers reject the unit. *)
 fun modifier scope v = within v (fn v =>
   let
-    val (params_id, params) = parameter_list (field v "parameters")
+    val (params_id, params) = binding_parameters (field v "parameters")
     val () = expect v "ModifierDefinition"
     val (body, lines) = with_blockers (fn () =>
       (in_modifier := true;
@@ -2244,7 +2291,7 @@ fun event v = within v (fn v =>
       ("event_selector", mk_bytes v (string_field v "eventSelector")),
       ("event_parameters", listSyntax.mk_list
          (JSONUtil.arrayMap
-            (fn p => pairSyntax.mk_pair (variable p, mk_bool (bool_field p "indexed")))
+            (fn p => pairSyntax.mk_pair (raw_variable p, mk_bool (bool_field p "indexed")))
             (field (field v "parameters") "parameters"),
           pairSyntax.mk_prod (variable_ty, bool)))]))
 
@@ -2263,7 +2310,7 @@ fun storage_entry backend v = within v (fn v =>
 fun struct_declaration types v = within v (fn v =>
   let
     val () = expect v "StructDefinition"
-    val members = JSONUtil.arrayMap (declaration false) (field v "members")
+    val members = JSONUtil.arrayMap raw_variable (field v "members")
     val key = "t_struct(" ^ string_field v "name" ^ ")" ^
               IntInf.toString (int_field v "id") ^ "_storage"
     val layout =
@@ -2320,14 +2367,6 @@ fun static_references (v as JSON.OBJECT fields) =
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
 
-fun is_delegate_call_reference v =
-  case optional_field v "typeDescriptions" of
-    SOME d =>
-      (case optional_field d "typeIdentifier" of
-         SOME (JSON.STRING s) => String.isPrefix "t_function_delegatecall_" s
-       | _ => false)
-  | NONE => false
-
 (* The declarations the nodes of v refer to; when internal, without the
  * callee of a delegate call, which runs as the linked library's code. *)
 fun declaration_references internal (v as JSON.OBJECT fields) =
@@ -2361,7 +2400,7 @@ fun constant_declaration v = within v (fn v =>
     val () = expect v "VariableDeclaration"
     val () = require v (bool_field v "constant")
                "expected a constant"
-    val imported = variable_record v
+    val imported = variable_record type_name v
     val value = expr (field v "value")
   in
     recover v (fn () =>
@@ -2372,22 +2411,7 @@ fun constant_declaration v = within v (fn v =>
     pairSyntax.mk_pair (imported, value)
   end)
 
-(* A deployable contract, flattened along its linearization (most derived
- * first), whose contracts declared lists by id: the implemented functions of
- * its bases, most derived first, their events and structs, their state
- * variables base first, the order of the storage layout, their immutables,
- * the initializers of both in declaration order, base first, their constants
- * with their values, and the base
- * constructor arguments each base gives, most derived base first. The
- * file-level structs it refers to come first, and the layout also describes
- * those referenced by its state variables. The library functions and
- * constants it refers to, also through each other, come with it, the
- * constants after its own.
- *)
-(* Whether the source check admits each member of the imported struct tm:
- * a member can import and still have no core type, such as a mapping with
- * an enum, string or bytes key. *)
-fun members_representable tm =
+fun struct_member_blockers s tm =
   let
     val members =
       case Lib.assoc1 "struct_members" (#2 (TypeBase.dest_record tm)) of
@@ -2398,7 +2422,10 @@ fun members_representable tm =
     fun representable m =
       optionSyntax.is_some (rhs (concl (cv_transLib.cv_eval (mk_comb (field_type, m)))))
   in
-    List.all representable members
+    List.mapPartial (fn (member, tm) =>
+      if representable tm then NONE
+      else SOME (describe member ^ ": unsupported struct field type"))
+      (ListPair.zip (JSONUtil.arrayMap I (field s "members"), members))
   end
 
 (* The structs the type names within v name. *)
@@ -2416,29 +2443,63 @@ fun structs_present structs v =
   List.all (fn i => List.exists (fn (s, _) => int_field s "id" = i) structs)
     (struct_references v)
 
-(* The structs ss, each with its import, except one with a member the core
- * cannot hold (its import records a blocker, or the source check rejects
- * it) and those that refer to a struct not kept: they are left out, so a
- * function using one is rejected, not the unit. *)
+fun dropped_struct_blockers [] v = []
+  | dropped_struct_blockers dropped v =
+      let
+        fun visit (id, (seen, lines)) =
+          if mem id seen then (seen, lines)
+          else case Lib.assoc1 id dropped of
+                 NONE => (seen, lines)
+               | SOME (_, (own, references)) =>
+                   List.foldl visit (id :: seen, List.revAppend (own, lines)) references
+        val (_, lines) = List.foldl visit ([], []) (struct_references v)
+      in
+        distinct_blockers (rev lines)
+      end
+
+(* Retain the dependency edges of pruned structs so a binding can find
+ * the original member blocker through any number of pruned layouts. *)
 fun importable_structs types ss =
   let
-    val imported =
-      List.mapPartial
-        (fn s => case with_blockers (fn () => keep (struct_declaration types) s) of
-                   (SOME tm, []) => if members_representable tm then SOME (s, tm) else NONE
-                 | _ => NONE) ss
-    fun close kept =
+    fun import (s, (kept, dropped)) =
       let
-        val kept' = List.filter (fn (k, _) => structs_present kept (field k "members")) kept
+        val (tm, lines) = with_blockers (fn () => keep (struct_declaration types) s)
+        val lines = case (tm, lines) of
+          (SOME t, []) => struct_member_blockers s t
+        | _ => lines
       in
-        if length kept' = length kept then kept else close kept'
+        case (tm, lines) of
+          (SOME t, []) => ((s, t) :: kept, dropped)
+        | _ => (kept, (s, lines) :: dropped)
       end
+    fun close (kept, dropped) =
+      let
+        val (retained, removed) =
+          List.partition (fn (s, _) => structs_present kept (field s "members")) kept
+      in
+        if null removed then (kept, dropped)
+        else close (retained, map (fn (s, _) => (s, [])) removed @ dropped)
+      end
+    val (kept, dropped) = close (foldr import ([], []) ss)
   in
-    close imported
+    (kept, map (fn (s, lines) =>
+      (int_field s "id", (lines, struct_references (field s "members")))) dropped)
   end
 
+(* A deployable contract, flattened along its linearization (most derived
+ * first), whose contracts declared lists by id: the implemented functions of
+ * its bases, most derived first, their events and structs, their state
+ * variables base first, the order of the storage layout, their immutables,
+ * the initializers of both in declaration order, base first, their constants
+ * with their values, and the base
+ * constructor arguments each base gives, most derived base first. The
+ * file-level structs it refers to come first, and the layout also describes
+ * those referenced by its state variables. The library functions and
+ * constants it refers to, also through each other, come with it, the
+ * constants after its own.
+ *)
 fun contract external_structs contracts declared v = within v (fn v =>
-  let
+  (let
     val name = string_field v "name"
     val linearization =
       JSONUtil.arrayMap JSONUtil.asIntInf (field v "linearizedBaseContracts")
@@ -2455,7 +2516,15 @@ fun contract external_structs contracts declared v = within v (fn v =>
              | NONE => fail (describe v ^ ": base contract " ^
                              IntInf.toString id ^ " is not in the compilation"))
         linearization
+    val is_library = string_field v "contractKind" = "library"
     fun nodes c = JSONUtil.arrayMap I (field c "nodes")
+    val other_library_members =
+      if is_library then
+        let val ids = map (fn m => int_field m "id") (nodes v)
+        in List.filter (fn (id, _) => not (List.exists (fn i => i = id) ids))
+             (!library_members)
+        end
+      else !library_members
     fun members_of ty cs =
       List.concat
         (map (fn c => List.filter (fn m => node_type m = ty) (nodes c)) cs)
@@ -2631,7 +2700,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
           map #2 (List.filter (fn (i, m) => List.exists (fn j => j = i) ids andalso
                       (node_type m <> "FunctionDefinition" orelse
                        string_field m "visibility" <> "external"))
-                    (!library_members))
+                    other_library_members)
       in
         if length picked' = length picked then picked else reached picked'
       end
@@ -2667,7 +2736,7 @@ fun contract external_structs contracts declared v = within v (fn v =>
      * check admits it. *)
     val library_structs =
       List.filter (fn m => node_type m = "StructDefinition")
-        (map #2 (!library_members)) @
+        (map #2 other_library_members) @
       List.concat
         (map (fn (_, c) =>
                 if string_field c "contractKind" = "library" orelse
@@ -2722,7 +2791,8 @@ fun contract external_structs contracts declared v = within v (fn v =>
       List.app (fn c => within c (fn c =>
         (recover c (fn () =>
            require c (string_field c "contractKind" = "contract" orelse
-                      string_field c "contractKind" = "interface")
+                      string_field c "contractKind" = "interface" orelse
+                      (is_library andalso same_id c v))
              ("unsupported contract kind " ^ string_field c "contractKind"));
          List.app (fn m => recover m (fn () => within m (fn m =>
                     (require m (node_type m = "FunctionDefinition" orelse
@@ -2764,14 +2834,18 @@ fun contract external_structs contracts declared v = within v (fn v =>
       (JSONUtil.arrayMap I (field layout "storage"))
       (JSONUtil.arrayMap I (field transient_layout "storage"))
     val candidate_structs = used_structs @ members_of "StructDefinition" (rev bases)
-    val structs = importable_structs (field layout "types") candidate_structs
-    (* A state variable of a struct left out has no layout in the core, so
-     * it rejects the unit. *)
-    val () =
-      app (fn d => recover d (fn () =>
-             require d (structs_present structs (field d "typeName"))
-               "state variable of a struct the core cannot hold"))
-        state_variables
+    val (structs, dropped) = importable_structs (field layout "types") candidate_structs
+    val () = struct_binding_blockers := dropped_struct_blockers dropped
+    val imported_state_variables =
+      keep_all (fn d =>
+        let
+          val ty = field d "typeName"
+          val () = recover d (fn () =>
+            require d (not (null ((!struct_binding_blockers) ty)) orelse structs_present structs ty)
+              "state variable of a struct the core cannot hold")
+        in
+          declaration binding_type_name true d
+        end) state_variables
     val inherited_events = members_of "EventDefinition" bases
     val event_ids = List.concat (map references (reachable_bases @ used_members))
     val external_events =
@@ -2798,15 +2872,16 @@ fun contract external_structs contracts declared v = within v (fn v =>
     record "src_contract"
       [("contract_info", info v),
        ("contract_name", mk_str name),
+       ("contract_is_library", if is_library then T else F),
        ("contract_scope", mk_num (int_field v "scope")),
        ("contract_bases", listSyntax.mk_list
           (JSONUtil.arrayMap (mk_num o JSONUtil.asIntInf)
              (field v "linearizedBaseContracts"), numSyntax.num)),
        ("contract_state_variables",
-        listSyntax.mk_list (keep_all (declaration true) state_variables, variable_ty)),
+        listSyntax.mk_list (imported_state_variables, variable_ty)),
        ("contract_immutables",
         listSyntax.mk_list
-          (keep_all (declaration true) (List.filter immutable assigned), variable_ty)),
+          (keep_all (declaration binding_type_name true) (List.filter immutable assigned), variable_ty)),
        ("contract_initializers", listSyntax.mk_list
           (imported_initializers, pairSyntax.mk_prod (numSyntax.num, expr_ty))),
        ("contract_libraries", listSyntax.mk_list
@@ -2865,7 +2940,8 @@ fun contract external_structs contracts declared v = within v (fn v =>
                         (describe v ^ ": internalFunctionIDs key " ^ k))
                  (object ids),
            pairSyntax.mk_prod (numSyntax.num, numSyntax.num)))]
-  end)
+  end before struct_binding_blockers := K [])
+  handle e => (struct_binding_blockers := K []; raise e))
 
 (* File-level structs, of any source unit of the compilation, accompany each
  * contract that refers to them, and revert statements carry the errors
@@ -3006,23 +3082,25 @@ fun import_unit units v contracts selected = within v (fn v =>
       | "EventDefinition" => NONE
       | "UsingForDirective" => NONE
       | "ContractDefinition" =>
-          if string_field m "contractKind" = "interface" orelse
-             string_field m "contractKind" = "library" then NONE
-          else
-            (recover m (fn () =>
-               require m (string_field m "contractKind" = "contract")
-                 ("unsupported contract kind " ^ string_field m "contractKind"));
-             if (case selected of
-                   SOME name => string_field m "name" <> name
-                 | NONE => bool_field m "abstract" orelse
-                           List.exists (fn i => i = int_field m "id")
-                             (inherited @ created))
-             then NONE
-             else
-               (recover m (fn () =>
-                  require m (not (bool_field m "abstract"))
-                    "abstract contract has no bytecode");
-                keep (contract structs contracts declared) m))
+          let val kind = string_field m "contractKind" in
+            if kind = "interface" orelse (kind = "library" andalso not (isSome selected))
+            then NONE
+            else
+              (recover m (fn () =>
+                 require m (kind = "contract" orelse kind = "library")
+                   ("unsupported contract kind " ^ kind));
+               if (case selected of
+                     SOME name => string_field m "name" <> name
+                   | NONE => bool_field m "abstract" orelse
+                             List.exists (fn i => i = int_field m "id")
+                               (inherited @ created))
+               then NONE
+               else
+                 (recover m (fn () =>
+                    require m (not (bool_field m "abstract"))
+                      "abstract contract has no bytecode");
+                  keep (contract structs contracts declared) m))
+          end
       | other => (ignore (note m ("unsupported source unit member " ^ other)); NONE)
     val contracts = List.mapPartial (fn m => within m member) members
   in

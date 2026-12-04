@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/frontend/binding_layout_limits.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface FixedPointPeer {\n    function take(ufixed64x10 x) external;\n    function give() external returns (ufixed64x10);\n}\n\nabstract contract FixedPointSource {\n    ufixed64x10 public reading;\n    mapping(ufixed64x10 => uint256) public weights;\n}\n\ncontract BindingLayoutLimits {\n    struct Pair {\n        ufixed64x10 price;\n        uint64 count;\n    }\n\n    function fixedArray() external pure returns (uint256) {\n        ufixed64x10[] memory a = new ufixed64x10[](3);\n        return a.length;\n    }\n\n    function fixedStruct() external pure returns (uint64) {\n        Pair memory p;\n        return p.count;\n    }\n\n    function fixedAbi(ufixed64x10[] calldata) external pure {}\n\n    function length(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n\n    function directFixedCall() external pure returns (uint256) {\n        return length(new ufixed64x10[](2));\n    }\n\n    function indirectFixedCall() external pure returns (uint256) {\n        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;\n        return f(new ufixed64x10[](2));\n    }\n\n    function fixedResult() internal pure returns (ufixed64x10[] memory) {\n        return new ufixed64x10[](2);\n    }\n\n    function directFixedReturn() external pure returns (uint256) {\n        return fixedResult().length;\n    }\n\n    function indirectFixedReturn() external pure returns (uint256) {\n        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;\n        return f().length;\n    }\n\n    function calldataFunctions() internal pure returns (function() internal[] calldata a) {\n        assembly { a.offset := 0 a.length := 0 }\n    }\n\n    modifier needsCalldata(function() internal[] calldata a) {\n        require(a.length == 0);\n        _;\n    }\n\n    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}\n\n    // solc analyses these but omits them from code: it cannot ABI-encode\n    // fixed-point values in code it emits.\n    function fixedExternalCall(FixedPointPeer peer) internal {\n        peer.take(ufixed64x10(1));\n    }\n\n    function fixedExternalResult(FixedPointPeer peer) internal returns (ufixed64x10) {\n        return peer.give();\n    }\n\n    function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {\n        try peer.give() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterResult(FixedPointSource source) internal view returns (ufixed64x10) {\n        return source.reading();\n    }\n\n    function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {\n        try source.reading() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterKey(FixedPointSource source) internal view returns (uint256) {\n        return source.weights(ufixed64x10(1));\n    }\n\n    function supported() external pure returns (uint256) { return 42; }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface FixedPointPeer {\n    function take(ufixed64x10 x) external;\n    function give() external returns (ufixed64x10);\n}\n\nabstract contract FixedPointSource {\n    ufixed64x10 public reading;\n    mapping(ufixed64x10 => uint256) public weights;\n}\n\ncontract BindingLayoutLimits {\n    struct Pair {\n        ufixed64x10 price;\n        uint64 count;\n    }\n\n    function fixedArray() external pure returns (uint256) {\n        ufixed64x10[] memory a = new ufixed64x10[](3);\n        return a.length;\n    }\n\n    function fixedStruct() external pure returns (uint64) {\n        Pair memory p;\n        return p.count;\n    }\n\n    function fixedAbi(ufixed64x10[] calldata) external pure {}\n\n    function length(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n\n    function directFixedCall() external pure returns (uint256) {\n        return length(new ufixed64x10[](2));\n    }\n\n    function indirectFixedCall() external pure returns (uint256) {\n        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;\n        return f(new ufixed64x10[](2));\n    }\n\n    function fixedResult() internal pure returns (ufixed64x10[] memory) {\n        return new ufixed64x10[](2);\n    }\n\n    function directFixedReturn() external pure returns (uint256) {\n        return fixedResult().length;\n    }\n\n    function indirectFixedReturn() external pure returns (uint256) {\n        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;\n        return f().length;\n    }\n\n    function calldataFunctions() internal pure returns (function() internal[] calldata a) {\n        assembly { a.offset := 0 a.length := 0 }\n    }\n\n    modifier needsCalldata(function() internal[] calldata a) {\n        require(a.length == 0);\n        _;\n    }\n\n    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}\n\n    // solc analyses these but omits them from code: it cannot ABI-encode\n    // fixed-point values in code it emits.\n    function fixedExternalCall(FixedPointPeer peer) internal {\n        peer.take(ufixed64x10(1));\n    }\n\n    function fixedExternalResult(FixedPointPeer peer) internal returns (ufixed64x10) {\n        return peer.give();\n    }\n\n    function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {\n        try peer.give() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterResult(FixedPointSource source) internal view returns (ufixed64x10) {\n        return source.reading();\n    }\n\n    function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {\n        try source.reading() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterKey(FixedPointSource source) internal view returns (uint256) {\n        return source.weights(ufixed64x10(1));\n    }\n\n    function supported() external pure returns (uint256) { return 42; }\n\n    function fixedStructDelete() external pure {\n        Pair memory p;\n        delete p;\n    }\n}\n"
       }
     }
   },
@@ -115,6 +115,13 @@
             },
             {
               "inputs": [],
+              "name": "fixedStructDelete",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
               "name": "indirectFixedCall",
               "outputs": [
                 {
@@ -162,11 +169,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601c57600e6020565b6106d161002b82396106d190f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610380565b61001d5f356100ac565b806306d4ca1a146100a757806307dd2966146100a2578063160dfbd21461009d578063391e245714610098578063872319de14610093578063ad3027dc1461008e578063c9ae24d614610089578063d0d73c96146100845763e0be4a560361000e5761034b565b610316565b6102e1565b6102ac565b61024a565b610215565b6101e0565b6101b3565b6100f4565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ca57565b6100bc565b90565b6100db906100cf565b9052565b91906100f2905f602085019401906100d2565b565b34610124576101043660046100c0565b61012061010f610466565b6101176100b2565b918291826100df565b0390f35b6100b8565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101735781359167ffffffffffffffff831161016e57602001926020830284011161016957565b610135565b610131565b61012d565b906020828203126101a9575f82013567ffffffffffffffff81116101a4576101a09201610139565b9091565b610129565b6100bc565b5f0190565b346101db576101c3366004610178565b50506101cd6100b2565b806101d7816101ae565b0390f35b6100b8565b34610210576101f03660046100c0565b61020c6101fb610490565b6102036100b2565b918291826100df565b0390f35b6100b8565b34610245576102253660046100c0565b6102416102306104cb565b6102386100b2565b918291826100df565b0390f35b6100b8565b346102785761025a3660046100c0565b61026261054d565b61026a6100b2565b80610274816101ae565b0390f35b6100b8565b67ffffffffffffffff1690565b6102939061027d565b9052565b91906102aa905f6020850194019061028a565b565b346102dc576102bc3660046100c0565b6102d86102c76105ae565b6102cf6100b2565b91829182610297565b0390f35b6100b8565b34610311576102f13660046100c0565b61030d6102fc6105ec565b6103046100b2565b918291826100df565b0390f35b6100b8565b34610346576103263660046100c0565b610342610331610602565b6103396100b2565b918291826100df565b0390f35b6100b8565b3461037b5761035b3660046100c0565b61037761036661062b565b61036e6100b2565b918291826100df565b0390f35b6100b8565b5f80fd5b5f90565b90565b90565b6103a261039d6103a792610388565b61038b565b6100cf565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906103d2906103aa565b810190811067ffffffffffffffff8211176103ec57604052565b6103b4565b906104046103fd6100b2565b92836103c8565b565b67ffffffffffffffff811161041e5760208091020190565b6103b4565b9061043561043083610406565b6103f1565b918252565b369037565b9061046461044c83610423565b9260208061045a8693610406565b920191039061043a565b565b61046e610384565b5061048961048461047f600261038e565b61043f565b610649565b90565b5190565b610498610384565b506104a96104a4610663565b61048c565b90565b90565b6104c36104be6104c8926104ac565b61038b565b6100cf565b90565b6104d3610384565b506104ee6104e96104e460036104af565b61043f565b61048c565b90565b5090565b90565b61050c610507610511926104f5565b61038b565b6100cf565b90565b1561051b57565b5f80fd5b61054b61053361052d610687565b906104f1565b61054561053f5f6104f8565b916100cf565b14610514565b565b61055561051f565b565b5f90565b61056560406103f1565b90565b5f90565b5f90565b61057861055b565b9060208083610585610568565b81520161059061056c565b81525050565b61059e610570565b90565b6105ab905161027d565b90565b6105b6610557565b506105ca60206105c4610596565b016105a1565b90565b90565b6105e46105df6105e9926105cd565b61038b565b6100cf565b90565b6105f4610384565b506105ff602a6105d0565b90565b61060a610384565b50610628600161062261061d600261038e565b61043f565b906106be565b90565b610633610384565b5061064661064160026106ac565b61048c565b90565b61065b90610655610384565b5061048c565b90565b606090565b61066b61065e565b5061067e610679600261038e565b61043f565b90565b36905f90565b61068f610681565b9050505f905f90565b634e487b7160e01b5f52605160045260245ffd5b600203610698576106bb610663565b90565b600103610698576106ce90610649565b9056"
+              "object": "608060405234601c57600e6020565b61072861002b823961072890f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b6103c3565b61001d5f356100bc565b806306d4ca1a146100b757806307dd2966146100b2578063160dfbd2146100ad578063391e2457146100a8578063872319de146100a357806395acda8b1461009e578063ad3027dc14610099578063c9ae24d614610094578063d0d73c961461008f5763e0be4a560361000e5761038e565b610359565b610324565b6102ef565b61028d565b61025a565b610225565b6101f0565b6101c3565b610104565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100da57565b6100cc565b90565b6100eb906100df565b9052565b9190610102905f602085019401906100e2565b565b34610134576101143660046100d0565b61013061011f6104a9565b6101276100c2565b918291826100ef565b0390f35b6100c8565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101835781359167ffffffffffffffff831161017e57602001926020830284011161017957565b610145565b610141565b61013d565b906020828203126101b9575f82013567ffffffffffffffff81116101b4576101b09201610149565b9091565b610139565b6100cc565b5f0190565b346101eb576101d3366004610188565b50506101dd6100c2565b806101e7816101be565b0390f35b6100c8565b34610220576102003660046100d0565b61021c61020b6104d3565b6102136100c2565b918291826100ef565b0390f35b6100c8565b34610255576102353660046100d0565b61025161024061050e565b6102486100c2565b918291826100ef565b0390f35b6100c8565b346102885761026a3660046100d0565b610272610590565b61027a6100c2565b80610284816101be565b0390f35b6100c8565b346102bb5761029d3660046100d0565b6102a56105e0565b6102ad6100c2565b806102b7816101be565b0390f35b6100c8565b67ffffffffffffffff1690565b6102d6906102c0565b9052565b91906102ed905f602085019401906102cd565b565b3461031f576102ff3660046100d0565b61031b61030a610605565b6103126100c2565b918291826102da565b0390f35b6100c8565b34610354576103343660046100d0565b61035061033f610643565b6103476100c2565b918291826100ef565b0390f35b6100c8565b34610389576103693660046100d0565b610385610374610659565b61037c6100c2565b918291826100ef565b0390f35b6100c8565b346103be5761039e3660046100d0565b6103ba6103a9610682565b6103b16100c2565b918291826100ef565b0390f35b6100c8565b5f80fd5b5f90565b90565b90565b6103e56103e06103ea926103cb565b6103ce565b6100df565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b90610415906103ed565b810190811067ffffffffffffffff82111761042f57604052565b6103f7565b906104476104406100c2565b928361040b565b565b67ffffffffffffffff81116104615760208091020190565b6103f7565b9061047861047383610449565b610434565b918252565b369037565b906104a761048f83610466565b9260208061049d8693610449565b920191039061047d565b565b6104b16103c7565b506104cc6104c76104c260026103d1565b610482565b6106a0565b90565b5190565b6104db6103c7565b506104ec6104e76106ba565b6104cf565b90565b90565b61050661050161050b926104ef565b6103ce565b6100df565b90565b6105166103c7565b5061053161052c61052760036104f2565b610482565b6104cf565b90565b5090565b90565b61054f61054a61055492610538565b6103ce565b6100df565b90565b1561055e57565b5f80fd5b61058e6105766105706106de565b90610534565b6105886105825f61053b565b916100df565b14610557565b565b610598610562565b565b6105a46040610434565b90565b5f90565b5f90565b6105b761059a565b90602080836105c46105a7565b8152016105cf6105ab565b81525050565b6105dd6105af565b90565b6105e86105d5565b506105f16105d5565b50565b5f90565b61060290516102c0565b90565b61060d6105f4565b50610621602061061b6105d5565b016105f8565b90565b90565b61063b61063661064092610624565b6103ce565b6100df565b90565b61064b6103c7565b50610656602a610627565b90565b6106616103c7565b5061067f600161067961067460026103d1565b610482565b90610715565b90565b61068a6103c7565b5061069d6106986002610703565b6104cf565b90565b6106b2906106ac6103c7565b506104cf565b90565b606090565b6106c26106b5565b506106d56106d060026103d1565b610482565b90565b36905f90565b6106e66106d8565b9050505f905f90565b634e487b7160e01b5f52605160045260245ffd5b6002036106ef576107126106ba565b90565b6001036106ef57610725906106a0565b9056"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040526004361015610013575b610380565b61001d5f356100ac565b806306d4ca1a146100a757806307dd2966146100a2578063160dfbd21461009d578063391e245714610098578063872319de14610093578063ad3027dc1461008e578063c9ae24d614610089578063d0d73c96146100845763e0be4a560361000e5761034b565b610316565b6102e1565b6102ac565b61024a565b610215565b6101e0565b6101b3565b6100f4565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ca57565b6100bc565b90565b6100db906100cf565b9052565b91906100f2905f602085019401906100d2565b565b34610124576101043660046100c0565b61012061010f610466565b6101176100b2565b918291826100df565b0390f35b6100b8565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101735781359167ffffffffffffffff831161016e57602001926020830284011161016957565b610135565b610131565b61012d565b906020828203126101a9575f82013567ffffffffffffffff81116101a4576101a09201610139565b9091565b610129565b6100bc565b5f0190565b346101db576101c3366004610178565b50506101cd6100b2565b806101d7816101ae565b0390f35b6100b8565b34610210576101f03660046100c0565b61020c6101fb610490565b6102036100b2565b918291826100df565b0390f35b6100b8565b34610245576102253660046100c0565b6102416102306104cb565b6102386100b2565b918291826100df565b0390f35b6100b8565b346102785761025a3660046100c0565b61026261054d565b61026a6100b2565b80610274816101ae565b0390f35b6100b8565b67ffffffffffffffff1690565b6102939061027d565b9052565b91906102aa905f6020850194019061028a565b565b346102dc576102bc3660046100c0565b6102d86102c76105ae565b6102cf6100b2565b91829182610297565b0390f35b6100b8565b34610311576102f13660046100c0565b61030d6102fc6105ec565b6103046100b2565b918291826100df565b0390f35b6100b8565b34610346576103263660046100c0565b610342610331610602565b6103396100b2565b918291826100df565b0390f35b6100b8565b3461037b5761035b3660046100c0565b61037761036661062b565b61036e6100b2565b918291826100df565b0390f35b6100b8565b5f80fd5b5f90565b90565b90565b6103a261039d6103a792610388565b61038b565b6100cf565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906103d2906103aa565b810190811067ffffffffffffffff8211176103ec57604052565b6103b4565b906104046103fd6100b2565b92836103c8565b565b67ffffffffffffffff811161041e5760208091020190565b6103b4565b9061043561043083610406565b6103f1565b918252565b369037565b9061046461044c83610423565b9260208061045a8693610406565b920191039061043a565b565b61046e610384565b5061048961048461047f600261038e565b61043f565b610649565b90565b5190565b610498610384565b506104a96104a4610663565b61048c565b90565b90565b6104c36104be6104c8926104ac565b61038b565b6100cf565b90565b6104d3610384565b506104ee6104e96104e460036104af565b61043f565b61048c565b90565b5090565b90565b61050c610507610511926104f5565b61038b565b6100cf565b90565b1561051b57565b5f80fd5b61054b61053361052d610687565b906104f1565b61054561053f5f6104f8565b916100cf565b14610514565b565b61055561051f565b565b5f90565b61056560406103f1565b90565b5f90565b5f90565b61057861055b565b9060208083610585610568565b81520161059061056c565b81525050565b61059e610570565b90565b6105ab905161027d565b90565b6105b6610557565b506105ca60206105c4610596565b016105a1565b90565b90565b6105e46105df6105e9926105cd565b61038b565b6100cf565b90565b6105f4610384565b506105ff602a6105d0565b90565b61060a610384565b50610628600161062261061d600261038e565b61043f565b906106be565b90565b610633610384565b5061064661064160026106ac565b61048c565b90565b61065b90610655610384565b5061048c565b90565b606090565b61066b61065e565b5061067e610679600261038e565b61043f565b90565b36905f90565b61068f610681565b9050505f905f90565b634e487b7160e01b5f52605160045260245ffd5b600203610698576106bb610663565b90565b600103610698576106ce90610649565b9056"
+              "object": "60806040526004361015610013575b6103c3565b61001d5f356100bc565b806306d4ca1a146100b757806307dd2966146100b2578063160dfbd2146100ad578063391e2457146100a8578063872319de146100a357806395acda8b1461009e578063ad3027dc14610099578063c9ae24d614610094578063d0d73c961461008f5763e0be4a560361000e5761038e565b610359565b610324565b6102ef565b61028d565b61025a565b610225565b6101f0565b6101c3565b610104565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100da57565b6100cc565b90565b6100eb906100df565b9052565b9190610102905f602085019401906100e2565b565b34610134576101143660046100d0565b61013061011f6104a9565b6101276100c2565b918291826100ef565b0390f35b6100c8565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156101835781359167ffffffffffffffff831161017e57602001926020830284011161017957565b610145565b610141565b61013d565b906020828203126101b9575f82013567ffffffffffffffff81116101b4576101b09201610149565b9091565b610139565b6100cc565b5f0190565b346101eb576101d3366004610188565b50506101dd6100c2565b806101e7816101be565b0390f35b6100c8565b34610220576102003660046100d0565b61021c61020b6104d3565b6102136100c2565b918291826100ef565b0390f35b6100c8565b34610255576102353660046100d0565b61025161024061050e565b6102486100c2565b918291826100ef565b0390f35b6100c8565b346102885761026a3660046100d0565b610272610590565b61027a6100c2565b80610284816101be565b0390f35b6100c8565b346102bb5761029d3660046100d0565b6102a56105e0565b6102ad6100c2565b806102b7816101be565b0390f35b6100c8565b67ffffffffffffffff1690565b6102d6906102c0565b9052565b91906102ed905f602085019401906102cd565b565b3461031f576102ff3660046100d0565b61031b61030a610605565b6103126100c2565b918291826102da565b0390f35b6100c8565b34610354576103343660046100d0565b61035061033f610643565b6103476100c2565b918291826100ef565b0390f35b6100c8565b34610389576103693660046100d0565b610385610374610659565b61037c6100c2565b918291826100ef565b0390f35b6100c8565b346103be5761039e3660046100d0565b6103ba6103a9610682565b6103b16100c2565b918291826100ef565b0390f35b6100c8565b5f80fd5b5f90565b90565b90565b6103e56103e06103ea926103cb565b6103ce565b6100df565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b90610415906103ed565b810190811067ffffffffffffffff82111761042f57604052565b6103f7565b906104476104406100c2565b928361040b565b565b67ffffffffffffffff81116104615760208091020190565b6103f7565b9061047861047383610449565b610434565b918252565b369037565b906104a761048f83610466565b9260208061049d8693610449565b920191039061047d565b565b6104b16103c7565b506104cc6104c76104c260026103d1565b610482565b6106a0565b90565b5190565b6104db6103c7565b506104ec6104e76106ba565b6104cf565b90565b90565b61050661050161050b926104ef565b6103ce565b6100df565b90565b6105166103c7565b5061053161052c61052760036104f2565b610482565b6104cf565b90565b5090565b90565b61054f61054a61055492610538565b6103ce565b6100df565b90565b1561055e57565b5f80fd5b61058e6105766105706106de565b90610534565b6105886105825f61053b565b916100df565b14610557565b565b610598610562565b565b6105a46040610434565b90565b5f90565b5f90565b6105b761059a565b90602080836105c46105a7565b8152016105cf6105ab565b81525050565b6105dd6105af565b90565b6105e86105d5565b506105f16105d5565b50565b5f90565b61060290516102c0565b90565b61060d6105f4565b50610621602061061b6105d5565b016105f8565b90565b90565b61063b61063661064092610624565b6103ce565b6100df565b90565b61064b6103c7565b50610656602a610627565b90565b6106616103c7565b5061067f600161067961067460026103d1565b610482565b90610715565b90565b61068a6103c7565b5061069d6106986002610703565b6104cf565b90565b6106b2906106ac6103c7565b506104cf565b90565b606090565b6106c26106b5565b506106d56106d060026103d1565b610482565b90565b36905f90565b6106e66106d8565b9050505f905f90565b634e487b7160e01b5f52605160045260245ffd5b6002036106ef576107126106ba565b90565b6001036106ef57610725906106a0565b9056"
             },
             "methodIdentifiers": {
               "directFixedCall()": "06d4ca1a",
@@ -174,6 +181,7 @@
               "fixedAbi(ufixed64x10[])": "07dd2966",
               "fixedArray()": "391e2457",
               "fixedStruct()": "ad3027dc",
+              "fixedStructDelete()": "95acda8b",
               "indirectFixedCall()": "d0d73c96",
               "indirectFixedReturn()": "e0be4a56",
               "supported()": "c9ae24d6",
@@ -340,7 +348,7 @@
           "absolutePath": "testdata/frontend/binding_layout_limits.sol",
           "exportedSymbols": {
             "BindingLayoutLimits": [
-              307
+              318
             ],
             "FixedPointPeer": [
               12
@@ -349,7 +357,7 @@
               19
             ]
           },
-          "id": 308,
+          "id": 319,
           "license": "MIT",
           "nodeType": "SourceUnit",
           "nodes": [
@@ -490,7 +498,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 308,
+              "scope": 319,
               "src": "57:123:0",
               "usedErrors": [],
               "usedEvents": []
@@ -590,7 +598,7 @@
                   "visibility": "public"
                 }
               ],
-              "scope": 308,
+              "scope": 319,
               "src": "182:122:0",
               "usedErrors": [],
               "usedEvents": []
@@ -602,13 +610,13 @@
               "contractDependencies": [],
               "contractKind": "contract",
               "fullyImplemented": true,
-              "id": 307,
+              "id": 318,
               "internalFunctionIDs": {
                 "128": 2,
                 "76": 1
               },
               "linearizedBaseContracts": [
-                307
+                318
               ],
               "name": "BindingLayoutLimits",
               "nameLocation": "315:19:0",
@@ -676,7 +684,7 @@
                   "name": "Pair",
                   "nameLocation": "348:4:0",
                   "nodeType": "StructDefinition",
-                  "scope": 307,
+                  "scope": 318,
                   "src": "341:68:0",
                   "visibility": "public"
                 },
@@ -888,7 +896,7 @@
                     ],
                     "src": "459:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "415:141:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1031,7 +1039,7 @@
                     ],
                     "src": "607:8:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "562:108:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1101,7 +1109,7 @@
                     "parameters": [],
                     "src": "732:0:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "676:58:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1232,7 +1240,7 @@
                     ],
                     "src": "806:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "740:112:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1410,7 +1418,7 @@
                     ],
                     "src": "907:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "858:111:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1715,7 +1723,7 @@
                     ],
                     "src": "1026:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "975:191:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1864,7 +1872,7 @@
                     ],
                     "src": "1217:22:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "1172:112:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1978,7 +1986,7 @@
                     ],
                     "src": "1341:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "1290:105:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2191,7 +2199,7 @@
                     ],
                     "src": "1454:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "1401:178:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2347,7 +2355,7 @@
                     ],
                     "src": "1636:34:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "1585:142:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2614,7 +2622,7 @@
                     "parameters": [],
                     "src": "1927:0:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "1846:83:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2804,7 +2812,7 @@
                     "parameters": [],
                     "src": "2110:0:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2053:99:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -2956,7 +2964,7 @@
                     ],
                     "src": "2225:13:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2158:116:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -3211,7 +3219,7 @@
                     ],
                     "src": "2345:15:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2280:156:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -3363,7 +3371,7 @@
                     ],
                     "src": "2516:13:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2442:128:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -3618,7 +3626,7 @@
                     ],
                     "src": "2650:15:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2576:170:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -3837,7 +3845,7 @@
                     ],
                     "src": "2823:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2752:135:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -3921,20 +3929,133 @@
                     ],
                     "src": "2936:9:0"
                   },
-                  "scope": 307,
+                  "scope": 318,
                   "src": "2893:67:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 316,
+                    "nodeType": "Block",
+                    "src": "3009:48:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          311
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 311,
+                            "mutability": "mutable",
+                            "name": "p",
+                            "nameLocation": "3031:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 316,
+                            "src": "3019:13:0",
+                            "stateVariable": false,
+                            "storageLocation": "memory",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Pair_$24_memory_ptr",
+                              "typeString": "struct BindingLayoutLimits.Pair"
+                            },
+                            "typeName": {
+                              "id": 310,
+                              "nodeType": "UserDefinedTypeName",
+                              "pathNode": {
+                                "id": 309,
+                                "name": "Pair",
+                                "nameLocations": [
+                                  "3019:4:0"
+                                ],
+                                "nodeType": "IdentifierPath",
+                                "referencedDeclaration": 24,
+                                "src": "3019:4:0"
+                              },
+                              "referencedDeclaration": 24,
+                              "src": "3019:4:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Pair_$24_storage_ptr",
+                                "typeString": "struct BindingLayoutLimits.Pair"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 312,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "3019:13:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 314,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "UnaryOperation",
+                          "operator": "delete",
+                          "prefix": true,
+                          "src": "3042:8:0",
+                          "subExpression": {
+                            "id": 313,
+                            "name": "p",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 311,
+                            "src": "3049:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Pair_$24_memory_ptr",
+                              "typeString": "struct BindingLayoutLimits.Pair memory"
+                            }
+                          },
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 315,
+                        "nodeType": "ExpressionStatement",
+                        "src": "3042:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "95acda8b",
+                  "id": 317,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "fixedStructDelete",
+                  "nameLocation": "2975:17:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 307,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "2992:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 308,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "3009:0:0"
+                  },
+                  "scope": 318,
+                  "src": "2966:91:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
-              "scope": 308,
-              "src": "306:2656:0",
+              "scope": 319,
+              "src": "306:2753:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:2931:0"
+          "src": "32:3028:0"
         },
         "id": 0
       }

@@ -1,0 +1,41 @@
+{
+  "name": "discarded_tuple_components",
+  "source": "testdata/differential/discarded_tuple_components.sol",
+  "contract": "DiscardedTupleComponents",
+  "artifact": "testdata/differential/expected/discarded_tuple_components.json",
+  "cases": [
+    {
+      "name": "uncalled_names",
+      "function": "names",
+      "args": [],
+      "expect": {"return": [255]}
+    },
+    {
+      "name": "nested_receiver_order",
+      "function": "nested",
+      "args": [],
+      "expect": {"return": [123]},
+      "final_storage": {"1": 123}
+    },
+    {
+      "name": "option_effect_order",
+      "function": "options",
+      "args": [],
+      "expect": {"return": [12345678]},
+      "final_storage": {"1": 12345678}
+    },
+    {
+      "name": "option_panic",
+      "function": "optionPanic",
+      "args": [0],
+      "expect": {"panic": 18}
+    },
+    {
+      "name": "tuple_holes",
+      "function": "holes",
+      "args": [],
+      "expect": {"return": [12, 1223]},
+      "final_storage": {"1": 1223}
+    }
+  ]
+}

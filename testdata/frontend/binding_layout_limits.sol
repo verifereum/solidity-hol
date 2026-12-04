@@ -93,4 +93,9 @@ contract BindingLayoutLimits {
     }
 
     function supported() external pure returns (uint256) { return 42; }
+
+    function fixedStructDelete() external pure {
+        Pair memory p;
+        delete p;
+    }
 }

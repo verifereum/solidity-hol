@@ -1329,6 +1329,7 @@ Definition assembly_elementary_type_def[simp]:
   (assembly_elementary_type (IntT _) ⇔ T) ∧
   (assembly_elementary_type (AddressT _) ⇔ T) ∧
   (assembly_elementary_type (FixedBytesT _) ⇔ T) ∧
+  (assembly_elementary_type (FixedPointT _ _ _) ⇔ T) ∧
   (assembly_elementary_type _ ⇔ F)
 End
 
@@ -1365,7 +1366,7 @@ End
  * frame's call. *)
 Definition assembly_state_writes_def:
   assembly_state_writes =
-    [YSStore; YTStore; YLog0; YLog1; YLog2; YLog3; YLog4; YCall; YDelegateCall;
+    [YSStore; YTStore; YLog0; YLog1; YLog2; YLog3; YLog4; YCall; YDelegateCall; YCallCode;
      YCreate; YCreate2; YSelfDestruct]
 End
 
@@ -1418,6 +1419,7 @@ Definition builtin_arity_def:
   (builtin_arity YCreate2 = (4, 1)) ∧
   (builtin_arity YCall = (7, 1)) ∧
   (builtin_arity YDelegateCall = (6, 1)) ∧
+  (builtin_arity YCallCode = (7, 1)) ∧
   (builtin_arity YStaticCall = (6, 1)) ∧
   (builtin_arity YReturn = (2, 0)) ∧
   (builtin_arity YRevert = (2, 0)) ∧
@@ -1437,6 +1439,7 @@ Definition builtin_arity_def:
   (builtin_arity YMLoad = (1, 1)) ∧
   (builtin_arity YMStore = (2, 0)) ∧
   (builtin_arity YMStore8 = (2, 0)) ∧
+  (builtin_arity YMSize = (0, 1)) ∧
   (builtin_arity YSLoad = (1, 1)) ∧
   (builtin_arity YSStore = (2, 0)) ∧
   (builtin_arity YGas = (0, 1)) ∧
@@ -1520,7 +1523,7 @@ End
  * assembly_gas_ok, which admits return data reads before the block's own
  * calls. *)
 Definition is_call_builtin_def:
-  is_call_builtin b ⇔ b = YCall ∨ b = YStaticCall ∨ b = YDelegateCall ∨
+  is_call_builtin b ⇔ b = YCall ∨ b = YStaticCall ∨ b = YDelegateCall ∨ b = YCallCode ∨
                        b = YCreate ∨ b = YCreate2
 End
 
@@ -1545,7 +1548,8 @@ End
 Definition call_expr_ok_def:
   (call_expr_ok called (YulBuiltin b es) ⇔
     (called ∨ exprs_calls es ∨ b ≠ YReturnDataSize ∧ b ≠ YReturnDataCopy) ∧
-    call_args_ok called (b = YCall ∨ b = YStaticCall ∨ b = YDelegateCall) es) ∧
+    call_args_ok called
+      (b = YCall ∨ b = YStaticCall ∨ b = YDelegateCall ∨ b = YCallCode) es) ∧
   (call_expr_ok called (YulApply _ es) ⇔ call_args_ok called F es) ∧
   (call_expr_ok called _ ⇔ T) ∧
   (call_args_ok called gas [] ⇔ T) ∧
@@ -1889,7 +1893,9 @@ Definition abi_procedure_def:
   abi_procedure env f ⇔
     case lookup_procedure env f of
       SOME p =>
-        EVERY (λ(_, ty). abi_type_ok env ty)
+        EVERY (λ(_, ty). case ty of
+                 LocatedT StorageLoc element => located_type_ok env StorageLoc element
+               | _ => abi_type_ok env ty)
           (p.parameters ++ p.return_bindings)
     | NONE => F
 End
