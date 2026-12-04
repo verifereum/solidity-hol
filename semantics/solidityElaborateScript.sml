@@ -1881,15 +1881,21 @@ Definition conditional_values_def:
   (conditional_values fuel ctx n (id : num) (ti : num) (fi : num) [] [] [] =
     INL ([], [], [], [], n)) ∧
   (conditional_values fuel ctx n id ti fi (tid :: tids)
-                      ((at, vt) :: ts) ((af, vf) :: fs) =
+                      ((at, vt) :: ts) (false_value :: fs) =
     case (case tuple_type_identifiers tid of
             NONE => conditional_leaf ctx n (id, ti, fi) tid ([], at, vt)
-                      (INL (([], af, vf), n))
+                      (case false_value of
+                         SOME (af, vf) => INL (([], af, vf), n)
+                       | NONE => INR [])
           | SOME ids =>
               if fuel = 0 then INR [(id, "unsupported conditional type")] else
               case tuple_values n at vt of
                 SOME (st, tvs, nt) =>
-                  (case tuple_values nt af vf of
+                  (case (case false_value of
+                           SOME (af, vf) =>
+                             OPTION_MAP (λ(sf, fvs, n2). (sf, MAP SOME fvs, n2))
+                               (tuple_values nt af vf)
+                         | NONE => SOME ([], MAP (K NONE) tvs, nt)) of
                      SOME (sf, fvs, n2) =>
                        (case conditional_values (fuel - 1) ctx n2 id ti fi ids tvs fvs of
                           INL (ds, ct, cf, vs, n1) =>
@@ -1912,12 +1918,17 @@ Termination
 End
 
 Definition finish_tuple_conditional_def:
-  finish_tuple_conditional ctx id ti fi tid tids sc cond st vt sf vf n =
-    case conditional_values (LENGTH tid) ctx n id ti fi tids vt vf of
-      INL (ds, ct, cf, vs, n1) =>
-        INL ((sc ++ ds ++ [IfStmt cond (st ++ ct) (sf ++ cf)],
-              ConstantAtom (BoolValue F), ElabTuple vs), n1)
-    | INR bs => INR bs
+  finish_tuple_conditional ctx id ti fi tid tids sc cond st vt n false_arm =
+    case false_arm of
+      INL ((sf, vf), n1) =>
+        (case conditional_values (LENGTH tid) ctx n1 id ti fi tids vt (MAP SOME vf) of
+           INL (ds, ct, cf, vs, n2) =>
+             INL ((sc ++ ds ++ [IfStmt cond (st ++ ct) (sf ++ cf)],
+                   ConstantAtom (BoolValue F), ElabTuple vs), n2)
+         | INR bs => INR bs)
+    | INR bs =>
+        INR (blockers (conditional_values (LENGTH tid) ctx n id ti fi tids vt
+                         (MAP (K NONE) vt)) ++ bs)
 End
 
 Definition tuple_copy_targets_ok_def:
@@ -2645,11 +2656,8 @@ Definition elab_expr_def:
                 INL ((sc, cond, ElabType BoolT), n1) =>
                   (case elab_values ctx n1 t of
                      INL ((st, vt), n2) =>
-                       (case elab_values ctx n2 f of
-                          INL ((sf, vf), n3) =>
-                            finish_tuple_conditional ctx info.node_id (expr_id t)
-                              (expr_id f) tid tids sc cond st vt sf vf n3
-                        | INR bs => INR bs)
+                       finish_tuple_conditional ctx info.node_id (expr_id t)
+                         (expr_id f) tid tids sc cond st vt n2 (elab_values ctx n2 f)
                    | INR bs => INR (bs ++ blockers (elab_values ctx n f)))
               | INL _ =>
                   INR ((expr_id c, "condition not a bool") ::
