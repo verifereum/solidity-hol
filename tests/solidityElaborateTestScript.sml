@@ -677,6 +677,14 @@ Proof
   EVAL_TAC
 QED
 
+Theorem conditional_mixed_arm_failures_report:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^true_condition ^(string_at 32) ^(bad_at 33)
+       "t_uint256") = INR [(32, "string literal conversion"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem binary_operand_conversion_count:
   convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
   ∃a b. atoms = [a; b]

@@ -647,7 +647,7 @@ Older entries are named by the reason they cover.
 | `struct layout members` | solc lays out a struct's members in declaration order, `inplace` ([struct entry][storagelayout-76]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |
 | `struct members carry their declaration` | Each struct member is its field's declaration ([members][types-2368]), exported as the member access's `referencedDeclaration` ([export][astjsonexporter-958]). |
 | `struct members kept` | [`importable_structs`](../syntax/solidityImportLib.sml#L2462-L2487) keeps only structs whose every member has a `field_variable_type`. |
-| `struct scopes` | Candidate structs are those of the bases, file-level structs and structs of libraries, whose scopes the reader lists ([libraries](../syntax/solidityImportLib.sml#L2733-L2746)). |
+| `struct scopes` | Structs may come from the target and its bases, source units (file-level structs), libraries, interfaces or other contracts. The reader adds the scopes of referenced structs from libraries, interfaces and non-base contracts to [the admitted scopes](../syntax/solidityImportLib.sml#L2771-L2789). |
 | `success clause has an error name` | The [parser][try-parser] constructs the success clause with an empty name and the [exporter][try-export] copies it. |
 | `super targets` | `super.f` resolves to a function of a base in the linearization ([super members][types-3937], [resolution][c3]), which [`super_targets`](../syntax/solidityImportLib.sml#L2593-L2614) finds. |
 | `the linearization does not start with the contract itself` | The [resolver][c3] puts the derived contract first in the only input head preceding its direct bases. The [exporter][contract-export] serializes the resulting order. |
