@@ -172,6 +172,29 @@ schedule. Profile elaboration must assign construct-specific schedules. The
 emitted IR is useful evidence for Solidity 0.8.37 via IR, but compiler-generated
 IR is not initially a stable frontend interface.
 
+### Conditional function values and call options
+
+A creation takes a single options block, including when its result is
+discarded. The pinned compiler rejects both `new C{value: v}{salt: s}` and
+`(new C{value: v}){salt: s}` with error 1645. A single block can set both
+options. The [discarded tuple suite][discarded-tuple-options] checks their
+effects in source order without deploying the contract.
+
+A conditional arm must have a mobile type. Functions with call options
+already applied and functions with a bound `using for` receiver have none,
+including as tuple components. The compiler rejects such arms with error
+9717 for the true arm or 3703 for the false arm. It accepts selecting between
+ordinary external function values and applying options to the result.
+The [call options suite][conditional-options] checks both branches, their
+receiver effects and the value passed to the selected function.
+
+[Compiler witnesses][nonmobile-witnesses] run both pinned via-IR profiles.
+Set `SOLC` to the pinned compiler when running the Python suite.
+
+[discarded-tuple-options]: ../testdata/differential/discarded_tuple_components.sol
+[conditional-options]: ../testdata/differential/call_options_values.sol
+[nonmobile-witnesses]: ../tests/test_solc_frontend_guards.py
+
 ## Statements and declarations
 
 The corpus currently observes blocks, expression statements, variable
