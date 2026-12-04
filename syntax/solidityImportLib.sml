@@ -976,16 +976,17 @@ fun is_attached v =
   String.isSubstring "_$attached_to$_"
     (string_field (field v "typeDescriptions") "typeIdentifier")
 
+fun is_library_declaration id =
+  List.exists (fn (i, c) => i = id andalso string_field c "contractKind" = "library")
+    (!contract_declarations)
+
 fun library_name v =
   if (node_type v = "Identifier" orelse node_type v = "MemberAccess") andalso
      String.isPrefix "t_type$_t_contract$_" (raw_type_id v) then
     case optional_field v "referencedDeclaration" of
       SOME r =>
-        (case List.find (fn (id, _) => id = JSONUtil.asIntInf r)
-                         (!contract_declarations) of
-           SOME (id, c) =>
-             if string_field c "contractKind" = "library" then SOME id else NONE
-         | NONE => NONE)
+        let val id = JSONUtil.asIntInf r
+        in if is_library_declaration id then SOME id else NONE end
     | NONE => NONE
   else NONE
 
@@ -1002,8 +1003,7 @@ fun library_function_declaration member =
     val d = function_declaration member (int_field member "referencedDeclaration")
     val scope = int_field d "scope"
     val () = require member
-      (List.exists (fn (id, c) => id = scope andalso
-         string_field c "contractKind" = "library") (!contract_declarations) andalso
+      (is_library_declaration scope andalso
        List.exists (fn x => x = string_field d "visibility") ["public", "external"])
       "delegate call must name a public or external library function"
   in d end
@@ -1915,7 +1915,7 @@ fun inline_assembly v =
     val names = yul_identifiers ast
     fun reference r =
       let
-        val decl = mk_num (int_field r "declaration")
+        val decl = int_field r "declaration"
         val src = string_field r "src"
         val name =
           case List.find (fn (s, _) => s = src) names of
@@ -1923,7 +1923,10 @@ fun inline_assembly v =
           | NONE => fail (describe v ^ ": no identifier at " ^ src)
         val kind =
           case optional_field r "suffix" of
-            NONE => "SrcAssemblyValue"
+            NONE =>
+              if is_library_declaration decl then
+                fail (describe v ^ ": bare library reference in inline assembly")
+              else "SrcAssemblyValue"
           | SOME (JSON.STRING "slot") => "SrcAssemblySlot"
           | SOME (JSON.STRING "offset") => "SrcAssemblyOffset"
           | SOME (JSON.STRING "length") => "SrcAssemblyLength"
@@ -1931,7 +1934,7 @@ fun inline_assembly v =
           | SOME (JSON.STRING "selector") => "SrcAssemblyFunctionSelector"
           | SOME _ => fail (describe v ^ ": unsupported reference " ^ name)
       in
-        (name, con kind [decl])
+        (name, con kind [mk_num decl])
       end
     (* one entry per name, however often the code uses it *)
     fun add (name, r) refs =

@@ -106,7 +106,8 @@ End
  *)
 Datatype:
   elab_type = ElabType sol_type | ElabLiteral | ElabRational | ElabBytesLiteral
-            | ElabTuple (sol_type list)
+            | ElabProduct (sol_type list)
+            | ElabTuple ((core_atom # elab_type) list)
 End
 
 (* Rejections: elaboration fails with its blockers, each the id of the node it
@@ -297,18 +298,34 @@ Definition coerce_def:
              else INR "number literal conversion"
          | _ => INR "number literal conversion")
     | ElabRational => INR "rational number value"
+    | ElabProduct _ => INR "tuple used as a value"
     | ElabTuple _ => INR "tuple used as a value"
 End
 
-(* A copy of a local, so that later writes in the same expression do not
- * change the value already evaluated.
- *)
+(* A copy of a local, so later operands cannot change the evaluated value. *)
 Definition snapshot_def:
   snapshot n a vt =
     case (a, vt) of
       (BoundAtom _, ElabType ty) =>
         (bind_value n ty (ConvertOperation ty a), n + 1)
     | _ => (([], a), n)
+End
+
+Definition snapshot_values_def:
+  (snapshot_values n [] = ([], [], n)) ∧
+  (snapshot_values n ((a, ElabTuple cs) :: vs) =
+    let (ss, cs', n1) = snapshot_values n cs in
+    let (ss', vs', n2) = snapshot_values n1 vs in
+    (ss ++ ss', (a, ElabTuple cs') :: vs', n2)) ∧
+  (snapshot_values n ((a, vt) :: vs) =
+    let (copied, n1) = snapshot n a vt in
+    let (ss, a') = copied in
+    let (ss', vs', n2) = snapshot_values n1 vs in
+    (ss ++ ss', (a', vt) :: vs', n2))
+Termination
+  WF_REL_TAC ‘measure (λ(n,vs). list_size (pair_size core_atom_size elab_type_size) vs)’ >>
+  simp[snd (TypeBase.size_of “:elab_type”), listTheory.list_size_def,
+       basicSizeTheory.pair_size_def]
 End
 
 (* A write to a captured target: a located value rebinds the reference. *)
@@ -610,9 +627,8 @@ End
 
 (* The value of a call, as call_result_type types it. *)
 Definition call_value_def:
-  (call_value [] = ElabTuple []) ∧
   (call_value [ty] = ElabType ty) ∧
-  (call_value tys = ElabTuple tys)
+  (call_value tys = ElabProduct tys)
 End
 
 (* The atom a call gives its option k, from the call's options in source
@@ -695,6 +711,19 @@ Definition tuple_write_def:
          | INR why => INR [(id, why)])
 End
 
+Datatype:
+  tuple_target = TupleHole | TupleTarget num destination
+               | TupleTargets (tuple_target list)
+End
+
+(* An explicit tuple already has its leaf values. A call has a core product
+ * whose components can be read from its binding. *)
+Definition tuple_values_def:
+  (tuple_values n a (ElabTuple vs) = SOME ([], vs, n)) ∧
+  (tuple_values n a (ElabProduct tys) = SOME (tuple_components n a 0 tys)) ∧
+  (tuple_values n a vt = NONE)
+End
+
 Definition tuple_writes_def:
   (tuple_writes n (id : num) [] [] = INL ([], n)) ∧
   (tuple_writes n id (NONE :: cs) (_ :: vs) = tuple_writes n id cs vs) ∧
@@ -708,18 +737,30 @@ Definition tuple_writes_def:
   (tuple_writes n id _ _ = INR [(id, "unsupported tuple assignment")])
 End
 
-(* A conditional's components are joined through separate locals. Branch
- * preludes and conversions run only in the selected arm. *)
-Definition conditional_targets_def:
-  (conditional_targets n [] [] [] = SOME ([], [], [], [], n)) ∧
-  (conditional_targets n (ty :: tys) (a :: as) (b :: bs) =
-    case (join_operation ty, conditional_targets (n + 3) tys as bs) of
-      (SOME op, SOME (ds, ts, fs, vs, n1)) =>
-        let (ss, v) = bind_value n ty op in
-        SOME (ss ++ ds, assign_local (n + 1) n ty a ++ ts,
-              assign_local (n + 2) n ty b ++ fs, v :: vs, n1)
-    | _ => NONE) ∧
-  (conditional_targets n _ _ _ = NONE)
+(* Match source and destination trees before writing. A hole consumes one
+ * component regardless of its shape. *)
+Definition match_tuple_targets_def:
+  (match_tuple_targets n [] [] = SOME ([], [], [], n)) ∧
+  (match_tuple_targets n (d :: ds) ((a, vt) :: vs) =
+    case (case d of
+            TupleHole => SOME ([], [NONE], [(a, vt)], n)
+          | TupleTarget t target => SOME ([], [SOME (t, target)], [(a, vt)], n)
+          | TupleTargets cs =>
+              (case tuple_values n a vt of
+                 NONE => NONE
+               | SOME (ss, xs, n1) =>
+                   (case match_tuple_targets n1 cs xs of
+                      NONE => NONE
+                    | SOME (ss', ds', vs', n2) => SOME (ss ++ ss', ds', vs', n2)))) of
+      NONE => NONE
+    | SOME (ss, ds', vs', n1) =>
+        (case match_tuple_targets n1 ds vs of
+           NONE => NONE
+         | SOME (ss', ds'', vs'', n2) => SOME (ss ++ ss', ds' ++ ds'', vs' ++ vs'', n2))) ∧
+  (match_tuple_targets n _ _ = NONE)
+Termination
+  WF_REL_TAC ‘measure (λ(n,ds,vs). list_size tuple_target_size ds)’ >>
+  simp[snd (TypeBase.size_of “:tuple_target”), listTheory.list_size_def]
 End
 
 (* A tuple of destinations, possibly in parentheses, as against a
@@ -730,104 +771,6 @@ Definition tuple_destination_def:
       SrcTupleExpression _ [SOME e'] _ => tuple_destination e'
     | SrcTupleExpression _ _ _ => T
     | _ => F
-End
-
-(* The destination groups of a hole: none for each value of the right-hand
- * expression r, which a nested tuple's leaves each give one of, so the values
- * are evaluated and discarded. NONE: an empty component. *)
-Definition hole_groups_def:
-  (hole_groups r =
-    case r of
-      SrcTupleExpression _ [SOME r'] _ =>
-        if tuple_destination r' then hole_groups r' else SOME [[]]
-    | SrcTupleExpression _ rs _ => hole_components rs
-    | _ => SOME [[]]) ∧
-  (hole_components [] = SOME []) ∧
-  (hole_components (SOME r :: rs) =
-    case (hole_groups r, hole_components rs) of
-      (SOME gs, SOME hs) => SOME (gs ++ hs)
-    | _ => NONE) ∧
-  (hole_components _ = NONE)
-Termination
-  WF_REL_TAC ‘measure (λx. case x of
-     INL r => src_expr_size r
-   | INR rs => list_size (option_size src_expr_size) rs)’ >>
-  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
-End
-
-(* The components of a tuple-typed value that is not a tuple expression (a
- * call, a conditional) fill a tuple of destinations, which cannot nest. *)
-Definition spread_group_def:
-  spread_group ds =
-    if EVERY (λd. case d of SOME e => ¬tuple_destination e | NONE => T) ds
-    then SOME [ds] else NONE
-End
-
-(* A tuple assignment's destinations d matched against its right-hand side r
- * level by level, as the compiler matches them: for each value of the
- * right-hand side, in source order, the destinations it fills. A nested
- * right-hand tuple's leaves give one value each, a call several only to a
- * tuple of destinations. A hole takes all the values of its right-hand
- * subtree. NONE: the shapes differ. *)
-Definition tuple_groups_def:
-  (tuple_groups d r =
-    case d of
-      NONE =>
-        (case hole_groups r of
-           SOME (_ :: gs) => SOME ([NONE] :: gs)
-         | _ => NONE)
-    | SOME (SrcTupleExpression _ [SOME d'] _) =>
-        if tuple_destination d' then tuple_groups (SOME d') r else SOME [[d]]
-    | SOME (SrcTupleExpression _ ds _) =>
-        (case r of
-           SrcTupleExpression _ [SOME r'] _ =>
-             if tuple_destination r' then tuple_groups d r' else spread_group ds
-         | SrcTupleExpression _ rs _ => component_groups ds rs
-         | _ => spread_group ds)
-    | SOME _ => SOME [[d]]) ∧
-  (component_groups [] [] = SOME []) ∧
-  (component_groups (d :: ds) (SOME r :: rs) =
-    case (tuple_groups d r, component_groups ds rs) of
-      (SOME gs, SOME hs) => SOME (gs ++ hs)
-    | _ => NONE) ∧
-  (component_groups _ _ = NONE)
-Termination
-  WF_REL_TAC ‘measure (λx. case x of
-     INL (d, r) => option_size src_expr_size d + src_expr_size r
-   | INR (ds, rs) =>
-       list_size (option_size src_expr_size) ds + list_size (option_size src_expr_size) rs)’ >>
-  rw[src_expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def]
-End
-
-(* The values for the destination groups: a value filling no destination
- * dropped, one filling one as it is, one filling several split into its
- * components. *)
-Definition spread_values_def:
-  (spread_values n [] [] = SOME ([], [], n)) ∧
-  (spread_values n ((ds : src_expr option list) :: dss) ((a, vt) :: vs) =
-    case (if ds = [] then SOME ([], [], n)
-          else if LENGTH ds = 1 then SOME ([], [(a, vt)], n)
-          else case vt of
-                 ElabTuple tys =>
-                   if LENGTH tys = LENGTH ds then SOME (tuple_components n a 0 tys)
-                   else NONE
-               | _ => NONE) of
-      SOME (ss, vs1, n1) =>
-        (case spread_values n1 dss vs of
-           SOME (ss', vs2, n2) => SOME (ss ++ ss', vs1 ++ vs2, n2)
-         | NONE => NONE)
-    | NONE => NONE) ∧
-  (spread_values n _ _ = NONE)
-End
-
-(* Snapshots of the bound values of a tuple right-hand side. *)
-Definition snapshot_values_def:
-  (snapshot_values n [] = ([], [], n)) ∧
-  (snapshot_values n ((a, vt) :: vs) =
-    case snapshot n a vt of
-      ((ss, a'), n') =>
-        case snapshot_values n' vs of
-          (ss', vs', n'') => (ss ++ ss', (a', vt) :: vs', n''))
 End
 
 (* A failure without a message has no argument evaluation or encoding. *)
@@ -843,7 +786,7 @@ Definition builtin_result_def:
     ((ss ++ (case condition of NONE => [failure]
                   | SOME c => [IfStmt c [] [failure]]) ++
             [DefineStmt (AstId n) (ProductType []) (TupleOperation [])],
-          BoundAtom (AstId n), ElabTuple []), n + 1)
+          BoundAtom (AstId n), ElabProduct []), n + 1)
 End
 
 (* Expressions: statements computing a value, the value as an atom, and its
@@ -1472,10 +1415,17 @@ Definition revert_arguments_def:
       | _ => INR [(id, "argument order")]
 End
 
+(* Common-type components of a conditional, preserving their nesting and
+ * the compiler's spelling of each located leaf. *)
+Definition tuple_type_identifiers_def:
+  tuple_type_identifiers tid =
+    OPTION_BIND (tuple_identifier_fields tid) type_identifier_components
+End
+
 (* An expression the compiler annotated with tid may elaborate to a value of
  * type vt: a scalar of the annotated type, a storage pointer annotated as
- * a pointer or as the storage it refers to, or anything else whose
- * annotation decodes. *)
+ * a pointer or as the storage it refers to, a tuple whose children carry
+ * their own annotations, or anything else whose annotation decodes. *)
 Definition annotation_matches_def:
   annotation_matches tid vt ⇔
     case vt of
@@ -1486,6 +1436,7 @@ Definition annotation_matches_def:
     | ElabType ty =>
         if is_stored_scalar_type ty then source_type_matches ty tid
         else IS_SOME (decode_type_identifier tid)
+    | ElabTuple _ => isPREFIX "t_tuple$" tid
     | _ => IS_SOME (decode_type_identifier tid)
 End
 
@@ -1514,7 +1465,7 @@ Definition finish_delete_def:
     then INR [(id, "store of a fixed-point value")] else
     INL ((ss ++ capture_destination n target ++
             [ResetTargetStmt (AstId n) ty],
-          ConstantAtom (BoolValue F), ElabTuple []), n + 1)
+          ConstantAtom (BoolValue F), ElabProduct []), n + 1)
 End
 
 Definition finish_transfer_def:
@@ -1531,7 +1482,7 @@ Definition finish_transfer_def:
                        else SingleType BoolT)
                       (TransferOperation revert_on_failure target value')],
                    BoundAtom (AstId n1),
-                   if revert_on_failure then ElabTuple []
+                   if revert_on_failure then ElabProduct []
                    else ElabType BoolT), n1 + 1)
          | INR why => INR [(value_id, why)])
     | _ => INR [(id, "transfer operands")]
@@ -1550,7 +1501,7 @@ Definition finish_selfdestruct_def:
              INL ((ss ++ cs ++
                     [DefineStmt (AstId n1) (ProductType [])
                        (SelfDestructOperation a')],
-                   ConstantAtom (BoolValue F), ElabTuple []), n1 + 1)
+                   ConstantAtom (BoolValue F), ElabProduct []), n1 + 1)
          | INR why => INR [(beneficiary_id, why)])
     | INR bs => INR bs
 End
@@ -1696,7 +1647,7 @@ Definition finish_attached_function_def:
                   | SOME (callee, fn_ty) =>
                       let (fs, _) = bind_internal_function n1 callee fn_ty in
                       (fs, n1 + 1) in
-                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabTuple []), n2)
+                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabProduct []), n2)
 End
 
 (* The storage a value points to, as a location: a copy of the reference,
@@ -1825,20 +1776,6 @@ Definition inline_array_type_def:
     | _ => NONE
 End
 
-Definition conditional_tuple_types_def:
-  conditional_tuple_types tid =
-    case decode_type_identifier tid of
-      SOME (SrcTupleType tys) => SOME tys
-    | _ => NONE
-End
-
-(* A storage component is a reference, as a read gives it. *)
-Definition read_memory_types_def:
-  read_memory_types enums structs tys =
-    let ts = MAP read_value_type tys in
-    if EVERY (memory_binding_ok enums structs) ts then SOME ts else NONE
-End
-
 Definition error_argument_types_def:
   error_argument_types (err : src_error) =
     case all_some (MAP event_variable_type err.error_parameters) of
@@ -1890,11 +1827,98 @@ Definition conditional_value_type_def:
         | _ => NONE
 End
 
+Definition conditional_join_type_def:
+  conditional_join_type ctx tid vt =
+    case conditional_value_type tid vt of
+      SOME ty =>
+        if (located_value_type ty ∨ is_stored_scalar_type ty) ∧
+           memory_binding_ok ctx.enums ctx.structs ty
+        then OPTION_MAP (λop. (ty, op)) (join_operation ty)
+        else NONE
+    | NONE => NONE
+End
+
+Definition conditional_leaf_def:
+  conditional_leaf ctx n (id : num) (ti : num) (fi : num) tid at vt af vf =
+    case conditional_join_type ctx tid vt of
+      SOME (ty, op) =>
+        (case coerce (n + 3) ty at vt of
+           INR why => reject (ti, why)
+             (case coerce (n + 3) ty af vf of
+                INR other => INR [(fi, other)]
+              | INL x => INL x)
+         | INL ((ct, a), n1) =>
+             (case coerce n1 ty af vf of
+                INL ((cf, b), n2) =>
+                  let (ds, v) = bind_value n ty op in
+                  INL (ds, ct ++ assign_local (n + 1) n ty a,
+                           cf ++ assign_local (n + 2) n ty b,
+                           (v, ElabType ty), n2)
+              | INR why => INR [(fi, why)]))
+    | NONE => INR [(id, "unsupported conditional type")]
+End
+
+Definition conditional_values_def:
+  (conditional_values fuel ctx n (id : num) (ti : num) (fi : num) [] [] [] =
+    INL ([], [], [], [], n)) ∧
+  (conditional_values fuel ctx n id ti fi (tid :: tids)
+                      ((at, vt) :: ts) ((af, vf) :: fs) =
+    case (case tuple_type_identifiers tid of
+            NONE => conditional_leaf ctx n id ti fi tid at vt af vf
+          | SOME ids =>
+              if fuel = 0 then INR [(id, "unsupported conditional type")] else
+              case tuple_values n at vt of
+                SOME (st, tvs, nt) =>
+                  (case tuple_values nt af vf of
+                     SOME (sf, fvs, n2) =>
+                       (case conditional_values (fuel - 1) ctx n2 id ti fi ids tvs fvs of
+                          INL (ds, ct, cf, vs, n1) =>
+                            INL (ds, st ++ ct, sf ++ cf,
+                                 (ConstantAtom (BoolValue F), ElabTuple vs), n1)
+                        | INR bs => INR bs)
+                   | NONE => INR [(id, "unsupported conditional type")])
+              | NONE => INR [(id, "unsupported conditional type")]) of
+      INL (ds, ct, cf, v, n1) =>
+        (case conditional_values fuel ctx n1 id ti fi tids ts fs of
+           INL (ds', ct', cf', vs, n2) =>
+             INL (ds ++ ds', ct ++ ct', cf ++ cf', v :: vs, n2)
+         | INR bs => INR bs)
+    | INR bs => INR (bs ++ blockers (conditional_values fuel ctx n id ti fi tids ts fs))) ∧
+  (conditional_values fuel ctx n id ti fi _ _ _ = INR [(id, "value count mismatch")])
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $<)
+    (λ(fuel,ctx,n,id,ti,fi,tids,ts,fs). (fuel,LENGTH tids))’ >>
+  simp[]
+End
+
+Definition finish_tuple_conditional_def:
+  finish_tuple_conditional ctx id ti fi tid tids sc cond st vt sf vf n =
+    case conditional_values (LENGTH tid) ctx n id ti fi tids vt vf of
+      INL (ds, ct, cf, vs, n1) =>
+        INL ((sc ++ ds ++ [IfStmt cond (st ++ ct) (sf ++ cf)],
+              ConstantAtom (BoolValue F), ElabTuple vs), n1)
+    | INR bs => INR bs
+End
+
 Definition tuple_copy_targets_ok_def:
   tuple_copy_targets_ok enums structs targets =
     EVERY (λc. case c of
                    SOME (_, target) => copy_target_ok enums structs target
                  | NONE => T) targets
+End
+
+Definition finish_tuple_assignment_def:
+  finish_tuple_assignment ctx id lhs_id sr vs ls targets n =
+    let ds = case targets of [TupleTargets ds] => ds | _ => targets in
+    case match_tuple_targets n ds vs of
+      NONE => INR [(id, "unsupported tuple assignment")]
+    | SOME (cs, ds, values, n1) =>
+        if ¬tuple_copy_targets_ok ctx.enums ctx.structs ds
+        then INR [(id, "storage copy of this type")] else
+        case tuple_writes n1 lhs_id ds values of
+          INL (ws, n2) =>
+            INL ((sr ++ ls ++ cs ++ ws, ConstantAtom (BoolValue F), ElabProduct []), n2)
+        | INR bs => INR bs
 End
 
 Definition slice_bounds_ok_def:
@@ -2239,34 +2263,18 @@ Definition elab_expr_def:
          | _ => reject (info.node_id, "unsupported operator type") (elab_expr ctx n1 r))
     | SrcAssignment info op lhs rhs tid =>
         if tuple_destination lhs then
-        (* Each destination checks its own annotation and each value its
-         * own; holes have no type in the enclosing tuple identifier. *)
         if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
         (case lhs of
            SrcTupleExpression linfo cs ltid =>
-           (case tuple_groups (SOME lhs) rhs of
-              NONE => INR [(info.node_id, "unsupported tuple assignment")]
-            | SOME gs =>
-             (* A right-hand tuple gives one value per leaf, as gs groups
-              * them; any other right-hand side, its values. *)
              (case elab_values ctx n rhs of
-                INL ((sr, vs0), n1) =>
-                  (case (if tuple_destination rhs then spread_values n1 gs vs0
-                         else SOME ([], vs0, n1)) of
-                     NONE => INR [(info.node_id, "value count mismatch")]
-                   | SOME (vcs, vs, n1') =>
-                       let (ss, vs', n2) = snapshot_values n1' vs in
-                       (case elab_destinations ctx n2 cs of
-                          INL ((ls, targets), n3) =>
-                            if ¬tuple_copy_targets_ok ctx.enums ctx.structs targets
-                            then INR [(info.node_id, "storage copy of this type")] else
-                            (case tuple_writes n3 linfo.node_id targets vs' of
-                               INL (ws, n4) =>
-                                 INL ((sr ++ vcs ++ ss ++ ls ++ ws, ConstantAtom (BoolValue F),
-                                       ElabTuple []), n4)
-                             | INR bs => INR bs)
-                        | INR bs => INR bs))
-              | INR bs => INR bs))
+                INL ((sr, vs), n1) =>
+                  let (ss, vs', n2) = snapshot_values n1 vs in
+                  (case elab_destinations ctx n2 cs of
+                     INL ((ls, targets), n3) =>
+                       finish_tuple_assignment ctx info.node_id linfo.node_id
+                         (sr ++ ss) vs' ls targets n3
+                   | INR bs => INR bs)
+              | INR bs => INR bs)
          | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
              (case elab_expr ctx n rhs of
@@ -2313,21 +2321,11 @@ Definition elab_expr_def:
              else INR [(info.node_id, "type annotation mismatch")]
          | INR bs => INR bs)
     | SrcTupleExpression info cs tid =>
-        (case (decode_type_identifier tid, elab_components ctx n cs) of
-           (SOME (SrcTupleType tys0), INL ((ss, vs), n1)) =>
-             if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")] else
-             (case read_memory_types ctx.enums ctx.structs tys0 of
-                NONE => INR [(info.node_id, "unsupported tuple type")]
-              | SOME tys =>
-                  case convert_operands n1 info.node_id
-                         (MAP (λc. case c of NONE => info.node_id | SOME e => expr_id e) cs)
-                         (values_of tys) (MAP INL vs) of
-                    INL (cs', _, atoms, n2) =>
-                      INL ((ss ++ cs' ++ [DefineStmt (AstId n2) (ProductType (MAP SingleType tys))
-                               (TupleOperation atoms)], BoundAtom (AstId n2), ElabTuple tys), n2 + 1)
-                  | INR bs => INR bs)
-         | (_, INR bs) => INR bs
-         | _ => INR [(info.node_id, "unsupported tuple type")])
+        ensure (¬MEM NONE cs) (info.node_id, "tuple with an empty component")
+          (case elab_components ctx n cs of
+             INL ((ss, vs), n1) =>
+               INL ((ss, ConstantAtom (BoolValue F), ElabTuple vs), n1)
+           | INR bs => INR bs)
     | SrcArrayMember info _ _ _ => INR [(info.node_id, "array member as a value")]
     | SrcFunctionCall info through_value callee args order tid =>
         (* the other callees are not matched as patterns, which would copy
@@ -2371,7 +2369,7 @@ Definition elab_expr_def:
                                       INL ((ss ++ saved ++ sa ++
                                               [DefineStmt (AstId n2) (ReferenceType element)
                                                  (ArrayPushOperation F array)] ++ cs,
-                                            ConstantAtom (BoolValue F), ElabTuple []), n3)
+                                            ConstantAtom (BoolValue F), ElabProduct []), n3)
                                   | INR why => INR [(expr_id arg, why)])
                              | INR bs => INR bs)
                         | _ => reject (info.node_id, "unsupported array member call")
@@ -2381,7 +2379,7 @@ Definition elab_expr_def:
                        then INR [(info.node_id, "store of a fixed-point value")] else
                        INL ((ss ++ [DefineStmt (AstId n1) (ProductType [])
                                       (ArrayPopOperation ref)],
-                             ConstantAtom (BoolValue F), ElabTuple []), n1 + 1)
+                             ConstantAtom (BoolValue F), ElabProduct []), n1 + 1)
                      else reject (info.node_id, "unsupported array member call")
                             (operand_values (elab_arg_values ctx n args)))
               | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
@@ -2618,36 +2616,23 @@ Definition elab_expr_def:
          | SOME _ => INR [(info.node_id, "unsupported enum value")]
          | NONE => INR (type_name_blockers (info.node_id, "unsupported enum value") tn))
     | SrcConditional info c t f tid =>
-        (case conditional_tuple_types tid of
-           SOME tys0 =>
-             (case read_memory_types ctx.enums ctx.structs tys0 of
-                NONE => INR [(info.node_id, "unsupported conditional type")]
-              | SOME tys => (case elab_expr ctx n c of
+        (case tuple_type_identifiers tid of
+           SOME tids =>
+             (case elab_expr ctx n c of
                 INL ((sc, cond, ElabType BoolT), n1) =>
                   (case elab_values ctx n1 t of
                      INL ((st, vt), n2) =>
                        (case elab_values ctx n2 f of
                           INL ((sf, vf), n3) =>
-                            (case convert_operands n3 info.node_id
-                                    (REPLICATE (LENGTH vt) (expr_id t)) (values_of tys) (MAP INL vt) of
-                               INL (ct, _, at, n4) =>
-                                 (case convert_operands n4 info.node_id
-                                         (REPLICATE (LENGTH vf) (expr_id f)) (values_of tys) (MAP INL vf) of
-                                    INL (cf, _, af, n5) =>
-                                      (case conditional_targets n5 tys at af of
-                                         SOME (ds, ts, fs, atoms, n6) =>
-                                           INL ((sc ++ ds ++
-                                             [IfStmt cond (st ++ ct ++ ts) (sf ++ cf ++ fs);
-                                              DefineStmt (AstId n6) (ProductType (MAP SingleType tys))
-                                                (TupleOperation atoms)],
-                                             BoundAtom (AstId n6), ElabTuple tys), n6 + 1)
-                                       | NONE => INR [(info.node_id, "unsupported conditional type")])
-                                  | INR bs => INR bs)
-                             | INR bs => INR bs)
+                            finish_tuple_conditional ctx info.node_id (expr_id t)
+                              (expr_id f) tid tids sc cond st vt sf vf n3
                         | INR bs => INR bs)
                    | INR bs => INR (bs ++ blockers (elab_values ctx n f)))
-              | INL _ => INR [(expr_id c, "condition not a bool")]
-              | INR bs => INR bs))
+              | INL _ =>
+                  INR ((expr_id c, "condition not a bool") ::
+                       blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f))
+              | INR bs =>
+                  INR (bs ++ blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f)))
          | NONE =>
         (* the result is declared first, and each branch writes it: a value
            or a memory reference, which the result local can hold *)
@@ -2659,39 +2644,30 @@ Definition elab_expr_def:
              else
              (case elab_expr ctx (n2 + 2) t of
                 INL ((st, at, vt), n3) =>
-                  (case conditional_value_type tid vt of
-                     SOME ty =>
-                       if ¬(located_value_type ty ∨ is_stored_scalar_type ty) ∨
-                          ¬memory_binding_ok ctx.enums ctx.structs ty
-                       then reject (info.node_id, "unsupported conditional type")
-                              (elab_expr ctx n f) else
-                       (case join_operation ty of
-                          SOME op =>
-                            (case coerce n3 ty at vt of
-                               INL ((ct, at'), n4) =>
-                                 (case elab_expr ctx (n4 + 1) f of
-                                    INL ((sf, af, vf), n5) =>
-                                      (case coerce n5 ty af vf of
-                                         INL ((cf, af'), n6) =>
-                                           let (rs, res) = bind_value n2 ty op in
-                                           INL ((sc ++ rs ++
-                                                 [IfStmt ac'
-                                                    (st ++ ct ++ assign_local (n2 + 1) n2 ty at')
-                                                    (sf ++ cf ++ assign_local n4 n2 ty af')],
-                                                 res, ElabType ty), n6)
-                                       | INR why => INR [(expr_id f, why)])
-                                  | INR bs => INR bs)
-                             | INR why =>
-                                 reject (expr_id t, why)
-                                   (case elab_expr ctx n f of
-                                      INL ((_, af, vf), n4) =>
-                                        (case coerce n4 ty af vf of
-                                           INL x => INL x
-                                         | INR why' => INR [(expr_id f, why')])
-                                    | INR bs => INR bs))
-                        | NONE =>
-                            reject (info.node_id, "unsupported conditional type")
-                              (elab_expr ctx n f))
+                  (case conditional_join_type ctx tid vt of
+                     SOME (ty, op) =>
+                       (case coerce n3 ty at vt of
+                          INL ((ct, at'), n4) =>
+                            (case elab_expr ctx (n4 + 1) f of
+                               INL ((sf, af, vf), n5) =>
+                                 (case coerce n5 ty af vf of
+                                    INL ((cf, af'), n6) =>
+                                      let (rs, res) = bind_value n2 ty op in
+                                      INL ((sc ++ rs ++
+                                            [IfStmt ac'
+                                               (st ++ ct ++ assign_local (n2 + 1) n2 ty at')
+                                               (sf ++ cf ++ assign_local n4 n2 ty af')],
+                                            res, ElabType ty), n6)
+                                  | INR why => INR [(expr_id f, why)])
+                             | INR bs => INR bs)
+                        | INR why =>
+                            reject (expr_id t, why)
+                              (case elab_expr ctx n f of
+                                 INL ((_, af, vf), n4) =>
+                                   (case coerce n4 ty af vf of
+                                      INL x => INL x
+                                    | INR why' => INR [(expr_id f, why')])
+                               | INR bs => INR bs))
                    | NONE =>
                        reject (info.node_id, "unsupported conditional type")
                          (elab_expr ctx n f))
@@ -2867,7 +2843,8 @@ Definition elab_expr_def:
                      vt ≠ ElabType ty
                   then INR [(info.node_id, "unsupported type conversion")] else
                   (case (vt, ty, a) of
-                     (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]
+                     (ElabProduct _, _, _) => INR [(expr_id e, "tuple used as a value")]
+                   | (ElabTuple _, _, _) => INR [(expr_id e, "tuple used as a value")]
                    | (ElabRational, _, _) => INR [(expr_id e, "rational number value")]
                    | (ElabType (LocatedT _ BytesT), FixedBytesT k, _) =>
                        let (cs, v) = bind_value n1 ty (BytesToFixedOperation k a) in
@@ -2959,50 +2936,24 @@ Definition elab_expr_def:
                          blockers (elab_args ctx n id (early - 1) remaining ts rest)))
            | INR bs =>
                INR (bs ++ blockers (elab_args ctx n id (early - 1) remaining ts rest)))) ∧
-  (* Multiple values: tuple expressions, and calls with several returns. A
-   * parenthesized value is its operand, which checks its own annotation. *)
+  (* A consumer takes the immediate children of a tuple, or a single value. *)
   (elab_values ctx n e =
-    case e of
-      SrcTupleExpression info [SOME e'] tid => elab_values ctx n e'
-    | SrcTupleExpression info cs tid =>
-        (* each component checks its own annotation, and each consumer
-         * converts each value *)
-        (case elab_components ctx n cs of
-           INL r =>
-             if MEM NONE cs then INR [(info.node_id, "tuple with an empty component")]
-             else INL r
-         | INR bs => INR bs)
-    | _ =>
-      case elab_expr ctx n e of
-        INL ((ss, a, ElabTuple tys), n1) =>
-          let (cs, vs, n2) = tuple_components n1 a 0 tys in
-          INL ((ss ++ cs, vs), n2)
-      | INL ((ss, a, vt), n1) =>
-          INL ((ss, [(a, vt)]), n1)
-      | INR bs => INR bs) ∧
-  (* The components of a tuple, its holes (which it rejects) left out. *)
-  (elab_components ctx n [] = INL (([], []), n)) ∧
-  (* A nested tuple, a right-hand side matched against nested destinations,
-   * gives its components' values. *)
-  (elab_components ctx n (SOME e :: cs) =
-    if tuple_destination e then
-      (case elab_values ctx n e of
-         INL ((ss, vs), n1) =>
-           let (ss1, vs1, n2) =
-             if components_assign cs then snapshot_values n1 vs else ([], vs, n1) in
-           (case elab_components ctx n2 cs of
-              INL ((ss', vs'), n3) => INL ((ss ++ ss1 ++ ss', vs1 ++ vs'), n3)
-            | INR bs => INR bs)
-       | INR bs => INR (bs ++ blockers (elab_components ctx n cs)))
-    else
     case elab_expr ctx n e of
       INL ((ss, a, vt), n1) =>
-        let (copied, n2) =
-          if components_assign cs then snapshot n1 a vt else (([], a), n1) in
-        let (ss1, a1) = copied in
+        (case tuple_values n1 a vt of
+           SOME (cs, vs, n2) => INL ((ss ++ cs, vs), n2)
+         | NONE => INL ((ss, [(a, vt)]), n1))
+    | INR bs => INR bs) ∧
+  (elab_components ctx n [] = INL (([], []), n)) ∧
+  (elab_components ctx n (SOME e :: cs) =
+    case elab_expr ctx n e of
+      INL ((ss, a, vt), n1) =>
+        let (ss1, vs1, n2) =
+          if components_assign cs then snapshot_values n1 [(a, vt)]
+          else ([], [(a, vt)], n1) in
         (case elab_components ctx n2 cs of
            INL ((ss', vs), n3) =>
-             INL ((ss ++ ss1 ++ ss', (a1, vt) :: vs), n3)
+             INL ((ss ++ ss1 ++ ss', vs1 ++ vs), n3)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_components ctx n cs))) ∧
   (elab_components ctx n (NONE :: cs) = elab_components ctx n cs) ∧
@@ -3205,7 +3156,7 @@ Definition elab_expr_def:
   (elab_destinations ctx n [] = INL (([], []), n)) ∧
   (elab_destinations ctx n (NONE :: cs) =
     case elab_destinations ctx n cs of
-      INL ((ss, targets), n1) => INL ((ss, NONE :: targets), n1)
+      INL ((ss, targets), n1) => INL ((ss, TupleHole :: targets), n1)
     | INR bs => INR bs) ∧
   (* A nested destination tuple gives its components' destinations. *)
   (elab_destinations ctx n (SOME e :: cs) =
@@ -3216,7 +3167,7 @@ Definition elab_expr_def:
            (case elab_destinations ctx n ds of
               INL ((ss, targets), n1) =>
                 (case elab_destinations ctx n1 cs of
-                   INL ((ss', targets'), n2) => INL ((ss ++ ss', targets ++ targets'), n2)
+                   INL ((ss', targets'), n2) => INL ((ss ++ ss', TupleTargets targets :: targets'), n2)
                  | INR bs => INR bs)
             | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs)))
        | _ => INR [(expr_id e, "unsupported tuple assignment")])
@@ -3235,7 +3186,7 @@ Definition elab_expr_def:
         | _ => (capture_destination n1 target, target, n1 + 1) in
         (case elab_destinations ctx next cs of
            INL ((ss', targets), n2) =>
-             INL ((ss ++ saved ++ ss', SOME (n1, target') :: targets), n2)
+             INL ((ss ++ saved ++ ss', TupleTarget n1 target' :: targets), n2)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs))) ∧
   (* Each element of an inline array evaluated, converted to the element
@@ -3301,26 +3252,6 @@ Definition declaration_ok_def:
     EVERY (λd. case OPTION_BIND d variable_type of
                  SOME ty => memory_binding_ok ctx.enums ctx.structs ty
                | NONE => T) decls
-End
-
-Definition declaration_components_def:
-  (declaration_components ((NONE : src_variable option) :: ds) (SOME e :: es) =
-    (case (hole_groups e : src_expr option list list option) of
-       SOME gs => REPLICATE (LENGTH gs) NONE
-     | NONE => [NONE]) ++ declaration_components ds es) ∧
-  (declaration_components (d :: ds) (_ :: es) =
-    d :: declaration_components ds es) ∧
-  (declaration_components ds _ = ds)
-End
-
-(* A declaration hole discards its component's entire subtree. *)
-Definition declaration_slots_def:
-  declaration_slots (ds : src_variable option list) e =
-    case e of
-      SrcTupleExpression _ [SOME e'] _ => declaration_slots ds e'
-    | SrcTupleExpression _ cs _ =>
-        if LENGTH ds = LENGTH cs then declaration_components ds cs else ds
-    | _ => ds
 End
 
 (* The variables of a declaration statement, defined from its values, which
@@ -3559,7 +3490,7 @@ End
 (* The results of a call, from the type of its value. *)
 Definition call_types_def:
   (call_types (ElabType ty) = SOME [ty]) ∧
-  (call_types (ElabTuple tys) = SOME tys) ∧
+  (call_types (ElabProduct tys) = SOME tys) ∧
   (call_types _ = NONE)
 End
 
@@ -3649,15 +3580,9 @@ Definition elab_stmts_def:
       INL ((cs, _), n1) => INL ((cs, ctx), n1)
     | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcExpressionStatement _ e) =
-    (* Discard a tuple's components without converting them to runtime values. *)
-    if tuple_destination e then
-      (case elab_values ctx n e of
-         INL ((ss, _), n1) => INL ((ss, ctx), n1)
-       | INR bs => INR bs)
-    else
-      (case elab_expr ctx n e of
-         INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
-       | INR bs => INR bs)) ∧
+    case elab_expr ctx n e of
+      INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
+    | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
     case try_operation ctx n info.node_id call of
       INR bs =>
@@ -3701,7 +3626,7 @@ Definition elab_stmts_def:
       INL ((ss, vs), n1) =>
         if ¬declaration_ok ctx assigned decls
         then INR [(info.node_id, "unsupported declaration")] else
-        (case declare_values ctx n1 info.node_id (declaration_slots decls e) vs of
+        (case declare_values ctx n1 info.node_id decls vs of
            INL (ds, ctx', n2) => INL ((ss ++ ds, ctx'), n2)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ variables_blockers decls)) ∧
@@ -4833,9 +4758,21 @@ val () = cv_auto_trans bind_value_def;
 val () = cv_auto_trans default_operation_def;
 val () = cv_auto_trans join_operation_def;
 val () = cv_auto_trans coerce_def;
+val () = cv_auto_trans tuple_type_identifiers_def;
 val () = cv_auto_trans annotation_matches_def;
 val () = cv_auto_trans is_declaration_def;
 val () = cv_auto_trans snapshot_def;
+val snapshot_values_pre_def = cv_auto_trans_pre_rec
+  "snapshot_values_pre" snapshot_values_def (
+  WF_REL_TAC ‘measure (λ(n,vs). cv_size vs)’ >> cv_termination_tac
+);
+
+Theorem snapshot_values_pre[cv_pre,local]:
+  ∀n vs. snapshot_values_pre n vs
+Proof
+  ho_match_mp_tac snapshot_values_ind >> rpt strip_tac >>
+  simp[Once snapshot_values_pre_def] >> rw[AllCaseEqs()] >> gvs[AllCaseEqs()]
+QED
 val () = cv_auto_trans store_target_def;
 val () = cv_auto_trans assign_local_def;
 val () = cv_auto_trans variable_destination_def;
@@ -4858,38 +4795,21 @@ val () = cv_auto_trans callee_types_def;
 val () = cv_auto_trans call_value_def;
 val () = cv_auto_trans tuple_components_def;
 val () = cv_auto_trans tuple_write_def;
+val () = cv_auto_trans tuple_values_def;
 val () = cv_auto_trans tuple_writes_def;
-val () = cv_auto_trans conditional_targets_def;
 val () = cv_auto_trans_rec tuple_destination_def (
   WF_REL_TAC ‘measure cv_size’ >> cv_termination_tac
 );
-val () = cv_auto_trans_rec hole_groups_def (
-  WF_REL_TAC ‘measure (λx. case x of
-     INL r => cv_size r
-   | INR rs => cv_size rs)’ >> cv_termination_tac
+val match_tuple_targets_pre_def = cv_auto_trans_pre_rec
+  "match_tuple_targets_pre" match_tuple_targets_def (
+  WF_REL_TAC ‘measure (λ(n,ds,vs). cv_size ds)’ >> cv_termination_tac
 );
-val () = cv_auto_trans spread_group_def;
-val () = cv_auto_trans_rec tuple_groups_def (
-  WF_REL_TAC ‘measure (λx. case x of
-     INL (d, r) => cv_size d + cv_size r
-   | INR (ds, rs) => cv_size ds + cv_size rs)’ >> cv_termination_tac
-);
-val spread_values_pre_def =
-  cv_auto_trans_pre "spread_values_pre" spread_values_def;
 
-Theorem spread_values_pre[cv_pre,local]:
-  ∀n dss vs. spread_values_pre n dss vs
+Theorem match_tuple_targets_pre[cv_pre,local]:
+  ∀n ds vs. match_tuple_targets_pre n ds vs
 Proof
-  ho_match_mp_tac spread_values_ind >> rw[] >>
-  simp[Once spread_values_pre_def] >> rw[] >> gvs[AllCaseEqs()]
-QED
-val snapshot_values_pre_def =
-  cv_auto_trans_pre "snapshot_values_pre" snapshot_values_def;
-
-Theorem snapshot_values_pre[cv_pre,local]:
-  ∀vs n. snapshot_values_pre n vs
-Proof
-  Induct >> simp[Once snapshot_values_pre_def] >> rw[] >> fs[]
+  ho_match_mp_tac match_tuple_targets_ind >> rpt strip_tac >>
+  simp[Once match_tuple_targets_pre_def] >> rw[AllCaseEqs()] >> gvs[AllCaseEqs()]
 QED
 
 val expr_assigns_pre_def = cv_auto_trans_pre_rec
@@ -4993,10 +4913,26 @@ val () = cv_auto_trans finish_transfer_def;
 val () = cv_auto_trans finish_array_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
-val () = cv_auto_trans conditional_tuple_types_def;
 val () = cv_auto_trans rational_constant_def;
 val () = cv_auto_trans conditional_value_type_def;
+val () = cv_auto_trans conditional_join_type_def;
+val () = cv_auto_trans conditional_leaf_def;
+val conditional_values_pre_def = cv_auto_trans_pre_rec
+  "conditional_values_pre" conditional_values_def (
+  WF_REL_TAC ‘inv_image ($< LEX $<)
+    (λ(fuel,ctx,n,id,ti,fi,tids,ts,fs). (cv$c2n fuel,cv_size tids))’ >>
+  cv_termination_tac
+);
+
+Theorem conditional_values_pre[cv_pre,local]:
+  ∀fuel ctx n id ti fi tids ts fs. conditional_values_pre fuel ctx n id ti fi tids ts fs
+Proof
+  ho_match_mp_tac conditional_values_ind >> rpt strip_tac >>
+  simp[Once conditional_values_pre_def] >> rw[AllCaseEqs()] >> gvs[AllCaseEqs()]
+QED
+val () = cv_auto_trans finish_tuple_conditional_def;
 val () = cv_auto_trans tuple_copy_targets_ok_def;
+val () = cv_auto_trans finish_tuple_assignment_def;
 val () = cv_auto_trans slice_bounds_ok_def;
 val () = cv_auto_trans struct_constructor_fields_def;
 val () = cv_auto_trans finish_elab_args_def;
@@ -5020,7 +4956,6 @@ val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_constants_def")
 val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_mode_def");
 val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_error_parameters_def");
 val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_error_selector_def");
-val () = cv_auto_trans read_memory_types_def;
 val () = cv_auto_trans error_argument_types_def;
 val () = cv_auto_trans normalize_type_names_def;
 val () = cv_auto_trans call_argument_suffix_order_def;
@@ -5143,11 +5078,6 @@ val () = cv_auto_trans
   (REWRITE_RULE [GSYM byteTheory.word_of_bytes_be_def] event_topic_def);
 val () = cv_auto_trans event_parameter_def;
 val () = cv_auto_trans emit_arguments_def;
-
-val () = cv_auto_trans declaration_components_def;
-val () = cv_auto_trans_rec declaration_slots_def (
-  WF_REL_TAC ‘measure (λ(_,e). cv_size e)’ >> cv_termination_tac
-);
 
 val declare_values_pre_def =
   cv_auto_trans_pre "declare_values_pre" declare_values_def;

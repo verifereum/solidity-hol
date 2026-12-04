@@ -21,6 +21,7 @@ Ancestors
   solidityDifferentialCorpus_assembly_code
   solidityDifferentialCorpus_assembly_constants
   solidityDifferentialCorpus_assembly_delegate
+  solidityDifferentialCorpus_assembly_fixed_point
   solidityDifferentialCorpus_assembly_library_forms
   solidityDifferentialCorpus_assembly_memory
   solidityDifferentialCorpus_assembly_pointers
@@ -129,6 +130,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_nested_tuple_values
   solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
