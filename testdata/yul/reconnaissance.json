@@ -13571,7 +13571,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "CallOptionsValues_354",
+              "name": "CallOptionsValues_390",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -13590,53 +13590,53 @@
             },
             {
               "builtins": {
-                "add": 31,
+                "add": 34,
                 "address": 28,
                 "and": 7,
-                "call": 1,
-                "calldataload": 2,
-                "calldatasize": 13,
-                "callvalue": 9,
+                "call": 2,
+                "calldataload": 3,
+                "calldatasize": 15,
+                "callvalue": 10,
                 "div": 1,
-                "eq": 10,
-                "gas": 1,
-                "gt": 3,
-                "iszero": 7,
+                "eq": 11,
+                "gas": 2,
+                "gt": 4,
+                "iszero": 9,
                 "lt": 2,
                 "memoryguard": 1,
                 "mload": 2,
-                "mstore": 11,
+                "mstore": 12,
                 "mul": 2,
                 "not": 2,
                 "or": 3,
-                "return": 12,
+                "return": 14,
                 "returndatacopy": 1,
-                "returndatasize": 4,
-                "revert": 9,
+                "returndatasize": 6,
+                "revert": 10,
                 "shl": 2,
                 "shr": 3,
                 "sload": 3,
-                "slt": 3,
+                "slt": 4,
                 "sstore": 1,
-                "sub": 16
+                "sub": 20
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "CallOptionsValues_354_deployed",
+              "name": "CallOptionsValues_390_deployed",
               "nodeKinds": {
-                "assignment": 134,
-                "block": 158,
-                "case": 13,
-                "default": 2,
-                "expressionStatement": 96,
-                "functionCall": 499,
-                "functionDefinition": 115,
-                "identifier": 532,
-                "if": 25,
-                "leave": 6,
-                "literal:number": 170,
-                "switch": 2,
-                "variableDeclaration": 379
+                "assignment": 148,
+                "block": 177,
+                "case": 16,
+                "default": 3,
+                "expressionStatement": 107,
+                "functionCall": 558,
+                "functionDefinition": 124,
+                "identifier": 597,
+                "if": 30,
+                "leave": 8,
+                "literal:number": 188,
+                "switch": 3,
+                "variableDeclaration": 418
               },
               "role": "runtime",
               "stage": "ir",
@@ -13656,7 +13656,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "CallOptionsValues_354",
+              "name": "CallOptionsValues_390",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -13675,54 +13675,54 @@
             },
             {
               "builtins": {
-                "add": 31,
+                "add": 34,
                 "address": 18,
                 "and": 7,
-                "call": 1,
-                "calldataload": 2,
-                "calldatasize": 13,
-                "callvalue": 9,
+                "call": 2,
+                "calldataload": 3,
+                "calldatasize": 15,
+                "callvalue": 10,
                 "div": 1,
-                "eq": 10,
-                "gas": 1,
-                "gt": 3,
-                "iszero": 7,
+                "eq": 11,
+                "gas": 2,
+                "gt": 4,
+                "iszero": 9,
                 "lt": 2,
                 "memoryguard": 1,
                 "mload": 2,
-                "mstore": 11,
+                "mstore": 12,
                 "mul": 2,
                 "not": 3,
                 "or": 3,
                 "pop": 10,
-                "return": 12,
+                "return": 14,
                 "returndatacopy": 1,
-                "returndatasize": 4,
-                "revert": 7,
+                "returndatasize": 6,
+                "revert": 8,
                 "shl": 6,
                 "shr": 3,
                 "sload": 3,
-                "slt": 3,
+                "slt": 4,
                 "sstore": 1,
-                "sub": 17
+                "sub": 21
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "CallOptionsValues_354_deployed",
+              "name": "CallOptionsValues_390_deployed",
               "nodeKinds": {
-                "assignment": 129,
-                "block": 147,
-                "case": 13,
-                "default": 2,
-                "expressionStatement": 101,
-                "functionCall": 463,
-                "functionDefinition": 105,
-                "identifier": 447,
-                "if": 25,
-                "leave": 6,
-                "literal:number": 142,
-                "switch": 2,
-                "variableDeclaration": 250
+                "assignment": 143,
+                "block": 165,
+                "case": 16,
+                "default": 3,
+                "expressionStatement": 112,
+                "functionCall": 522,
+                "functionDefinition": 114,
+                "identifier": 512,
+                "if": 30,
+                "leave": 8,
+                "literal:number": 160,
+                "switch": 3,
+                "variableDeclaration": 289
               },
               "role": "runtime",
               "stage": "ir-optimized-off",
@@ -13741,7 +13741,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "CallOptionsValues_354",
+              "name": "CallOptionsValues_390",
               "nodeKinds": {
                 "block": 3,
                 "expressionStatement": 4,
@@ -13758,52 +13758,53 @@
             },
             {
               "builtins": {
-                "add": 33,
-                "address": 7,
+                "add": 37,
+                "address": 9,
                 "and": 2,
-                "call": 1,
-                "calldataload": 2,
-                "calldatasize": 12,
-                "callvalue": 9,
+                "call": 2,
+                "calldataload": 3,
+                "calldatasize": 14,
+                "callvalue": 10,
                 "div": 8,
-                "eq": 8,
-                "gas": 1,
-                "gt": 11,
-                "iszero": 18,
+                "eq": 9,
+                "gas": 2,
+                "gt": 13,
+                "iszero": 22,
                 "lt": 2,
                 "memoryguard": 1,
-                "mload": 12,
-                "mstore": 56,
+                "mload": 17,
+                "mstore": 61,
                 "mul": 8,
-                "not": 12,
+                "not": 14,
                 "or": 9,
-                "pop": 8,
-                "return": 11,
-                "returndatacopy": 1,
-                "returndatasize": 4,
-                "revert": 40,
-                "shl": 27,
+                "pop": 10,
+                "return": 13,
+                "returndatacopy": 2,
+                "returndatasize": 8,
+                "revert": 46,
+                "shl": 29,
                 "shr": 1,
                 "sload": 11,
-                "slt": 12,
+                "slt": 15,
                 "sstore": 8,
-                "sub": 4
+                "sub": 5
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "CallOptionsValues_354_deployed",
+              "name": "CallOptionsValues_390_deployed",
               "nodeKinds": {
-                "assignment": 24,
-                "block": 66,
-                "case": 12,
-                "expressionStatement": 126,
-                "functionCall": 351,
-                "functionDefinition": 10,
-                "identifier": 120,
-                "if": 42,
-                "literal:number": 342,
-                "switch": 1,
-                "variableDeclaration": 48
+                "assignment": 32,
+                "block": 79,
+                "case": 15,
+                "default": 1,
+                "expressionStatement": 144,
+                "functionCall": 408,
+                "functionDefinition": 11,
+                "identifier": 150,
+                "if": 50,
+                "literal:number": 387,
+                "switch": 2,
+                "variableDeclaration": 62
               },
               "role": "runtime",
               "stage": "ir-optimized-on",
@@ -13812,7 +13813,7 @@
           ]
         }
       ],
-      "sha256": "f6e850f9f6f0b0400f83e9804a8233833c7d6e89b800c0cb7b8e00719862dcde",
+      "sha256": "21791ef92a8a35a0dc1bfc4e10b4dffb9407a4b2bbf1b70f274a60c2a65ac6bb",
       "source": "testdata/differential/call_options_values.sol"
     },
     {
@@ -51970,7 +51971,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "NoValueStatements_435",
+              "name": "NoValueStatements_463",
               "nodeKinds": {
                 "assignment": 23,
                 "block": 30,
@@ -51993,12 +51994,13 @@
             },
             {
               "builtins": {
-                "add": 21,
+                "add": 27,
                 "address": 2,
                 "and": 7,
                 "calldatacopy": 1,
                 "calldataload": 4,
                 "calldatasize": 10,
+                "caller": 1,
                 "callvalue": 8,
                 "div": 2,
                 "eq": 4,
@@ -52007,12 +52009,14 @@
                 "keccak256": 3,
                 "linkersymbol": 7,
                 "lt": 6,
-                "mload": 3,
+                "mload": 4,
                 "mod": 1,
-                "mstore": 17,
+                "mstore": 19,
                 "mul": 4,
                 "not": 3,
+                "number": 1,
                 "or": 4,
+                "origin": 1,
                 "return": 8,
                 "revert": 14,
                 "shl": 2,
@@ -52020,28 +52024,28 @@
                 "sload": 6,
                 "slt": 4,
                 "sstore": 3,
-                "sub": 13
+                "sub": 15
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "NoValueStatements_435_deployed",
+              "name": "NoValueStatements_463_deployed",
               "nodeKinds": {
-                "assignment": 128,
-                "block": 173,
+                "assignment": 131,
+                "block": 177,
                 "break": 2,
                 "case": 14,
                 "default": 6,
-                "expressionStatement": 94,
+                "expressionStatement": 100,
                 "for": 2,
-                "functionCall": 411,
-                "functionDefinition": 111,
-                "identifier": 376,
+                "functionCall": 435,
+                "functionDefinition": 115,
+                "identifier": 401,
                 "if": 30,
                 "leave": 12,
-                "literal:number": 163,
+                "literal:number": 169,
                 "literal:string": 7,
                 "switch": 6,
-                "variableDeclaration": 196
+                "variableDeclaration": 204
               },
               "role": "runtime",
               "stage": "ir",
@@ -52071,7 +52075,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "NoValueStatements_435",
+              "name": "NoValueStatements_463",
               "nodeKinds": {
                 "assignment": 23,
                 "block": 29,
@@ -52094,11 +52098,12 @@
             },
             {
               "builtins": {
-                "add": 20,
-                "and": 6,
+                "add": 26,
+                "and": 7,
                 "calldatacopy": 1,
                 "calldataload": 4,
                 "calldatasize": 10,
+                "caller": 1,
                 "callvalue": 8,
                 "div": 1,
                 "eq": 3,
@@ -52106,40 +52111,42 @@
                 "iszero": 11,
                 "keccak256": 1,
                 "lt": 6,
-                "mload": 3,
-                "mstore": 12,
+                "mload": 4,
+                "mstore": 14,
                 "mul": 4,
                 "not": 6,
+                "number": 1,
                 "or": 4,
+                "origin": 1,
                 "pop": 5,
                 "return": 8,
                 "revert": 12,
-                "shl": 5,
+                "shl": 6,
                 "shr": 2,
                 "sload": 6,
                 "slt": 4,
                 "sstore": 3,
-                "sub": 12
+                "sub": 15
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "NoValueStatements_435_deployed",
+              "name": "NoValueStatements_463_deployed",
               "nodeKinds": {
-                "assignment": 105,
-                "block": 145,
+                "assignment": 109,
+                "block": 150,
                 "break": 2,
                 "case": 12,
                 "default": 5,
-                "expressionStatement": 90,
+                "expressionStatement": 96,
                 "for": 2,
-                "functionCall": 359,
-                "functionDefinition": 91,
-                "identifier": 312,
+                "functionCall": 386,
+                "functionDefinition": 96,
+                "identifier": 338,
                 "if": 29,
                 "leave": 10,
-                "literal:number": 132,
+                "literal:number": 141,
                 "switch": 5,
-                "variableDeclaration": 134
+                "variableDeclaration": 142
               },
               "role": "runtime",
               "stage": "ir-optimized-off",
@@ -52160,7 +52167,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "NoValueStatements_435",
+              "name": "NoValueStatements_463",
               "nodeKinds": {
                 "block": 3,
                 "expressionStatement": 5,
@@ -52177,22 +52184,25 @@
             },
             {
               "builtins": {
-                "add": 28,
-                "and": 5,
+                "add": 31,
+                "and": 6,
                 "calldatacopy": 1,
                 "calldataload": 5,
                 "calldatasize": 12,
+                "caller": 1,
                 "callvalue": 8,
                 "div": 1,
                 "eq": 4,
-                "gt": 10,
+                "gt": 12,
                 "iszero": 12,
-                "lt": 6,
-                "mload": 10,
-                "mstore": 17,
+                "lt": 7,
+                "mload": 12,
+                "mstore": 21,
                 "mul": 1,
-                "not": 11,
-                "or": 2,
+                "not": 12,
+                "number": 1,
+                "or": 3,
+                "origin": 1,
                 "pop": 1,
                 "return": 8,
                 "revert": 27,
@@ -52201,25 +52211,25 @@
                 "sload": 7,
                 "slt": 9,
                 "sstore": 6,
-                "sub": 4
+                "sub": 5
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "NoValueStatements_435_deployed",
+              "name": "NoValueStatements_463_deployed",
               "nodeKinds": {
                 "assignment": 19,
-                "block": 73,
+                "block": 76,
                 "case": 11,
                 "default": 3,
-                "expressionStatement": 76,
+                "expressionStatement": 83,
                 "for": 2,
-                "functionCall": 229,
-                "functionDefinition": 17,
-                "identifier": 92,
-                "if": 34,
-                "literal:number": 185,
+                "functionCall": 252,
+                "functionDefinition": 18,
+                "identifier": 101,
+                "if": 36,
+                "literal:number": 197,
                 "switch": 4,
-                "variableDeclaration": 31
+                "variableDeclaration": 34
               },
               "role": "runtime",
               "stage": "ir-optimized-on",
@@ -52228,7 +52238,7 @@
           ]
         }
       ],
-      "sha256": "f0be9246bf0f52246d06502e57fb90c1f1def49f66a0a42e2542b2237e98d7e5",
+      "sha256": "ba04c94307d804305adc1f325df574473e22bc1974e3082456ba379ded177a72",
       "source": "testdata/differential/no_value_statements.sol"
     },
     {
@@ -88450,7 +88460,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 15462,
+          "runtime": 15471,
           "subobject": 125
         },
         "addmod": {
@@ -88891,7 +88901,7 @@
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 103,
+          "runtime": 104,
           "subobject": 0
         },
         "callcode": {
@@ -89243,7 +89253,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1488,
+          "runtime": 1489,
           "subobject": 0
         },
         "calldatasize": {
@@ -89491,7 +89501,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2840,
+          "runtime": 2842,
           "subobject": 0
         },
         "caller": {
@@ -89508,6 +89518,7 @@
             "testdata/differential/library_calls.sol",
             "testdata/differential/low_level_calls_peer.sol",
             "testdata/differential/modifiers.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/oz_erc20.sol",
             "testdata/differential/qualified_events.sol",
             "testdata/differential/selfdestruct_source.sol",
@@ -89515,7 +89526,7 @@
             "testdata/differential/super_calls.sol",
             "testdata/differential/token.sol"
           ],
-          "runtime": 37,
+          "runtime": 38,
           "subobject": 0
         },
         "callvalue": {
@@ -89773,7 +89784,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2251,
+          "runtime": 2252,
           "subobject": 12
         },
         "chainid": {
@@ -91040,7 +91051,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1067,
+          "runtime": 1068,
           "subobject": 15
         },
         "exp": {
@@ -91156,7 +91167,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 276,
+          "runtime": 277,
           "subobject": 1
         },
         "gaslimit": {
@@ -91397,7 +91408,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2158,
+          "runtime": 2159,
           "subobject": 26
         },
         "invalid": {
@@ -91657,7 +91668,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2983,
+          "runtime": 2985,
           "subobject": 28
         },
         "keccak256": {
@@ -92814,7 +92825,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1756,
+          "runtime": 1757,
           "subobject": 50
         },
         "mod": {
@@ -93154,7 +93165,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5897,
+          "runtime": 5900,
           "subobject": 92
         },
         "mstore8": {
@@ -93612,9 +93623,10 @@
           "creation": 0,
           "fixtures": [
             "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/sha256_blockhash.sol"
           ],
-          "runtime": 3,
+          "runtime": 4,
           "subobject": 0
         },
         "or": {
@@ -93845,9 +93857,10 @@
         "origin": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/context.sol"
+            "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol"
           ],
-          "runtime": 1,
+          "runtime": 2,
           "subobject": 0
         },
         "pop": {
@@ -94121,7 +94134,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2390,
+          "runtime": 2392,
           "subobject": 15
         },
         "returndatacopy": {
@@ -94254,7 +94267,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 602,
+          "runtime": 604,
           "subobject": 4
         },
         "revert": {
@@ -94512,7 +94525,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2996,
+          "runtime": 2997,
           "subobject": 73
         },
         "sar": {
@@ -95589,7 +95602,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1459,
+          "runtime": 1460,
           "subobject": 16
         },
         "smod": {
@@ -96093,7 +96106,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5676,
+          "runtime": 5682,
           "subobject": 31
         },
         "timestamp": {
@@ -96392,7 +96405,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 35098,
+          "runtime": 35115,
           "subobject": 243
         },
         "block": {
@@ -96650,7 +96663,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 47706,
+          "runtime": 47729,
           "subobject": 417
         },
         "break": {
@@ -96930,7 +96943,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2890,
+          "runtime": 2893,
           "subobject": 0
         },
         "continue": {
@@ -97187,7 +97200,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 674,
+          "runtime": 675,
           "subobject": 0
         },
         "expressionStatement": {
@@ -97445,7 +97458,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 30897,
+          "runtime": 30914,
           "subobject": 330
         },
         "for": {
@@ -97801,7 +97814,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 127631,
+          "runtime": 127714,
           "subobject": 1079
         },
         "functionDefinition": {
@@ -98059,7 +98072,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 30225,
+          "runtime": 30238,
           "subobject": 302
         },
         "identifier": {
@@ -98317,7 +98330,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 135076,
+          "runtime": 135166,
           "subobject": 867
         },
         "if": {
@@ -98575,7 +98588,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 9063,
+          "runtime": 9068,
           "subobject": 73
         },
         "leave": {
@@ -98803,7 +98816,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1971,
+          "runtime": 1973,
           "subobject": 0
         },
         "literal:bool": {
@@ -99069,7 +99082,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 49666,
+          "runtime": 49690,
           "subobject": 448
         },
         "literal:string": {
@@ -99574,7 +99587,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 762,
+          "runtime": 763,
           "subobject": 0
         },
         "variableDeclaration": {
@@ -99832,7 +99845,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 57271,
+          "runtime": 57318,
           "subobject": 224
         }
       },
@@ -101147,7 +101160,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 15347,
+          "runtime": 15356,
           "subobject": 125
         },
         "addmod": {
@@ -101471,7 +101484,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1828,
+          "runtime": 1829,
           "subobject": 29
         },
         "balance": {
@@ -101584,7 +101597,7 @@
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 103,
+          "runtime": 104,
           "subobject": 0
         },
         "callcode": {
@@ -101936,7 +101949,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1487,
+          "runtime": 1488,
           "subobject": 0
         },
         "calldatasize": {
@@ -102184,7 +102197,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2840,
+          "runtime": 2842,
           "subobject": 0
         },
         "caller": {
@@ -102201,6 +102214,7 @@
             "testdata/differential/library_calls.sol",
             "testdata/differential/low_level_calls_peer.sol",
             "testdata/differential/modifiers.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/oz_erc20.sol",
             "testdata/differential/qualified_events.sol",
             "testdata/differential/selfdestruct_source.sol",
@@ -102208,7 +102222,7 @@
             "testdata/differential/super_calls.sol",
             "testdata/differential/token.sol"
           ],
-          "runtime": 37,
+          "runtime": 38,
           "subobject": 0
         },
         "callvalue": {
@@ -102466,7 +102480,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2251,
+          "runtime": 2252,
           "subobject": 12
         },
         "chainid": {
@@ -103715,7 +103729,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 996,
+          "runtime": 997,
           "subobject": 15
         },
         "exp": {
@@ -103831,7 +103845,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 276,
+          "runtime": 277,
           "subobject": 1
         },
         "gaslimit": {
@@ -104072,7 +104086,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2157,
+          "runtime": 2158,
           "subobject": 26
         },
         "invalid": {
@@ -104330,7 +104344,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2898,
+          "runtime": 2900,
           "subobject": 28
         },
         "keccak256": {
@@ -105409,7 +105423,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1664,
+          "runtime": 1665,
           "subobject": 50
         },
         "mod": {
@@ -105721,7 +105735,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5776,
+          "runtime": 5779,
           "subobject": 90
         },
         "mstore8": {
@@ -106186,9 +106200,10 @@
           "creation": 0,
           "fixtures": [
             "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/sha256_blockhash.sol"
           ],
-          "runtime": 3,
+          "runtime": 4,
           "subobject": 0
         },
         "or": {
@@ -106419,9 +106434,10 @@
         "origin": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/context.sol"
+            "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol"
           ],
-          "runtime": 1,
+          "runtime": 2,
           "subobject": 0
         },
         "pop": {
@@ -106733,7 +106749,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2390,
+          "runtime": 2392,
           "subobject": 15
         },
         "returndatacopy": {
@@ -106865,7 +106881,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 596,
+          "runtime": 598,
           "subobject": 4
         },
         "revert": {
@@ -107123,7 +107139,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2774,
+          "runtime": 2775,
           "subobject": 65
         },
         "sar": {
@@ -107494,7 +107510,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1548,
+          "runtime": 1549,
           "subobject": 48
         },
         "shr": {
@@ -108226,7 +108242,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1459,
+          "runtime": 1460,
           "subobject": 16
         },
         "smod": {
@@ -108731,7 +108747,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5790,
+          "runtime": 5797,
           "subobject": 52
         },
         "timestamp": {
@@ -109029,7 +109045,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 34482,
+          "runtime": 34500,
           "subobject": 243
         },
         "block": {
@@ -109287,7 +109303,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 44927,
+          "runtime": 44950,
           "subobject": 401
         },
         "break": {
@@ -109567,7 +109583,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2881,
+          "runtime": 2884,
           "subobject": 0
         },
         "continue": {
@@ -109824,7 +109840,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 667,
+          "runtime": 668,
           "subobject": 0
         },
         "expressionStatement": {
@@ -110082,7 +110098,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 30616,
+          "runtime": 30633,
           "subobject": 318
         },
         "for": {
@@ -110438,7 +110454,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 127448,
+          "runtime": 127534,
           "subobject": 1136
         },
         "functionDefinition": {
@@ -110696,7 +110712,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 29520,
+          "runtime": 29534,
           "subobject": 292
         },
         "identifier": {
@@ -110954,7 +110970,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 132157,
+          "runtime": 132248,
           "subobject": 859
         },
         "if": {
@@ -111212,7 +111228,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 9046,
+          "runtime": 9051,
           "subobject": 73
         },
         "leave": {
@@ -111440,7 +111456,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1961,
+          "runtime": 1963,
           "subobject": 0
         },
         "literal:bool": {
@@ -111706,7 +111722,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 49455,
+          "runtime": 49482,
           "subobject": 488
         },
         "literal:string": {
@@ -112211,7 +112227,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 755,
+          "runtime": 756,
           "subobject": 0
         },
         "variableDeclaration": {
@@ -112469,7 +112485,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 54457,
+          "runtime": 54504,
           "subobject": 216
         }
       },
@@ -113783,7 +113799,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 13809,
+          "runtime": 13816,
           "subobject": 99
         },
         "addmod": {
@@ -113871,7 +113887,7 @@
             "testdata/frontend/qualified_struct_event.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 102,
+          "runtime": 104,
           "subobject": 0
         },
         "and": {
@@ -114074,7 +114090,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3454,
+          "runtime": 3455,
           "subobject": 15
         },
         "balance": {
@@ -114172,7 +114188,7 @@
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 98,
+          "runtime": 99,
           "subobject": 0
         },
         "callcode": {
@@ -114524,7 +114540,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2113,
+          "runtime": 2114,
           "subobject": 0
         },
         "calldatasize": {
@@ -114772,7 +114788,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3285,
+          "runtime": 3287,
           "subobject": 0
         },
         "caller": {
@@ -114789,6 +114805,7 @@
             "testdata/differential/library_calls.sol",
             "testdata/differential/low_level_calls_peer.sol",
             "testdata/differential/modifiers.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/oz_erc20.sol",
             "testdata/differential/qualified_events.sol",
             "testdata/differential/selfdestruct_source.sol",
@@ -114796,7 +114813,7 @@
             "testdata/differential/super_calls.sol",
             "testdata/differential/token.sol"
           ],
-          "runtime": 45,
+          "runtime": 46,
           "subobject": 0
         },
         "callvalue": {
@@ -115054,7 +115071,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2231,
+          "runtime": 2232,
           "subobject": 12
         },
         "chainid": {
@@ -116241,7 +116258,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 959,
+          "runtime": 960,
           "subobject": 7
         },
         "exp": {
@@ -116357,7 +116374,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 266,
+          "runtime": 267,
           "subobject": 1
         },
         "gaslimit": {
@@ -116593,7 +116610,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2208,
+          "runtime": 2212,
           "subobject": 29
         },
         "invalid": {
@@ -116850,7 +116867,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3417,
+          "runtime": 3421,
           "subobject": 11
         },
         "keccak256": {
@@ -117328,7 +117345,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2336,
+          "runtime": 2337,
           "subobject": 15
         },
         "mcopy": {
@@ -117897,7 +117914,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5078,
+          "runtime": 5085,
           "subobject": 58
         },
         "mod": {
@@ -118170,7 +118187,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 12029,
+          "runtime": 12038,
           "subobject": 100
         },
         "mstore8": {
@@ -118527,16 +118544,17 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3698,
+          "runtime": 3701,
           "subobject": 11
         },
         "number": {
           "creation": 0,
           "fixtures": [
             "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol",
             "testdata/differential/sha256_blockhash.sol"
           ],
-          "runtime": 4,
+          "runtime": 5,
           "subobject": 0
         },
         "or": {
@@ -118728,15 +118746,16 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 806,
+          "runtime": 807,
           "subobject": 11
         },
         "origin": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/context.sol"
+            "testdata/differential/context.sol",
+            "testdata/differential/no_value_statements.sol"
           ],
-          "runtime": 1,
+          "runtime": 2,
           "subobject": 0
         },
         "pop": {
@@ -118779,7 +118798,7 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 125,
+          "runtime": 127,
           "subobject": 0
         },
         "prevrandao": {
@@ -119045,7 +119064,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2230,
+          "runtime": 2232,
           "subobject": 14
         },
         "returndatacopy": {
@@ -119110,7 +119129,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 215,
+          "runtime": 216,
           "subobject": 1
         },
         "returndatasize": {
@@ -119177,7 +119196,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 727,
+          "runtime": 731,
           "subobject": 4
         },
         "revert": {
@@ -119435,7 +119454,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 8383,
+          "runtime": 8389,
           "subobject": 66
         },
         "sar": {
@@ -119804,7 +119823,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 4338,
+          "runtime": 4340,
           "subobject": 53
         },
         "shr": {
@@ -120524,7 +120543,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2522,
+          "runtime": 2525,
           "subobject": 16
         },
         "smod": {
@@ -120963,7 +120982,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2045,
+          "runtime": 2047,
           "subobject": 44
         },
         "timestamp": {
@@ -121209,7 +121228,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 8000,
+          "runtime": 8008,
           "subobject": 14
         },
         "block": {
@@ -121467,7 +121486,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 18882,
+          "runtime": 18898,
           "subobject": 107
         },
         "break": {
@@ -121705,7 +121724,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2813,
+          "runtime": 2816,
           "subobject": 0
         },
         "continue": {
@@ -121736,6 +121755,7 @@
             "testdata/differential/byte_mapping_keys.sol",
             "testdata/differential/call_calldata.sol",
             "testdata/differential/call_locations.sol",
+            "testdata/differential/call_options_values.sol",
             "testdata/differential/calldata_fixed_dynamic.sol",
             "testdata/differential/calldata_slice_elements.sol",
             "testdata/differential/calldata_slices.sol",
@@ -121803,7 +121823,7 @@
             "testdata/frontend/function_type_limits.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 354,
+          "runtime": 355,
           "subobject": 0
         },
         "expressionStatement": {
@@ -122061,7 +122081,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 28340,
+          "runtime": 28365,
           "subobject": 221
         },
         "for": {
@@ -122417,7 +122437,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 92858,
+          "runtime": 92938,
           "subobject": 679
         },
         "functionDefinition": {
@@ -122609,7 +122629,7 @@
             "testdata/frontend/stack_depth.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 2658,
+          "runtime": 2660,
           "subobject": 4
         },
         "identifier": {
@@ -122867,7 +122887,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 49240,
+          "runtime": 49279,
           "subobject": 408
         },
         "if": {
@@ -123125,7 +123145,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 10175,
+          "runtime": 10185,
           "subobject": 67
         },
         "leave": {
@@ -123439,7 +123459,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 76266,
+          "runtime": 76323,
           "subobject": 504
         },
         "literal:string": {
@@ -123915,7 +123935,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 671,
+          "runtime": 672,
           "subobject": 0
         },
         "variableDeclaration": {
@@ -124173,7 +124193,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 17070,
+          "runtime": 17087,
           "subobject": 127
         }
       },

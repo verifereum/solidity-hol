@@ -793,8 +793,9 @@ class ImportCoverageTests(unittest.TestCase):
                               "compiler or importer citation", self.check(doc))
 
     def test_a_guard_firing_on_compiled_tests_fails(self) -> None:
-        # The third is a Yul guard's message, which Solidity gap sites raise too;
-        # the last a guard's, which the gap "expected …" matches as well.
+        # "unsupported expression YulIdentifier" also matches Solidity's
+        # "unsupported expression …" pattern.
+        # "expected a constant" also matches the broader "expected …" pattern.
         for line in ["FunctionCall 7: a conversion takes one argument",
                      "BinaryOperation 3: unsupported binary operator >>>",
                      "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier",
