@@ -16,6 +16,7 @@ Ancestors
   solidityDifferentialCorpus_array_operations
   solidityDifferentialCorpus_assembly_alloc
   solidityDifferentialCorpus_assembly_arrays
+  solidityDifferentialCorpus_assembly_callcode
   solidityDifferentialCorpus_assembly_calldata
   solidityDifferentialCorpus_assembly_calls
   solidityDifferentialCorpus_assembly_code
@@ -29,6 +30,7 @@ Ancestors
   solidityDifferentialCorpus_assembly_return_data
   solidityDifferentialCorpus_assembly_scratch
   solidityDifferentialCorpus_assembly_structs
+  solidityDifferentialCorpus_attached_library_selectors
   solidityDifferentialCorpus_audit_elab
   solidityDifferentialCorpus_audit_forms
   solidityDifferentialCorpus_base_argument_order
@@ -196,4 +198,5 @@ Ancestors
   solidityDifferentialCorpus_uninitialized_storage_pointers
   solidityDifferentialCorpus_using_for
   solidityDifferentialCorpus_virtual_modifiers
+  solidityDifferentialCorpus_wrapped_struct_layout
   solidityDifferentialCorpus_zero_reset

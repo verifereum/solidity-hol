@@ -1,0 +1,3954 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/frontend/dropped_struct_bindings.sol": {
+        "content": "pragma solidity >=0.8.0;\n\nstruct Leaf {\n    uint32 value;\n    function(uint256) external returns (uint256) callback;\n}\nstruct Outer { Leaf leaf; }\n\ncontract StructBindings {\n    function local() external pure returns (uint32) {\n        Outer memory x;\n        delete x.leaf;\n        x.leaf.value = 7;\n        return x.leaf.value;\n    }\n\n    function slotUses() internal {\n        Outer[2] storage xs;\n        assembly { xs.slot := 0 }\n        xs[0].leaf.value = 7;\n        xs[0] = xs[1];\n        delete xs[0];\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructState {\n    Outer private current;\n\n    function clear() external { delete current; }\n    function write() external { current.leaf.value = 7; }\n    function read() external view returns (uint32) { return current.leaf.value; }\n}\n\ncontract StructParameter {\n    function parameter(Outer memory x) internal pure returns (uint32) {\n        return x.leaf.value;\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructModifier {\n    modifier hasLayout(Outer memory x) {\n        x.leaf.value = 7;\n        _;\n    }\n\n    function id(uint256 x) external pure returns (uint256) { return x; }\n    function invoke() external hasLayout(Outer(Leaf(0, this.id))) {}\n}\n\ninterface StructProvider {\n    function get() external returns (Outer memory, Outer memory);\n}\n\ncontract StructTry {\n    function read(StructProvider provider) external returns (uint32) {\n        try provider.get() returns (Outer memory x, Outer memory y) { return x.leaf.value + y.leaf.value; }\n        catch { return 0; }\n    }\n}\n\ncontract StructImmutable {\n    function(Outer memory) internal pure returns (uint32) private immutable callback;\n}\n\nstruct Other { uint32 sample; }\nstruct Deep { Outer parent; }\nstruct Diamond {\n    Deep route;\n    Other shortPath;\n    Leaf repeated;\n    Diamond[] children;\n}\n\ncontract StructDependencies {\n    Diamond private current;\n}\n\ncontract StructReturn {\n    function result() external pure returns (Outer memory output) {\n        output.leaf.value = 7;\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/frontend/dropped_struct_bindings.sol": {
+        "StructBindings": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "local",
+              "outputs": [
+                {
+                  "internalType": "uint32",
+                  "name": "",
+                  "type": "uint32"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b6102b961002b82396102b990f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610119565b61001d5f3561003c565b80630f166ad4146100375763c9ae24d60361000e576100e4565b61008a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261005a57565b61004c565b63ffffffff1690565b6100719061005f565b9052565b9190610088905f60208501940190610068565b565b346100ba5761009a366004610050565b6100b66100a561023d565b6100ad610042565b91829182610075565b0390f35b610048565b90565b6100cb906100bf565b9052565b91906100e2905f602085019401906100c2565b565b34610114576100f4366004610050565b6101106100ff6102a3565b610107610042565b918291826100cf565b0390f35b610048565b5f80fd5b5f90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061014990610121565b810190811067ffffffffffffffff82111761016357604052565b61012b565b9061017b610174610042565b928361013f565b565b6101876020610168565b90565b6101946040610168565b90565b5f90565b5f90565b6101a761018a565b90602080836101b4610197565b8152016101bf61019b565b81525050565b6101cd61019f565b90565b6101d861017d565b906020826101e46101c5565b81525050565b6101f26101d0565b90565b6101fd61019f565b90565b90565b90565b61021a61021561021f92610200565b610203565b61005f565b90565b9061022c9061005f565b9052565b61023a905161005f565b90565b61024561011d565b506102805f806102536101ea565b81810161025e6101f5565b905261027861026d6007610206565b838084015101610222565b015101610230565b90565b5f90565b61029b6102966102a092610200565b610203565b6100bf565b90565b6102ab610283565b506102b66007610287565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610119565b61001d5f3561003c565b80630f166ad4146100375763c9ae24d60361000e576100e4565b61008a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261005a57565b61004c565b63ffffffff1690565b6100719061005f565b9052565b9190610088905f60208501940190610068565b565b346100ba5761009a366004610050565b6100b66100a561023d565b6100ad610042565b91829182610075565b0390f35b610048565b90565b6100cb906100bf565b9052565b91906100e2905f602085019401906100c2565b565b34610114576100f4366004610050565b6101106100ff6102a3565b610107610042565b918291826100cf565b0390f35b610048565b5f80fd5b5f90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061014990610121565b810190811067ffffffffffffffff82111761016357604052565b61012b565b9061017b610174610042565b928361013f565b565b6101876020610168565b90565b6101946040610168565b90565b5f90565b5f90565b6101a761018a565b90602080836101b4610197565b8152016101bf61019b565b81525050565b6101cd61019f565b90565b6101d861017d565b906020826101e46101c5565b81525050565b6101f26101d0565b90565b6101fd61019f565b90565b90565b90565b61021a61021561021f92610200565b610203565b61005f565b90565b9061022c9061005f565b9052565b61023a905161005f565b90565b61024561011d565b506102805f806102536101ea565b81810161025e6101f5565b905261027861026d6007610206565b838084015101610222565b015101610230565b90565b5f90565b61029b6102966102a092610200565b610203565b6100bf565b90565b6102ab610283565b506102b66007610287565b9056"
+            },
+            "methodIdentifiers": {
+              "local()": "0f166ad4",
+              "supported()": "c9ae24d6"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructDependencies": {
+          "abi": [],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601957600e601d565b600860288239600890f35b6023565b60405190565b5f80fdfe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 257,
+                "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                "label": "current",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_struct(Diamond)254_storage"
+              }
+            ],
+            "types": {
+              "t_array(t_struct(Diamond)254_storage)dyn_storage": {
+                "base": "t_struct(Diamond)254_storage",
+                "encoding": "dynamic_array",
+                "label": "struct Diamond[]",
+                "numberOfBytes": "32"
+              },
+              "t_function_external_nonpayable(t_uint256)returns(t_uint256)": {
+                "encoding": "inplace",
+                "label": "function (uint256) external returns (uint256)",
+                "numberOfBytes": "24"
+              },
+              "t_struct(Deep)240_storage": {
+                "encoding": "inplace",
+                "label": "struct Deep",
+                "members": [
+                  {
+                    "astId": 239,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "parent",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(Outer)16_storage"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_struct(Diamond)254_storage": {
+                "encoding": "inplace",
+                "label": "struct Diamond",
+                "members": [
+                  {
+                    "astId": 243,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "route",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(Deep)240_storage"
+                  },
+                  {
+                    "astId": 246,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "shortPath",
+                    "offset": 0,
+                    "slot": "1",
+                    "type": "t_struct(Other)236_storage"
+                  },
+                  {
+                    "astId": 249,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "repeated",
+                    "offset": 0,
+                    "slot": "2",
+                    "type": "t_struct(Leaf)12_storage"
+                  },
+                  {
+                    "astId": 253,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "children",
+                    "offset": 0,
+                    "slot": "3",
+                    "type": "t_array(t_struct(Diamond)254_storage)dyn_storage"
+                  }
+                ],
+                "numberOfBytes": "128"
+              },
+              "t_struct(Leaf)12_storage": {
+                "encoding": "inplace",
+                "label": "struct Leaf",
+                "members": [
+                  {
+                    "astId": 3,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "value",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_uint32"
+                  },
+                  {
+                    "astId": 11,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "callback",
+                    "offset": 4,
+                    "slot": "0",
+                    "type": "t_function_external_nonpayable(t_uint256)returns(t_uint256)"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_struct(Other)236_storage": {
+                "encoding": "inplace",
+                "label": "struct Other",
+                "members": [
+                  {
+                    "astId": 235,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "sample",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_uint32"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_struct(Outer)16_storage": {
+                "encoding": "inplace",
+                "label": "struct Outer",
+                "members": [
+                  {
+                    "astId": 15,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructDependencies",
+                    "label": "leaf",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(Leaf)12_storage"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_uint32": {
+                "encoding": "inplace",
+                "label": "uint32",
+                "numberOfBytes": "4"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructImmutable": {
+          "abi": [],
+          "evm": {
+            "bytecode": {
+              "object": "60a060405234601f57600e6023565b6008602e8239608051815050600890f35b6029565b60405190565b5f80fdfe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructModifier": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "id",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "invoke",
+              "outputs": [],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61030861002b823961030890f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610132565b61001d5f3561003c565b80637d3c40c8146100375763cab7f5210361000e576100ff565b6100b6565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61005c81610050565b0361006357565b5f80fd5b9050359061007482610053565b565b9060208282031261008f5761008c915f01610067565b90565b61004c565b61009d90610050565b9052565b91906100b4905f60208501940190610094565b565b346100e6576100e26100d16100cc366004610076565b61013a565b6100d9610042565b918291826100a1565b0390f35b610048565b5f9103126100f557565b61004c565b5f0190565b3461012d5761010f3660046100eb565b6101176102fe565b61011f610042565b80610129816100fa565b0390f35b610048565b5f80fd5b5f90565b610142610136565b5090565b60018060a01b031690565b90565b61016861016361016d92610146565b610151565b610146565b90565b61017990610154565b90565b61018590610170565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906101b090610188565b810190811067ffffffffffffffff8211176101ca57604052565b610192565b906101e26101db610042565b92836101a6565b565b6101ee60406101cf565b90565b90565b63ffffffff1690565b61021161020c610216926101f1565b610151565b6101f4565b90565b90610223906101f4565b9052565b91565b60201b90565b60401b90565b61024963ffffffff61024f93169161022a565b17610230565b90565b9161025c91610236565b9052565b61026a60206101cf565b90565b52565b90565b61028761028261028c92610270565b610151565b6101f4565b90565b6102fc5f6102d36102c96102a23061017c565b637d3c40c8906102c46102bc6102b66101e4565b966101fd565b5f8701610219565b610227565b9060208401610252565b6102e76102de610260565b915f830161026d565b5f806102f36007610273565b92015101610219565b565b61030661028f565b56"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610132565b61001d5f3561003c565b80637d3c40c8146100375763cab7f5210361000e576100ff565b6100b6565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61005c81610050565b0361006357565b5f80fd5b9050359061007482610053565b565b9060208282031261008f5761008c915f01610067565b90565b61004c565b61009d90610050565b9052565b91906100b4905f60208501940190610094565b565b346100e6576100e26100d16100cc366004610076565b61013a565b6100d9610042565b918291826100a1565b0390f35b610048565b5f9103126100f557565b61004c565b5f0190565b3461012d5761010f3660046100eb565b6101176102fe565b61011f610042565b80610129816100fa565b0390f35b610048565b5f80fd5b5f90565b610142610136565b5090565b60018060a01b031690565b90565b61016861016361016d92610146565b610151565b610146565b90565b61017990610154565b90565b61018590610170565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906101b090610188565b810190811067ffffffffffffffff8211176101ca57604052565b610192565b906101e26101db610042565b92836101a6565b565b6101ee60406101cf565b90565b90565b63ffffffff1690565b61021161020c610216926101f1565b610151565b6101f4565b90565b90610223906101f4565b9052565b91565b60201b90565b60401b90565b61024963ffffffff61024f93169161022a565b17610230565b90565b9161025c91610236565b9052565b61026a60206101cf565b90565b52565b90565b61028761028261028c92610270565b610151565b6101f4565b90565b6102fc5f6102d36102c96102a23061017c565b637d3c40c8906102c46102bc6102b66101e4565b966101fd565b5f8701610219565b610227565b9060208401610252565b6102e76102de610260565b915f830161026d565b5f806102f36007610273565b92015101610219565b565b61030661028f565b56"
+            },
+            "methodIdentifiers": {
+              "id(uint256)": "7d3c40c8",
+              "invoke()": "cab7f521"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructParameter": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601957600e601d565b60c96028823960c990f35b6023565b60405190565b5f80fdfe608060405260043610156011575b6093565b60195f356026565b63c9ae24d603600d576068565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b90565b6051906047565b9052565b91906066905f60208501940190604a565b565b34608f576075366004603a565b608b607d60b7565b6083602c565b918291826055565b0390f35b6032565b5f80fd5b5f90565b90565b90565b60b060ac60b492609b565b609e565b6047565b90565b60bd6097565b5060c6600760a1565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "608060405260043610156011575b6093565b60195f356026565b63c9ae24d603600d576068565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b90565b6051906047565b9052565b91906066905f60208501940190604a565b565b34608f576075366004603a565b608b607d60b7565b6083602c565b918291826055565b0390f35b6032565b5f80fd5b5f90565b90565b90565b60b060ac60b492609b565b609e565b6047565b90565b60bd6097565b5060c6600760a1565b9056"
+            },
+            "methodIdentifiers": {
+              "supported()": "c9ae24d6"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructProvider": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "get",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint32",
+                          "name": "value",
+                          "type": "uint32"
+                        },
+                        {
+                          "internalType": "function (uint256) external returns (uint256)",
+                          "name": "callback",
+                          "type": "function"
+                        }
+                      ],
+                      "internalType": "struct Leaf",
+                      "name": "leaf",
+                      "type": "tuple"
+                    }
+                  ],
+                  "internalType": "struct Outer",
+                  "name": "",
+                  "type": "tuple"
+                },
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint32",
+                          "name": "value",
+                          "type": "uint32"
+                        },
+                        {
+                          "internalType": "function (uint256) external returns (uint256)",
+                          "name": "callback",
+                          "type": "function"
+                        }
+                      ],
+                      "internalType": "struct Leaf",
+                      "name": "leaf",
+                      "type": "tuple"
+                    }
+                  ],
+                  "internalType": "struct Outer",
+                  "name": "",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": ""
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": ""
+            },
+            "methodIdentifiers": {
+              "get()": "6d4ce63c"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructReturn": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "result",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint32",
+                          "name": "value",
+                          "type": "uint32"
+                        },
+                        {
+                          "internalType": "function (uint256) external returns (uint256)",
+                          "name": "callback",
+                          "type": "function"
+                        }
+                      ],
+                      "internalType": "struct Leaf",
+                      "name": "leaf",
+                      "type": "tuple"
+                    }
+                  ],
+                  "internalType": "struct Outer",
+                  "name": "output",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61023861002b823961023890f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61010d565b61001d5f3561002c565b63653721470361000e576100d8565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261004a57565b61003c565b63ffffffff1690565b6100619061004f565b9052565b67ffffffffffffffff191690565b61007c90610065565b90565b61008890610073565b9052565b906020806100ae936100a45f8201515f860190610058565b015191019061007f565b565b905f806100c193015191019061008c565b565b91906100d6905f604085019401906100b0565b565b34610108576100e8366004610040565b6101046100f3610215565b6100fb610032565b918291826100c3565b0390f35b610038565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061013990610111565b810190811067ffffffffffffffff82111761015357604052565b61011b565b9061016b610164610032565b928361012f565b565b6101776020610158565b90565b6101846040610158565b90565b5f90565b5f90565b61019761017a565b90602080836101a4610187565b8152016101af61018b565b81525050565b6101bd61018f565b90565b6101c861016d565b906020826101d46101b5565b81525050565b6101e26101c0565b90565b90565b90565b6101ff6101fa610204926101e5565b6101e8565b61004f565b90565b906102119061004f565b9052565b61021d6101da565b9061023661022b60076101eb565b5f8085015101610207565b56"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b61010d565b61001d5f3561002c565b63653721470361000e576100d8565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261004a57565b61003c565b63ffffffff1690565b6100619061004f565b9052565b67ffffffffffffffff191690565b61007c90610065565b90565b61008890610073565b9052565b906020806100ae936100a45f8201515f860190610058565b015191019061007f565b565b905f806100c193015191019061008c565b565b91906100d6905f604085019401906100b0565b565b34610108576100e8366004610040565b6101046100f3610215565b6100fb610032565b918291826100c3565b0390f35b610038565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061013990610111565b810190811067ffffffffffffffff82111761015357604052565b61011b565b9061016b610164610032565b928361012f565b565b6101776020610158565b90565b6101846040610158565b90565b5f90565b5f90565b61019761017a565b90602080836101a4610187565b8152016101af61018b565b81525050565b6101bd61018f565b90565b6101c861016d565b906020826101d46101b5565b81525050565b6101e26101c0565b90565b90565b90565b6101ff6101fa610204926101e5565b6101e8565b61004f565b90565b906102119061004f565b9052565b61021d6101da565b9061023661022b60076101eb565b5f8085015101610207565b56"
+            },
+            "methodIdentifiers": {
+              "result()": "65372147"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructState": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "clear",
+              "outputs": [],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "read",
+              "outputs": [
+                {
+                  "internalType": "uint32",
+                  "name": "",
+                  "type": "uint32"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "write",
+              "outputs": [],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61028461002b823961028490f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61013a565b61001d5f3561004c565b806352efea6e1461004757806357de26a4146100425763bcb4ab0e0361000e57610107565b6100d2565b610074565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261006a57565b61005c565b5f0190565b346100a257610084366004610060565b61008c610194565b610094610052565b8061009e8161006f565b0390f35b610058565b63ffffffff1690565b6100b9906100a7565b9052565b91906100d0905f602085019401906100b0565b565b34610102576100e2366004610060565b6100fe6100ed6101d3565b6100f5610052565b918291826100bd565b0390f35b610058565b3461013557610117366004610060565b61011f61026b565b610127610052565b806101318161006f565b0390f35b610058565b5f80fd5b5f80910155565b634e487b7160e01b5f525f60045260245ffd5b905f0361016a576101689061013e565b565b610145565b5f8061017b9201610158565b565b905f0361018f5761018d9061016f565b565b610145565b61019e5f8061017d565b565b5f90565b5f1c90565b63ffffffff1690565b6101be6101c3916101a4565b6101a9565b90565b6101d090546101b2565b90565b6101db6101a0565b506101e95f808001016101c6565b90565b90565b90565b61020661020161020b926101ec565b6101ef565b6100a7565b90565b5f1b90565b9061022263ffffffff9161020e565b9181191691161790565b61024061023b610245926100a7565b6101ef565b6100a7565b90565b90565b9061026061025b6102679261022c565b610248565b8254610213565b9055565b61028261027860076101f2565b5f8080010161024b565b56"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b61013a565b61001d5f3561004c565b806352efea6e1461004757806357de26a4146100425763bcb4ab0e0361000e57610107565b6100d2565b610074565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261006a57565b61005c565b5f0190565b346100a257610084366004610060565b61008c610194565b610094610052565b8061009e8161006f565b0390f35b610058565b63ffffffff1690565b6100b9906100a7565b9052565b91906100d0905f602085019401906100b0565b565b34610102576100e2366004610060565b6100fe6100ed6101d3565b6100f5610052565b918291826100bd565b0390f35b610058565b3461013557610117366004610060565b61011f61026b565b610127610052565b806101318161006f565b0390f35b610058565b5f80fd5b5f80910155565b634e487b7160e01b5f525f60045260245ffd5b905f0361016a576101689061013e565b565b610145565b5f8061017b9201610158565b565b905f0361018f5761018d9061016f565b565b610145565b61019e5f8061017d565b565b5f90565b5f1c90565b63ffffffff1690565b6101be6101c3916101a4565b6101a9565b90565b6101d090546101b2565b90565b6101db6101a0565b506101e95f808001016101c6565b90565b90565b90565b61020661020161020b926101ec565b6101ef565b6100a7565b90565b5f1b90565b9061022263ffffffff9161020e565b9181191691161790565b61024061023b610245926100a7565b6101ef565b6100a7565b90565b90565b9061026061025b6102679261022c565b610248565b8254610213565b9055565b61028261027860076101f2565b5f8080010161024b565b56"
+            },
+            "methodIdentifiers": {
+              "clear()": "52efea6e",
+              "read()": "57de26a4",
+              "write()": "bcb4ab0e"
+            }
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 87,
+                "contract": "testdata/frontend/dropped_struct_bindings.sol:StructState",
+                "label": "current",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_struct(Outer)16_storage"
+              }
+            ],
+            "types": {
+              "t_function_external_nonpayable(t_uint256)returns(t_uint256)": {
+                "encoding": "inplace",
+                "label": "function (uint256) external returns (uint256)",
+                "numberOfBytes": "24"
+              },
+              "t_struct(Leaf)12_storage": {
+                "encoding": "inplace",
+                "label": "struct Leaf",
+                "members": [
+                  {
+                    "astId": 3,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructState",
+                    "label": "value",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_uint32"
+                  },
+                  {
+                    "astId": 11,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructState",
+                    "label": "callback",
+                    "offset": 4,
+                    "slot": "0",
+                    "type": "t_function_external_nonpayable(t_uint256)returns(t_uint256)"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_struct(Outer)16_storage": {
+                "encoding": "inplace",
+                "label": "struct Outer",
+                "members": [
+                  {
+                    "astId": 15,
+                    "contract": "testdata/frontend/dropped_struct_bindings.sol:StructState",
+                    "label": "leaf",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(Leaf)12_storage"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_uint32": {
+                "encoding": "inplace",
+                "label": "uint32",
+                "numberOfBytes": "4"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "StructTry": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "contract StructProvider",
+                  "name": "provider",
+                  "type": "address"
+                }
+              ],
+              "name": "read",
+              "outputs": [
+                {
+                  "internalType": "uint32",
+                  "name": "",
+                  "type": "uint32"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b6103d761002b82396103d790f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610104565b61001d5f3561002c565b63a087a87e0361000e576100cf565b60e01c90565b60405190565b5f80fd5b5f80fd5b60018060a01b031690565b61005490610040565b90565b6100609061004b565b90565b61006c81610057565b0361007357565b5f80fd5b9050359061008482610063565b565b9060208282031261009f5761009c915f01610077565b90565b61003c565b63ffffffff1690565b6100b6906100a4565b9052565b91906100cd905f602085019401906100ad565b565b346100ff576100fb6100ea6100e5366004610086565b61030d565b6100f2610032565b918291826100ba565b0390f35b610038565b5f80fd5b5f90565b90565b61012361011e61012892610040565b61010c565b610040565b90565b6101349061010f565b90565b6101409061012b565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061016b90610143565b810190811067ffffffffffffffff82111761018557604052565b61014d565b60e01b90565b5f80fd5b906101a76101a0610032565b9283610161565b565b6101b2816100a4565b036101b957565b5f80fd5b905051906101ca826101a9565b565b67ffffffffffffffff191690565b6101e3906101cc565b90565b6101ef816101da565b036101f657565b5f80fd5b90505190610207826101e6565b565b91906040838203126102435761023c906102236040610194565b93610230825f83016101bd565b5f8601526020016101fa565b6020830152565b610190565b91906040838203126102705761026a906102626020610194565b935f01610209565b5f830152565b610190565b919060808382031261029d578061029161029a925f8601610248565b93604001610248565b90565b61003c565b5f0190565b6102b190516100a4565b90565b634e487b7160e01b5f52601160045260245ffd5b6102d46102da916100a4565b916100a4565b019063ffffffff82116102e957565b6102b4565b90565b61030561030061030a926102ee565b61010c565b6100a4565b90565b9061033a608061032461031e610108565b94610137565b636d4ce63c90610332610032565b93849261018a565b8252815f8161034b600482016102a2565b03925af1805f809390926103a5575b50155f1461037a575050600161036c57565b90506103775f6102f1565b90565b6103a29293505f80610393818061039c950151016102a7565b930151016102a7565b906102c8565b90565b9092506103c9915060803d81116103d0575b6103c18183610161565b810190610275565b915f61035a565b503d6103b756"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610104565b61001d5f3561002c565b63a087a87e0361000e576100cf565b60e01c90565b60405190565b5f80fd5b5f80fd5b60018060a01b031690565b61005490610040565b90565b6100609061004b565b90565b61006c81610057565b0361007357565b5f80fd5b9050359061008482610063565b565b9060208282031261009f5761009c915f01610077565b90565b61003c565b63ffffffff1690565b6100b6906100a4565b9052565b91906100cd905f602085019401906100ad565b565b346100ff576100fb6100ea6100e5366004610086565b61030d565b6100f2610032565b918291826100ba565b0390f35b610038565b5f80fd5b5f90565b90565b61012361011e61012892610040565b61010c565b610040565b90565b6101349061010f565b90565b6101409061012b565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061016b90610143565b810190811067ffffffffffffffff82111761018557604052565b61014d565b60e01b90565b5f80fd5b906101a76101a0610032565b9283610161565b565b6101b2816100a4565b036101b957565b5f80fd5b905051906101ca826101a9565b565b67ffffffffffffffff191690565b6101e3906101cc565b90565b6101ef816101da565b036101f657565b5f80fd5b90505190610207826101e6565b565b91906040838203126102435761023c906102236040610194565b93610230825f83016101bd565b5f8601526020016101fa565b6020830152565b610190565b91906040838203126102705761026a906102626020610194565b935f01610209565b5f830152565b610190565b919060808382031261029d578061029161029a925f8601610248565b93604001610248565b90565b61003c565b5f0190565b6102b190516100a4565b90565b634e487b7160e01b5f52601160045260245ffd5b6102d46102da916100a4565b916100a4565b019063ffffffff82116102e957565b6102b4565b90565b61030561030061030a926102ee565b61010c565b6100a4565b90565b9061033a608061032461031e610108565b94610137565b636d4ce63c90610332610032565b93849261018a565b8252815f8161034b600482016102a2565b03925af1805f809390926103a5575b50155f1461037a575050600161036c57565b90506103775f6102f1565b90565b6103a29293505f80610393818061039c950151016102a7565b930151016102a7565b906102c8565b90565b9092506103c9915060803d81116103d0575b6103c18183610161565b810190610275565b915f61035a565b503d6103b756"
+            },
+            "methodIdentifiers": {
+              "read(address)": "a087a87e"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "component": "general",
+        "errorCode": "1878",
+        "formattedMessage": "Warning: SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.\n--> testdata/frontend/dropped_struct_bindings.sol\n\n",
+        "message": "SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": -1,
+          "file": "testdata/frontend/dropped_struct_bindings.sol",
+          "start": -1
+        },
+        "type": "Warning"
+      }
+    ],
+    "sources": {
+      "testdata/frontend/dropped_struct_bindings.sol": {
+        "ast": {
+          "absolutePath": "testdata/frontend/dropped_struct_bindings.sol",
+          "exportedSymbols": {
+            "Deep": [
+              240
+            ],
+            "Diamond": [
+              254
+            ],
+            "Leaf": [
+              12
+            ],
+            "Other": [
+              236
+            ],
+            "Outer": [
+              16
+            ],
+            "StructBindings": [
+              84
+            ],
+            "StructDependencies": [
+              258
+            ],
+            "StructImmutable": [
+              233
+            ],
+            "StructModifier": [
+              178
+            ],
+            "StructParameter": [
+              139
+            ],
+            "StructProvider": [
+              188
+            ],
+            "StructReturn": [
+              274
+            ],
+            "StructState": [
+              117
+            ],
+            "StructTry": [
+              223
+            ]
+          },
+          "id": 275,
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "0:24:0"
+            },
+            {
+              "canonicalName": "Leaf",
+              "id": 12,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 3,
+                  "mutability": "mutable",
+                  "name": "value",
+                  "nameLocation": "51:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 12,
+                  "src": "44:12:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint32",
+                    "typeString": "uint32"
+                  },
+                  "typeName": {
+                    "id": 2,
+                    "name": "uint32",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "44:6:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint32",
+                      "typeString": "uint32"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 11,
+                  "mutability": "mutable",
+                  "name": "callback",
+                  "nameLocation": "107:8:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 12,
+                  "src": "62:53:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_function_external_nonpayable$_t_uint256_$returns$_t_uint256_$",
+                    "typeString": "function (uint256) external returns (uint256)"
+                  },
+                  "typeName": {
+                    "id": 10,
+                    "nodeType": "FunctionTypeName",
+                    "parameterTypes": {
+                      "id": 6,
+                      "nodeType": "ParameterList",
+                      "parameters": [
+                        {
+                          "constant": false,
+                          "id": 5,
+                          "mutability": "mutable",
+                          "name": "",
+                          "nameLocation": "-1:-1:-1",
+                          "nodeType": "VariableDeclaration",
+                          "scope": 10,
+                          "src": "71:7:0",
+                          "stateVariable": false,
+                          "storageLocation": "default",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "typeName": {
+                            "id": 4,
+                            "name": "uint256",
+                            "nodeType": "ElementaryTypeName",
+                            "src": "71:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "visibility": "internal"
+                        }
+                      ],
+                      "src": "70:9:0"
+                    },
+                    "returnParameterTypes": {
+                      "id": 9,
+                      "nodeType": "ParameterList",
+                      "parameters": [
+                        {
+                          "constant": false,
+                          "id": 8,
+                          "mutability": "mutable",
+                          "name": "",
+                          "nameLocation": "-1:-1:-1",
+                          "nodeType": "VariableDeclaration",
+                          "scope": 10,
+                          "src": "98:7:0",
+                          "stateVariable": false,
+                          "storageLocation": "default",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "typeName": {
+                            "id": 7,
+                            "name": "uint256",
+                            "nodeType": "ElementaryTypeName",
+                            "src": "98:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "visibility": "internal"
+                        }
+                      ],
+                      "src": "97:9:0"
+                    },
+                    "src": "62:53:0",
+                    "stateMutability": "nonpayable",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_function_external_nonpayable$_t_uint256_$returns$_t_uint256_$",
+                      "typeString": "function (uint256) external returns (uint256)"
+                    },
+                    "visibility": "external"
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Leaf",
+              "nameLocation": "33:4:0",
+              "nodeType": "StructDefinition",
+              "scope": 275,
+              "src": "26:92:0",
+              "visibility": "public"
+            },
+            {
+              "canonicalName": "Outer",
+              "id": 16,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 15,
+                  "mutability": "mutable",
+                  "name": "leaf",
+                  "nameLocation": "139:4:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 16,
+                  "src": "134:9:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Leaf_$12_storage_ptr",
+                    "typeString": "struct Leaf"
+                  },
+                  "typeName": {
+                    "id": 14,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 13,
+                      "name": "Leaf",
+                      "nameLocations": [
+                        "134:4:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 12,
+                      "src": "134:4:0"
+                    },
+                    "referencedDeclaration": 12,
+                    "src": "134:4:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Leaf_$12_storage_ptr",
+                      "typeString": "struct Leaf"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Outer",
+              "nameLocation": "126:5:0",
+              "nodeType": "StructDefinition",
+              "scope": 275,
+              "src": "119:27:0",
+              "visibility": "public"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructBindings",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 84,
+              "linearizedBaseContracts": [
+                84
+              ],
+              "name": "StructBindings",
+              "nameLocation": "157:14:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 41,
+                    "nodeType": "Block",
+                    "src": "226:109:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          23
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 23,
+                            "mutability": "mutable",
+                            "name": "x",
+                            "nameLocation": "249:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 41,
+                            "src": "236:14:0",
+                            "stateVariable": false,
+                            "storageLocation": "memory",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                              "typeString": "struct Outer"
+                            },
+                            "typeName": {
+                              "id": 22,
+                              "nodeType": "UserDefinedTypeName",
+                              "pathNode": {
+                                "id": 21,
+                                "name": "Outer",
+                                "nameLocations": [
+                                  "236:5:0"
+                                ],
+                                "nodeType": "IdentifierPath",
+                                "referencedDeclaration": 16,
+                                "src": "236:5:0"
+                              },
+                              "referencedDeclaration": 16,
+                              "src": "236:5:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                                "typeString": "struct Outer"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 24,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "236:14:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 27,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "UnaryOperation",
+                          "operator": "delete",
+                          "prefix": true,
+                          "src": "260:13:0",
+                          "subExpression": {
+                            "expression": {
+                              "id": 25,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 23,
+                              "src": "267:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                "typeString": "struct Outer memory"
+                              }
+                            },
+                            "id": 26,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "269:4:0",
+                            "memberName": "leaf",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 15,
+                            "src": "267:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                              "typeString": "struct Leaf memory"
+                            }
+                          },
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 28,
+                        "nodeType": "ExpressionStatement",
+                        "src": "260:13:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 35,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 29,
+                                "name": "x",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 23,
+                                "src": "283:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                  "typeString": "struct Outer memory"
+                                }
+                              },
+                              "id": 32,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "285:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "283:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            },
+                            "id": 33,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "290:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "283:12:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 34,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "298:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "283:16:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 36,
+                        "nodeType": "ExpressionStatement",
+                        "src": "283:16:0"
+                      },
+                      {
+                        "expression": {
+                          "expression": {
+                            "expression": {
+                              "id": 37,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 23,
+                              "src": "316:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                "typeString": "struct Outer memory"
+                              }
+                            },
+                            "id": 38,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "318:4:0",
+                            "memberName": "leaf",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 15,
+                            "src": "316:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                              "typeString": "struct Leaf memory"
+                            }
+                          },
+                          "id": 39,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "323:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 3,
+                          "src": "316:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "functionReturnParameters": 20,
+                        "id": 40,
+                        "nodeType": "Return",
+                        "src": "309:19:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "0f166ad4",
+                  "id": 42,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "local",
+                  "nameLocation": "187:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 17,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "192:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 20,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 19,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 42,
+                        "src": "218:6:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint32",
+                          "typeString": "uint32"
+                        },
+                        "typeName": {
+                          "id": 18,
+                          "name": "uint32",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "218:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "217:8:0"
+                  },
+                  "scope": 84,
+                  "src": "178:157:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 74,
+                    "nodeType": "Block",
+                    "src": "370:145:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          50
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 50,
+                            "mutability": "mutable",
+                            "name": "xs",
+                            "nameLocation": "397:2:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 74,
+                            "src": "380:19:0",
+                            "stateVariable": false,
+                            "storageLocation": "storage",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                              "typeString": "struct Outer[2]"
+                            },
+                            "typeName": {
+                              "baseType": {
+                                "id": 48,
+                                "nodeType": "UserDefinedTypeName",
+                                "pathNode": {
+                                  "id": 47,
+                                  "name": "Outer",
+                                  "nameLocations": [
+                                    "380:5:0"
+                                  ],
+                                  "nodeType": "IdentifierPath",
+                                  "referencedDeclaration": 16,
+                                  "src": "380:5:0"
+                                },
+                                "referencedDeclaration": 16,
+                                "src": "380:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                                  "typeString": "struct Outer"
+                                }
+                              },
+                              "id": 49,
+                              "length": {
+                                "hexValue": "32",
+                                "id": 46,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "386:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_2_by_1",
+                                  "typeString": "int_const 2"
+                                },
+                                "value": "2"
+                              },
+                              "nodeType": "ArrayTypeName",
+                              "src": "380:8:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                                "typeString": "struct Outer[2]"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 51,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "380:19:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "418:16:0",
+                          "nodeType": "YulBlock",
+                          "src": "418:16:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "420:12:0",
+                              "nodeType": "YulAssignment",
+                              "src": "420:12:0",
+                              "value": {
+                                "kind": "number",
+                                "nativeSrc": "431:1:0",
+                                "nodeType": "YulLiteral",
+                                "src": "431:1:0",
+                                "type": "",
+                                "value": "0"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "xs.slot",
+                                  "nativeSrc": "420:7:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "420:7:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 50,
+                            "isOffset": false,
+                            "isSlot": true,
+                            "src": "420:7:0",
+                            "suffix": "slot",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 52,
+                        "nodeType": "InlineAssembly",
+                        "src": "409:25:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 59,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "baseExpression": {
+                                  "id": 53,
+                                  "name": "xs",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 50,
+                                  "src": "443:2:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                                    "typeString": "struct Outer storage ref[2] storage pointer"
+                                  }
+                                },
+                                "id": 55,
+                                "indexExpression": {
+                                  "hexValue": "30",
+                                  "id": 54,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "446:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_0_by_1",
+                                    "typeString": "int_const 0"
+                                  },
+                                  "value": "0"
+                                },
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "nodeType": "IndexAccess",
+                                "src": "443:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_storage",
+                                  "typeString": "struct Outer storage ref"
+                                }
+                              },
+                              "id": 56,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "449:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "443:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_storage",
+                                "typeString": "struct Leaf storage ref"
+                              }
+                            },
+                            "id": 57,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "454:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "443:16:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 58,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "462:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "443:20:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 60,
+                        "nodeType": "ExpressionStatement",
+                        "src": "443:20:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 67,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "baseExpression": {
+                              "id": 61,
+                              "name": "xs",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 50,
+                              "src": "473:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                                "typeString": "struct Outer storage ref[2] storage pointer"
+                              }
+                            },
+                            "id": 63,
+                            "indexExpression": {
+                              "hexValue": "30",
+                              "id": 62,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "476:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_0_by_1",
+                                "typeString": "int_const 0"
+                              },
+                              "value": "0"
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "nodeType": "IndexAccess",
+                            "src": "473:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_storage",
+                              "typeString": "struct Outer storage ref"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "baseExpression": {
+                              "id": 64,
+                              "name": "xs",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 50,
+                              "src": "481:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                                "typeString": "struct Outer storage ref[2] storage pointer"
+                              }
+                            },
+                            "id": 66,
+                            "indexExpression": {
+                              "hexValue": "31",
+                              "id": 65,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "484:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              },
+                              "value": "1"
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "nodeType": "IndexAccess",
+                            "src": "481:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_storage",
+                              "typeString": "struct Outer storage ref"
+                            }
+                          },
+                          "src": "473:13:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage",
+                            "typeString": "struct Outer storage ref"
+                          }
+                        },
+                        "id": 68,
+                        "nodeType": "ExpressionStatement",
+                        "src": "473:13:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 72,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "UnaryOperation",
+                          "operator": "delete",
+                          "prefix": true,
+                          "src": "496:12:0",
+                          "subExpression": {
+                            "baseExpression": {
+                              "id": 69,
+                              "name": "xs",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 50,
+                              "src": "503:2:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_struct$_Outer_$16_storage_$2_storage_ptr",
+                                "typeString": "struct Outer storage ref[2] storage pointer"
+                              }
+                            },
+                            "id": 71,
+                            "indexExpression": {
+                              "hexValue": "30",
+                              "id": 70,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "506:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_0_by_1",
+                                "typeString": "int_const 0"
+                              },
+                              "value": "0"
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "nodeType": "IndexAccess",
+                            "src": "503:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_storage",
+                              "typeString": "struct Outer storage ref"
+                            }
+                          },
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 73,
+                        "nodeType": "ExpressionStatement",
+                        "src": "496:12:0"
+                      }
+                    ]
+                  },
+                  "id": 75,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "slotUses",
+                  "nameLocation": "350:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 43,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "358:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 44,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "370:0:0"
+                  },
+                  "scope": 84,
+                  "src": "341:174:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 82,
+                    "nodeType": "Block",
+                    "src": "574:13:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "37",
+                          "id": 80,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "583:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_7_by_1",
+                            "typeString": "int_const 7"
+                          },
+                          "value": "7"
+                        },
+                        "functionReturnParameters": 79,
+                        "id": 81,
+                        "nodeType": "Return",
+                        "src": "576:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 83,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "530:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 76,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "539:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 79,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 78,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 83,
+                        "src": "565:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 77,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "565:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "564:9:0"
+                  },
+                  "scope": 84,
+                  "src": "521:66:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "148:441:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructState",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 117,
+              "linearizedBaseContracts": [
+                117
+              ],
+              "name": "StructState",
+              "nameLocation": "600:11:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "id": 87,
+                  "mutability": "mutable",
+                  "name": "current",
+                  "nameLocation": "632:7:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 117,
+                  "src": "618:21:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Outer_$16_storage",
+                    "typeString": "struct Outer"
+                  },
+                  "typeName": {
+                    "id": 86,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 85,
+                      "name": "Outer",
+                      "nameLocations": [
+                        "618:5:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 16,
+                      "src": "618:5:0"
+                    },
+                    "referencedDeclaration": 16,
+                    "src": "618:5:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                      "typeString": "struct Outer"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "body": {
+                    "id": 93,
+                    "nodeType": "Block",
+                    "src": "672:19:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 91,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "UnaryOperation",
+                          "operator": "delete",
+                          "prefix": true,
+                          "src": "674:14:0",
+                          "subExpression": {
+                            "id": 90,
+                            "name": "current",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 87,
+                            "src": "681:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_storage",
+                              "typeString": "struct Outer storage ref"
+                            }
+                          },
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 92,
+                        "nodeType": "ExpressionStatement",
+                        "src": "674:14:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "52efea6e",
+                  "id": 94,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "clear",
+                  "nameLocation": "655:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 88,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "660:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 89,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "672:0:0"
+                  },
+                  "scope": 117,
+                  "src": "646:45:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 105,
+                    "nodeType": "Block",
+                    "src": "722:27:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 103,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 97,
+                                "name": "current",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 87,
+                                "src": "724:7:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_storage",
+                                  "typeString": "struct Outer storage ref"
+                                }
+                              },
+                              "id": 100,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "732:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "724:12:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_storage",
+                                "typeString": "struct Leaf storage ref"
+                              }
+                            },
+                            "id": 101,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "737:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "724:18:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 102,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "745:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "724:22:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 104,
+                        "nodeType": "ExpressionStatement",
+                        "src": "724:22:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "bcb4ab0e",
+                  "id": 106,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "write",
+                  "nameLocation": "705:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 95,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "710:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 96,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "722:0:0"
+                  },
+                  "scope": 117,
+                  "src": "696:53:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 115,
+                    "nodeType": "Block",
+                    "src": "801:30:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "expression": {
+                              "id": 111,
+                              "name": "current",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 87,
+                              "src": "810:7:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Outer_$16_storage",
+                                "typeString": "struct Outer storage ref"
+                              }
+                            },
+                            "id": 112,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "818:4:0",
+                            "memberName": "leaf",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 15,
+                            "src": "810:12:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Leaf_$12_storage",
+                              "typeString": "struct Leaf storage ref"
+                            }
+                          },
+                          "id": 113,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "823:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 3,
+                          "src": "810:18:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "functionReturnParameters": 110,
+                        "id": 114,
+                        "nodeType": "Return",
+                        "src": "803:25:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "57de26a4",
+                  "id": 116,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "read",
+                  "nameLocation": "763:4:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 107,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "767:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 110,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 109,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 116,
+                        "src": "793:6:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint32",
+                          "typeString": "uint32"
+                        },
+                        "typeName": {
+                          "id": 108,
+                          "name": "uint32",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "793:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "792:8:0"
+                  },
+                  "scope": 117,
+                  "src": "754:77:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "591:242:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructParameter",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 139,
+              "linearizedBaseContracts": [
+                139
+              ],
+              "name": "StructParameter",
+              "nameLocation": "844:15:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 129,
+                    "nodeType": "Block",
+                    "src": "932:36:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "expression": {
+                              "id": 125,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 120,
+                              "src": "949:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                "typeString": "struct Outer memory"
+                              }
+                            },
+                            "id": 126,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "951:4:0",
+                            "memberName": "leaf",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 15,
+                            "src": "949:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                              "typeString": "struct Leaf memory"
+                            }
+                          },
+                          "id": 127,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "956:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 3,
+                          "src": "949:12:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "functionReturnParameters": 124,
+                        "id": 128,
+                        "nodeType": "Return",
+                        "src": "942:19:0"
+                      }
+                    ]
+                  },
+                  "id": 130,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "parameter",
+                  "nameLocation": "875:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 121,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 120,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "898:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 130,
+                        "src": "885:14:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 119,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 118,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "885:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "885:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "885:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "884:16:0"
+                  },
+                  "returnParameters": {
+                    "id": 124,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 123,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 130,
+                        "src": "924:6:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint32",
+                          "typeString": "uint32"
+                        },
+                        "typeName": {
+                          "id": 122,
+                          "name": "uint32",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "924:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "923:8:0"
+                  },
+                  "scope": 139,
+                  "src": "866:102:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 137,
+                    "nodeType": "Block",
+                    "src": "1027:13:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "37",
+                          "id": 135,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "1036:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_7_by_1",
+                            "typeString": "int_const 7"
+                          },
+                          "value": "7"
+                        },
+                        "functionReturnParameters": 134,
+                        "id": 136,
+                        "nodeType": "Return",
+                        "src": "1029:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 138,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "983:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 131,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "992:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 134,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 133,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 138,
+                        "src": "1018:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 132,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1018:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1017:9:0"
+                  },
+                  "scope": 139,
+                  "src": "974:66:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "835:207:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructModifier",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 178,
+              "linearizedBaseContracts": [
+                178
+              ],
+              "name": "StructModifier",
+              "nameLocation": "1053:14:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 153,
+                    "nodeType": "Block",
+                    "src": "1109:44:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 150,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 144,
+                                "name": "x",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 142,
+                                "src": "1119:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                  "typeString": "struct Outer memory"
+                                }
+                              },
+                              "id": 147,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "1121:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "1119:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            },
+                            "id": 148,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "1126:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "1119:12:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 149,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "1134:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "1119:16:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 151,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1119:16:0"
+                      },
+                      {
+                        "id": 152,
+                        "nodeType": "PlaceholderStatement",
+                        "src": "1145:1:0"
+                      }
+                    ]
+                  },
+                  "id": 154,
+                  "name": "hasLayout",
+                  "nameLocation": "1083:9:0",
+                  "nodeType": "ModifierDefinition",
+                  "parameters": {
+                    "id": 143,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 142,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "1106:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 154,
+                        "src": "1093:14:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 141,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 140,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "1093:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "1093:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "1093:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1092:16:0"
+                  },
+                  "src": "1074:79:0",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 163,
+                    "nodeType": "Block",
+                    "src": "1214:13:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 161,
+                          "name": "x",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 156,
+                          "src": "1223:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 160,
+                        "id": 162,
+                        "nodeType": "Return",
+                        "src": "1216:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "7d3c40c8",
+                  "id": 164,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "id",
+                  "nameLocation": "1168:2:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 157,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 156,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "1179:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 164,
+                        "src": "1171:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 155,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1171:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1170:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 160,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 159,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 164,
+                        "src": "1205:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 158,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1205:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1204:9:0"
+                  },
+                  "scope": 178,
+                  "src": "1159:68:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 176,
+                    "nodeType": "Block",
+                    "src": "1294:2:0",
+                    "statements": []
+                  },
+                  "functionSelector": "cab7f521",
+                  "id": 177,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [
+                    {
+                      "arguments": [
+                        {
+                          "arguments": [
+                            {
+                              "arguments": [
+                                {
+                                  "hexValue": "30",
+                                  "id": 169,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "1280:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_0_by_1",
+                                    "typeString": "int_const 0"
+                                  },
+                                  "value": "0"
+                                },
+                                {
+                                  "expression": {
+                                    "id": 170,
+                                    "name": "this",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": -28,
+                                    "src": "1283:4:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_contract$_StructModifier_$178",
+                                      "typeString": "contract StructModifier"
+                                    }
+                                  },
+                                  "id": 171,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "memberLocation": "1288:2:0",
+                                  "memberName": "id",
+                                  "nodeType": "MemberAccess",
+                                  "referencedDeclaration": 164,
+                                  "src": "1283:7:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_function_external_pure$_t_uint256_$returns$_t_uint256_$",
+                                    "typeString": "function (uint256) pure external returns (uint256)"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_rational_0_by_1",
+                                    "typeString": "int_const 0"
+                                  },
+                                  {
+                                    "typeIdentifier": "t_function_external_pure$_t_uint256_$returns$_t_uint256_$",
+                                    "typeString": "function (uint256) pure external returns (uint256)"
+                                  }
+                                ],
+                                "id": 168,
+                                "name": "Leaf",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 12,
+                                "src": "1275:4:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_struct$_Leaf_$12_storage_ptr_$",
+                                  "typeString": "type(struct Leaf storage pointer)"
+                                }
+                              },
+                              "id": 172,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "structConstructorCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1275:16:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            ],
+                            "id": 167,
+                            "name": "Outer",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 16,
+                            "src": "1269:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_struct$_Outer_$16_storage_ptr_$",
+                              "typeString": "type(struct Outer storage pointer)"
+                            }
+                          },
+                          "id": 173,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "structConstructorCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1269:23:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                            "typeString": "struct Outer memory"
+                          }
+                        }
+                      ],
+                      "id": 174,
+                      "kind": "modifierInvocation",
+                      "modifierName": {
+                        "id": 166,
+                        "name": "hasLayout",
+                        "nameLocations": [
+                          "1259:9:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 154,
+                        "src": "1259:9:0"
+                      },
+                      "nodeType": "ModifierInvocation",
+                      "src": "1259:34:0"
+                    }
+                  ],
+                  "name": "invoke",
+                  "nameLocation": "1241:6:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 165,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1247:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 175,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1294:0:0"
+                  },
+                  "scope": 178,
+                  "src": "1232:64:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "1044:254:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructProvider",
+              "contractDependencies": [],
+              "contractKind": "interface",
+              "fullyImplemented": false,
+              "id": 188,
+              "linearizedBaseContracts": [
+                188
+              ],
+              "name": "StructProvider",
+              "nameLocation": "1310:14:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "functionSelector": "6d4ce63c",
+                  "id": 187,
+                  "implemented": false,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "get",
+                  "nameLocation": "1340:3:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 179,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1343:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 186,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 182,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 187,
+                        "src": "1364:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 181,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 180,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "1364:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "1364:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "1364:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 185,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 187,
+                        "src": "1378:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 184,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 183,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "1378:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "1378:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "1378:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1363:28:0"
+                  },
+                  "scope": 188,
+                  "src": "1331:61:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "1300:94:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructTry",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 223,
+              "linearizedBaseContracts": [
+                223
+              ],
+              "name": "StructTry",
+              "nameLocation": "1405:9:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 221,
+                    "nodeType": "Block",
+                    "src": "1486:143:0",
+                    "statements": [
+                      {
+                        "clauses": [
+                          {
+                            "block": {
+                              "id": 214,
+                              "nodeType": "Block",
+                              "src": "1556:39:0",
+                              "statements": [
+                                {
+                                  "expression": {
+                                    "commonType": {
+                                      "typeIdentifier": "t_uint32",
+                                      "typeString": "uint32"
+                                    },
+                                    "id": 212,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": false,
+                                    "lValueRequested": false,
+                                    "leftExpression": {
+                                      "expression": {
+                                        "expression": {
+                                          "id": 206,
+                                          "name": "x",
+                                          "nodeType": "Identifier",
+                                          "overloadedDeclarations": [],
+                                          "referencedDeclaration": 201,
+                                          "src": "1565:1:0",
+                                          "typeDescriptions": {
+                                            "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                            "typeString": "struct Outer memory"
+                                          }
+                                        },
+                                        "id": 207,
+                                        "isConstant": false,
+                                        "isLValue": true,
+                                        "isPure": false,
+                                        "lValueRequested": false,
+                                        "memberLocation": "1567:4:0",
+                                        "memberName": "leaf",
+                                        "nodeType": "MemberAccess",
+                                        "referencedDeclaration": 15,
+                                        "src": "1565:6:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                          "typeString": "struct Leaf memory"
+                                        }
+                                      },
+                                      "id": 208,
+                                      "isConstant": false,
+                                      "isLValue": true,
+                                      "isPure": false,
+                                      "lValueRequested": false,
+                                      "memberLocation": "1572:5:0",
+                                      "memberName": "value",
+                                      "nodeType": "MemberAccess",
+                                      "referencedDeclaration": 3,
+                                      "src": "1565:12:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint32",
+                                        "typeString": "uint32"
+                                      }
+                                    },
+                                    "nodeType": "BinaryOperation",
+                                    "operator": "+",
+                                    "rightExpression": {
+                                      "expression": {
+                                        "expression": {
+                                          "id": 209,
+                                          "name": "y",
+                                          "nodeType": "Identifier",
+                                          "overloadedDeclarations": [],
+                                          "referencedDeclaration": 204,
+                                          "src": "1580:1:0",
+                                          "typeDescriptions": {
+                                            "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                            "typeString": "struct Outer memory"
+                                          }
+                                        },
+                                        "id": 210,
+                                        "isConstant": false,
+                                        "isLValue": true,
+                                        "isPure": false,
+                                        "lValueRequested": false,
+                                        "memberLocation": "1582:4:0",
+                                        "memberName": "leaf",
+                                        "nodeType": "MemberAccess",
+                                        "referencedDeclaration": 15,
+                                        "src": "1580:6:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                          "typeString": "struct Leaf memory"
+                                        }
+                                      },
+                                      "id": 211,
+                                      "isConstant": false,
+                                      "isLValue": true,
+                                      "isPure": false,
+                                      "lValueRequested": false,
+                                      "memberLocation": "1587:5:0",
+                                      "memberName": "value",
+                                      "nodeType": "MemberAccess",
+                                      "referencedDeclaration": 3,
+                                      "src": "1580:12:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint32",
+                                        "typeString": "uint32"
+                                      }
+                                    },
+                                    "src": "1565:27:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint32",
+                                      "typeString": "uint32"
+                                    }
+                                  },
+                                  "functionReturnParameters": 195,
+                                  "id": 213,
+                                  "nodeType": "Return",
+                                  "src": "1558:34:0"
+                                }
+                              ]
+                            },
+                            "errorName": "",
+                            "id": 215,
+                            "nodeType": "TryCatchClause",
+                            "parameters": {
+                              "id": 205,
+                              "nodeType": "ParameterList",
+                              "parameters": [
+                                {
+                                  "constant": false,
+                                  "id": 201,
+                                  "mutability": "mutable",
+                                  "name": "x",
+                                  "nameLocation": "1537:1:0",
+                                  "nodeType": "VariableDeclaration",
+                                  "scope": 215,
+                                  "src": "1524:14:0",
+                                  "stateVariable": false,
+                                  "storageLocation": "memory",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                    "typeString": "struct Outer"
+                                  },
+                                  "typeName": {
+                                    "id": 200,
+                                    "nodeType": "UserDefinedTypeName",
+                                    "pathNode": {
+                                      "id": 199,
+                                      "name": "Outer",
+                                      "nameLocations": [
+                                        "1524:5:0"
+                                      ],
+                                      "nodeType": "IdentifierPath",
+                                      "referencedDeclaration": 16,
+                                      "src": "1524:5:0"
+                                    },
+                                    "referencedDeclaration": 16,
+                                    "src": "1524:5:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                                      "typeString": "struct Outer"
+                                    }
+                                  },
+                                  "visibility": "internal"
+                                },
+                                {
+                                  "constant": false,
+                                  "id": 204,
+                                  "mutability": "mutable",
+                                  "name": "y",
+                                  "nameLocation": "1553:1:0",
+                                  "nodeType": "VariableDeclaration",
+                                  "scope": 215,
+                                  "src": "1540:14:0",
+                                  "stateVariable": false,
+                                  "storageLocation": "memory",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                    "typeString": "struct Outer"
+                                  },
+                                  "typeName": {
+                                    "id": 203,
+                                    "nodeType": "UserDefinedTypeName",
+                                    "pathNode": {
+                                      "id": 202,
+                                      "name": "Outer",
+                                      "nameLocations": [
+                                        "1540:5:0"
+                                      ],
+                                      "nodeType": "IdentifierPath",
+                                      "referencedDeclaration": 16,
+                                      "src": "1540:5:0"
+                                    },
+                                    "referencedDeclaration": 16,
+                                    "src": "1540:5:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                                      "typeString": "struct Outer"
+                                    }
+                                  },
+                                  "visibility": "internal"
+                                }
+                              ],
+                              "src": "1523:32:0"
+                            },
+                            "src": "1515:80:0"
+                          },
+                          {
+                            "block": {
+                              "id": 218,
+                              "nodeType": "Block",
+                              "src": "1610:13:0",
+                              "statements": [
+                                {
+                                  "expression": {
+                                    "hexValue": "30",
+                                    "id": 216,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "1619:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_0_by_1",
+                                      "typeString": "int_const 0"
+                                    },
+                                    "value": "0"
+                                  },
+                                  "functionReturnParameters": 195,
+                                  "id": 217,
+                                  "nodeType": "Return",
+                                  "src": "1612:8:0"
+                                }
+                              ]
+                            },
+                            "errorName": "",
+                            "id": 219,
+                            "nodeType": "TryCatchClause",
+                            "src": "1604:19:0"
+                          }
+                        ],
+                        "externalCall": {
+                          "arguments": [],
+                          "expression": {
+                            "argumentTypes": [],
+                            "expression": {
+                              "id": 196,
+                              "name": "provider",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 191,
+                              "src": "1500:8:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_contract$_StructProvider_$188",
+                                "typeString": "contract StructProvider"
+                              }
+                            },
+                            "id": 197,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "1509:3:0",
+                            "memberName": "get",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 187,
+                            "src": "1500:12:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_external_nonpayable$__$returns$_t_struct$_Outer_$16_memory_ptr_$_t_struct$_Outer_$16_memory_ptr_$",
+                              "typeString": "function () external returns (struct Outer memory,struct Outer memory)"
+                            }
+                          },
+                          "id": 198,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1500:14:0",
+                          "tryCall": true,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_struct$_Outer_$16_memory_ptr_$_t_struct$_Outer_$16_memory_ptr_$",
+                            "typeString": "tuple(struct Outer memory,struct Outer memory)"
+                          }
+                        },
+                        "id": 220,
+                        "nodeType": "TryStatement",
+                        "src": "1496:127:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "a087a87e",
+                  "id": 222,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "read",
+                  "nameLocation": "1430:4:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 192,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 191,
+                        "mutability": "mutable",
+                        "name": "provider",
+                        "nameLocation": "1450:8:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 222,
+                        "src": "1435:23:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_contract$_StructProvider_$188",
+                          "typeString": "contract StructProvider"
+                        },
+                        "typeName": {
+                          "id": 190,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 189,
+                            "name": "StructProvider",
+                            "nameLocations": [
+                              "1435:14:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 188,
+                            "src": "1435:14:0"
+                          },
+                          "referencedDeclaration": 188,
+                          "src": "1435:14:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_contract$_StructProvider_$188",
+                            "typeString": "contract StructProvider"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1434:25:0"
+                  },
+                  "returnParameters": {
+                    "id": 195,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 194,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 222,
+                        "src": "1478:6:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint32",
+                          "typeString": "uint32"
+                        },
+                        "typeName": {
+                          "id": 193,
+                          "name": "uint32",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1478:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1477:8:0"
+                  },
+                  "scope": 223,
+                  "src": "1421:208:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "1396:235:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructImmutable",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 233,
+              "linearizedBaseContracts": [
+                233
+              ],
+              "name": "StructImmutable",
+              "nameLocation": "1642:15:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "id": 232,
+                  "mutability": "immutable",
+                  "name": "callback",
+                  "nameLocation": "1736:8:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 233,
+                  "src": "1664:80:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_function_internal_pure$_t_struct$_Outer_$16_memory_ptr_$returns$_t_uint32_$",
+                    "typeString": "function (struct Outer) pure returns (uint32)"
+                  },
+                  "typeName": {
+                    "id": 231,
+                    "nodeType": "FunctionTypeName",
+                    "parameterTypes": {
+                      "id": 227,
+                      "nodeType": "ParameterList",
+                      "parameters": [
+                        {
+                          "constant": false,
+                          "id": 226,
+                          "mutability": "mutable",
+                          "name": "",
+                          "nameLocation": "-1:-1:-1",
+                          "nodeType": "VariableDeclaration",
+                          "scope": 231,
+                          "src": "1673:12:0",
+                          "stateVariable": false,
+                          "storageLocation": "memory",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                            "typeString": "struct Outer"
+                          },
+                          "typeName": {
+                            "id": 225,
+                            "nodeType": "UserDefinedTypeName",
+                            "pathNode": {
+                              "id": 224,
+                              "name": "Outer",
+                              "nameLocations": [
+                                "1673:5:0"
+                              ],
+                              "nodeType": "IdentifierPath",
+                              "referencedDeclaration": 16,
+                              "src": "1673:5:0"
+                            },
+                            "referencedDeclaration": 16,
+                            "src": "1673:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                              "typeString": "struct Outer"
+                            }
+                          },
+                          "visibility": "internal"
+                        }
+                      ],
+                      "src": "1672:14:0"
+                    },
+                    "returnParameterTypes": {
+                      "id": 230,
+                      "nodeType": "ParameterList",
+                      "parameters": [
+                        {
+                          "constant": false,
+                          "id": 229,
+                          "mutability": "mutable",
+                          "name": "",
+                          "nameLocation": "-1:-1:-1",
+                          "nodeType": "VariableDeclaration",
+                          "scope": 231,
+                          "src": "1710:6:0",
+                          "stateVariable": false,
+                          "storageLocation": "default",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          },
+                          "typeName": {
+                            "id": 228,
+                            "name": "uint32",
+                            "nodeType": "ElementaryTypeName",
+                            "src": "1710:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "visibility": "internal"
+                        }
+                      ],
+                      "src": "1709:8:0"
+                    },
+                    "src": "1664:61:0",
+                    "stateMutability": "pure",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_function_internal_pure$_t_struct$_Outer_$16_memory_ptr_$returns$_t_uint32_$",
+                      "typeString": "function (struct Outer) pure returns (uint32)"
+                    },
+                    "visibility": "internal"
+                  },
+                  "visibility": "private"
+                }
+              ],
+              "scope": 275,
+              "src": "1633:114:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "canonicalName": "Other",
+              "id": 236,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 235,
+                  "mutability": "mutable",
+                  "name": "sample",
+                  "nameLocation": "1771:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 236,
+                  "src": "1764:13:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint32",
+                    "typeString": "uint32"
+                  },
+                  "typeName": {
+                    "id": 234,
+                    "name": "uint32",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "1764:6:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint32",
+                      "typeString": "uint32"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Other",
+              "nameLocation": "1756:5:0",
+              "nodeType": "StructDefinition",
+              "scope": 275,
+              "src": "1749:31:0",
+              "visibility": "public"
+            },
+            {
+              "canonicalName": "Deep",
+              "id": 240,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 239,
+                  "mutability": "mutable",
+                  "name": "parent",
+                  "nameLocation": "1801:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 240,
+                  "src": "1795:12:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                    "typeString": "struct Outer"
+                  },
+                  "typeName": {
+                    "id": 238,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 237,
+                      "name": "Outer",
+                      "nameLocations": [
+                        "1795:5:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 16,
+                      "src": "1795:5:0"
+                    },
+                    "referencedDeclaration": 16,
+                    "src": "1795:5:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                      "typeString": "struct Outer"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Deep",
+              "nameLocation": "1788:4:0",
+              "nodeType": "StructDefinition",
+              "scope": 275,
+              "src": "1781:29:0",
+              "visibility": "public"
+            },
+            {
+              "canonicalName": "Diamond",
+              "id": 254,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 243,
+                  "mutability": "mutable",
+                  "name": "route",
+                  "nameLocation": "1837:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 254,
+                  "src": "1832:10:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Deep_$240_storage_ptr",
+                    "typeString": "struct Deep"
+                  },
+                  "typeName": {
+                    "id": 242,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 241,
+                      "name": "Deep",
+                      "nameLocations": [
+                        "1832:4:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 240,
+                      "src": "1832:4:0"
+                    },
+                    "referencedDeclaration": 240,
+                    "src": "1832:4:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Deep_$240_storage_ptr",
+                      "typeString": "struct Deep"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 246,
+                  "mutability": "mutable",
+                  "name": "shortPath",
+                  "nameLocation": "1854:9:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 254,
+                  "src": "1848:15:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Other_$236_storage_ptr",
+                    "typeString": "struct Other"
+                  },
+                  "typeName": {
+                    "id": 245,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 244,
+                      "name": "Other",
+                      "nameLocations": [
+                        "1848:5:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 236,
+                      "src": "1848:5:0"
+                    },
+                    "referencedDeclaration": 236,
+                    "src": "1848:5:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Other_$236_storage_ptr",
+                      "typeString": "struct Other"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 249,
+                  "mutability": "mutable",
+                  "name": "repeated",
+                  "nameLocation": "1874:8:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 254,
+                  "src": "1869:13:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Leaf_$12_storage_ptr",
+                    "typeString": "struct Leaf"
+                  },
+                  "typeName": {
+                    "id": 248,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 247,
+                      "name": "Leaf",
+                      "nameLocations": [
+                        "1869:4:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 12,
+                      "src": "1869:4:0"
+                    },
+                    "referencedDeclaration": 12,
+                    "src": "1869:4:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Leaf_$12_storage_ptr",
+                      "typeString": "struct Leaf"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 253,
+                  "mutability": "mutable",
+                  "name": "children",
+                  "nameLocation": "1898:8:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 254,
+                  "src": "1888:18:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_array$_t_struct$_Diamond_$254_storage_$dyn_storage_ptr",
+                    "typeString": "struct Diamond[]"
+                  },
+                  "typeName": {
+                    "baseType": {
+                      "id": 251,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 250,
+                        "name": "Diamond",
+                        "nameLocations": [
+                          "1888:7:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 254,
+                        "src": "1888:7:0"
+                      },
+                      "referencedDeclaration": 254,
+                      "src": "1888:7:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_struct$_Diamond_$254_storage_ptr",
+                        "typeString": "struct Diamond"
+                      }
+                    },
+                    "id": 252,
+                    "nodeType": "ArrayTypeName",
+                    "src": "1888:9:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_array$_t_struct$_Diamond_$254_storage_$dyn_storage_ptr",
+                      "typeString": "struct Diamond[]"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Diamond",
+              "nameLocation": "1818:7:0",
+              "nodeType": "StructDefinition",
+              "scope": 275,
+              "src": "1811:98:0",
+              "visibility": "public"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructDependencies",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 258,
+              "linearizedBaseContracts": [
+                258
+              ],
+              "name": "StructDependencies",
+              "nameLocation": "1920:18:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "id": 257,
+                  "mutability": "mutable",
+                  "name": "current",
+                  "nameLocation": "1961:7:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 258,
+                  "src": "1945:23:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Diamond_$254_storage",
+                    "typeString": "struct Diamond"
+                  },
+                  "typeName": {
+                    "id": 256,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 255,
+                      "name": "Diamond",
+                      "nameLocations": [
+                        "1945:7:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 254,
+                      "src": "1945:7:0"
+                    },
+                    "referencedDeclaration": 254,
+                    "src": "1945:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Diamond_$254_storage_ptr",
+                      "typeString": "struct Diamond"
+                    }
+                  },
+                  "visibility": "private"
+                }
+              ],
+              "scope": 275,
+              "src": "1911:60:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructReturn",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 274,
+              "linearizedBaseContracts": [
+                274
+              ],
+              "name": "StructReturn",
+              "nameLocation": "1982:12:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 272,
+                    "nodeType": "Block",
+                    "src": "2063:38:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 270,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 264,
+                                "name": "output",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 262,
+                                "src": "2073:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                  "typeString": "struct Outer memory"
+                                }
+                              },
+                              "id": 267,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "2080:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "2073:11:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            },
+                            "id": 268,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "2085:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "2073:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 269,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "2093:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "2073:21:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 271,
+                        "nodeType": "ExpressionStatement",
+                        "src": "2073:21:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "65372147",
+                  "id": 273,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "result",
+                  "nameLocation": "2010:6:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 259,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "2016:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 263,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 262,
+                        "mutability": "mutable",
+                        "name": "output",
+                        "nameLocation": "2055:6:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 273,
+                        "src": "2042:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 261,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 260,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "2042:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "2042:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "2042:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "2041:21:0"
+                  },
+                  "scope": 274,
+                  "src": "2001:100:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "1973:130:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "0:2104:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

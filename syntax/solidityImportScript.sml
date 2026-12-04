@@ -1737,7 +1737,7 @@ Definition check_struct_def:
     case s.struct_layout of
       NONE => T
     | SOME (bytes, fields) =>
-        0 < bytes ∧ bytes MOD 32 = 0 ∧ bytes DIV 32 < 2 ** 256 ∧
+        bytes MOD 32 = 0 ∧ bytes DIV 32 < 2 ** 256 ∧
         storage_layout_ok T s.struct_members fields
 End
 
@@ -1815,7 +1815,7 @@ Definition struct_rejections_def:
     case s.struct_layout of
       NONE => []
     | SOME (bytes, fields) =>
-        rejected_unless (0 < bytes ∧ bytes MOD 32 = 0 ∧ bytes DIV 32 < 2 ** 256)
+        rejected_unless (bytes MOD 32 = 0 ∧ bytes DIV 32 < 2 ** 256)
           s.struct_info.node_id "struct layout size" ++
         rejected_unless (storage_layout_ok T s.struct_members fields)
           s.struct_info.node_id "struct layout"

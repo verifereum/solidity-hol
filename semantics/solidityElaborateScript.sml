@@ -1268,9 +1268,17 @@ Definition elab_struct_layouts_with_def:
                 case core_state_variables types fields of
                   NONE => NONE
                 | SOME cvs =>
-                    SOME (<| struct_id := AstId s.struct_info.node_id;
-                             struct_fields := cvs; struct_slots := bytes DIV 32 |>
-                          :: layouts))
+                    let id = AstId s.struct_info.node_id in
+                    let slots =
+                      case ALOOKUP computed id of
+                        SOME packed =>
+                          if 32 * packed.struct_slots MOD 2 ** 256 = bytes ∧
+                             packed.struct_fields = cvs
+                          then packed.struct_slots
+                          else bytes DIV 32
+                      | NONE => bytes DIV 32 in
+                    SOME (<| struct_id := id; struct_fields := cvs;
+                             struct_slots := slots |> :: layouts))
 End
 
 

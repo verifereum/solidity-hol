@@ -180,6 +180,19 @@ Definition run_delegate_call_def:
       | NONE => NONE
 End
 
+Definition run_call_code_def:
+  run_call_code self value target calldata gas accounts original transient
+                tx_params =
+    if (lookup_account self accounts).balance < value then
+      SOME <| call_success := F; call_return := []; call_accounts := accounts;
+              call_transient := transient; call_logs := [];
+              call_original := original; call_to_delete := [] |>
+    else
+      run_delegate_call self self value target calldata F
+        (gas + (if value = 0 then 0 else call_stipend))
+        accounts original transient tx_params
+End
+
 val () = cv_auto_trans external_call_state_def;
 val () = cv_auto_trans external_call_result_def;
 val () = cv_auto_trans run_external_call_def;
@@ -280,4 +293,5 @@ val () = cv_auto_trans create_call_result_def;
 val () = cv_auto_trans run_create_call_def;
 val () = cv_auto_trans delegate_call_state_def;
 val () = cv_auto_trans run_delegate_call_def;
+val () = cv_auto_trans run_call_code_def;
 val () = cv_auto_trans self_destruct_accounts_def;

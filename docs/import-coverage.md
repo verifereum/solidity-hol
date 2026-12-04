@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 53 imported, 5 partial, 0 out-of-scope, 0 rejected
-- Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 55 imported, 3 partial, 0 out-of-scope, 0 rejected
+- Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 188
-- refusal sites: 213
-- gap sites: 8
+- importer reasons: 189
+- refusal sites: 214
+- gap sites: 5
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 190
+- guard sites: 194
 
 ## Solidity node kinds
 
@@ -116,7 +116,7 @@ and update the rows the test reports.
 | `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 0 | its Yul has its own rows |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | partial | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 29 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
+| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
 | `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 4 | reclassified: its refusals are guards and boundaries |
 | `ModifierInvocation` | imported | `unsupported modifier invocation kind …`, `base constructor parameters` | 2 | reclassified: its refusals are guards and boundaries |
 | `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
@@ -128,7 +128,7 @@ and update the rows the test reports.
 | `RevertStatement` | imported | `unsupported error name`, `reverts only with errors declared in the compilation` | 2 | reclassified: its refusals are guards and boundaries |
 | `SourceUnit` | imported | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source`, `expected …`, `negative number …` | 4 | reclassified: its refusals are guards and boundaries |
 | `StorageLayoutSpecifier` | imported | | 0 | not read: the slots come from solc's storage layout output, which follows it |
-| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member` | 7 | |
+| `StructDefinition` | imported | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member`, `unsupported struct field type` | 9 | |
 | `StructuredDocumentation` | imported | | 0 | ignored |
 | `Throw` | imported | `unsupported statement …` | 1 | not emitted by solc 0.8 |
 | `TryCatchClause` | imported | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | 5 | |
@@ -156,7 +156,7 @@ and update the rows the test reports.
 | `YulData` | imported | | 0 | IR objects only; its payload is not read, so code that refers to a data section fails as an unknown object |
 | `YulExpressionStatement` | imported | | 0 | |
 | `YulForLoop` | imported | | 0 | |
-| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 1 | |
+| `YulFunctionCall` | imported | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 2 | |
 | `YulFunctionDefinition` | imported | `unsupported statement …`, `duplicate function name …` | 2 | Nested definitions are hoisted after resolving lexical calls |
 | `YulIdentifier` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `YulIf` | imported | | 0 | |
@@ -334,7 +334,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `contract` | `internalFunctionIDs key …` | 1 | guard | `internalFunctionIDs key …` |
 | `contract` | `library variables are not supported` | 1 | guard | `library variables are not supported` |
 | `contract` | `modifier has no declaring contract` | 1 | guard | `modifier has no declaring contract` |
-| `contract` | `state variable of a struct the core cannot hold` | 1 | guard | `state struct references` |
+| `contract` | `state variable of a struct the core cannot hold` | 1 | guard | `state struct references`; `tests/solidityPrepareTestScript.sml` |
 | `contract` | `the linearization does not start with the contract itself` | 1 | guard | `the linearization does not start with the contract itself` |
 | `contract` | `unsupported contract kind …` | 1 | guard | `unsupported contract kind …` |
 | `contract` | `unsupported contract member` | 1 | guard | `unsupported contract member` |
@@ -417,15 +417,13 @@ sites of one message in one owner that differ in class take a row per class.
 | `library_function_declaration` | `delegate call must name a public or external library function` | 1 | guard | `delegate calls name public library functions` |
 | `location` | `malformed src` | 2 | guard | `malformed src` |
 | `low_level_call` | `… takes one argument` | 1 | guard | `… takes one argument` |
-| `members_representable` | `a struct record without members` | 1 | guard | `a struct record without members` |
 | `mk_num` | `negative number …` | 1 | guard | `nonnegative AST numbers` |
 | `modifier` | `modifier without a body` | 1 | boundary | [contract selection](frontend-boundary.md#contract-selection): a selected abstract contract; `tests/solidityPartialTestScript.sml` |
 | `normalize_type_id` | `malformed type identifier …` | 3 | guard | `type identifier parentheses` |
 | `operator_call` | `an overloaded operator must name a pure free function` | 1 | guard | `an overloaded operator must name a pure free function` |
 | `read_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `selector_bytes` | `selectors of computed values are not supported` | 1 | guard | `selectors of computed values are not supported` |
-| `selector_bytes` | `selectors of function values are not supported` | 1 | gap | `y.g.selector` of a public library function attached by `using L for uint` ([#432](https://github.com/verifereum/solidity-hol/issues/432)) |
-| `selector_bytes` | `selectors of function values are not supported` | 1 | guard | `selector members` |
+| `selector_bytes` | `selectors of function values are not supported` | 2 | guard | `selector members` |
 | `selector_bytes` | `unsupported selector` | 3 | guard | `selector members`, `declarations in the compilation` |
 | `static_function_id` | `unresolved super call` | 1 | guard | `super targets` |
 | `stmt` | `Error catch requires one string memory parameter` | 1 | guard | `Error catch requires one string memory parameter` |
@@ -443,6 +441,8 @@ sites of one message in one owner that differ in class take a row per class.
 | `storage_entry` | `malformed storage slot` | 1 | guard | `malformed storage slot` |
 | `struct_declaration` | `malformed struct layout size` | 1 | guard | `malformed struct layout size` |
 | `struct_declaration` | `struct layout encoding must be inplace` | 1 | guard | `struct layout encoding must be inplace` |
+| `struct_member_blockers` | `a struct record without members` | 1 | guard | `a struct record without members` |
+| `struct_member_blockers` | `unsupported struct field type` | 1 | guard | `struct field annotations` |
 | `type_name` | `nonpositive array length` | 1 | guard | `nonpositive array length` |
 | `type_name` | `only struct user-defined types are supported` | 1 | guard | `only struct user-defined types are supported` |
 | `type_name` | `unsupported address mutability …` | 1 | guard | `unsupported address mutability …` |
@@ -473,7 +473,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `hex_digit` | `not a hex digit: …` | 1 | guard | `not a hex digit: …` |
 | `hex_number` | `empty hex literal …` | 1 | guard | `empty hex literal …` |
 | `import_block` | `duplicate function name …` | 1 | guard | `Yul scopes` |
-| `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | gap | inline assembly calling `callcode`, or `msize` without the optimizer ([#433](https://github.com/verifereum/solidity-hol/issues/433)) |
+| `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | guard | `Yul call resolution` |
 | `import_call` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
 | `import_expr` | `unsupported expression …` | 1 | guard | `Yul expressions` |
 | `import_literal` | `invalid boolean literal …` | 1 | guard | `invalid boolean literal …` |
@@ -512,7 +512,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `function_header_rejections` | `return type` | 1 | guard | `declared variable types`, `parameter scopes` |
 | `struct_rejections` | `empty struct` | 1 | guard | `empty struct` |
 | `struct_rejections` | `struct layout` | 1 | guard | `struct layout members` |
-| `struct_rejections` | `struct layout size` | 1 | gap | a struct of 2^251 or more slots, such as `struct Big { uint[2**251] a; }` held in storage, whose size solc wraps ([#434](https://github.com/verifereum/solidity-hol/issues/434)) |
+| `struct_rejections` | `struct layout size` | 1 | guard | `struct byte counts` |
 | `struct_rejections` | `struct member` | 1 | guard | `struct members kept`, `parameter scopes` |
 | `struct_rejections` | `struct scope` | 1 | guard | `struct scopes` |
 | `unit_rejections` | `duplicate node ids` | 1 | boundary+guard | [contract selection](frontend-boundary.md#contract-selection): a bodyless modifier of a selected abstract contract shares its id with its placeholder body; `tests/solidityPartialTestScript.sml`; otherwise `nodes imported once` |
@@ -528,7 +528,6 @@ message firing on compiled tests is a gap.
 
 - `duplicate node ids`
 - `invalid hex string …`
-- `selectors of function values are not supported`
 - `unsupported assignment operator …`
 - `unsupported binary operator …`
 
@@ -543,7 +542,7 @@ Older entries are named by the reason they cover.
 |---|---|
 | `a conversion takes one argument` | Explicit conversions require exactly one argument ([conversion][conversion]). |
 | `a getter can only override external functions` | A public variable may override only an external function. Error 5225 covers the visibility check ([getter override][getter-override]). |
-| `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to [`struct_declaration`](../syntax/solidityImportLib.sml#L2252-L2287), which always sets the HOL record's `struct_members` field. [`members_representable`](../syntax/solidityImportLib.sml#L2387-L2392) looks up that field. |
+| `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to `struct_declaration`, which always sets the HOL record's `struct_members` field. `struct_member_blockers` looks up that field. |
 | `abi.decode takes data and a list of types` | The ABI decode checker enforces the two-argument shape before the importer reads the type expression ([decode][abi-decode]). |
 | `addmod and mulmod take three arguments` | Both builtins have exactly three parameters in [the global declaration table][global]. The [call checker][call-arity] requires the declared arity. |
 | `address members` | `balance`, `code` and `codehash` are members only of the address type ([address members][types-551]). |
@@ -556,7 +555,7 @@ Older entries are named by the reason they cover.
 | `built-in failure overloads` | `require` takes a condition and an optional string or error, `assert` a condition, and `revert` nothing or a string ([global declarations][global]); the [call checker][call-arity] requires a declared overload. `require` with an error is read before this check. |
 | `builtin table round trip` | [`builtin_table`](../syntax/yulImportLib.sml#L134-L159) is computed from the dialect's own constructors, so each name maps back to its builtin. |
 | `call option names` | The only call options are `salt`, `value` and `gas` ([names][typechecker-2960]). |
-| `call option targets` | Call options are set only on external calls and contract creations ([options][typechecker-2915]), which [`expr`](../syntax/solidityImportLib.sml#L1359-L1375) sends to the call readers. |
+| `call option targets` | Call options are set only on external calls and contract creations ([options][typechecker-2915]), which [`expr`](../syntax/solidityImportLib.sml#L1408-L1424) sends to the call readers. |
 | `constant types` | Constants are of value type, `bytes` or `string` with a compile-time value ([value types][declarationtypechecker-528], [pure value][typechecker-496]), which [`constant_variable`](../syntax/solidityImportScript.sml#L1496-L1506) admits. |
 | `constants are not supported` | The [declaration checker][var-mutability] permits constants only at source-unit or state scope. The [Solidity reader](../syntax/solidityImportLib.sml) handles those in the constant table before calling `declaration` for mutable state and local declarations. |
 | `contract creation (new C) is not supported` | The [type checker][array-new] requires a user-defined new type to name a contract. In the [Solidity reader](../syntax/solidityImportLib.sml), `expr` routes every such new callee to `creation_call` before the array allocation branch can see it. |
@@ -587,8 +586,8 @@ Older entries are named by the reason they cover.
 | `expected a constant` | The inputs to `constant_declaration` are base declarations filtered by their [constant flag][variable-export] and reached declarations from a library or file scope. Solc requires constants in [libraries][library-state] and at [file scope][var-mutability]. |
 | `expected a local variable` | The [AST exporter][variable-export] uses the state flag of each declaration. The [Solidity reader](../syntax/solidityImportLib.sml) sends parameters, members of structs and block-local declarations to `declaration false`, and direct state declarations to `declaration true`. |
 | `expected a state variable` | The [contract parser][contract-parser] creates state variables for all direct variable declarations. The [Solidity reader](../syntax/solidityImportLib.sml) sends only those to `declaration true`. |
-| `external function type identifiers` | An external function type's identifier lists its parameter and return identifiers ([identifier][types-3078], [lists][types-228]), all escaped ([escape][types-264]), which [`normalize_type_id`](../syntax/solidityImportLib.sml#L335-L368) reads. |
-| `function scopes` | A function's scope is its contract or source unit ([Scoper][scoper-46]), and the reader imports functions only from the bases and the libraries it lists ([functions](../syntax/solidityImportLib.sml#L2838-L2843)). |
+| `external function type identifiers` | An external function type's identifier lists its parameter and return identifiers ([identifier][types-3078], [lists][types-228]), all escaped ([escape][types-264]), which [`normalize_type_id`](../syntax/solidityImportLib.sml#L338-L384) reads. |
+| `function scopes` | A function's scope is its contract or source unit ([Scoper][scoper-46]), and the reader imports functions only from the bases and the libraries it lists ([functions](../syntax/solidityImportLib.sml#L2913-L2920)). |
 | `gasleft takes no arguments` | The global declaration for `gasleft` takes no arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `generic catch requires zero parameters or one bytes memory parameter` | The [try checker][catch] enforces exactly this signature for a generic catch. |
 | `getter selector` | The [declaration exporter][variable-export] writes a selector for each public state variable. [Selector generation][selector] emits a four-byte identifier. |
@@ -597,16 +596,16 @@ Older entries are named by the reason they cover.
 | `immutable variables are not supported` | The [declaration checker][var-mutability] limits immutables to state variables. The [Solidity reader](../syntax/solidityImportLib.sml) permits immutables on its state path. Constants are handled by `constant_declaration`. |
 | `implicit constructor arguments` | The [constructor function type][create-type] has zero parameters when no constructor is declared, and the [call checker][call-arity] requires that arity. |
 | `importer inputs have the expected node kind` | solc's AST classes give each child field one node class ([structs][ast-781], [parameter lists][ast-907]), which the reader expects there. |
-| `initial values only on state and file-level variables` | Only state, constant and file-level variable declarations take an initial value in the AST ([state variables][parser-462], [locals][parser-918]); a local's value is the statement's ([declaration](../syntax/solidityImportLib.sml#L513-L524)). |
-| `initializers are imported variables` | Initializers come from the bases' non-constant variable declarations ([initializers](../syntax/solidityImportLib.sml#L2493-L2497)), which are the state variables and immutables the reader imports. |
+| `initial values only on state and file-level variables` | Only state, constant and file-level variable declarations take an initial value in the AST ([state variables][parser-462], [locals][parser-918]); a local's value is the statement's ([declaration](../syntax/solidityImportLib.sml#L525-L543)). |
+| `initializers are imported variables` | Initializers come from the bases' non-constant variable declarations ([initializers](../syntax/solidityImportLib.sml#L2562-L2566)), which are the state variables and immutables the reader imports. |
 | `internalFunctionIDs key …` | The [AST exporter][internal-ids] always uses the decimal ID of the function definition as the object key. |
 | `invalid address literal` | The [scanner][hex-scanner] requires a hex digit immediately after `0x`, and the [syntax checker][number-separators] rejects trailing or doubled underscores. The [literal classifier][address-literal] identifies hex address candidates. The [type checker][address-literal-type] requires exactly 40 digits after removing separators for a successful address literal. Other numeric literals get a [rational type][literal-type]. The [AST exporter][solidity-literal] preserves the spelling, and the importer removes the separators before checking the length. |
 | `invalid boolean literal …` | The [Yul converter][yul-literal] validates the literal before exporting. A boolean's hint must match `true` or `false`, the only values also emitted by [the formatter][yul-format] without a hint ([Yul validation][yul-bool]). |
 | `IR object layout` | The IR of a contract is its creation object holding its runtime object `<name>_deployed` ([IR generator][irgenerator-125], [names][common-82]). |
 | `keccak256 takes one argument` | The global declaration for `keccak256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
-| `library function kind` | Solc rejects [constructors][library-ctor], [fallback][library-fallback] and [receive][library-receive] in libraries. The [function-kind exporter][function-export] marks ordinary functions as `function` and reached file-level functions as `freeFunction`. The [reader](../syntax/solidityImportLib.sml#L127-L134) maps both to `FunctionKind`. |
-| `library member kinds` | A library holds functions, events, errors, structs, enums, constants and `using` directives ([members][contract-parser]), which [`contract`](../syntax/solidityImportLib.sml#L2642-L2658) reads. |
-| `library variables are not supported` | The [reader's declaration table](../syntax/solidityImportLib.sml#L2934-L2943) includes both library and file-level variables. Solc requires constants in [libraries][library-state] and at [file scope][var-mutability]. |
+| `library function kind` | Solc rejects [constructors][library-ctor], [fallback][library-fallback] and [receive][library-receive] in libraries. The [function-kind exporter][function-export] marks ordinary functions as `function` and reached file-level functions as `freeFunction`. The [reader](../syntax/solidityImportLib.sml#L132-L135) maps both to `FunctionKind`. |
+| `library member kinds` | A library holds functions, events, errors, structs, enums, constants and `using` directives ([members][contract-parser]), which [`contract`](../syntax/solidityImportLib.sml#L2710-L2726) reads. |
+| `library variables are not supported` | The [reader's declaration table](../syntax/solidityImportLib.sml#L3011-L3021) includes both library and file-level variables. Solc requires constants in [libraries][library-state] and at [file scope][var-mutability]. |
 | `linearization` | The [resolver][c3] puts the contract itself at the head of the inheritance merge input. It reports an error if the merge yields no result. The importer keeps that order. |
 | `literal does not fit 256 bits: …` | [Yul validation][yul-number] rejects hints larger than 256 bits and no-hint numbers already have u256 values. The [converter][yul-literal] validates them before emission. |
 | `malformed src` | Both the [Solidity exporter][src] and [Yul converter][yul-src] format this field as three colon-separated decimal integers, including `-1` for unavailable fields. This reason is for a malformed field, while negative integers are checked separately. |
@@ -614,13 +613,13 @@ Older entries are named by the reason they cover.
 | `malformed struct layout size` | The [storage layout exporter][layout] serializes the byte count as a decimal u256 string. |
 | `message parts` | `creation bytecode` and `runtime bytecode` name the code in `contract_code`'s messages and are no message of their own ([Solidity reader](../syntax/solidityImportLib.sml)). |
 | `modifier has no declaring contract` | `contract` in the [Solidity reader](../syntax/solidityImportLib.sml) gets its modifier definitions from bases or reached library members, both taken from the same declared contracts the scope lookup searches. The [exporter][contract-export] includes each contract's direct nodes. |
-| `modifier scope` | A contract invokes only modifiers of its linearization ([modifiers][typechecker-619]), and the reader scopes each modifier by its declaring contract ([modifiers](../syntax/solidityImportLib.sml#L2547-L2551)). |
+| `modifier scope` | A contract invokes only modifiers of its linearization ([modifiers][typechecker-619]), and the reader scopes each modifier by its declaring contract ([modifiers](../syntax/solidityImportLib.sml#L2615-L2619)). |
 | `more than one default case` | The [Yul parser][yul-default] rejects a second default. The [converter][yul-switch] copies existing cases and their empty values. [Switch simplification][yul-switch-optim] removes cases and checks for an existing default before it transforms the case list. |
 | `named arguments` | The checker admits named arguments only when they name every parameter of the callee once, and the callee is a declaration with parameter names ([named arguments][typechecker-2455], [declaration types][types-2865]). |
 | `named arguments need a declaration's own function type` | Named arguments need parameter names, which only a declaration's own function type keeps ([named arguments][typechecker-2546], [mobile types][types-3514]). |
 | `new takes one argument` | The `expr` branch follows the earlier handling of contract creation and therefore sees only array allocation. The [array creation type][array-new] has one parameter and the [call checker][call-arity] checks the arity. |
-| `nodes imported once` | The reader builds each contract's declarations from disjoint node sets ([declarations](../syntax/solidityImportLib.sml#L2798-L2867)) and gives synthesized nodes ids above the compilation's ([fresh ids](../syntax/solidityImportLib.sml#L247-L252)); only a bodyless modifier's placeholder body reuses its modifier's id ([`modifier`](../syntax/solidityImportLib.sml#L2217-L2225)), which a contract with bytecode never has ([abstract check][contractlevelchecker-319]). |
-| `nonnegative AST numbers` | Node ids and source locations are nonnegative ([ids][parser-54], [locations][astjsonexporter-121]). Built-in declarations have negative ids ([globals][globalcontext-42]), which the reader routes away from [`mk_num`](../syntax/solidityImportLib.sml#L83-L85) ([built-ins](../syntax/solidityImportLib.sml#L1063-L1065)). |
+| `nodes imported once` | The reader builds each contract's declarations from disjoint node sets ([declarations](../syntax/solidityImportLib.sml#L2872-L2920)) and gives synthesized nodes ids above the compilation's ([fresh ids](../syntax/solidityImportLib.sml#L250-L255)); only a bodyless modifier's placeholder body reuses its modifier's id ([`modifier`](../syntax/solidityImportLib.sml#L2264-L2274)), which a contract with bytecode never has ([abstract check][contractlevelchecker-319]). |
+| `nonnegative AST numbers` | Node ids and source locations are nonnegative ([ids][parser-54], [locations][astjsonexporter-121]). Built-in declarations have negative ids ([globals][globalcontext-42]), which the reader routes away from [`mk_num`](../syntax/solidityImportLib.sml#L86-L88) ([built-ins](../syntax/solidityImportLib.sml#L229-L230)). |
 | `nonpositive array length` | The [declaration checker][array-length] rejects zero and negative dimensions on `ArrayTypeName`. |
 | `not a hex digit: …` | Yul string payloads are exported with `toHex` ([converter][yul-literal]). A numeric hex hint must pass [Yul literal validation][yul-number]. |
 | `not an integer: …` | [Yul validation][yul-number] requires a valid decimal or hex hint. `word_term` in the [Yul reader](../syntax/yulImportLib.sml) selects the hex parser for a hex hint. [The Yul formatter][yul-format] emits a decimal u256 when there is no hint. |
@@ -636,19 +635,21 @@ Older entries are named by the reason they cover.
 | `ripemd160 takes one argument` | The global declaration for `ripemd160` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `runtime code is never empty` | The runtime object's code always begins with its memory initialization ([runtime object][irgenerator-139], [memory init][irgenerator-1079]). |
 | `salt on creation` | The [call-option checker][call-option] rejects salt on any target other than creation. A creation with options is read as a creation callee or as a discarded expression that evaluates the options. |
-| `selector members` | `selector` is a member only of a declaration in the external interface (a public or external function, or a public state variable), a non-anonymous event or an error ([members][types-3399]). solc records that declaration on the member access ([member access][typechecker-3310], [export][astjsonexporter-958]) and exports its `functionSelector`, `eventSelector` or `errorSelector` ([functions][astjsonexporter-496], [variables][astjsonexporter-521], [events][astjsonexporter-578], [errors][astjsonexporter-597]). A function-typed variable read as a value has a dynamic selector, which the reader reads before [`selector_bytes`](../syntax/solidityImportLib.sml#L787-L830) ([routing](../syntax/solidityImportLib.sml#L1156-L1163)), so a variable reaches it only through a getter receiver. |
-| `selectors of computed values are not supported` | Only function types declare `selector` ([function members][function-members]). Every kind but `External` needs the named declaration, which only an `Identifier` or `MemberAccess` carries: a [mobile function type][function-mobile] drops it, so a [conditional][conditional-type] has none, and [call options][call-options-type] apply only to external, creation and bare calls. An `External` operand that is not a contract member is read as a function value. A one-component grouping [keeps its component's type][tuple-type], and [`without_receiver_parentheses`](../syntax/solidityImportLib.sml#L863-L880) drops it around a `.selector` operand. |
+| `selector members` | `selector` is a member only of a declaration in the external interface (a public or external function, or a public state variable), a non-anonymous event or an error ([members][types-3399]). solc records that declaration on the member access ([member access][typechecker-3310], [export][astjsonexporter-958]) and exports its `functionSelector`, `eventSelector` or `errorSelector` ([functions][astjsonexporter-496], [variables][astjsonexporter-521], [events][astjsonexporter-578], [errors][astjsonexporter-597]). The same declaration carries the selector of a public library function attached by a `using` directive. A function-typed variable read as a value has a dynamic selector, which the reader reads before [`selector_bytes`](../syntax/solidityImportLib.sml#L821-L856) ([routing](../syntax/solidityImportLib.sml#L1208-L1222)), so a variable reaches it only through a getter receiver. |
+| `selectors of computed values are not supported` | Only function types declare `selector` ([function members][function-members]). Every kind but `External` needs the named declaration, which only an `Identifier` or `MemberAccess` carries: a [mobile function type][function-mobile] drops it, so a [conditional][conditional-type] has none, and [call options][call-options-type] apply only to external, creation and bare calls. An `External` operand that is not a contract member is read as a function value. A one-component grouping [keeps its component's type][tuple-type], and [`without_receiver_parentheses`](../syntax/solidityImportLib.sml#L898-L915) drops it around a `.selector` operand. |
 | `selfdestruct takes one argument` | The global declaration for `selfdestruct` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `sha256 takes one argument` | The global declaration for `sha256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
-| `state struct references` | The [type checker][typechecker-3310] resolves named declarations and the [AST exporter][astjsonexporter-958] carries those IDs through. The reader follows structs transitively and reads a layout type name as one nominal component, including when its display name contains type syntax. |
+| `state struct references` | The [declaration checker][declarationtypechecker-166] uses the resolved struct declaration for each type name, and the [AST exporter][user-defined-type-export] records that declaration ID. The reader follows struct references transitively and reads each layout type name as one nominal component, even when the name contains type syntax. A rejected candidate records its own blockers or inherits blockers from a pruned dependency. This check covers orphaned references with no declaration or blocker. |
 | `storage layout entries` | solc lists state variables in linearization order ([order][types-2150]), each with its id, slot and type ([entries][storagelayout-38]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |
+| `struct byte counts` | The [storage layout exporter][layout] multiplies the struct slot count by 32 in 256-bit arithmetic. The byte count remains a multiple of 32 after wrapping, and the slot count fits in 256 bits. |
+| `struct field annotations` | The [declaration checker][declarationtypechecker-375] derives a member's type from its type name and gives reference members the storage-pointer location. The [declaration exporter][variable-export] uses that type for the identifier checked by `field_variable_type`. The `declared variable types` invariant supplies the corresponding `normalize_type_name` check. |
 | `struct layout encoding must be inplace` | The [storage layout exporter][layout] always marks a struct record as `inplace`. |
 | `struct layout members` | solc lays out a struct's members in declaration order, `inplace` ([struct entry][storagelayout-76]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |
 | `struct members carry their declaration` | Each struct member is its field's declaration ([members][types-2368]), exported as the member access's `referencedDeclaration` ([export][astjsonexporter-958]). |
-| `struct members kept` | [`importable_structs`](../syntax/solidityImportLib.sml#L2423-L2438) keeps only structs whose every member has a `field_variable_type`. |
-| `struct scopes` | Candidate structs are those of the bases, file-level structs and structs of libraries, whose scopes the reader lists ([libraries](../syntax/solidityImportLib.sml#L2713-L2721)). |
+| `struct members kept` | [`importable_structs`](../syntax/solidityImportLib.sml#L2462-L2487) keeps only structs whose every member has a `field_variable_type`. |
+| `struct scopes` | Candidate structs are those of the bases, file-level structs and structs of libraries, whose scopes the reader lists ([libraries](../syntax/solidityImportLib.sml#L2733-L2746)). |
 | `success clause has an error name` | The [parser][try-parser] constructs the success clause with an empty name and the [exporter][try-export] copies it. |
-| `super targets` | `super.f` resolves to a function of a base in the linearization ([super members][types-3937], [resolution][c3]), which [`static_function_id`](../syntax/solidityImportLib.sml#L2522-L2545) finds. |
+| `super targets` | `super.f` resolves to a function of a base in the linearization ([super members][types-3937], [resolution][c3]), which [`super_targets`](../syntax/solidityImportLib.sml#L2593-L2614) finds. |
 | `the linearization does not start with the contract itself` | The [resolver][c3] puts the derived contract first in the only input head preceding its direct bases. The [exporter][contract-export] serializes the resulting order. |
 | `transfer and send take one argument` | Each [payable address member][address-members] has exactly one parameter. The [call checker][call-arity] requires the declared arity. |
 | `transient location on a non-state variable` | The [parser][transient] sets transient location only on state declarations. The [exporter][variable-export] emits that location and the state flag. |
@@ -657,7 +658,7 @@ Older entries are named by the reason they cover.
 | `try supports only external function calls` | The [try checker][try-call] requires a FunctionCall of kind `functionCall` and sets its try flag, including in contract creation and library calls. |
 | `type expressions` | Type-valued expressions are elementary type names ([elementary][typechecker-3938]), array types ([index][index-type]), declared type names ([declarations][ast-322]) and `super` ([super][globalcontext-160]), which conversions and `abi.decode` refuse ([conversion][typechecker-2762], [decode][typechecker-138]). |
 | `type identifier parentheses` | The [AST exporter][types-264] escapes the identifier delimiters and the dollar signs inside a nominal type name. The [layout exporter][layout] uses the unescaped rich identifier, whose parentheses enclose the entire name. The reader skips the name in either encoding before normalizing the next type token. |
-| `type name kinds` | Type names are elementary, user-defined, function type, mapping or array names ([type names][ast-1423]), which [`type_name`](../syntax/solidityImportLib.sml#L438-L489) reads. |
+| `type name kinds` | Type names are elementary, user-defined, function type, mapping or array names ([type names][ast-1423]), which [`type_name`](../syntax/solidityImportLib.sml#L449-L500) reads. |
 | `type takes one argument` | The [metatype checker][type-arity] requires exactly one argument. |
 | `unit not among its sources` | The [standard JSON exporter][sources] writes each AST under `sources`. Regardless of selection, `import_unit` in the [Solidity reader](../syntax/solidityImportLib.sml) prepends the selected unit to the list before recording its IDs. |
 | `unknown catch name …` | The [try checker][catch] accepts only a generic, Error, or Panic catch. |
@@ -682,9 +683,9 @@ Older entries are named by the reason they cover.
 | `unsupported unary operator …` | The [parser][unary] accepts only [unary or count tokens][unary-traits] and rejects unary plus. The [unary token range][unary-tokens] and [minus][minus-token] are in `unary_operators` in the Solidity reader. |
 | `unsupported user-defined value type member` | [Native member resolution][wrap] makes only wrap and unwrap functions with those kinds for user-defined value types. |
 | `unsupported visibility …` | The [AST visibility conversion][visibility] emits the four names in `visibilities` in the [Solidity reader](../syntax/solidityImportLib.sml) for actual declarations. Default visibility is normalized before the [function exporter][function-export] writes it. |
-| `used library members` | [`reached`](../syntax/solidityImportLib.sml#L2627-L2640) keeps a library member only if it is not an external function, and the contract's library functions are those members. |
+| `used library members` | [`reached`](../syntax/solidityImportLib.sml#L2696-L2709) keeps a library member only if it is not an external function, and the contract's library functions are those members. |
 | `user-defined value type identifiers` | A user-defined value type's identifier is `t_userDefinedValueType` with its escaped name and id ([identifier][types-2705], [escape][types-264]), and its type expression's identifier wraps it ([type type][types-3900]). |
-| `user-defined value type names` | A user-defined value type expression is its name or a member naming it through a contract, library or module ([declarations][ast-322]), and the reader drops parentheses around it first ([parentheses](../syntax/solidityImportLib.sml#L838-L879), [`value_type_expression`](../syntax/solidityImportLib.sml#L883-L898)). |
+| `user-defined value type names` | A user-defined value type expression is its name or a member naming it through a contract, library or module ([declarations][ast-322]), and the reader drops parentheses around it first ([parentheses](../syntax/solidityImportLib.sml#L890-L915), [`value_type_expression`](../syntax/solidityImportLib.sml#L918-L933)). |
 | `using directive has no library or nonempty function list` | The [parser][using] always reads at least one path. The [exporter][using-export] writes a function list or a library name. |
 | `wrap and unwrap receivers` | `wrap` and `unwrap` are members only of a user-defined value type's type ([members][wrap]). |
 | `wrap and unwrap types` | [Native member resolution][wrap] types `wrap` from the underlying type to the user-defined value type and `unwrap` back, the function type the importer builds. |
@@ -692,6 +693,7 @@ Older entries are named by the reason they cover.
 | `Yul expressions` | A Yul expression is a function call, an identifier or a literal ([Yul AST][yul-forms]). |
 | `Yul JSON node kinds` | The Yul JSON writer emits only the node kinds the importer reads ([converter][asmjsonconverter-35], [objects][yul-objects]). |
 | `Yul object names` | Yul object names are unique among an object's children ([object parser][objectparser-205]). |
+| `Yul call resolution` | The [Yul analyzer][yul-call-analyzer] checks calls to dialect builtins and resolves identifier calls to functions in the lexical scope. The Osaka builtin table includes `callcode` and `msize`. |
 | `Yul scopes` | The Yul analysis rejects two functions of the same name in one scope ([scope filler][scopefiller-118], [scopes][scope-38]). |
 | `… takes one argument` | The guarded names in `low_level_call` are [address members][address-members] that take one bytes argument. The [call checker][call-arity] checks the arity. |
 
@@ -854,6 +856,7 @@ Older entries are named by the reason they cover.
 [using-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L353-L387
 [var-mutability]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L381-L397
 [var-override]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L813-L869
+[user-defined-type-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L618-L625
 [variable-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L505-L522
 [visibility]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/AST.h#L227-L249
 [wrap]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L4020-L4045
@@ -869,3 +872,5 @@ Older entries are named by the reason they cover.
 [yul-src]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L196-L207
 [yul-switch]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L152-L168
 [yul-switch-optim]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/optimiser/ControlFlowSimplifier.cpp#L48-L76
+
+[yul-call-analyzer]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmAnalysis.cpp#L340-L425

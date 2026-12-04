@@ -40,7 +40,7 @@ Datatype:
   | YLt | YGt | YSLt | YSGt | YEq | YIsZero | YAnd | YOr | YXor | YNot
   | YShl | YShr | YSar | YByte | YClz
     (* hashing, memory, storage, transient storage *)
-  | YKeccak256 | YMLoad | YMStore | YMStore8 | YMCopy | YSLoad | YSStore | YTLoad | YTStore
+  | YKeccak256 | YMLoad | YMStore | YMStore8 | YMSize | YMCopy | YSLoad | YSStore | YTLoad | YTStore
     (* frame and call data *)
   | YCallDataLoad | YCallDataSize | YCallDataCopy | YCallValue | YMemoryGuard | YCaller
   | YLoadImmutable | YAddress | YSelfBalance
@@ -48,7 +48,7 @@ Datatype:
   | YOrigin | YGasPrice | YChainId | YNumber | YTimestamp | YCoinbase | YBaseFee
   | YGasLimit | YBlockHash | YPrevRandao | YBlobHash | YBlobBaseFee
     (* message calls, other accounts and the frame's gas *)
-  | YCall | YStaticCall | YDelegateCall | YBalance | YExtCodeSize | YExtCodeCopy | YExtCodeHash
+  | YCall | YStaticCall | YDelegateCall | YCallCode | YBalance | YExtCodeSize | YExtCodeCopy | YExtCodeHash
   | YReturnDataSize | YReturnDataCopy
   | YGas | YCreate | YCreate2
     (* events *)

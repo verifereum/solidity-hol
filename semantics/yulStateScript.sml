@@ -13,9 +13,8 @@
  * Memory is concrete and byte-addressed: a byte per address, absent bytes
  * being zero, with its active size beside it. A memory access raises the size
  * to the end of the highest word it touches, as the EVM's expansion does, and
- * an access of no bytes touches nothing. The pinned compiler never emits
- * msize(), so there is no builtin for it; the size is still there for the
- * frame's caller to read (yul_memory_size).
+ * an access of no bytes touches nothing. The active size is visible to
+ * msize() and to the caller of the frame (yul_memory_size).
  *
  * The two addresses are the EVM's two: self_address is the account the frame
  * runs for -- the one storage is addressed at, and the one a log entry names as

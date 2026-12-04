@@ -1,0 +1,27 @@
+{
+  "name": "wrapped_struct_layout",
+  "source": "testdata/differential/wrapped_struct_layout.sol",
+  "contract": "WrappedStructLayout",
+  "artifact": "testdata/differential/expected/wrapped_struct_layout.json",
+  "cases": [
+    {
+      "name": "wrapped_bytes_keep_full_stride",
+      "function": "write",
+      "args": [
+        7
+      ],
+      "expect": {
+        "return": [
+          7,
+          8,
+          9
+        ]
+      },
+      "final_storage": {
+        "0x07ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": 7,
+        "0x0800000000000000000000000000000000000000000000000000000000000000": 8,
+        "0x1800000000000000000000000000000000000000000000000000000000000001": 9
+      }
+    }
+  ]
+}

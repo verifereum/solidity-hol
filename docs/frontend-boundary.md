@@ -412,11 +412,14 @@ case, rather than guessing. There are eleven such cases:
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding.
 
-Inline assembly's `call`, `staticcall` and `delegatecall` (`assembly_calls.sol`,
-`assembly_delegate.sol`) run the callee on Verifereum through `externalCall`,
-as high-level and low-level calls do; `delegatecall` runs the callee's code
-in this contract's account, with its caller and value. The source
-tracks no gas charges. Bare `gas()` as a call's first argument means the
+Inline assembly's `call`, `staticcall`, `delegatecall` and `callcode` run the
+callee on Verifereum through `externalCall` as high-level and low-level calls
+do (`assembly_calls.sol`, `assembly_delegate.sol`, `assembly_callcode.sol`).
+`delegatecall` runs the callee's code in this contract's account, with its
+caller and value. `callcode` also runs
+in this account, sets the callee's caller to this account and supplies the
+explicit value. It checks this account's balance and adds the stipend for a
+positive value without transferring funds. The source tracks no gas charges. Bare `gas()` as a call's first argument means the
 fixed budget every call from the source gets and consumes no observation;
 a literal gas argument is capped at that budget. Value-position `gas()`
 and source `gasleft()` each consume one tagged gas observation, with missing
@@ -433,10 +436,15 @@ to left) then fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its
-own, since the function may be called before any of the block's calls. A block in a static frame that names `call` or
-`delegatecall` fails closed; `staticcall` runs. A block may assign a memory
+own, since the function may be called before any of the block's calls. A block in a static frame that names `call`,
+`delegatecall` or `callcode` fails closed; `staticcall` runs. A block may assign a memory
 reference (`b := ...`): the reference then holds the address the block left
 in it.
+
+In the unoptimized profile, `msize()` observes the active size of the shared
+Solidity and Yul frame memory. Accesses grow it to the end of the highest
+word touched. A zero-length access leaves it unchanged. Solc rejects `msize`
+when the Yul optimizer is enabled (see `profile-specific/assembly_msize.sol`).
 
 ## Storage layout
 
@@ -643,7 +651,9 @@ compiler records on the function, error or event they name (four bytes, or 32
 for an event), also of a library's public function or event, and
 `this.x.selector` is that of a public state variable's getter. A contract
 value in `x.f.selector` or `x.getter.selector` is evaluated first, including
-its effects and failures; the selector still comes from the declaration.
+its effects and failures. A receiver attached to a public library function
+by `using` is evaluated and converted to the function's first parameter
+type. Both forms take the selector from the declared function or getter.
 `this`, contract, interface, library and module names need no evaluation.
 Parentheses around the operand, as in `(f).selector` or `(x.f).selector`,
 change none of this.
@@ -973,8 +983,9 @@ pointer identifiers where state variables use storage reference identifiers.
 The importer preserves that distinction and ignores only the display name
 inside a struct type identifier, retaining its declaration ID and location.
 `storageLayout.types` supplies each used struct's ordered members, relative
-slots/offsets and size. Member IDs/types must match the declaration; sizes must
-be positive multiples of a slot. Core layout checks reject fields outside the
+slots/offsets and size. Member IDs/types must match the declaration. The
+exported size is a byte count modulo 2^256 and may wrap to zero. Core layout
+checks use a positive whole-slot stride and reject fields outside the
 struct's stride, scalar fields crossing a slot boundary, unaligned aggregates,
 and cyclic inline containment. When solc omits a struct layout (for example, a
 type used only through a storage pointer), elaboration computes it from the declared member types using
@@ -982,10 +993,14 @@ Solidity's [storage packing rules](https://docs.soliditylang.org/en/v0.8.37/inte
 It packs scalar members into slots and aligns structs, arrays, mappings and
 byte sequences to whole slots. Nested struct sizes are resolved in bounded
 rounds over all declarations, independently of declaration order. A struct
-whose members cannot be laid out is omitted. Supplied layouts still undergo
-the same checks and are used unchanged; the differential corpus checks that
-computed layouts equal them. Byte disjointness of supplied layouts remains
-trusted compiler work.
+whose members cannot be laid out is omitted. For a supplied layout, elaboration
+keeps the supplied field positions. It takes the full stride from the
+independently packed layout when the fields match and 32 times that stride
+equals the supplied byte count modulo 2^256. Otherwise it uses the supplied
+byte count divided by 32 and applies the core layout checks. The differential
+corpus compares the packed and elaborated layouts. Where the stride comes from
+packing, the comparison checks the compiler's size only modulo 2^256. Byte
+disjointness of supplied layouts remains trusted compiler work.
 
 The core program owns semantic struct declarations independently of keyed
 storage layouts, including unused structs with no runtime layout. Its environment
@@ -1336,19 +1351,13 @@ type`, but no source the pinned compiler accepts reaches that rejection:
   slice can name. The importer keeps exactly the structs whose members all
   have a core type (`importable_structs`, using the same
   `field_variable_type` as `elab_type_declarations`), so an imported unit's
-  declarations always elaborate. A struct it leaves out has a member with no
-  core type, such as a mapping with an enum or `string` key; structs with
-  the member kinds solc allows in calldata (value types, enums, UDVTs,
-  contracts, fixed-point and external function types) are kept. Even if
-  one were left out, its slice would not be admitted: a calldata reference comes
-  from a parameter, return or local variable, a modifier parameter or a call
-  result, and each of their types must pass `memory_binding_ok`, which
-  rejects a type naming a missing struct (`memory_type_ok`). A function
-  whose signature fails is rejected before its body is elaborated; a failing
-  local declaration or function value is rejected, and so is a call to a
-  rejected function. A modifier's body is still elaborated after its
-  parameter check fails, so there the slice could only add a second reason
-  beside `unsupported modifier parameter type`.
+  declarations always elaborate. If a member fails to import or has no
+  core type, the importer drops the struct and any structs that name it.
+  Bindings of those types carry the original member blocker. A local binding
+  invalidates its function, while a function or modifier header, a state
+  variable or an immutable invalidates the unit. Calldata references also
+  pass `memory_binding_ok` for their location, including references returned
+  by calls.
 
 The `calldata_slices` and `calldata_slice_elements` differential suites cover
 these forms.
