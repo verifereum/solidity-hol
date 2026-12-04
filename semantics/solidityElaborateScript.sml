@@ -5059,20 +5059,6 @@ Proof
   qexists_tac ‘4 * list_size src_expr_size es + 1’ >> simp[]
 QED
 
-Theorem elab_destinations_pre[cv_pre,local]:
-  ∀ctx n cs. elab_destinations_pre ctx n cs
-Proof
-  rpt gen_tac >> irule (cj 8 elab_pre_bounded) >>
-  qexists_tac ‘4 * list_size (option_size src_expr_size) cs + 4’ >> simp[]
-QED
-
-Theorem elab_root_pre[cv_pre,local]:
-  ∀ctx n e. elab_root_pre ctx n e
-Proof
-  rpt gen_tac >> irule (cj 10 elab_pre_bounded) >>
-  qexists_tac ‘4 * src_expr_size e + 4’ >> simp[]
-QED
-
 val () = cv_auto_trans elab_condition_def;
 val () = cv_auto_trans
   (REWRITE_RULE [GSYM byteTheory.word_of_bytes_be_def] event_topic_def);
