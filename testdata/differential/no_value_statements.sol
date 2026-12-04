@@ -78,7 +78,7 @@ contract NoValueStatements is Base {
         abi.encodeWithSelector;
         abi.encodeWithSignature;
         abi.decode;
-        return 7;
+        return 7 + (abi).encode((msg).sender, (block).number, (tx).origin).length;
     }
 
     function f() public override returns (uint256) {
