@@ -625,6 +625,15 @@ val two_destinations =
      [SOME (SrcIdentifier ^(at 37) "y" 4 "t_uint256"); NONE]
      "t_tuple$_t_uint256_$__$"”;
 
+Theorem index_reports_invalid_root_and_index:
+  elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
+    (SrcIndexAccess ^(at 30) (SrcIdentifier ^(at 31) "y" 4 "t_uint256")
+       ^(bad_at 32) "t_uint256") =
+    INR [(30, "index access on this type"); (32, "bad")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem tuple_scalar_and_assignment_guards:
   elab_expr ^ctx0 40
     (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 34) "uint256" NONE)
