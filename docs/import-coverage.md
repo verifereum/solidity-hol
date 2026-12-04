@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 51 imported, 7 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 52 imported, 6 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 189
 - refusal sites: 214
-- gap sites: 11
+- gap sites: 10
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 188
+- guard sites: 189
 
 ## Solidity node kinds
 
@@ -139,7 +139,7 @@ and update the rows the test reports.
 | `UserDefinedTypeName` | imported | `only struct user-defined types are supported`, `user-defined value type annotation mismatch`, `unsupported type name …` | 4 | reclassified: its refusals are guards and boundaries |
 | `UserDefinedValueTypeDefinition` | imported | | 0 | |
 | `UsingForDirective` | imported | `using directive has no library or nonempty function list` | 1 | |
-| `VariableDeclaration` | partial | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters`, `expected …`, `state variable type`, `constant`, `state variable of a struct the core cannot hold` | 21 | |
+| `VariableDeclaration` | imported | `calls only functions declared in the compilation`, `library variables are not supported`, `constants are not supported`, `expected a state variable`, `expected a local variable`, `transient location on a non-state variable`, `immutable variables are not supported`, `declaration values are not supported`, `only public state variables can override functions`, `expected a constant`, `unsupported storage location …`, `a getter can only override external functions`, `external getter must name a public state variable`, `immutable`, `initializer`, `getter selector`, `getter type`, `duplicate getters`, `expected …`, `state variable type`, `constant`, `state variable of a struct the core cannot hold` | 22 | |
 | `VariableDeclarationStatement` | imported | | 0 | |
 | `WhileStatement` | imported | | 0 | |
 
@@ -334,7 +334,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `contract` | `internalFunctionIDs key …` | 1 | guard | `internalFunctionIDs key …` |
 | `contract` | `library variables are not supported` | 1 | guard | `library variables are not supported` |
 | `contract` | `modifier has no declaring contract` | 1 | guard | `modifier has no declaring contract` |
-| `contract` | `state variable of a struct the core cannot hold` | 1 | gap | a state variable of a struct holding a struct named like a type identifier, such as `t_enum$_x` ([#431](https://github.com/verifereum/solidity-hol/issues/431)) |
+| `contract` | `state variable of a struct the core cannot hold` | 1 | guard | `state struct references`; `tests/solidityPrepareTestScript.sml` |
 | `contract` | `the linearization does not start with the contract itself` | 1 | guard | `the linearization does not start with the contract itself` |
 | `contract` | `unsupported contract kind …` | 1 | guard | `unsupported contract kind …` |
 | `contract` | `unsupported contract member` | 1 | guard | `unsupported contract member` |
@@ -567,6 +567,7 @@ Older entries are named by the reason they cover.
 | `contract scope` | The [exporter][contract-export] writes the declaration's source unit scope. In the [Solidity reader](../syntax/solidityImportLib.sml), `import_unit` imports the contract only from that source unit's own nodes. |
 | `contract-name members keep the variable's type` | Through a contract or library name, a variable member has its declared type ([member access][typechecker-3310], [via contract name][types-3986]). |
 | `declarations in the compilation` | The output carries the AST of every source ([sources][sources]), and solc declares functions, errors, events, structs, enums, user-defined value types and contracts only at file or contract level ([unit-parser][unit-parser], [contract-parser][contract-parser]), the levels the [Solidity reader](../syntax/solidityImportLib.sml)'s declaration tables hold. Each lookup takes an id that solc resolved to a declaration of the kind it looks up. |
+| `state struct references` | By the declarations-in-the-compilation invariant, a state type's struct ids resolve in the source AST. The [Solidity reader](../syntax/solidityImportLib.sml) collects the structs of the contract and its bases, and follows type references transitively to structs declared elsewhere. A rejected candidate records its own blockers or inherits blockers from a pruned dependency. This check covers orphaned references with no declaration or blocker. |
 | `declared variable types` | Every type name solc accepts is elementary, a struct, enum, contract or value type, a function type, a mapping or an array ([type names][declarationtypechecker-166]), with a location and an escaped identifier ([locations][declarationtypechecker-375]), which [`normalize_type_name`](../syntax/solidityImportScript.sml#L864-L892) reads. |
 | `decode call sites` | `decode` raises only for its callers, each counted as its own `unsupported <what> …` site ([Solidity reader](../syntax/solidityImportLib.sml)). |
 | `delegate calls name public library functions` | A library function is called by delegate call only when it is public or external ([function kind][ast-522], [library members][types-3788]). |

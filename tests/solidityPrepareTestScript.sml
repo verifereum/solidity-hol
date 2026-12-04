@@ -87,8 +87,8 @@ val () =
       let
         fun prepare contract =
           solidityPrepareLib.prepare_contract_source input source (SOME contract)
-        fun check_function contract matches (name, expected) =
-          case List.find (fn f => #name f = name) (#functions (prepare contract)) of
+        fun check_function (prepared : solidityPrepareLib.prepared) matches (name, expected) =
+          case List.find (fn f => #name f = name) (#functions prepared) of
             SOME {reason, ...} =>
               if matches (expected, reason) then ()
               else raise Fail (name ^ ": " ^ getOpt (reason, "admitted"))
@@ -98,13 +98,17 @@ val () =
                  first :: rest => first = expected andalso not (mem expected rest)
                | [] => false)
           | primary pair = op = pair
-        fun check_unit contract =
+        fun check_unit (contract, functions) =
           let
             val (_, blockers) = solidityImportLib.import_contract_artifact_unit_blockers
               input source (SOME contract)
           in
             case reason of
-              NONE => if null blockers then () else raise Fail (contract ^ ": unexpected blockers")
+              NONE =>
+                if null blockers then
+                  List.app (check_function (prepare contract) (op =))
+                    (map (fn name => (name, NONE)) functions)
+                else raise Fail (contract ^ ": unexpected blockers")
             | SOME r =>
                 (if not (null blockers) andalso List.all (fn b => b = r) blockers then ()
                  else raise Fail (contract ^ ": " ^ String.concatWith "\n" blockers);
@@ -118,17 +122,29 @@ val () =
                    then () else raise Fail (contract ^ ": " ^ message))
           end
       in
-        List.app (check_function "StructBindings" (op =))
+        List.app (check_function (prepare "StructBindings") (op =))
           [("local", reason), ("slotUses", reason), ("supported", NONE)];
-        check_function "StructTry" primary ("read", reason);
-        List.app check_unit ["StructParameter", "StructModifier", "StructState", "StructImmutable"]
+        check_function (prepare "StructTry") primary ("read", reason);
+        List.app check_unit
+          [("StructParameter", ["parameter", "supported"]),
+           ("StructModifier", ["id", "invoke"]),
+           ("StructState", ["clear", "write", "read"]),
+           ("StructImmutable", []),
+           ("StructReturn", ["result"])]
       end
+    val state = nodes @ [JSONUtil.SUB 4, JSONUtil.SEL "nodes", JSONUtil.SUB 0]
+    val missing_struct = state @ map JSONUtil.SEL ["typeName", "referencedDeclaration"]
+    val (_, missing_blockers) = solidityImportLib.import_contract_artifact_unit_blockers
+      (JSONUtil.replace (artifact, missing_struct, JSON.INT 0)) source (SOME "StructState")
   in
     check artifact NONE;
     check (JSONUtil.replace (artifact, type_name @ [JSONUtil.SEL "nodeType"],
                             JSON.STRING "UnknownType"))
       (SOME ("UnknownType " ^ node_id type_name ^ ": unsupported type name UnknownType"));
     check (bad_type_id (member, artifact)) (SOME (field_reason member));
+    if mem ("VariableDeclaration " ^ node_id state ^
+            ": state variable of a struct the core cannot hold") missing_blockers then ()
+    else raise Fail ("StructState: " ^ String.concatWith "\n" missing_blockers);
     check_dependencies [];
     check_dependencies [field 1 0, member, field 10 0];
     check_dependencies [field 12 0, field 1 0, member, field 10 0]

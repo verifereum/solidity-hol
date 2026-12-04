@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/frontend/dropped_struct_bindings.sol": {
-        "content": "pragma solidity >=0.8.0;\n\nstruct Leaf {\n    uint32 value;\n    function(uint256) external returns (uint256) callback;\n}\nstruct Outer { Leaf leaf; }\n\ncontract StructBindings {\n    function local() external pure returns (uint32) {\n        Outer memory x;\n        delete x.leaf;\n        x.leaf.value = 7;\n        return x.leaf.value;\n    }\n\n    function slotUses() internal {\n        Outer[2] storage xs;\n        assembly { xs.slot := 0 }\n        xs[0].leaf.value = 7;\n        xs[0] = xs[1];\n        delete xs[0];\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructState {\n    Outer private current;\n\n    function clear() external { delete current; }\n    function write() external { current.leaf.value = 7; }\n    function read() external view returns (uint32) { return current.leaf.value; }\n}\n\ncontract StructParameter {\n    function parameter(Outer memory x) internal pure returns (uint32) {\n        return x.leaf.value;\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructModifier {\n    modifier hasLayout(Outer memory x) {\n        x.leaf.value = 7;\n        _;\n    }\n\n    function id(uint256 x) external pure returns (uint256) { return x; }\n    function invoke() external hasLayout(Outer(Leaf(0, this.id))) {}\n}\n\ninterface StructProvider {\n    function get() external returns (Outer memory, Outer memory);\n}\n\ncontract StructTry {\n    function read(StructProvider provider) external returns (uint32) {\n        try provider.get() returns (Outer memory x, Outer memory y) { return x.leaf.value + y.leaf.value; }\n        catch { return 0; }\n    }\n}\n\ncontract StructImmutable {\n    function(Outer memory) internal pure returns (uint32) private immutable callback;\n}\n\nstruct Other { uint32 sample; }\nstruct Deep { Outer parent; }\nstruct Diamond {\n    Deep route;\n    Other shortPath;\n    Leaf repeated;\n    Diamond[] children;\n}\n\ncontract StructDependencies {\n    Diamond private current;\n}\n"
+        "content": "pragma solidity >=0.8.0;\n\nstruct Leaf {\n    uint32 value;\n    function(uint256) external returns (uint256) callback;\n}\nstruct Outer { Leaf leaf; }\n\ncontract StructBindings {\n    function local() external pure returns (uint32) {\n        Outer memory x;\n        delete x.leaf;\n        x.leaf.value = 7;\n        return x.leaf.value;\n    }\n\n    function slotUses() internal {\n        Outer[2] storage xs;\n        assembly { xs.slot := 0 }\n        xs[0].leaf.value = 7;\n        xs[0] = xs[1];\n        delete xs[0];\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructState {\n    Outer private current;\n\n    function clear() external { delete current; }\n    function write() external { current.leaf.value = 7; }\n    function read() external view returns (uint32) { return current.leaf.value; }\n}\n\ncontract StructParameter {\n    function parameter(Outer memory x) internal pure returns (uint32) {\n        return x.leaf.value;\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n}\n\ncontract StructModifier {\n    modifier hasLayout(Outer memory x) {\n        x.leaf.value = 7;\n        _;\n    }\n\n    function id(uint256 x) external pure returns (uint256) { return x; }\n    function invoke() external hasLayout(Outer(Leaf(0, this.id))) {}\n}\n\ninterface StructProvider {\n    function get() external returns (Outer memory, Outer memory);\n}\n\ncontract StructTry {\n    function read(StructProvider provider) external returns (uint32) {\n        try provider.get() returns (Outer memory x, Outer memory y) { return x.leaf.value + y.leaf.value; }\n        catch { return 0; }\n    }\n}\n\ncontract StructImmutable {\n    function(Outer memory) internal pure returns (uint32) private immutable callback;\n}\n\nstruct Other { uint32 sample; }\nstruct Deep { Outer parent; }\nstruct Diamond {\n    Deep route;\n    Other shortPath;\n    Leaf repeated;\n    Diamond[] children;\n}\n\ncontract StructDependencies {\n    Diamond private current;\n}\n\ncontract StructReturn {\n    function result() external pure returns (Outer memory output) {\n        output.leaf.value = 7;\n    }\n}\n"
       }
     }
   },
@@ -440,6 +440,62 @@
             "types": null
           }
         },
+        "StructReturn": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "result",
+              "outputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint32",
+                          "name": "value",
+                          "type": "uint32"
+                        },
+                        {
+                          "internalType": "function (uint256) external returns (uint256)",
+                          "name": "callback",
+                          "type": "function"
+                        }
+                      ],
+                      "internalType": "struct Leaf",
+                      "name": "leaf",
+                      "type": "tuple"
+                    }
+                  ],
+                  "internalType": "struct Outer",
+                  "name": "output",
+                  "type": "tuple"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61023861002b823961023890f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61010d565b61001d5f3561002c565b63653721470361000e576100d8565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261004a57565b61003c565b63ffffffff1690565b6100619061004f565b9052565b67ffffffffffffffff191690565b61007c90610065565b90565b61008890610073565b9052565b906020806100ae936100a45f8201515f860190610058565b015191019061007f565b565b905f806100c193015191019061008c565b565b91906100d6905f604085019401906100b0565b565b34610108576100e8366004610040565b6101046100f3610215565b6100fb610032565b918291826100c3565b0390f35b610038565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061013990610111565b810190811067ffffffffffffffff82111761015357604052565b61011b565b9061016b610164610032565b928361012f565b565b6101776020610158565b90565b6101846040610158565b90565b5f90565b5f90565b61019761017a565b90602080836101a4610187565b8152016101af61018b565b81525050565b6101bd61018f565b90565b6101c861016d565b906020826101d46101b5565b81525050565b6101e26101c0565b90565b90565b90565b6101ff6101fa610204926101e5565b6101e8565b61004f565b90565b906102119061004f565b9052565b61021d6101da565b9061023661022b60076101eb565b5f8085015101610207565b56"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b61010d565b61001d5f3561002c565b63653721470361000e576100d8565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261004a57565b61003c565b63ffffffff1690565b6100619061004f565b9052565b67ffffffffffffffff191690565b61007c90610065565b90565b61008890610073565b9052565b906020806100ae936100a45f8201515f860190610058565b015191019061007f565b565b905f806100c193015191019061008c565b565b91906100d6905f604085019401906100b0565b565b34610108576100e8366004610040565b6101046100f3610215565b6100fb610032565b918291826100c3565b0390f35b610038565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061013990610111565b810190811067ffffffffffffffff82111761015357604052565b61011b565b9061016b610164610032565b928361012f565b565b6101776020610158565b90565b6101846040610158565b90565b5f90565b5f90565b61019761017a565b90602080836101a4610187565b8152016101af61018b565b81525050565b6101bd61018f565b90565b6101c861016d565b906020826101d46101b5565b81525050565b6101e26101c0565b90565b90565b90565b6101ff6101fa610204926101e5565b6101e8565b61004f565b90565b906102119061004f565b9052565b61021d6101da565b9061023661022b60076101eb565b5f8085015101610207565b56"
+            },
+            "methodIdentifiers": {
+              "result()": "65372147"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
         "StructState": {
           "abi": [
             {
@@ -649,6 +705,9 @@
             "StructProvider": [
               188
             ],
+            "StructReturn": [
+              274
+            ],
             "StructState": [
               117
             ],
@@ -656,7 +715,7 @@
               223
             ]
           },
-          "id": 259,
+          "id": 275,
           "nodeType": "SourceUnit",
           "nodes": [
             {
@@ -801,7 +860,7 @@
               "name": "Leaf",
               "nameLocation": "33:4:0",
               "nodeType": "StructDefinition",
-              "scope": 259,
+              "scope": 275,
               "src": "26:92:0",
               "visibility": "public"
             },
@@ -850,7 +909,7 @@
               "name": "Outer",
               "nameLocation": "126:5:0",
               "nodeType": "StructDefinition",
-              "scope": 259,
+              "scope": 275,
               "src": "119:27:0",
               "visibility": "public"
             },
@@ -1659,7 +1718,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "148:441:0",
               "usedErrors": [],
               "usedEvents": []
@@ -2008,7 +2067,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "591:242:0",
               "usedErrors": [],
               "usedEvents": []
@@ -2262,7 +2321,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "835:207:0",
               "usedErrors": [],
               "usedEvents": []
@@ -2709,7 +2768,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "1044:254:0",
               "usedErrors": [],
               "usedEvents": []
@@ -2832,7 +2891,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "1300:94:0",
               "usedErrors": [],
               "usedEvents": []
@@ -3248,7 +3307,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "1396:235:0",
               "usedErrors": [],
               "usedEvents": []
@@ -3375,7 +3434,7 @@
                   "visibility": "private"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "1633:114:0",
               "usedErrors": [],
               "usedEvents": []
@@ -3415,7 +3474,7 @@
               "name": "Other",
               "nameLocation": "1756:5:0",
               "nodeType": "StructDefinition",
-              "scope": 259,
+              "scope": 275,
               "src": "1749:31:0",
               "visibility": "public"
             },
@@ -3464,7 +3523,7 @@
               "name": "Deep",
               "nameLocation": "1788:4:0",
               "nodeType": "StructDefinition",
-              "scope": 259,
+              "scope": 275,
               "src": "1781:29:0",
               "visibility": "public"
             },
@@ -3633,7 +3692,7 @@
               "name": "Diamond",
               "nameLocation": "1818:7:0",
               "nodeType": "StructDefinition",
-              "scope": 259,
+              "scope": 275,
               "src": "1811:98:0",
               "visibility": "public"
             },
@@ -3690,13 +3749,185 @@
                   "visibility": "private"
                 }
               ],
-              "scope": 259,
+              "scope": 275,
               "src": "1911:60:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "StructReturn",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 274,
+              "linearizedBaseContracts": [
+                274
+              ],
+              "name": "StructReturn",
+              "nameLocation": "1982:12:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 272,
+                    "nodeType": "Block",
+                    "src": "2063:38:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 270,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "expression": {
+                                "id": 264,
+                                "name": "output",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 262,
+                                "src": "2073:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                                  "typeString": "struct Outer memory"
+                                }
+                              },
+                              "id": 267,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "2080:4:0",
+                              "memberName": "leaf",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 15,
+                              "src": "2073:11:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Leaf_$12_memory_ptr",
+                                "typeString": "struct Leaf memory"
+                              }
+                            },
+                            "id": 268,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "2085:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 3,
+                            "src": "2073:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint32",
+                              "typeString": "uint32"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "37",
+                            "id": 269,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "2093:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_7_by_1",
+                              "typeString": "int_const 7"
+                            },
+                            "value": "7"
+                          },
+                          "src": "2073:21:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint32",
+                            "typeString": "uint32"
+                          }
+                        },
+                        "id": 271,
+                        "nodeType": "ExpressionStatement",
+                        "src": "2073:21:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "65372147",
+                  "id": 273,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "result",
+                  "nameLocation": "2010:6:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 259,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "2016:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 263,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 262,
+                        "mutability": "mutable",
+                        "name": "output",
+                        "nameLocation": "2055:6:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 273,
+                        "src": "2042:19:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Outer_$16_memory_ptr",
+                          "typeString": "struct Outer"
+                        },
+                        "typeName": {
+                          "id": 261,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 260,
+                            "name": "Outer",
+                            "nameLocations": [
+                              "2042:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 16,
+                            "src": "2042:5:0"
+                          },
+                          "referencedDeclaration": 16,
+                          "src": "2042:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Outer_$16_storage_ptr",
+                            "typeString": "struct Outer"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "2041:21:0"
+                  },
+                  "scope": 274,
+                  "src": "2001:100:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 275,
+              "src": "1973:130:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "0:1972:0"
+          "src": "0:2104:0"
         },
         "id": 0
       }

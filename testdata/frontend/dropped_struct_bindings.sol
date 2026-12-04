@@ -78,3 +78,9 @@ struct Diamond {
 contract StructDependencies {
     Diamond private current;
 }
+
+contract StructReturn {
+    function result() external pure returns (Outer memory output) {
+        output.leaf.value = 7;
+    }
+}
