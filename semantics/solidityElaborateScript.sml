@@ -1079,13 +1079,23 @@ Definition bind_internal_function_def:
          (ConstantAtom (InternalFunctionValue (INL (AstId callee.fn_info.node_id)))))
 End
 
+Definition function_blockers_def:
+  function_blockers (f : src_function) =
+    case f.fn_unsupported of
+      NONE => []
+    | SOME reason => [(f.fn_info.node_id, reason)]
+End
+
 Definition function_value_def:
   function_value n id (callee : src_function) tid =
-    case function_value_type callee tid of
-      SOME ty =>
-        let (ss, a) = bind_internal_function n callee ty in
-        INL ((ss, a, ElabType ty), n + 1)
-    | NONE => INR [(id, "unsupported function value")]
+    case function_blockers callee of
+      [] =>
+        (case function_value_type callee tid of
+           SOME ty =>
+             let (ss, a) = bind_internal_function n callee ty in
+             INL ((ss, a, ElabType ty), n + 1)
+         | NONE => INR [(id, "unsupported function value")])
+    | bs => INR bs
 End
 
 (* A value of internal function type: the type, its parameters and returns. *)
@@ -1108,17 +1118,6 @@ Definition direct_callee_def:
     case callee of
       SrcIdentifier _ _ f _ => ALOOKUP ctx.functions f
     | _ => NONE
-End
-
-(* A missing named target has a call-site diagnostic. A computed callee that
- * failed already supplies its own blockers. *)
-Definition callee_failure_def:
-  callee_failure (id : num) callee prior =
-    case callee of
-      SrcIdentifier finfo _ _ _ =>
-        (finfo.node_id, "call of an unsupported function") ::
-          (case prior of NONE => [] | SOME bs => bs)
-    | _ => case prior of NONE => [(id, "unsupported callee")] | SOME bs => bs
 End
 
 (* Match the annotated result against the callee's return types. A lone
@@ -1543,30 +1542,31 @@ End
 (* A callee whose types are supported and that the call matches. *)
 Definition checked_callee_def:
   checked_callee ctx id callee args order tid =
-    case callee_types callee of
-      SOME (params, rets) =>
-        if ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (params ++ rets)
-        then INR (id, "unsupported parameter type")
-        else if internal_call_ok callee rets args order tid
-        then INL (callee, params, rets)
-        else INR (id, "unsupported internal call signature")
-    | NONE => INR (id, "unsupported parameter type")
+    case function_blockers callee of
+      [] =>
+        (case callee_types callee of
+           SOME (params, rets) =>
+             if ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (params ++ rets)
+             then INR [(id, "unsupported parameter type")]
+             else if internal_call_ok callee rets args order tid
+             then INL (callee, params, rets)
+             else INR [(id, "unsupported internal call signature")]
+         | NONE => INR [(id, "unsupported parameter type")])
+    | bs => INR bs
 End
 
-(* The target of a virtual or static internal call, with its parameter and
- * return types, or the reason it is not supported. *)
 Definition call_target_def:
   call_target ctx e =
     case e of
       SrcFunctionCall info _ (SrcIdentifier finfo _ f _) args order tid =>
         (case ALOOKUP ctx.functions f of
            SOME callee => checked_callee ctx info.node_id callee args order tid
-         | NONE => INR (finfo.node_id, "call of an unsupported function"))
+         | NONE => INR [(finfo.node_id, "unsupported callee")])
     | SrcBaseCall info _ r args order tid =>
         (case ALOOKUP ctx.static_functions r of
            SOME callee => checked_callee ctx info.node_id callee args order tid
-         | NONE => INR (info.node_id, "static call of an unsupported function"))
-    | _ => INR (expr_id e, "unsupported callee")
+         | NONE => INR [(info.node_id, "unsupported callee")])
+    | _ => INR [(expr_id e, "unsupported callee")]
 End
 
 (* Forming an attached function evaluates and converts its receiver before
@@ -1618,14 +1618,17 @@ Definition attached_function_target_def:
         (case ALOOKUP ctx.functions f of
            NONE => unknown_reference ctx id "unsupported identifier" f
          | SOME callee =>
-             (case callee_types callee of
-                SOME (ty :: ts, rs) =>
-                  let fn_ty = internal_function_type callee (ty :: ts) rs in
-                  if callee.fn_visibility = ExternalVisibility ∨
-                     ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
-                    INR [(id, "unsupported function value")]
-                  else INL (ty, SOME (callee, fn_ty))
-              | _ => INR [(id, "unsupported function value")]))
+             (case function_blockers callee of
+                [] =>
+                  (case callee_types callee of
+                     SOME (ty :: ts, rs) =>
+                       let fn_ty = internal_function_type callee (ty :: ts) rs in
+                       if callee.fn_visibility = ExternalVisibility ∨
+                          ¬memory_binding_ok ctx.enums ctx.structs fn_ty then
+                         INR [(id, "unsupported function value")]
+                       else INL (ty, SOME (callee, fn_ty))
+                   | _ => INR [(id, "unsupported function value")])
+              | bs => INR bs))
 End
 
 Definition finish_attached_function_def:
@@ -2064,7 +2067,8 @@ Definition elab_expr_def:
              SOME (a, k) => INL (([], a, k), n)
            | NONE => INR [(info.node_id, "unsupported literal")])
     | SrcMemberAccess info root_expr member_id tid =>
-        (case struct_root (elab_expr ctx n root_expr) of
+        (let r = elab_expr ctx n root_expr in
+         case struct_root r of
            SOME ((ss, ref, loc, id), n1) =>
              (case source_struct_field ctx.structs id member_id of
                 SOME fty =>
@@ -2076,7 +2080,10 @@ Definition elab_expr_def:
                                  (NavigateOperation ety ref (FieldNavigation (AstId member_id))) ::
                                rs, a, ElabType ety), n1 + 2))
               | NONE => INR [(info.node_id, "unsupported struct member")])
-         | NONE => read_location info.node_id (elab_location ctx n expression))
+         | NONE =>
+             case elab_location ctx n expression of
+               INR bs => INR (case r of INR original => original | INL _ => bs)
+             | location => read_location info.node_id location)
     | SrcIndexAccess info root_expr index tid =>
         (case indexed_root (elab_expr ctx n root_expr) of
            SOME (ss, root, ty, element, n1) =>
@@ -2392,7 +2399,7 @@ Definition elab_expr_def:
                        bind_call through_value callee params rets
                          (elab_args ctx n info.node_id (early_call_arguments expression)
                             order (values_of params) args)
-                   | INR b => reject b (operand_values (elab_arg_values ctx n args)))
+                   | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
               | NONE =>
                   (* a call through an internal function value: the callee,
                      copied before the arguments can change it, then the
@@ -2415,16 +2422,15 @@ Definition elab_expr_def:
                                       BoundAtom (AstId n2), call_value rs), n2 + 1)
                             | INR bs => INR bs)
                        | NONE =>
-                           INR (callee_failure info.node_id callee NONE ++
-                                blockers (operand_values (elab_arg_values ctx n args))))
-                  | INR cbs =>
-                      INR (callee_failure info.node_id callee (SOME cbs) ++
-                           blockers (operand_values (elab_arg_values ctx n args))))
+                           reject (info.node_id, "unsupported callee")
+                             (operand_values (elab_arg_values ctx n args)))
+                  | INR bs =>
+                      INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
     | SrcBaseCall info through_value _ args order _ =>
         (case call_target ctx expression of
            INL (callee, params, rets) =>
              bind_call through_value callee params rets (elab_args ctx n info.node_id 0 order (values_of params) args)
-         | INR b => reject b (operand_values (elab_arg_values ctx n args)))
+         | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
     | SrcBuiltinCall info _ builtin condition message tid =>
         if builtin = SelfDestructBuiltin then
           if tid ≠ "t_tuple$__$" then
@@ -3049,10 +3055,11 @@ Definition elab_expr_def:
               | INR bs => INR bs)
          | INL _ => INR [(info.node_id, "index access on this type")]
          | INR _ =>
-             INR ((case r of
-                     INL _ => [(info.node_id, "index access on this type")]
-                   | INR bs => bs) ++
-                  blockers (elab_expr ctx n index)))
+             let i = elab_expr ctx n index in
+             INR (case (r, i) of
+                    (INR bs, _) => bs ++ blockers i
+                  | (_, INR bs) => bs
+                  | _ => [(info.node_id, "index access on this type")]))
     | SrcFunctionCall info _ (SrcArrayMember _ member root_expr _) [] [] tid =>
         (case elab_root ctx n root_expr of
            INL ((ss, ref, rty), n1) =>
@@ -3116,7 +3123,8 @@ Definition elab_expr_def:
                  INL ((ss, ReferenceDestination ref ty), n1)
              | INR bs => INR bs)
     | SrcMemberAccess info root_expr member_id tid =>
-          (case struct_root (elab_expr ctx n root_expr) of
+          (let r = elab_expr ctx n root_expr in
+           case struct_root r of
              SOME ((ss, ref, loc, id), n1) =>
                let (captured, n2) =
                  snapshot n1 ref (ElabType (LocatedT MemoryLoc (StructT (AstId id)))) in
@@ -3132,7 +3140,7 @@ Definition elab_expr_def:
              case elab_location ctx n e of
                INL ((ss, ref, ty), n1) =>
                  INL ((ss, ReferenceDestination ref ty), n1)
-             | INR bs => INR bs)
+             | INR bs => INR (case r of INR original => original | INL _ => bs))
     | _ =>
         case elab_location ctx n e of
           INL ((ss, ref, ty), n1) =>
@@ -4031,8 +4039,7 @@ End
 Definition contract_ctx_def:
   contract_ctx (c : src_contract) calls state immutables constants =
     <| functions := calls;
-       static_functions := MAP (λf. (f.fn_info.node_id, f))
-         (FILTER (λf. f.fn_unsupported = NONE) c.contract_functions);
+       static_functions := MAP (λf. (f.fn_info.node_id, f)) c.contract_functions;
        structs := c.contract_structs;
        enums := c.contract_enums;
        events := MAP (λe. (e.event_info.node_id, e)) c.contract_events;
@@ -4644,7 +4651,7 @@ Definition elaborate_unit_reason_def:
     case u.unit_contracts of
       [c0] =>
         let c = live_constants (LENGTH c0.contract_constants) c0 in
-        let calls = function_table (c.contract_functions ++
+        let calls = call_table (c.contract_functions ++
                                     c.contract_library_functions) in
         (case (all_some (MAP (state_variable c.contract_bases) c.contract_state_variables),
                constant_table c, immutable_table c) of
@@ -4656,8 +4663,11 @@ Definition elaborate_unit_reason_def:
                 SOME p => INL p
               | NONE =>
                   INR (case contract_blockers ctx c state immutables n of
-                         [] => [(c0.contract_info.node_id,
-                                 "no supported function or creation")]
+                         [] =>
+                           (case FLAT (MAP function_blockers
+                             (checked_contract_functions c ++ c.contract_library_functions)) of
+                              [] => [(c0.contract_info.node_id, "no supported function or creation")]
+                            | bs => bs)
                        | bs => bs))
          | _ => INR (table_blockers c0))
     | [] => INR [(u.unit_info.node_id, "no contract")]
@@ -4673,6 +4683,11 @@ Definition elaborate_unit_def:
     case elaborate_unit_reason u of
       INL p => SOME p
     | INR _ => NONE
+End
+
+Definition diagnostic_function_def:
+  diagnostic_function strict (f : src_function) =
+    if strict then f else f with fn_unsupported := NONE
 End
 
 (* A contract's failures, as unit_elaboration_failures lists them: its own
@@ -4701,12 +4716,12 @@ Definition contract_elaboration_failures_def:
                    c.contract_immutables ++
                  MAP FST (FILTER (λx. ¬MEM (FST x).var_info.node_id live)
                             c0.contract_constants)) in
-    let fs = c.contract_functions ++ c.contract_library_functions in
-    let ctx = (contract_ctx c (if strict then function_table fs else call_table fs)
-                 state immutables (number_constants n0 table)) with
+    let fs = MAP (diagnostic_function strict)
+                 (c.contract_functions ++ c.contract_library_functions) in
+    let ctx = (contract_ctx c (call_table fs) state immutables (number_constants n0 table)) with
       <| bad_ids := bad;
-         static_functions := MAP (λf. (f.fn_info.node_id, f))
-           (FILTER (λf. ¬strict ∨ f.fn_unsupported = NONE) c.contract_functions) |> in
+         static_functions := MAP (λf. (f.fn_info.node_id, diagnostic_function strict f))
+                                 c.contract_functions |> in
     let n = n0 + LENGTH table in
     let typed_ctx = contract_ctx c [] [] []
                       (number_constants 0
@@ -4883,6 +4898,7 @@ val () = cv_auto_trans field_writes_def;
 val () = cv_auto_trans element_writes_def;
 val () = cv_auto_trans revert_shape_def;
 val () = cv_auto_trans revert_arguments_def;
+val () = cv_auto_trans function_blockers_def;
 val () = cv_auto_trans checked_callee_def;
 val () = cv_auto_trans call_target_def;
 val () = cv_auto_trans external_operand_targets_def;
@@ -4948,7 +4964,6 @@ val () = cv_auto_trans is_array_member_def;
 val () = cv_auto_trans location_form_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
-val () = cv_auto_trans callee_failure_def;
 val () = cv_auto_trans external_call_def;
 val () = cv_auto_trans low_level_data_def;
 val () = cv_auto_trans low_level_external_kind_def;
@@ -5272,5 +5287,6 @@ val () = cv_auto_trans table_blockers_def;
 val () = cv_auto_trans contract_blockers_def;
 val () = cv_auto_trans elaborate_unit_reason_def;
 val () = cv_auto_trans elaborate_unit_def;
+val () = cv_auto_trans diagnostic_function_def;
 val () = cv_auto_trans contract_elaboration_failures_def;
 val () = cv_auto_trans unit_elaboration_failures_def;

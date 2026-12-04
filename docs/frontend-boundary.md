@@ -1209,7 +1209,8 @@ leaving a placeholder (`SrcUnsupportedTypeName`, `SrcUnsupportedExpr`,
 `SrcUnsupportedStmt`) with the children it could import, so the reason has a
 line for every unsupported node, each naming it. `solidityPrepareLib` then marks, until nothing changes,
 every function that fails to elaborate, also by calling an unsupported one (by
-an ordinary, `super` or explicit base call). The elaborator builds no
+an ordinary, `super` or explicit base call). Calls and function values of
+a refused declaration report that declaration's blockers. The elaborator builds no
 procedure for them and lists their ids in `core_program.unsupported_procedures`,
 so their selectors, and receive, fallback or the constructor when unsupported,
 still dispatch to them and an external call of one is invalid
@@ -1235,7 +1236,7 @@ and their linearization, using directives, and a core program that fails
 `wf_core_program`. A core program needs an entry procedure, so a unit whose
 lowering has no procedure at all (no supported function, getter, library
 function or constant procedure, and an unsupported constructor) is rejected
-whole too, without the constructor's reason.
+whole too and reports the constructor's blockers.
 
 ## Built-in failures
 
