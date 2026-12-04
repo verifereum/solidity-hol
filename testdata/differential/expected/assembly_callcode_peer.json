@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/assembly_callcode_peer.sol": {
-        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\ncontract CallcodePeer {\n    fallback() external payable {\n        assembly {\n            let input := calldataload(0)\n            sstore(0, input)\n            if iszero(input) {\n                mstore(0, 0x1234)\n                revert(0, 0x20)\n            }\n            mstore(0, address())\n            mstore(0x20, caller())\n            mstore(0x40, callvalue())\n            return(0, 0x60)\n        }\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\ncontract CallcodePeer {\n    fallback() external payable {\n        assembly {\n            if iszero(calldatasize()) {\n                mstore(0, 0x2a)\n                return(0, 0x20)\n            }\n            let input := calldataload(0)\n            sstore(0, input)\n            if iszero(input) {\n                mstore(0, 0x1234)\n                revert(0, 0x20)\n            }\n            mstore(0, address())\n            mstore(0x20, caller())\n            mstore(0x40, callvalue())\n            return(0, 0x60)\n        }\n    }\n}\n"
       }
     }
   },
@@ -55,11 +55,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601957600e601d565b602760288239602790f35b6023565b60405190565b5f80fdfe60806040525f35805f5515601d57305f52336020523460405260605ff35b6112345f5260205ffd"
+              "object": "608060405234601957600e601d565b603560288239603590f35b6023565b60405190565b5f80fdfe60806040523615602c575f35805f5515602257305f52336020523460405260605ff35b6112345f5260205ffd5b602a5f5260205ff3"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040525f35805f5515601d57305f52336020523460405260605ff35b6112345f5260205ffd"
+              "object": "60806040523615602c575f35805f5515602257305f52336020523460405260605ff35b6112345f5260205ffd5b602a5f5260205ff3"
             },
             "methodIdentifiers": {}
           },
@@ -116,45 +116,150 @@
                   "body": {
                     "id": 5,
                     "nodeType": "Block",
-                    "src": "117:351:0",
+                    "src": "117:469:0",
                     "statements": [
                       {
                         "AST": {
-                          "nativeSrc": "136:326:0",
+                          "nativeSrc": "136:444:0",
                           "nodeType": "YulBlock",
-                          "src": "136:326:0",
+                          "src": "136:444:0",
                           "statements": [
                             {
-                              "nativeSrc": "150:28:0",
+                              "body": {
+                                "nativeSrc": "176:79:0",
+                                "nodeType": "YulBlock",
+                                "src": "176:79:0",
+                                "statements": [
+                                  {
+                                    "expression": {
+                                      "arguments": [
+                                        {
+                                          "kind": "number",
+                                          "nativeSrc": "201:1:0",
+                                          "nodeType": "YulLiteral",
+                                          "src": "201:1:0",
+                                          "type": "",
+                                          "value": "0"
+                                        },
+                                        {
+                                          "kind": "number",
+                                          "nativeSrc": "204:4:0",
+                                          "nodeType": "YulLiteral",
+                                          "src": "204:4:0",
+                                          "type": "",
+                                          "value": "0x2a"
+                                        }
+                                      ],
+                                      "functionName": {
+                                        "name": "mstore",
+                                        "nativeSrc": "194:6:0",
+                                        "nodeType": "YulIdentifier",
+                                        "src": "194:6:0"
+                                      },
+                                      "nativeSrc": "194:15:0",
+                                      "nodeType": "YulFunctionCall",
+                                      "src": "194:15:0"
+                                    },
+                                    "nativeSrc": "194:15:0",
+                                    "nodeType": "YulExpressionStatement",
+                                    "src": "194:15:0"
+                                  },
+                                  {
+                                    "expression": {
+                                      "arguments": [
+                                        {
+                                          "kind": "number",
+                                          "nativeSrc": "233:1:0",
+                                          "nodeType": "YulLiteral",
+                                          "src": "233:1:0",
+                                          "type": "",
+                                          "value": "0"
+                                        },
+                                        {
+                                          "kind": "number",
+                                          "nativeSrc": "236:4:0",
+                                          "nodeType": "YulLiteral",
+                                          "src": "236:4:0",
+                                          "type": "",
+                                          "value": "0x20"
+                                        }
+                                      ],
+                                      "functionName": {
+                                        "name": "return",
+                                        "nativeSrc": "226:6:0",
+                                        "nodeType": "YulIdentifier",
+                                        "src": "226:6:0"
+                                      },
+                                      "nativeSrc": "226:15:0",
+                                      "nodeType": "YulFunctionCall",
+                                      "src": "226:15:0"
+                                    },
+                                    "nativeSrc": "226:15:0",
+                                    "nodeType": "YulExpressionStatement",
+                                    "src": "226:15:0"
+                                  }
+                                ]
+                              },
+                              "condition": {
+                                "arguments": [
+                                  {
+                                    "arguments": [],
+                                    "functionName": {
+                                      "name": "calldatasize",
+                                      "nativeSrc": "160:12:0",
+                                      "nodeType": "YulIdentifier",
+                                      "src": "160:12:0"
+                                    },
+                                    "nativeSrc": "160:14:0",
+                                    "nodeType": "YulFunctionCall",
+                                    "src": "160:14:0"
+                                  }
+                                ],
+                                "functionName": {
+                                  "name": "iszero",
+                                  "nativeSrc": "153:6:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "153:6:0"
+                                },
+                                "nativeSrc": "153:22:0",
+                                "nodeType": "YulFunctionCall",
+                                "src": "153:22:0"
+                              },
+                              "nativeSrc": "150:105:0",
+                              "nodeType": "YulIf",
+                              "src": "150:105:0"
+                            },
+                            {
+                              "nativeSrc": "268:28:0",
                               "nodeType": "YulVariableDeclaration",
-                              "src": "150:28:0",
+                              "src": "268:28:0",
                               "value": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "176:1:0",
+                                    "nativeSrc": "294:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "176:1:0",
+                                    "src": "294:1:0",
                                     "type": "",
                                     "value": "0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "calldataload",
-                                  "nativeSrc": "163:12:0",
+                                  "nativeSrc": "281:12:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "163:12:0"
+                                  "src": "281:12:0"
                                 },
-                                "nativeSrc": "163:15:0",
+                                "nativeSrc": "281:15:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "163:15:0"
+                                "src": "281:15:0"
                               },
                               "variables": [
                                 {
                                   "name": "input",
-                                  "nativeSrc": "154:5:0",
+                                  "nativeSrc": "272:5:0",
                                   "nodeType": "YulTypedName",
-                                  "src": "154:5:0",
+                                  "src": "272:5:0",
                                   "type": ""
                                 }
                               ]
@@ -164,106 +269,106 @@
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "198:1:0",
+                                    "nativeSrc": "316:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "198:1:0",
+                                    "src": "316:1:0",
                                     "type": "",
                                     "value": "0"
                                   },
                                   {
                                     "name": "input",
-                                    "nativeSrc": "201:5:0",
+                                    "nativeSrc": "319:5:0",
                                     "nodeType": "YulIdentifier",
-                                    "src": "201:5:0"
+                                    "src": "319:5:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "sstore",
-                                  "nativeSrc": "191:6:0",
+                                  "nativeSrc": "309:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "191:6:0"
+                                  "src": "309:6:0"
                                 },
-                                "nativeSrc": "191:16:0",
+                                "nativeSrc": "309:16:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "191:16:0"
+                                "src": "309:16:0"
                               },
-                              "nativeSrc": "191:16:0",
+                              "nativeSrc": "309:16:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "191:16:0"
+                              "src": "309:16:0"
                             },
                             {
                               "body": {
-                                "nativeSrc": "237:81:0",
+                                "nativeSrc": "355:81:0",
                                 "nodeType": "YulBlock",
-                                "src": "237:81:0",
+                                "src": "355:81:0",
                                 "statements": [
                                   {
                                     "expression": {
                                       "arguments": [
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "262:1:0",
+                                          "nativeSrc": "380:1:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "262:1:0",
+                                          "src": "380:1:0",
                                           "type": "",
                                           "value": "0"
                                         },
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "265:6:0",
+                                          "nativeSrc": "383:6:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "265:6:0",
+                                          "src": "383:6:0",
                                           "type": "",
                                           "value": "0x1234"
                                         }
                                       ],
                                       "functionName": {
                                         "name": "mstore",
-                                        "nativeSrc": "255:6:0",
+                                        "nativeSrc": "373:6:0",
                                         "nodeType": "YulIdentifier",
-                                        "src": "255:6:0"
+                                        "src": "373:6:0"
                                       },
-                                      "nativeSrc": "255:17:0",
+                                      "nativeSrc": "373:17:0",
                                       "nodeType": "YulFunctionCall",
-                                      "src": "255:17:0"
+                                      "src": "373:17:0"
                                     },
-                                    "nativeSrc": "255:17:0",
+                                    "nativeSrc": "373:17:0",
                                     "nodeType": "YulExpressionStatement",
-                                    "src": "255:17:0"
+                                    "src": "373:17:0"
                                   },
                                   {
                                     "expression": {
                                       "arguments": [
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "296:1:0",
+                                          "nativeSrc": "414:1:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "296:1:0",
+                                          "src": "414:1:0",
                                           "type": "",
                                           "value": "0"
                                         },
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "299:4:0",
+                                          "nativeSrc": "417:4:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "299:4:0",
+                                          "src": "417:4:0",
                                           "type": "",
                                           "value": "0x20"
                                         }
                                       ],
                                       "functionName": {
                                         "name": "revert",
-                                        "nativeSrc": "289:6:0",
+                                        "nativeSrc": "407:6:0",
                                         "nodeType": "YulIdentifier",
-                                        "src": "289:6:0"
+                                        "src": "407:6:0"
                                       },
-                                      "nativeSrc": "289:15:0",
+                                      "nativeSrc": "407:15:0",
                                       "nodeType": "YulFunctionCall",
-                                      "src": "289:15:0"
+                                      "src": "407:15:0"
                                     },
-                                    "nativeSrc": "289:15:0",
+                                    "nativeSrc": "407:15:0",
                                     "nodeType": "YulExpressionStatement",
-                                    "src": "289:15:0"
+                                    "src": "407:15:0"
                                   }
                                 ]
                               },
@@ -271,33 +376,33 @@
                                 "arguments": [
                                   {
                                     "name": "input",
-                                    "nativeSrc": "230:5:0",
+                                    "nativeSrc": "348:5:0",
                                     "nodeType": "YulIdentifier",
-                                    "src": "230:5:0"
+                                    "src": "348:5:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "iszero",
-                                  "nativeSrc": "223:6:0",
+                                  "nativeSrc": "341:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "223:6:0"
+                                  "src": "341:6:0"
                                 },
-                                "nativeSrc": "223:13:0",
+                                "nativeSrc": "341:13:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "223:13:0"
+                                "src": "341:13:0"
                               },
-                              "nativeSrc": "220:98:0",
+                              "nativeSrc": "338:98:0",
                               "nodeType": "YulIf",
-                              "src": "220:98:0"
+                              "src": "338:98:0"
                             },
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "338:1:0",
+                                    "nativeSrc": "456:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "338:1:0",
+                                    "src": "456:1:0",
                                     "type": "",
                                     "value": "0"
                                   },
@@ -305,37 +410,37 @@
                                     "arguments": [],
                                     "functionName": {
                                       "name": "address",
-                                      "nativeSrc": "341:7:0",
+                                      "nativeSrc": "459:7:0",
                                       "nodeType": "YulIdentifier",
-                                      "src": "341:7:0"
+                                      "src": "459:7:0"
                                     },
-                                    "nativeSrc": "341:9:0",
+                                    "nativeSrc": "459:9:0",
                                     "nodeType": "YulFunctionCall",
-                                    "src": "341:9:0"
+                                    "src": "459:9:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "mstore",
-                                  "nativeSrc": "331:6:0",
+                                  "nativeSrc": "449:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "331:6:0"
+                                  "src": "449:6:0"
                                 },
-                                "nativeSrc": "331:20:0",
+                                "nativeSrc": "449:20:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "331:20:0"
+                                "src": "449:20:0"
                               },
-                              "nativeSrc": "331:20:0",
+                              "nativeSrc": "449:20:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "331:20:0"
+                              "src": "449:20:0"
                             },
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "371:4:0",
+                                    "nativeSrc": "489:4:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "371:4:0",
+                                    "src": "489:4:0",
                                     "type": "",
                                     "value": "0x20"
                                   },
@@ -343,37 +448,37 @@
                                     "arguments": [],
                                     "functionName": {
                                       "name": "caller",
-                                      "nativeSrc": "377:6:0",
+                                      "nativeSrc": "495:6:0",
                                       "nodeType": "YulIdentifier",
-                                      "src": "377:6:0"
+                                      "src": "495:6:0"
                                     },
-                                    "nativeSrc": "377:8:0",
+                                    "nativeSrc": "495:8:0",
                                     "nodeType": "YulFunctionCall",
-                                    "src": "377:8:0"
+                                    "src": "495:8:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "mstore",
-                                  "nativeSrc": "364:6:0",
+                                  "nativeSrc": "482:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "364:6:0"
+                                  "src": "482:6:0"
                                 },
-                                "nativeSrc": "364:22:0",
+                                "nativeSrc": "482:22:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "364:22:0"
+                                "src": "482:22:0"
                               },
-                              "nativeSrc": "364:22:0",
+                              "nativeSrc": "482:22:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "364:22:0"
+                              "src": "482:22:0"
                             },
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "406:4:0",
+                                    "nativeSrc": "524:4:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "406:4:0",
+                                    "src": "524:4:0",
                                     "type": "",
                                     "value": "0x40"
                                   },
@@ -381,62 +486,62 @@
                                     "arguments": [],
                                     "functionName": {
                                       "name": "callvalue",
-                                      "nativeSrc": "412:9:0",
+                                      "nativeSrc": "530:9:0",
                                       "nodeType": "YulIdentifier",
-                                      "src": "412:9:0"
+                                      "src": "530:9:0"
                                     },
-                                    "nativeSrc": "412:11:0",
+                                    "nativeSrc": "530:11:0",
                                     "nodeType": "YulFunctionCall",
-                                    "src": "412:11:0"
+                                    "src": "530:11:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "mstore",
-                                  "nativeSrc": "399:6:0",
+                                  "nativeSrc": "517:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "399:6:0"
+                                  "src": "517:6:0"
                                 },
-                                "nativeSrc": "399:25:0",
+                                "nativeSrc": "517:25:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "399:25:0"
+                                "src": "517:25:0"
                               },
-                              "nativeSrc": "399:25:0",
+                              "nativeSrc": "517:25:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "399:25:0"
+                              "src": "517:25:0"
                             },
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "444:1:0",
+                                    "nativeSrc": "562:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "444:1:0",
+                                    "src": "562:1:0",
                                     "type": "",
                                     "value": "0"
                                   },
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "447:4:0",
+                                    "nativeSrc": "565:4:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "447:4:0",
+                                    "src": "565:4:0",
                                     "type": "",
                                     "value": "0x60"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "return",
-                                  "nativeSrc": "437:6:0",
+                                  "nativeSrc": "555:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "437:6:0"
+                                  "src": "555:6:0"
                                 },
-                                "nativeSrc": "437:15:0",
+                                "nativeSrc": "555:15:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "437:15:0"
+                                "src": "555:15:0"
                               },
-                              "nativeSrc": "437:15:0",
+                              "nativeSrc": "555:15:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "437:15:0"
+                              "src": "555:15:0"
                             }
                           ]
                         },
@@ -444,7 +549,7 @@
                         "externalReferences": [],
                         "id": 4,
                         "nodeType": "InlineAssembly",
-                        "src": "127:335:0"
+                        "src": "127:453:0"
                       }
                     ]
                   },
@@ -468,19 +573,19 @@
                     "src": "117:0:0"
                   },
                   "scope": 7,
-                  "src": "89:379:0",
+                  "src": "89:497:0",
                   "stateMutability": "payable",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 8,
-              "src": "61:409:0",
+              "src": "61:527:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "36:435:0"
+          "src": "36:553:0"
         },
         "id": 0
       }

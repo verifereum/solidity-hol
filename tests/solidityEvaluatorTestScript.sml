@@ -1452,6 +1452,17 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Theorem asm_callcode_in_static_frame:
+  run_asm [YulAssign ["x"] (YulBuiltin YCallCode
+             [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w;
+              ylit 0w; ylit 32w])]
+    (call_state with frame := call_state.frame with static_context := T)
+    (AstId 110) [ScalarValue (IntegerValue 7)] =
+    InvalidCompletion "assembly state write in static frame"
+Proof
+  CONV_TAC cv_eval
+QED
+
 (* A callee at 0x5005 returning ADDRESS, and a delegatecall to it. *)
 Definition delegate_state_def:
   delegate_state =

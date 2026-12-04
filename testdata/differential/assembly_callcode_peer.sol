@@ -4,6 +4,10 @@ pragma solidity 0.8.37;
 contract CallcodePeer {
     fallback() external payable {
         assembly {
+            if iszero(calldatasize()) {
+                mstore(0, 0x2a)
+                return(0, 0x20)
+            }
             let input := calldataload(0)
             sstore(0, input)
             if iszero(input) {
