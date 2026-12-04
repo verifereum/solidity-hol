@@ -989,10 +989,14 @@ Solidity's [storage packing rules](https://docs.soliditylang.org/en/v0.8.37/inte
 It packs scalar members into slots and aligns structs, arrays, mappings and
 byte sequences to whole slots. Nested struct sizes are resolved in bounded
 rounds over all declarations, independently of declaration order. A struct
-whose members cannot be laid out is omitted. Supplied layouts still undergo
-the same checks and are used unchanged; the differential corpus checks that
-computed layouts equal them. Byte disjointness of supplied layouts remains
-trusted compiler work.
+whose members cannot be laid out is omitted. For a supplied layout, elaboration
+keeps the supplied field positions. It takes the full stride from the
+independently packed layout when the fields match and 32 times that stride
+equals the supplied byte count modulo 2^256. Otherwise it uses the supplied
+byte count divided by 32 and applies the core layout checks. The differential
+corpus compares the packed and elaborated layouts. Where the stride comes from
+packing, the comparison checks the compiler's size only modulo 2^256. Byte
+disjointness of supplied layouts remains trusted compiler work.
 
 The core program owns semantic struct declarations independently of keyed
 storage layouts, including unused structs with no runtime layout. Its environment
