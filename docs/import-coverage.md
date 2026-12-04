@@ -71,14 +71,14 @@ and update the rows the test reports.
 ## Summary
 
 - Solidity node kinds: 55 imported, 3 partial, 0 out-of-scope, 0 rejected
-- Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
+- Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 189
 - refusal sites: 214
-- gap sites: 6
+- gap sites: 5
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 193
+- guard sites: 194
 
 ## Solidity node kinds
 
@@ -156,7 +156,7 @@ and update the rows the test reports.
 | `YulData` | imported | | 0 | IR objects only; its payload is not read, so code that refers to a data section fails as an unknown object |
 | `YulExpressionStatement` | imported | | 0 | |
 | `YulForLoop` | imported | | 0 | |
-| `YulFunctionCall` | partial | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 1 | |
+| `YulFunctionCall` | imported | `linkersymbol, the address of a linked library`, `call to …, which is neither a builtin nor a function in scope`, `the dialect does not know the builtin …` | 2 | |
 | `YulFunctionDefinition` | imported | `unsupported statement …`, `duplicate function name …` | 2 | Nested definitions are hoisted after resolving lexical calls |
 | `YulIdentifier` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `YulIf` | imported | | 0 | |
@@ -473,7 +473,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `hex_digit` | `not a hex digit: …` | 1 | guard | `not a hex digit: …` |
 | `hex_number` | `empty hex literal …` | 1 | guard | `empty hex literal …` |
 | `import_block` | `duplicate function name …` | 1 | guard | `Yul scopes` |
-| `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | gap | inline assembly calling `callcode`, or `msize` without the optimizer ([#433](https://github.com/verifereum/solidity-hol/issues/433)) |
+| `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | guard | `Yul call resolution` |
 | `import_call` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
 | `import_expr` | `unsupported expression …` | 1 | guard | `Yul expressions` |
 | `import_literal` | `invalid boolean literal …` | 1 | guard | `invalid boolean literal …` |
@@ -693,6 +693,7 @@ Older entries are named by the reason they cover.
 | `Yul expressions` | A Yul expression is a function call, an identifier or a literal ([Yul AST][yul-forms]). |
 | `Yul JSON node kinds` | The Yul JSON writer emits only the node kinds the importer reads ([converter][asmjsonconverter-35], [objects][yul-objects]). |
 | `Yul object names` | Yul object names are unique among an object's children ([object parser][objectparser-205]). |
+| `Yul call resolution` | The [Yul analyzer][yul-call-analyzer] checks calls to dialect builtins and resolves identifier calls to functions in the lexical scope. The Osaka builtin table includes `callcode` and `msize`. |
 | `Yul scopes` | The Yul analysis rejects two functions of the same name in one scope ([scope filler][scopefiller-118], [scopes][scope-38]). |
 | `… takes one argument` | The guarded names in `low_level_call` are [address members][address-members] that take one bytes argument. The [call checker][call-arity] checks the arity. |
 
@@ -871,3 +872,5 @@ Older entries are named by the reason they cover.
 [yul-src]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L196-L207
 [yul-switch]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L152-L168
 [yul-switch-optim]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/optimiser/ControlFlowSimplifier.cpp#L48-L76
+
+[yul-call-analyzer]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmAnalysis.cpp#L340-L425

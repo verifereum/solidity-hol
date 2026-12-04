@@ -865,7 +865,9 @@ class ImportCoverageTests(unittest.TestCase):
 
     def test_a_gap_reason_must_be_on_a_row_of_its_language(self) -> None:
         reason = "call to …, which is neither a builtin nor a function in scope"
-        doc = self.doc.replace(f", `{reason}`", "")
+        line = self.site_line("import_call", reason)
+        doc = self.doc.replace(line, line.replace("| guard |", "| gap |"))
+        doc = doc.replace(f", `{reason}`", "")
         self.assertIn(f"Yul gap reason {reason!r} is quoted on no Yul row", self.check(doc))
 
     def test_shared_reasons_are_listed(self) -> None:

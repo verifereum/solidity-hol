@@ -15,6 +15,9 @@ Libs
 (* Read by holbuild's dependency scanner, which stages the fixture. *)
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
+  "../testdata/differential/profile-specific/assembly_msize.sol",
+  "../testdata/differential/profile-specific/assembly_msize.json",
+  "../testdata/differential/profile-specific/assembly_msize_expected.json",
   "../testdata/differential/expected/mutant.json",
   "../testdata/differential/negative/bridge.json",
   "../testdata/differential/negative/memory_size.json",
@@ -25,6 +28,10 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/gas_invalid.json",
   "../testdata/differential/gas_invalid.sol",
   "../profiles/solc-0.8.37-via-ir-osaka.json"]
+
+(* Solc rejects msize when the Yul optimizer is enabled. *)
+val () = solidityDifferentialLib.run_corpus
+  {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json"}
 
 (* testdata/differential/mutant.sol: PureCore.add, but wrapping. *)
 Definition mutant_code_def:
