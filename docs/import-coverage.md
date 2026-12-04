@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 55 imported, 3 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 58 imported, 0 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 189
 - refusal sites: 214
-- gap sites: 5
+- gap sites: 0
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 194
+- guard sites: 199
 
 ## Solidity node kinds
 
@@ -102,18 +102,18 @@ and update the rows the test reports.
 | `EventDefinition` | imported | `unsupported external declaration`, `event parameter`, `expected …` | 3 | reclassified: its refusals are guards and boundaries |
 | `ExpressionStatement` | imported | | 0 | |
 | `ForStatement` | imported | | 0 | |
-| `FunctionCall` | partial | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 54 | |
+| `FunctionCall` | imported | `try supports only external function calls`, `calls only functions declared in the compilation`, `reverts only with errors declared in the compilation`, `named arguments of a declaration outside the compilation`, `no argument named …`, `named arguments must name every parameter`, `named arguments are not supported here`, `try calls are not supported`, `blockhash takes one argument`, `blobhash takes one argument`, `ecrecover takes four arguments`, `keccak256 takes one argument`, `ripemd160 takes one argument`, `sha256 takes one argument`, `erc7201 takes one argument`, `transfer and send take one argument`, `addmod and mulmod take three arguments`, `selfdestruct takes one argument`, `gasleft takes no arguments`, `built-in … is not supported`, `unsupported built-in arguments`, `a conversion takes one argument`, `expected a type expression`, `unsupported call kind …`, `wrap/unwrap requires a user-defined value type`, `unsupported user-defined value type member`, `wrap/unwrap takes one argument`, `wrap/unwrap type annotation mismatch`, `wrap/unwrap of a fixed-point type`, `unsupported abi.…`, `abi.decode takes data and a list of types`, `abi.decode of this type is not supported`, `encodeCall takes a function and its arguments`, `abi.encodeCall of a function of this type`, `abi.encodeCall takes one argument per parameter`, `abi.encodeCall of an unnamed function`, `encodeCall of a function outside the compilation`, `unsupported encodeCall function`, `unsupported call options`, `… takes one argument`, `calls only declarations in the compilation`, `delegate call must name a public or external library function`, `external getter must name a public state variable`, `unsupported external declaration`, `unsupported state mutability …`, `unresolved super call`, `new takes one argument`, `implicit constructor arguments`, `unsupported constructor mutability …` | 56 | reclassified |
 | `FunctionCallOptions` | imported | `unsupported call options`, `duplicate call options` | 4 | read as a callee, a configured function value or an expression whose result is discarded |
 | `FunctionDefinition` | imported | `calls only functions declared in the compilation`, `unsupported constructor mutability …`, `function scope`, `library function kind`, `library function visibility`, `unsupported function kind …`, `unsupported visibility …`, `unsupported state mutability …`, `expected …`, `parameter type`, `return type` | 13 | reclassified: its refusals are guards and boundaries |
 | `FunctionTypeName` | imported | `unsupported function type visibility` | 1 | |
-| `Identifier` | partial | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `malformed type identifier …` | 7 | |
+| `Identifier` | imported | `unknown enum declaration`, `built-in … is not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `malformed type identifier …` | 9 | reclassified |
 | `IdentifierPath` | imported | | 0 | |
 | `IfStatement` | imported | | 0 | |
 | `ImportDirective` | imported | | 0 | skipped: the compilation's other sources are read directly |
 | `IndexAccess` | imported | `array type expressions are not supported` | 1 | An array type expression is read as a conversion target, in `abi.decode`'s type list or as a discarded expression, including `uint[0]`. |
 | `IndexRangeAccess` | imported | | 0 | |
 | `InheritanceSpecifier` | imported | `base constructor parameters` | 1 | reclassified: its refusals are guards and boundaries |
-| `InlineAssembly` | partial | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 0 | its Yul has its own rows |
+| `InlineAssembly` | imported | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 3 | reclassified. Its Yul has its own rows. |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
 | `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
@@ -366,7 +366,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `expr` | `a conversion takes one argument` | 1 | guard | `a conversion takes one argument` |
 | `expr` | `addmod and mulmod take three arguments` | 1 | guard | `addmod and mulmod take three arguments` |
 | `expr` | `array type expressions are not supported` | 1 | guard | `array type expressions` |
-| `expr` | `built-in … is not supported` | 2 | gap | built-ins with no reading |
+| `expr` | `built-in … is not supported` | 2 | guard | `global built-in identifiers and calls` |
 | `expr` | `contract creation (new C) is not supported` | 1 | guard | `contract creation (new C) is not supported` |
 | `expr` | `contract variable function type annotation mismatch` | 1 | guard | `contract-name members keep the variable's type` |
 | `expr` | `empty enum declaration` | 1 | guard | `empty enum declaration` |
@@ -411,9 +411,9 @@ sites of one message in one owner that differ in class take a row per class.
 | `import_unit` | `unsupported contract kind …` | 1 | guard | `unsupported contract kind …` |
 | `import_unit` | `unsupported source unit member …` | 1 | guard | `unsupported source unit member …` |
 | `inline_assembly` | `bare library reference in inline assembly` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPartialTestScript.sml` |
-| `inline_assembly` | `no identifier at …` | 1 | gap | inline assembly reference forms |
-| `inline_assembly` | `unsupported reference …` | 1 | gap | inline assembly reference forms |
-| `inline_assembly` | `… names two declarations` | 1 | gap | one name for two declarations in one block |
+| `inline_assembly` | `no identifier at …` | 1 | guard | `inline assembly identifier source ranges` |
+| `inline_assembly` | `unsupported reference …` | 1 | guard | `inline assembly reference suffixes` |
+| `inline_assembly` | `… names two declarations` | 1 | guard | `inline assembly names resolve once per block` |
 | `library_function_declaration` | `delegate call must name a public or external library function` | 1 | guard | `delegate calls name public library functions` |
 | `location` | `malformed src` | 2 | guard | `malformed src` |
 | `low_level_call` | `… takes one argument` | 1 | guard | `… takes one argument` |
@@ -591,6 +591,7 @@ Older entries are named by the reason they cover.
 | `gasleft takes no arguments` | The global declaration for `gasleft` takes no arguments ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `generic catch requires zero parameters or one bytes memory parameter` | The [try checker][catch] enforces exactly this signature for a generic catch. |
 | `getter selector` | The [declaration exporter][variable-export] writes a selector for each public state variable. [Selector generation][selector] emits a four-byte identifier. |
+| `global built-in identifiers and calls` | The [global context][this-global] gives `this` an ordinary value, handled by the reader. Magic names and `super` have [no mobile type][magic-type], as do [special functions][function-mobile]. Discarded names and member receivers use their own reader paths. The [source-unit reader](../syntax/solidityImportLib.sml#L3118-L3123) [strips grouping from magic receivers](../syntax/solidityImportLib.sml#L883-L915) before member dispatch. Every accepted global callee reaches one of the [reader's builtin branches](../syntax/solidityImportLib.sml#L1353-L1502) after unwrapping parentheses. solc [rejects the deprecated names][deprecated-globals] `now`, `sha3` and `suicide`, including in discarded expressions. See [compiler witnesses](../tests/test_solc_frontend_guards.py) and [discarded global names](../testdata/differential/no_value_statements.sol). |
 | `hex fields` | The exporter writes selectors and hex literal values with `toHex` ([selector-export][selector-export], [solidity-literal][solidity-literal]); an address literal passed the [scanner][hex-scanner] and [type checker][address-literal-type]. A code object is hex but for [link placeholders][export-bytecode], a boundary. |
 | `immutable types` | Immutables are of value type other than external functions ([immutables][typechecker-507]), which [`immutable_variable`](../syntax/solidityImportScript.sml#L1516-L1526) admits. |
 | `immutable variables are not supported` | The [declaration checker][var-mutability] limits immutables to state variables. The [Solidity reader](../syntax/solidityImportLib.sml) permits immutables on its state path. Constants are handled by `constant_declaration`. |
@@ -599,6 +600,9 @@ Older entries are named by the reason they cover.
 | `initial values only on state and file-level variables` | Only state, constant and file-level variable declarations take an initial value in the AST ([state variables][parser-462], [locals][parser-918]); a local's value is the statement's ([declaration](../syntax/solidityImportLib.sml#L525-L543)). |
 | `initializers are imported variables` | Initializers come from the bases' non-constant variable declarations ([initializers](../syntax/solidityImportLib.sml#L2562-L2566)), which are the state variables and immutables the reader imports. |
 | `internalFunctionIDs key …` | The [AST exporter][internal-ids] always uses the decimal ID of the function definition as the object key. |
+| `inline assembly identifier source ranges` | [External references][asm-external-range] and [Yul identifiers][asm-identifier-json] describe the same identifier. The reference uses the native location and the Yul node's [`src` uses the origin][asm-json-src]. The [inline resolver][asm-resolver] asserts their equality. See [compiler witnesses](../tests/test_solc_frontend_guards.py). |
+| `inline assembly names resolve once per block` | The [resolver][asm-resolver] performs lookup in one Solidity scope for the block and rejects multiple matches (4718). It computes the suffix from the spelling, so every retained occurrence of a spelling has the same declaration and suffix. The [type checker][asm-typechecker] drops Yul-local references from the external table. See [compiler witnesses](../tests/test_solc_frontend_guards.py). |
+| `inline assembly reference suffixes` | The [resolver][asm-resolver] recognizes only `.slot`, `.offset`, `.length`, `.address` and `.selector`. The [exporter][asm-external-range] omits an empty suffix. See [compiler witnesses](../tests/test_solc_frontend_guards.py). |
 | `invalid address literal` | The [scanner][hex-scanner] requires a hex digit immediately after `0x`, and the [syntax checker][number-separators] rejects trailing or doubled underscores. The [literal classifier][address-literal] identifies hex address candidates. The [type checker][address-literal-type] requires exactly 40 digits after removing separators for a successful address literal. Other numeric literals get a [rational type][literal-type]. The [AST exporter][solidity-literal] preserves the spelling, and the importer removes the separators before checking the length. |
 | `invalid boolean literal …` | The [Yul converter][yul-literal] validates the literal before exporting. A boolean's hint must match `true` or `false`, the only values also emitted by [the formatter][yul-format] without a hint ([Yul validation][yul-bool]). |
 | `IR object layout` | The IR of a contract is its creation object holding its runtime object `<name>_deployed` ([IR generator][irgenerator-125], [names][common-82]). |
@@ -707,6 +711,11 @@ Older entries are named by the reason they cover.
 [array-id]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L1680-L1698
 [array-length]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L311-L371
 [array-new]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L3039-L3089
+[asm-external-range]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L186-L199
+[asm-identifier-json]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L80-L86
+[asm-json-src]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L196-L209
+[asm-resolver]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ReferencesResolver.cpp#L219-L314
+[asm-typechecker]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L724-L743
 [asmjsonconverter-35]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libyul/AsmJsonConverter.cpp#L35-L193
 [assignment-tokens]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L89-L101
 [ast-1303]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/AST.h#L1303
@@ -747,6 +756,7 @@ Older entries are named by the reason they cover.
 [denom-check]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L3948-L3996
 [denom-parser]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L2083-L2094
 [denom-tokens]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L198-L207
+[deprecated-globals]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L3872-L3917
 [enum-metatype]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L4309-L4315
 [enum-size]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/DeclarationTypeChecker.cpp#L63-L74
 [export-bytecode]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libevmasm/LinkerObject.cpp#L49-L65
@@ -776,6 +786,7 @@ Older entries are named by the reason they cover.
 [library-state]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/ContractLevelChecker.cpp#L519-L529
 [literal-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/TypeProvider.cpp#L342-L358
 [locations]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L1062-L1078
+[magic-type]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.h#L1609-L1713
 [minus-token]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/liblangutil/Token.h#L116
 [modifier-kinds]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L551-L564
 [mutability]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTEnums.h#L37-L59
@@ -805,6 +816,7 @@ Older entries are named by the reason they cover.
 [storagelayout-38]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/interface/StorageLayout.cpp#L38-L64
 [storagelayout-76]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/interface/StorageLayout.cpp#L76-L87
 [struct-export]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/ASTJsonExporter.cpp#L391-L402
+[this-global]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/GlobalContext.cpp#L149-L165
 [throw]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/SyntaxChecker.cpp#L301-L308
 [transient]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/parsing/Parser.cpp#L892-L903
 [try-call]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/analysis/TypeChecker.cpp#L967-L995

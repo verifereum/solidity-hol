@@ -54,6 +54,22 @@
       }
     },
     {
+      "name": "options_after_conditional_true",
+      "function": "optionsAfterConditional",
+      "args": [true],
+      "value": 5,
+      "expect": {"return": [3]},
+      "final_storage": {"0": 13}
+    },
+    {
+      "name": "options_after_conditional_false",
+      "function": "optionsAfterConditional",
+      "args": [false],
+      "value": 5,
+      "expect": {"return": [103]},
+      "final_storage": {"0": 23}
+    },
+    {
       "name": "option_without_overflow",
       "calldata": "0x019f6dcd0000000000000000000000000000000000000000000000000000000000000005",
       "expect": {

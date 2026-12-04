@@ -793,19 +793,25 @@ class ImportCoverageTests(unittest.TestCase):
                               "compiler or importer citation", self.check(doc))
 
     def test_a_guard_firing_on_compiled_tests_fails(self) -> None:
-        # The third is a Yul guard's message, which Solidity gap sites raise too;
-        # the last a guard's, which the gap "expected …" matches as well.
+        # "unsupported expression YulIdentifier" also matches Solidity's
+        # "unsupported expression …" pattern.
+        # "expected a constant" also matches the broader "expected …" pattern.
         for line in ["FunctionCall 7: a conversion takes one argument",
                      "BinaryOperation 3: unsupported binary operator >>>",
                      "InlineAssembly 3: YulIdentifier: unsupported expression YulIdentifier",
-                     "Identifier 4: expected a constant"]:
+                     "Identifier 4: expected a constant",
+                     "Identifier 5: built-in keccak256 is not supported",
+                     "InlineAssembly 3: no identifier at 4:1:0",
+                     "InlineAssembly 3: unsupported reference x.unknown",
+                     "InlineAssembly 3: x names two declarations"]:
             with self.subTest(line=line):
                 self.assertIn(f"a guard fires on compiled semanticTests: {line!r}",
                               self.check(report=self.report(unsupported=[line])))
 
     def test_a_line_a_gap_can_build_is_no_evidence(self) -> None:
+        reason = "… names two declarations"
         report = self.report(blockers=["InlineAssembly 3: x names two declarations"])
-        self.assertEqual(self.check(report=report), [])
+        self.assertEqual(guard_problems(report, {("Solidity", reason): {"gap"}}, {reason}), [])
 
     def test_duplicate_node_ids_on_a_selected_abstract_contract(self) -> None:
         duplicate = "9: duplicate node ids"
