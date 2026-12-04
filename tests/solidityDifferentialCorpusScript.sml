@@ -29,6 +29,7 @@ Ancestors
   solidityDifferentialCorpus_assembly_return_data
   solidityDifferentialCorpus_assembly_scratch
   solidityDifferentialCorpus_assembly_structs
+  solidityDifferentialCorpus_attached_library_selectors
   solidityDifferentialCorpus_audit_elab
   solidityDifferentialCorpus_audit_forms
   solidityDifferentialCorpus_base_argument_order
