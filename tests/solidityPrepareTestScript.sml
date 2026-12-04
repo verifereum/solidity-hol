@@ -93,7 +93,7 @@ val () =
               if expected = reason then ()
               else raise Fail (name ^ ": " ^ getOpt (reason, "admitted"))
           | NONE => raise Fail (name ^ ": missing function")
-        fun check_unit (contract, functions) =
+        fun check_unit (contract, functions, unit_rejections) =
           let
             val (_, blockers) = solidityImportLib.import_contract_artifact_unit_blockers
               input source (SOME contract)
@@ -110,11 +110,8 @@ val () =
                  (ignore (prepare contract); raise Fail (contract ^ ": admitted"))
                  handle solidityPrepareLib.PreparationError
                           (solidityPrepareLib.UnsupportedImport, message) =>
-                   if hd (String.fields (fn c => c = #"\n") message) = r andalso
-                      (contract <> "StructState" orelse
-                       not (List.exists (fn reason => String.isSubstring reason message)
-                         ["unsupported struct member", "delete of this type or location"]))
-                   then () else raise Fail (contract ^ ": " ^ message))
+                   if message = String.concatWith "\n" (r :: unit_rejections) then ()
+                   else raise Fail (contract ^ ": " ^ message))
           end
       in
         List.app (check_function (prepare "StructBindings"))
@@ -122,11 +119,12 @@ val () =
         check_function (prepare "StructTry")
           ("read", Option.map (fn r => r ^ "\n198: unsupported external call") reason);
         List.app check_unit
-          [("StructParameter", ["parameter", "supported"]),
-           ("StructModifier", ["id", "invoke"]),
-           ("StructState", ["clear", "write", "read"]),
-           ("StructImmutable", []),
-           ("StructReturn", ["result"])]
+          [("StructParameter", ["parameter", "supported"], ["130: parameter type"]),
+           ("StructModifier", ["id", "invoke"], ["154: modifier parameter type"]),
+           ("StructState", ["clear", "write", "read"],
+            ["117: storage layout", "117: state variable type"]),
+           ("StructImmutable", [], ["233: immutable"]),
+           ("StructReturn", ["result"], ["273: return type"])]
       end
     val state = nodes @ [JSONUtil.SUB 4, JSONUtil.SEL "nodes", JSONUtil.SUB 0]
     val missing_struct = state @ map JSONUtil.SEL ["typeName", "referencedDeclaration"]
