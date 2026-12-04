@@ -557,7 +557,7 @@ val success_call = “SrcExternalCall ^(at 30)
      ext_signature := FunctionSignature [] [^success_n; ^success_b] |>
   [] [SrcIdentifier ^(at 31) "target" 40 "t_address"] []
   "t_tuple$_t_uint256_$_t_bool_$"”;
-val success_results = “ElabTuple [UintT 256; BoolT]”;
+val success_results = “ElabProduct [UintT 256; BoolT]”;
 val success_body = “SrcBlock ^(at 22) []”;
 
 Theorem try_success_requires_all_types_and_scope:
@@ -616,6 +616,68 @@ fun reports r bs =
   list_mk_conj (map (fn b => “MEM ^b (blockers ^r)”) bs);
 val string_32_33 = [“(32, "string literal conversion")”, “(33, "string literal conversion")”];
 val bad_32_33 = [“(32, "bad")”, “(33, "bad")”];
+
+val two_values =
+  “SrcTupleExpression ^(at 31) [SOME ^(one_at 32); SOME ^(one_at 33)]
+     "t_tuple$_t_rational_1_by_1_$_t_rational_1_by_1_$"”;
+val two_destinations =
+  “SrcTupleExpression ^(at 36)
+     [SOME (SrcIdentifier ^(at 37) "y" 4 "t_uint256"); NONE]
+     "t_tuple$_t_uint256_$__$"”;
+
+Theorem tuple_scalar_and_assignment_guards:
+  elab_expr ^ctx0 40
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 34) "uint256" NONE)
+       ^two_values "t_uint256") = INR [(31, "tuple used as a value")] ∧
+  elab_args ^ctx0 40 30 0 [] [ValueOf (UintT 256)] [^two_values] =
+    INR [(31, "tuple used as a value")] ∧
+  elab_expr ^ctx0 40
+    (SrcAssignment ^(at 30) (SOME SrcAdd) ^two_destinations ^two_values "t_tuple$__$") =
+    INR [(30, "unsupported tuple assignment")] ∧
+  elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
+    (SrcAssignment ^(at 30) NONE ^two_destinations ^(one_at 32) "t_tuple$__$") =
+    INR [(30, "unsupported tuple assignment")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem tuple_count_guards:
+  elab_stmt ^ctx0 40
+    (SrcVariableDeclarationStatement ^(at 30) [SOME 4] [SOME ^supported_y]
+       (SOME ^two_values)) = INR [(30, "declaration count differs from values")] ∧
+  elab_args ^ctx0 40 30 0 [] [ValueOf (UintT 256)] [] =
+    INR [(30, "call with this argument count")] ∧
+  elab_expr ^ctx0 40 (SrcConditional ^(at 30) ^true_condition ^two_values ^two_values
+    "t_tuple$_t_uint256_$_t_uint256_$_t_uint256_$") = INR [(30, "value count mismatch")] ∧
+  elab_expr ^ctx0 40 (SrcConditional ^(at 30) ^true_condition ^two_values ^two_values
+    "t_tuple$_t_uint256_$_invalid_$") = INR [(30, "unsupported conditional type")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem tuple_conditional_operands_all_report:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(bad_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "bad"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^(one_at 31) ^(bad_at 32) ^(bad_at 33)
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "condition not a bool"); (32, "bad"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem binary_operand_conversion_count:
+  convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
+  ∃a b. atoms = [a; b]
+Proof
+  Cases_on ‘lv’ >> Cases_on ‘rv’ >> simp[convert_operands_def] >-
+    (rename1 ‘[INL left; INL right]’ >> Cases_on ‘left’ >> Cases_on ‘right’ >>
+     rw[convert_operands_def, AllCaseEqs()] >> gvs[]) >>
+  rename1 ‘[INL left; INR right]’ >> Cases_on ‘left’ >>
+  simp[convert_operands_def, AllCaseEqs()]
+QED
 
 Theorem modular_operands_all_report:
   ^(reports “elab_expr ^ctx0 10

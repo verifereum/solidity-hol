@@ -600,12 +600,20 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct, mapping or function adds a level to a delimited type
- * identifier. An array dimension, struct id, or closing delimiter of a
- * mapping or function closes that level. *)
+Definition tuple_identifier_fields_def:
+  tuple_identifier_fields s =
+    if isPREFIX "t_tuple$" s then
+      case REVERSE (type_identifier_fields (DROP 8 s)) of
+        [] :: pieces => SOME (REVERSE pieces)
+      | _ => NONE
+    else NONE
+End
+
+(* A delimited type constructor opens a level. Its dimension, struct id
+ * or closing delimiter closes it. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨ f = "_t_tuple" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
@@ -915,14 +923,13 @@ Definition decode_type_identifier_def:
     if isPREFIX "t_rational_" s then decode_rational (DROP 11 s)
     else if isPREFIX "t_stringliteral_" s then SOME SrcByteLiteral
     else if s = "t_tuple$__$" then SOME (SrcTupleType [])
-    else if isPREFIX "t_tuple$" s then
-      case REVERSE (type_identifier_fields (DROP 8 s)) of
-        [] :: pieces =>
-          (case tuple_identifier_components 0 "" (REVERSE pieces) of
+    else
+      case tuple_identifier_fields s of
+        SOME pieces =>
+          (case tuple_identifier_components 0 "" pieces of
              SOME cs => OPTION_MAP SrcTupleType (all_some (MAP tuple_component cs))
            | NONE => NONE)
-      | _ => NONE
-    else OPTION_MAP SrcType (decode_elementary_identifier s)
+      | NONE => OPTION_MAP SrcType (decode_elementary_identifier s)
 End
 
 (* Normalized and decoded types are valid shapes. *)
