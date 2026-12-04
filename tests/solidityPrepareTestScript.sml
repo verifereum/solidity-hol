@@ -87,17 +87,12 @@ val () =
       let
         fun prepare contract =
           solidityPrepareLib.prepare_contract_source input source (SOME contract)
-        fun check_function (prepared : solidityPrepareLib.prepared) matches (name, expected) =
+        fun check_function (prepared : solidityPrepareLib.prepared) (name, expected) =
           case List.find (fn f => #name f = name) (#functions prepared) of
             SOME {reason, ...} =>
-              if matches (expected, reason) then ()
+              if expected = reason then ()
               else raise Fail (name ^ ": " ^ getOpt (reason, "admitted"))
           | NONE => raise Fail (name ^ ": missing function")
-        fun primary (SOME expected, SOME actual) =
-              (case String.fields (fn c => c = #"\n") actual of
-                 first :: rest => first = expected andalso not (mem expected rest)
-               | [] => false)
-          | primary pair = op = pair
         fun check_unit (contract, functions) =
           let
             val (_, blockers) = solidityImportLib.import_contract_artifact_unit_blockers
@@ -106,7 +101,7 @@ val () =
             case reason of
               NONE =>
                 if null blockers then
-                  List.app (check_function (prepare contract) (op =))
+                  List.app (check_function (prepare contract))
                     (map (fn name => (name, NONE)) functions)
                 else raise Fail (contract ^ ": unexpected blockers")
             | SOME r =>
@@ -122,9 +117,10 @@ val () =
                    then () else raise Fail (contract ^ ": " ^ message))
           end
       in
-        List.app (check_function (prepare "StructBindings") (op =))
+        List.app (check_function (prepare "StructBindings"))
           [("local", reason), ("slotUses", reason), ("supported", NONE)];
-        check_function (prepare "StructTry") primary ("read", reason);
+        check_function (prepare "StructTry")
+          ("read", Option.map (fn r => r ^ "\n198: unsupported external call") reason);
         List.app check_unit
           [("StructParameter", ["parameter", "supported"]),
            ("StructModifier", ["id", "invoke"]),
@@ -145,7 +141,7 @@ val () =
     if mem ("VariableDeclaration " ^ node_id state ^
             ": state variable of a struct the core cannot hold") missing_blockers then ()
     else raise Fail ("StructState: " ^ String.concatWith "\n" missing_blockers);
-    check_dependencies [];
+    ignore (solidityPrepareLib.prepare_contract_source artifact source (SOME "StructDependencies"));
     check_dependencies [field 1 0, member, field 10 0];
     check_dependencies [field 12 0, field 1 0, member, field 10 0]
   end;

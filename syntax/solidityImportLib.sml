@@ -2474,8 +2474,18 @@ fun importable_structs types ss =
       (int_field s "id", (lines, struct_references (field s "members")))) dropped)
   end
 
-(* A deployable contract flattened along its linearization, with the
- * transitive struct and library declarations that its code references. *)
+(* A deployable contract, flattened along its linearization (most derived
+ * first), whose contracts declared lists by id: the implemented functions of
+ * its bases, most derived first, their events and structs, their state
+ * variables base first, the order of the storage layout, their immutables,
+ * the initializers of both in declaration order, base first, their constants
+ * with their values, and the base
+ * constructor arguments each base gives, most derived base first. The
+ * file-level structs it refers to come first, and the layout also describes
+ * those referenced by its state variables. The library functions and
+ * constants it refers to, also through each other, come with it, the
+ * constants after its own.
+ *)
 fun contract external_structs contracts declared v = within v (fn v =>
   (let
     val name = string_field v "name"
