@@ -196,4 +196,5 @@ Ancestors
   solidityDifferentialCorpus_uninitialized_storage_pointers
   solidityDifferentialCorpus_using_for
   solidityDifferentialCorpus_virtual_modifiers
+  solidityDifferentialCorpus_wrapped_struct_layout
   solidityDifferentialCorpus_zero_reset

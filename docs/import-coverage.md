@@ -70,15 +70,15 @@ and update the rows the test reports.
 
 ## Summary
 
-- Solidity node kinds: 53 imported, 5 partial, 0 out-of-scope, 0 rejected
+- Solidity node kinds: 54 imported, 4 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 18 imported, 1 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
 - importer reasons: 189
 - refusal sites: 214
-- gap sites: 8
+- gap sites: 7
 - gap sites with reachability not shown: 0
 - boundary sites: 15
-- guard sites: 191
+- guard sites: 192
 
 ## Solidity node kinds
 
@@ -128,7 +128,7 @@ and update the rows the test reports.
 | `RevertStatement` | imported | `unsupported error name`, `reverts only with errors declared in the compilation` | 2 | reclassified: its refusals are guards and boundaries |
 | `SourceUnit` | imported | `unsupported source unit member …`, `duplicate node ids`, `unit not among its sources`, `no contract … in the source`, `expected …`, `negative number …` | 4 | reclassified: its refusals are guards and boundaries |
 | `StorageLayoutSpecifier` | imported | | 0 | not read: the slots come from solc's storage layout output, which follows it |
-| `StructDefinition` | partial | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member`, `unsupported struct field type` | 8 | |
+| `StructDefinition` | imported | `unsupported external declaration`, `struct layout encoding must be inplace`, `struct scope`, `empty struct`, `struct layout size`, `struct layout`, `expected …`, `struct member`, `unsupported struct field type` | 9 | |
 | `StructuredDocumentation` | imported | | 0 | ignored |
 | `Throw` | imported | `unsupported statement …` | 1 | not emitted by solc 0.8 |
 | `TryCatchClause` | imported | `unknown catch name …`, `Error catch requires one string memory parameter`, `Panic catch requires one uint256 parameter`, `generic catch requires zero parameters or one bytes memory parameter`, `success clause has an error name` | 5 | |
@@ -513,7 +513,7 @@ sites of one message in one owner that differ in class take a row per class.
 | `function_header_rejections` | `return type` | 1 | guard | `declared variable types`, `parameter scopes` |
 | `struct_rejections` | `empty struct` | 1 | guard | `empty struct` |
 | `struct_rejections` | `struct layout` | 1 | guard | `struct layout members` |
-| `struct_rejections` | `struct layout size` | 1 | gap | a struct of 2^251 or more slots, such as `struct Big { uint[2**251] a; }` held in storage, whose size solc wraps ([#434](https://github.com/verifereum/solidity-hol/issues/434)) |
+| `struct_rejections` | `struct layout size` | 1 | guard | `struct byte counts` |
 | `struct_rejections` | `struct member` | 1 | guard | `struct members kept`, `parameter scopes` |
 | `struct_rejections` | `struct scope` | 1 | guard | `struct scopes` |
 | `unit_rejections` | `duplicate node ids` | 1 | boundary+guard | [contract selection](frontend-boundary.md#contract-selection): a bodyless modifier of a selected abstract contract shares its id with its placeholder body; `tests/solidityPartialTestScript.sml`; otherwise `nodes imported once` |
@@ -643,6 +643,7 @@ Older entries are named by the reason they cover.
 | `sha256 takes one argument` | The global declaration for `sha256` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `state struct references` | The [declaration checker][declarationtypechecker-166] uses the resolved struct declaration for each type name, and the [AST exporter][user-defined-type-export] records that declaration ID. The reader follows struct references transitively and reads each layout type name as one nominal component, even when the name contains type syntax. A rejected candidate records its own blockers or inherits blockers from a pruned dependency. This check covers orphaned references with no declaration or blocker. |
 | `storage layout entries` | solc lists state variables in linearization order ([order][types-2150]), each with its id, slot and type ([entries][storagelayout-38]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |
+| `struct byte counts` | The [storage layout exporter][layout] multiplies the struct slot count by 32 in 256-bit arithmetic. The byte count remains a multiple of 32 after wrapping, and the slot count fits in 256 bits. |
 | `struct field annotations` | The [declaration checker][declarationtypechecker-375] derives a member's type from its type name and gives reference members the storage-pointer location. The [declaration exporter][variable-export] uses that type for the identifier checked by `field_variable_type`. The `declared variable types` invariant supplies the corresponding `normalize_type_name` check. |
 | `struct layout encoding must be inplace` | The [storage layout exporter][layout] always marks a struct record as `inplace`. |
 | `struct layout members` | solc lays out a struct's members in declaration order, `inplace` ([struct entry][storagelayout-76]), which [`storage_layout_ok`](../syntax/solidityImportScript.sml#L1720-L1732) checks. |

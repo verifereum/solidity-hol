@@ -1,0 +1,1501 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/wrapped_struct_layout.sol": {
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity ^0.8.37;\n\nstruct Big {\n    uint256[2**251] items;\n}\n\nstruct BigWithTail {\n    Big head;\n    uint256 tail;\n}\n\ncontract WrappedStructLayout {\n    Big private big;\n    BigWithTail[2] private larger;\n\n    function write(uint256 x) external returns (uint256, uint256, uint256) {\n        big.items[2**251 - 1] = x;\n        larger[0].head.items[0] = x + 1;\n        larger[1].tail = x + 2;\n        return (big.items[2**251 - 1], larger[0].head.items[0], larger[1].tail);\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/wrapped_struct_layout.sol": {
+        "WrappedStructLayout": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "write",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61040261002b823961040290f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b6100fb565b61001d5f3561002c565b632f048afa0361000e576100c3565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b9060208282031261007f5761007c915f01610057565b90565b61003c565b61008d90610040565b9052565b6040906100ba6100c194969593966100b060608401985f850190610084565b6020830190610084565b0190610084565b565b346100f6576100f26100de6100d9366004610066565b6102f3565b6100e9939193610032565b93849384610091565b0390f35b610038565b5f80fd5b5f90565b634e487b7160e01b5f52603260045260245ffd5b50600160fb1b90565b90565b61012c81610117565b8210156101465761013e600191610120565b910201905f90565b610103565b1b90565b9190600861016a9102916101645f198461014b565b9261014b565b9181191691161790565b90565b61018b61018661019092610040565b610174565b610040565b90565b90565b91906101ac6101a76101b493610177565b610193565b90835461014f565b9055565b90565b6101cf6101ca6101d4926101b8565b610174565b610040565b90565b634e487b7160e01b5f52601160045260245ffd5b6101fa61020091939293610040565b92610040565b820180921161020b57565b6101d7565b50600290565b90565b61022281610210565b8210156102415761023290610216565b9060018060fb1b010201905f90565b610103565b90565b61025d61025861026292610246565b610174565b610040565b90565b5f1b90565b906102765f1991610265565b9181191691161790565b9061029561029061029c92610177565b610193565b825461026a565b9055565b1c90565b90565b6102b79060086102bc93026102a0565b6102a4565b90565b906102ca91546102a7565b90565b5f1c90565b6102de6102e3916102cd565b6102a4565b90565b6102f090546102d2565b90565b61037d610399916103026100ff565b5061030b6100ff565b506103146100ff565b506103328161032c5f800160018060fb1b0390610123565b90610196565b61036d6103498261034360016101bb565b906101eb565b6103675f8061035d600160fb1b8290610219565b5001015f90610123565b90610196565b6103776002610249565b906101eb565b61038d600160fb1b600190610219565b50600160fb1b01610280565b6103b56103af5f800160018060fb1b0390610123565b906102bf565b6103dc6103d65f806103cc600160fb1b8290610219565b5001015f90610123565b906102bf565b916103fc6103f0600160fb1b600190610219565b50600160fb1b016102e6565b9192919056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b6100fb565b61001d5f3561002c565b632f048afa0361000e576100c3565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b9060208282031261007f5761007c915f01610057565b90565b61003c565b61008d90610040565b9052565b6040906100ba6100c194969593966100b060608401985f850190610084565b6020830190610084565b0190610084565b565b346100f6576100f26100de6100d9366004610066565b6102f3565b6100e9939193610032565b93849384610091565b0390f35b610038565b5f80fd5b5f90565b634e487b7160e01b5f52603260045260245ffd5b50600160fb1b90565b90565b61012c81610117565b8210156101465761013e600191610120565b910201905f90565b610103565b1b90565b9190600861016a9102916101645f198461014b565b9261014b565b9181191691161790565b90565b61018b61018661019092610040565b610174565b610040565b90565b90565b91906101ac6101a76101b493610177565b610193565b90835461014f565b9055565b90565b6101cf6101ca6101d4926101b8565b610174565b610040565b90565b634e487b7160e01b5f52601160045260245ffd5b6101fa61020091939293610040565b92610040565b820180921161020b57565b6101d7565b50600290565b90565b61022281610210565b8210156102415761023290610216565b9060018060fb1b010201905f90565b610103565b90565b61025d61025861026292610246565b610174565b610040565b90565b5f1b90565b906102765f1991610265565b9181191691161790565b9061029561029061029c92610177565b610193565b825461026a565b9055565b1c90565b90565b6102b79060086102bc93026102a0565b6102a4565b90565b906102ca91546102a7565b90565b5f1c90565b6102de6102e3916102cd565b6102a4565b90565b6102f090546102d2565b90565b61037d610399916103026100ff565b5061030b6100ff565b506103146100ff565b506103328161032c5f800160018060fb1b0390610123565b90610196565b61036d6103498261034360016101bb565b906101eb565b6103675f8061035d600160fb1b8290610219565b5001015f90610123565b90610196565b6103776002610249565b906101eb565b61038d600160fb1b600190610219565b50600160fb1b01610280565b6103b56103af5f800160018060fb1b0390610123565b906102bf565b6103dc6103d65f806103cc600160fb1b8290610219565b5001015f90610123565b906102bf565b916103fc6103f0600160fb1b600190610219565b50600160fb1b016102e6565b9192919056"
+            },
+            "methodIdentifiers": {
+              "write(uint256)": "2f048afa"
+            }
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 17,
+                "contract": "testdata/differential/wrapped_struct_layout.sol:WrappedStructLayout",
+                "label": "big",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_struct(Big)8_storage"
+              },
+              {
+                "astId": 22,
+                "contract": "testdata/differential/wrapped_struct_layout.sol:WrappedStructLayout",
+                "label": "larger",
+                "offset": 0,
+                "slot": "3618502788666131106986593281521497120414687020801267626233049500247285301248",
+                "type": "t_array(t_struct(BigWithTail)14_storage)2_storage"
+              }
+            ],
+            "types": {
+              "t_array(t_struct(BigWithTail)14_storage)2_storage": {
+                "base": "t_struct(BigWithTail)14_storage",
+                "encoding": "inplace",
+                "label": "struct BigWithTail[2]",
+                "numberOfBytes": "64"
+              },
+              "t_array(t_uint256)3618502788666131106986593281521497120414687020801267626233049500247285301248_storage": {
+                "base": "t_uint256",
+                "encoding": "inplace",
+                "label": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248]",
+                "numberOfBytes": "0"
+              },
+              "t_struct(Big)8_storage": {
+                "encoding": "inplace",
+                "label": "struct Big",
+                "members": [
+                  {
+                    "astId": 7,
+                    "contract": "testdata/differential/wrapped_struct_layout.sol:WrappedStructLayout",
+                    "label": "items",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_array(t_uint256)3618502788666131106986593281521497120414687020801267626233049500247285301248_storage"
+                  }
+                ],
+                "numberOfBytes": "0"
+              },
+              "t_struct(BigWithTail)14_storage": {
+                "encoding": "inplace",
+                "label": "struct BigWithTail",
+                "members": [
+                  {
+                    "astId": 11,
+                    "contract": "testdata/differential/wrapped_struct_layout.sol:WrappedStructLayout",
+                    "label": "head",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_struct(Big)8_storage"
+                  },
+                  {
+                    "astId": 13,
+                    "contract": "testdata/differential/wrapped_struct_layout.sol:WrappedStructLayout",
+                    "label": "tail",
+                    "offset": 0,
+                    "slot": "3618502788666131106986593281521497120414687020801267626233049500247285301248",
+                    "type": "t_uint256"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_uint256": {
+                "encoding": "inplace",
+                "label": "uint256",
+                "numberOfBytes": "32"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type struct Big covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:14:5:\n   |\n14 |     Big private big;\n   |     ^^^\n\n",
+        "message": "Type struct Big covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 199,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 196
+        },
+        "type": "Warning"
+      },
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:14:5:\n   |\n14 |     Big private big;\n   |     ^^^\n\n",
+        "message": "Type uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 199,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 196
+        },
+        "type": "Warning"
+      },
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type struct BigWithTail[2] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:15:5:\n   |\n15 |     BigWithTail[2] private larger;\n   |     ^^^^^^^^^^^^^^\n\n",
+        "message": "Type struct BigWithTail[2] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 231,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 217
+        },
+        "type": "Warning"
+      },
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type struct BigWithTail covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:15:5:\n   |\n15 |     BigWithTail[2] private larger;\n   |     ^^^^^^^^^^^^^^\n\n",
+        "message": "Type struct BigWithTail covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 231,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 217
+        },
+        "type": "Warning"
+      },
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type struct Big covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:15:5:\n   |\n15 |     BigWithTail[2] private larger;\n   |     ^^^^^^^^^^^^^^\n\n",
+        "message": "Type struct Big covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 231,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 217
+        },
+        "type": "Warning"
+      },
+      {
+        "component": "general",
+        "errorCode": "7325",
+        "formattedMessage": "Warning: Type uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.\n  --> testdata/differential/wrapped_struct_layout.sol:15:5:\n   |\n15 |     BigWithTail[2] private larger;\n   |     ^^^^^^^^^^^^^^\n\n",
+        "message": "Type uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] covers a large part of storage and thus makes collisions likely. Either use mappings or dynamic arrays and allow their size to be increased only in small quantities per transaction.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": 231,
+          "file": "testdata/differential/wrapped_struct_layout.sol",
+          "start": 217
+        },
+        "type": "Warning"
+      }
+    ],
+    "sources": {
+      "testdata/differential/wrapped_struct_layout.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/wrapped_struct_layout.sol",
+          "exportedSymbols": {
+            "Big": [
+              8
+            ],
+            "BigWithTail": [
+              14
+            ],
+            "WrappedStructLayout": [
+              89
+            ]
+          },
+          "id": 90,
+          "license": "CC0-1.0",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "^",
+                "0.8",
+                ".37"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "36:24:0"
+            },
+            {
+              "canonicalName": "Big",
+              "id": 8,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 7,
+                  "mutability": "mutable",
+                  "name": "items",
+                  "nameLocation": "95:5:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 8,
+                  "src": "79:21:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage_ptr",
+                    "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248]"
+                  },
+                  "typeName": {
+                    "baseType": {
+                      "id": 2,
+                      "name": "uint256",
+                      "nodeType": "ElementaryTypeName",
+                      "src": "79:7:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      }
+                    },
+                    "id": 6,
+                    "length": {
+                      "commonType": {
+                        "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                        "typeString": "int_const 3618...(68 digits omitted)...1248"
+                      },
+                      "id": 5,
+                      "isConstant": false,
+                      "isLValue": false,
+                      "isPure": true,
+                      "lValueRequested": false,
+                      "leftExpression": {
+                        "hexValue": "32",
+                        "id": 3,
+                        "isConstant": false,
+                        "isLValue": false,
+                        "isPure": true,
+                        "kind": "number",
+                        "lValueRequested": false,
+                        "nodeType": "Literal",
+                        "src": "87:1:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_rational_2_by_1",
+                          "typeString": "int_const 2"
+                        },
+                        "value": "2"
+                      },
+                      "nodeType": "BinaryOperation",
+                      "operator": "**",
+                      "rightExpression": {
+                        "hexValue": "323531",
+                        "id": 4,
+                        "isConstant": false,
+                        "isLValue": false,
+                        "isPure": true,
+                        "kind": "number",
+                        "lValueRequested": false,
+                        "nodeType": "Literal",
+                        "src": "90:3:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_rational_251_by_1",
+                          "typeString": "int_const 251"
+                        },
+                        "value": "251"
+                      },
+                      "src": "87:6:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                        "typeString": "int_const 3618...(68 digits omitted)...1248"
+                      }
+                    },
+                    "nodeType": "ArrayTypeName",
+                    "src": "79:15:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage_ptr",
+                      "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248]"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "Big",
+              "nameLocation": "69:3:0",
+              "nodeType": "StructDefinition",
+              "scope": 90,
+              "src": "62:41:0",
+              "visibility": "public"
+            },
+            {
+              "canonicalName": "BigWithTail",
+              "id": 14,
+              "members": [
+                {
+                  "constant": false,
+                  "id": 11,
+                  "mutability": "mutable",
+                  "name": "head",
+                  "nameLocation": "134:4:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 14,
+                  "src": "130:8:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Big_$8_storage_ptr",
+                    "typeString": "struct Big"
+                  },
+                  "typeName": {
+                    "id": 10,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 9,
+                      "name": "Big",
+                      "nameLocations": [
+                        "130:3:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 8,
+                      "src": "130:3:0"
+                    },
+                    "referencedDeclaration": 8,
+                    "src": "130:3:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Big_$8_storage_ptr",
+                      "typeString": "struct Big"
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "constant": false,
+                  "id": 13,
+                  "mutability": "mutable",
+                  "name": "tail",
+                  "nameLocation": "152:4:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 14,
+                  "src": "144:12:0",
+                  "stateVariable": false,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_uint256",
+                    "typeString": "uint256"
+                  },
+                  "typeName": {
+                    "id": 12,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "144:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  },
+                  "visibility": "internal"
+                }
+              ],
+              "name": "BigWithTail",
+              "nameLocation": "112:11:0",
+              "nodeType": "StructDefinition",
+              "scope": 90,
+              "src": "105:54:0",
+              "visibility": "public"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "WrappedStructLayout",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 89,
+              "linearizedBaseContracts": [
+                89
+              ],
+              "name": "WrappedStructLayout",
+              "nameLocation": "170:19:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "constant": false,
+                  "id": 17,
+                  "mutability": "mutable",
+                  "name": "big",
+                  "nameLocation": "208:3:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 89,
+                  "src": "196:15:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_struct$_Big_$8_storage",
+                    "typeString": "struct Big"
+                  },
+                  "typeName": {
+                    "id": 16,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 15,
+                      "name": "Big",
+                      "nameLocations": [
+                        "196:3:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 8,
+                      "src": "196:3:0"
+                    },
+                    "referencedDeclaration": 8,
+                    "src": "196:3:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_Big_$8_storage_ptr",
+                      "typeString": "struct Big"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "constant": false,
+                  "id": 22,
+                  "mutability": "mutable",
+                  "name": "larger",
+                  "nameLocation": "240:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 89,
+                  "src": "217:29:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage",
+                    "typeString": "struct BigWithTail[2]"
+                  },
+                  "typeName": {
+                    "baseType": {
+                      "id": 19,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 18,
+                        "name": "BigWithTail",
+                        "nameLocations": [
+                          "217:11:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 14,
+                        "src": "217:11:0"
+                      },
+                      "referencedDeclaration": 14,
+                      "src": "217:11:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_struct$_BigWithTail_$14_storage_ptr",
+                        "typeString": "struct BigWithTail"
+                      }
+                    },
+                    "id": 21,
+                    "length": {
+                      "hexValue": "32",
+                      "id": 20,
+                      "isConstant": false,
+                      "isLValue": false,
+                      "isPure": true,
+                      "kind": "number",
+                      "lValueRequested": false,
+                      "nodeType": "Literal",
+                      "src": "229:1:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_rational_2_by_1",
+                        "typeString": "int_const 2"
+                      },
+                      "value": "2"
+                    },
+                    "nodeType": "ArrayTypeName",
+                    "src": "217:14:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage_ptr",
+                      "typeString": "struct BigWithTail[2]"
+                    }
+                  },
+                  "visibility": "private"
+                },
+                {
+                  "body": {
+                    "id": 87,
+                    "nodeType": "Block",
+                    "src": "324:196:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 43,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "baseExpression": {
+                              "expression": {
+                                "id": 33,
+                                "name": "big",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 17,
+                                "src": "334:3:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Big_$8_storage",
+                                  "typeString": "struct Big storage ref"
+                                }
+                              },
+                              "id": 40,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "338:5:0",
+                              "memberName": "items",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 7,
+                              "src": "334:9:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage",
+                                "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] storage ref"
+                              }
+                            },
+                            "id": 41,
+                            "indexExpression": {
+                              "commonType": {
+                                "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301247_by_1",
+                                "typeString": "int_const 3618...(68 digits omitted)...1247"
+                              },
+                              "id": 39,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "lValueRequested": false,
+                              "leftExpression": {
+                                "commonType": {
+                                  "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                                  "typeString": "int_const 3618...(68 digits omitted)...1248"
+                                },
+                                "id": 37,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "leftExpression": {
+                                  "hexValue": "32",
+                                  "id": 35,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "344:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_2_by_1",
+                                    "typeString": "int_const 2"
+                                  },
+                                  "value": "2"
+                                },
+                                "nodeType": "BinaryOperation",
+                                "operator": "**",
+                                "rightExpression": {
+                                  "hexValue": "323531",
+                                  "id": 36,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "347:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_251_by_1",
+                                    "typeString": "int_const 251"
+                                  },
+                                  "value": "251"
+                                },
+                                "src": "344:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                                  "typeString": "int_const 3618...(68 digits omitted)...1248"
+                                }
+                              },
+                              "nodeType": "BinaryOperation",
+                              "operator": "-",
+                              "rightExpression": {
+                                "hexValue": "31",
+                                "id": 38,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "353:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_1_by_1",
+                                  "typeString": "int_const 1"
+                                },
+                                "value": "1"
+                              },
+                              "src": "344:10:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301247_by_1",
+                                "typeString": "int_const 3618...(68 digits omitted)...1247"
+                              }
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "nodeType": "IndexAccess",
+                            "src": "334:21:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "id": 42,
+                            "name": "x",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 24,
+                            "src": "358:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "334:25:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 44,
+                        "nodeType": "ExpressionStatement",
+                        "src": "334:25:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 55,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "baseExpression": {
+                              "expression": {
+                                "expression": {
+                                  "baseExpression": {
+                                    "id": 45,
+                                    "name": "larger",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 22,
+                                    "src": "369:6:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage",
+                                      "typeString": "struct BigWithTail storage ref[2] storage ref"
+                                    }
+                                  },
+                                  "id": 47,
+                                  "indexExpression": {
+                                    "hexValue": "30",
+                                    "id": 46,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "376:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_0_by_1",
+                                      "typeString": "int_const 0"
+                                    },
+                                    "value": "0"
+                                  },
+                                  "isConstant": false,
+                                  "isLValue": true,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "nodeType": "IndexAccess",
+                                  "src": "369:9:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_BigWithTail_$14_storage",
+                                    "typeString": "struct BigWithTail storage ref"
+                                  }
+                                },
+                                "id": 48,
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "379:4:0",
+                                "memberName": "head",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 11,
+                                "src": "369:14:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Big_$8_storage",
+                                  "typeString": "struct Big storage ref"
+                                }
+                              },
+                              "id": 49,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "384:5:0",
+                              "memberName": "items",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 7,
+                              "src": "369:20:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage",
+                                "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] storage ref"
+                              }
+                            },
+                            "id": 51,
+                            "indexExpression": {
+                              "hexValue": "30",
+                              "id": 50,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "390:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_0_by_1",
+                                "typeString": "int_const 0"
+                              },
+                              "value": "0"
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "nodeType": "IndexAccess",
+                            "src": "369:23:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "commonType": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "id": 54,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "id": 52,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 24,
+                              "src": "395:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "+",
+                            "rightExpression": {
+                              "hexValue": "31",
+                              "id": 53,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "399:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_1_by_1",
+                                "typeString": "int_const 1"
+                              },
+                              "value": "1"
+                            },
+                            "src": "395:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "369:31:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 56,
+                        "nodeType": "ExpressionStatement",
+                        "src": "369:31:0"
+                      },
+                      {
+                        "expression": {
+                          "id": 64,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "baseExpression": {
+                                "id": 57,
+                                "name": "larger",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 22,
+                                "src": "410:6:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage",
+                                  "typeString": "struct BigWithTail storage ref[2] storage ref"
+                                }
+                              },
+                              "id": 59,
+                              "indexExpression": {
+                                "hexValue": "31",
+                                "id": 58,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "417:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_1_by_1",
+                                  "typeString": "int_const 1"
+                                },
+                                "value": "1"
+                              },
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "IndexAccess",
+                              "src": "410:9:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_BigWithTail_$14_storage",
+                                "typeString": "struct BigWithTail storage ref"
+                              }
+                            },
+                            "id": 60,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "420:4:0",
+                            "memberName": "tail",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 13,
+                            "src": "410:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "commonType": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            },
+                            "id": 63,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "leftExpression": {
+                              "id": 61,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 24,
+                              "src": "427:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "nodeType": "BinaryOperation",
+                            "operator": "+",
+                            "rightExpression": {
+                              "hexValue": "32",
+                              "id": 62,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": true,
+                              "kind": "number",
+                              "lValueRequested": false,
+                              "nodeType": "Literal",
+                              "src": "431:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_rational_2_by_1",
+                                "typeString": "int_const 2"
+                              },
+                              "value": "2"
+                            },
+                            "src": "427:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "410:22:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 65,
+                        "nodeType": "ExpressionStatement",
+                        "src": "410:22:0"
+                      },
+                      {
+                        "expression": {
+                          "components": [
+                            {
+                              "baseExpression": {
+                                "expression": {
+                                  "id": 66,
+                                  "name": "big",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 17,
+                                  "src": "450:3:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Big_$8_storage",
+                                    "typeString": "struct Big storage ref"
+                                  }
+                                },
+                                "id": 67,
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "454:5:0",
+                                "memberName": "items",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 7,
+                                "src": "450:9:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage",
+                                  "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] storage ref"
+                                }
+                              },
+                              "id": 73,
+                              "indexExpression": {
+                                "commonType": {
+                                  "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301247_by_1",
+                                  "typeString": "int_const 3618...(68 digits omitted)...1247"
+                                },
+                                "id": 72,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "lValueRequested": false,
+                                "leftExpression": {
+                                  "commonType": {
+                                    "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                                    "typeString": "int_const 3618...(68 digits omitted)...1248"
+                                  },
+                                  "id": 70,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "leftExpression": {
+                                    "hexValue": "32",
+                                    "id": 68,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "460:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_2_by_1",
+                                      "typeString": "int_const 2"
+                                    },
+                                    "value": "2"
+                                  },
+                                  "nodeType": "BinaryOperation",
+                                  "operator": "**",
+                                  "rightExpression": {
+                                    "hexValue": "323531",
+                                    "id": 69,
+                                    "isConstant": false,
+                                    "isLValue": false,
+                                    "isPure": true,
+                                    "kind": "number",
+                                    "lValueRequested": false,
+                                    "nodeType": "Literal",
+                                    "src": "463:3:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_rational_251_by_1",
+                                      "typeString": "int_const 251"
+                                    },
+                                    "value": "251"
+                                  },
+                                  "src": "460:6:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301248_by_1",
+                                    "typeString": "int_const 3618...(68 digits omitted)...1248"
+                                  }
+                                },
+                                "nodeType": "BinaryOperation",
+                                "operator": "-",
+                                "rightExpression": {
+                                  "hexValue": "31",
+                                  "id": 71,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "469:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                },
+                                "src": "460:10:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_3618502788666131106986593281521497120414687020801267626233049500247285301247_by_1",
+                                  "typeString": "int_const 3618...(68 digits omitted)...1247"
+                                }
+                              },
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "IndexAccess",
+                              "src": "450:21:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            {
+                              "baseExpression": {
+                                "expression": {
+                                  "expression": {
+                                    "baseExpression": {
+                                      "id": 74,
+                                      "name": "larger",
+                                      "nodeType": "Identifier",
+                                      "overloadedDeclarations": [],
+                                      "referencedDeclaration": 22,
+                                      "src": "473:6:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage",
+                                        "typeString": "struct BigWithTail storage ref[2] storage ref"
+                                      }
+                                    },
+                                    "id": 76,
+                                    "indexExpression": {
+                                      "hexValue": "30",
+                                      "id": 75,
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": true,
+                                      "kind": "number",
+                                      "lValueRequested": false,
+                                      "nodeType": "Literal",
+                                      "src": "480:1:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_rational_0_by_1",
+                                        "typeString": "int_const 0"
+                                      },
+                                      "value": "0"
+                                    },
+                                    "isConstant": false,
+                                    "isLValue": true,
+                                    "isPure": false,
+                                    "lValueRequested": false,
+                                    "nodeType": "IndexAccess",
+                                    "src": "473:9:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_BigWithTail_$14_storage",
+                                      "typeString": "struct BigWithTail storage ref"
+                                    }
+                                  },
+                                  "id": 77,
+                                  "isConstant": false,
+                                  "isLValue": true,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "memberLocation": "483:4:0",
+                                  "memberName": "head",
+                                  "nodeType": "MemberAccess",
+                                  "referencedDeclaration": 11,
+                                  "src": "473:14:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Big_$8_storage",
+                                    "typeString": "struct Big storage ref"
+                                  }
+                                },
+                                "id": 78,
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "488:5:0",
+                                "memberName": "items",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 7,
+                                "src": "473:20:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_uint256_$3618502788666131106986593281521497120414687020801267626233049500247285301248_storage",
+                                  "typeString": "uint256[3618502788666131106986593281521497120414687020801267626233049500247285301248] storage ref"
+                                }
+                              },
+                              "id": 80,
+                              "indexExpression": {
+                                "hexValue": "30",
+                                "id": 79,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "494:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_0_by_1",
+                                  "typeString": "int_const 0"
+                                },
+                                "value": "0"
+                              },
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "IndexAccess",
+                              "src": "473:23:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            {
+                              "expression": {
+                                "baseExpression": {
+                                  "id": 81,
+                                  "name": "larger",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 22,
+                                  "src": "498:6:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_array$_t_struct$_BigWithTail_$14_storage_$2_storage",
+                                    "typeString": "struct BigWithTail storage ref[2] storage ref"
+                                  }
+                                },
+                                "id": 83,
+                                "indexExpression": {
+                                  "hexValue": "31",
+                                  "id": 82,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "kind": "number",
+                                  "lValueRequested": false,
+                                  "nodeType": "Literal",
+                                  "src": "505:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_rational_1_by_1",
+                                    "typeString": "int_const 1"
+                                  },
+                                  "value": "1"
+                                },
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "nodeType": "IndexAccess",
+                                "src": "498:9:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_BigWithTail_$14_storage",
+                                  "typeString": "struct BigWithTail storage ref"
+                                }
+                              },
+                              "id": 84,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "508:4:0",
+                              "memberName": "tail",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 13,
+                              "src": "498:14:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "id": 85,
+                          "isConstant": false,
+                          "isInlineArray": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "nodeType": "TupleExpression",
+                          "src": "449:64:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$_t_uint256_$_t_uint256_$_t_uint256_$",
+                            "typeString": "tuple(uint256,uint256,uint256)"
+                          }
+                        },
+                        "functionReturnParameters": 32,
+                        "id": 86,
+                        "nodeType": "Return",
+                        "src": "442:71:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "2f048afa",
+                  "id": 88,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "write",
+                  "nameLocation": "262:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 25,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 24,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "276:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 88,
+                        "src": "268:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 23,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "268:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "267:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 32,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 27,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 88,
+                        "src": "297:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 26,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "297:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 29,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 88,
+                        "src": "306:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 28,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "306:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 31,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 88,
+                        "src": "315:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 30,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "315:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "296:27:0"
+                  },
+                  "scope": 89,
+                  "src": "253:267:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 90,
+              "src": "161:361:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "36:487:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}
