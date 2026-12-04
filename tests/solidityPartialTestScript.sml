@@ -13,6 +13,7 @@ fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
   "../testdata/frontend/expected/partial.json",
+  "../testdata/frontend/expected/propagated_refusals.json",
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
@@ -59,9 +60,9 @@ val prepared =
 
 (* add is supported. Partial.twice reaches Mid.twice by super, so
  * Partial.twice, digestTwice and callsTwice call unsupported functions,
- * which their reasons name. twiceValue and superTwiceValue take Mid.twice
+ * whose original blockers they report. twiceValue and superTwiceValue take Mid.twice
  * as a value, through its base and through super; a value naming an
- * unsupported function is unsupported too, and their reasons say so.
+ * unsupported function reports that function's blockers too.
  * The constructor's halting assembly elaborates: it deploys the halt's bytes.
  * Once Partial.twice is unsupported its qualified calls
  * reach nothing, so neither Mid.twice nor Base.twice is among the
@@ -108,8 +109,7 @@ val () =
      length (reasons "") = 2 andalso
      List.exists fixture_failure (reasons "") andalso
      List.exists (fn r => r = NONE) (reasons "") andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "digestTwice") andalso
-     length (reasons "digestTwice") = 1 andalso
+     reasons "digestTwice" = reasons "digest" andalso
      (case reasons "computedCallee" of
         [r as SOME m] =>
           elaboration_failure_with "abi decoding of these types" r andalso
@@ -118,14 +118,11 @@ val () =
           not (String.isSubstring ".length of this" m) andalso
           not (String.isSubstring "unsupported callee" m)
       | _ => false) andalso
-     List.all (elaboration_failure_with "of an unsupported function") (reasons "callsTwice") andalso
-     length (reasons "callsTwice") = 1 andalso
-     List.all (elaboration_failure_with "static call of an unsupported function") (reasons "twice") andalso
-     length (reasons "twice") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value") (reasons "twiceValue") andalso
-     length (reasons "twiceValue") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value") (reasons "superTwiceValue") andalso
-     length (reasons "superTwiceValue") = 1 andalso
+     (case reasons "twice" of
+        [r] => fixture_failure r andalso
+               List.all (fn name => reasons name = [r])
+                 ["callsTwice", "twiceValue", "superTwiceValue"]
+      | _ => false) andalso
      reasons "digits" = [NONE] andalso
      reasons "pointer" = [NONE] andalso
      reasons "hookCount" = [NONE] andalso
@@ -697,14 +694,39 @@ val () =
      List.all (elaboration_failure_with "unsupported parameter or return type")
        (value_limits_reasons "check") andalso
      length (value_limits_reasons "check") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value")
-       (value_limits_reasons "baseValue") andalso
-     length (value_limits_reasons "baseValue") = 1 andalso
-     List.all (elaboration_failure_with "unsupported function value")
-       (value_limits_reasons "superValue") andalso
-     length (value_limits_reasons "superValue") = 1 andalso
+     value_limits_reasons "baseValue" = value_limits_reasons "check" andalso
+     value_limits_reasons "superValue" = value_limits_reasons "check" andalso
      length value_limits_outcomes = 4
   then ()
   else raise Fail ("unexpected function_value_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));
+
+val () =
+  let
+    val source = "testdata/frontend/propagated_refusals.sol"
+    val artifact = solidityPrepareLib.read_artifact
+      {root = "..", path = "../testdata/frontend/expected/propagated_refusals.json"}
+    fun prepare name = solidityPrepareLib.prepare_contract_source artifact source (SOME name)
+    val {functions, ...} = prepare "PropagatedRefusals"
+    fun outcome name =
+      case List.filter (fn {name = n, ...} => n = name) functions of
+        [{reason, ...}] => reason
+      | _ => raise Fail (name ^ ": expected one function outcome")
+    val original = outcome "refused"
+    val () =
+      if elaboration_failure_with "unsupported new expression" original andalso
+         length (String.tokens (fn c => c = #"\n") (valOf original)) = 1
+      then () else raise Fail "expected one allocation blocker"
+    val () = List.app (fn name =>
+      if outcome name = original then ()
+      else raise Fail (name ^ ": " ^ getOpt (outcome name, "admitted")))
+      ["twice", "value", "attached", "storageMember", "memoryMember", "memoryDestination"]
+    val () = if outcome "supported" = NONE then () else raise Fail "supported function refused"
+  in
+    (ignore (prepare "RefusedConstructor"); raise Fail "constructor unexpectedly admitted")
+    handle solidityPrepareLib.PreparationError (solidityPrepareLib.UnsupportedLowering, reason) =>
+      if String.isSubstring "unsupported new expression" reason andalso
+         not (String.isSubstring "no supported function or creation" reason)
+      then () else raise Fail ("constructor: " ^ reason)
+  end;

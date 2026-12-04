@@ -130,6 +130,7 @@ Ancestors
   solidityDifferentialCorpus_modular
   solidityDifferentialCorpus_named_arguments
   solidityDifferentialCorpus_namespaced_storage
+  solidityDifferentialCorpus_nested_tuple_values
   solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_opaque_external_abi
   solidityDifferentialCorpus_override_getters
@@ -165,6 +166,7 @@ Ancestors
   solidityDifferentialCorpus_storage_call_results
   solidityDifferentialCorpus_storage_copy_order
   solidityDifferentialCorpus_storage_enum_arrays
+  solidityDifferentialCorpus_storage_layout_names
   solidityDifferentialCorpus_storage_mapping_audit
   solidityDifferentialCorpus_storage_memory_padding
   solidityDifferentialCorpus_storage_pointer_base
