@@ -145,19 +145,13 @@ Elaboration checks a node's type annotation in one of two ways.
   `t_tuple$...$`, `t_stringliteral_<hex>` and `t_rational_<n>_by_<d>`.
   `decode_type_identifier` accepts each: byte sequences and structs by name
   and location suffix, arrays by their location suffix and decoded base type,
-  and the two literal forms as literal types. A tuple decodes component by
-  component, but only where each component is a decodable type, a string
-  literal or an integer literal: a fractional literal component
-  (`t_rational_3_by_2`) doesn't decode. Such a tuple still never reports
-  `type annotation mismatch`. A tuple of several components decodes its own
-  `t_tuple$...$` annotation and reports `unsupported tuple type` when that
-  fails. `annotation_matches` sees a tuple annotation only on a parenthesized
-  tuple, whose inner tuple has failed first. A tuple in an expression
-  statement, a tuple assignment, a declaration or a `return` goes through
-  `elab_values`, which never reads the outer annotation. Elsewhere, `type annotation
-  mismatch` from a decode-only check means the importer has no source type
-  for the compiler's identifier, which is a missing type form, not a typing
-  disagreement.
+  and the two literal forms as literal types. A parenthesized tuple
+  checks the `t_tuple$` prefix. Its constituent expressions check their
+  own annotations, including expressions whose values are discarded.
+  A conditional reads its common type recursively, including the type
+  identifier of each located or scalar leaf. Other decode-only checks
+  report `type annotation mismatch` when the importer has no source
+  type for the compiler's identifier.
 
 The coverage census of the compiler's semantic, syntax and SMT-checker tests
 reports no `type annotation mismatch`.
@@ -981,8 +975,9 @@ pointer identifiers where state variables use storage reference identifiers.
 The importer preserves that distinction and ignores only the display name
 inside a struct type identifier, retaining its declaration ID and location.
 `storageLayout.types` supplies each used struct's ordered members, relative
-slots/offsets and size. Member IDs/types must match the declaration; sizes must
-be positive multiples of a slot. Core layout checks reject fields outside the
+slots/offsets and size. Member IDs/types must match the declaration. The
+exported size is a byte count modulo 2^256 and may wrap to zero. Core layout
+checks use a positive whole-slot stride and reject fields outside the
 struct's stride, scalar fields crossing a slot boundary, unaligned aggregates,
 and cyclic inline containment. When solc omits a struct layout (for example, a
 type used only through a storage pointer), elaboration computes it from the declared member types using
@@ -990,10 +985,14 @@ Solidity's [storage packing rules](https://docs.soliditylang.org/en/v0.8.37/inte
 It packs scalar members into slots and aligns structs, arrays, mappings and
 byte sequences to whole slots. Nested struct sizes are resolved in bounded
 rounds over all declarations, independently of declaration order. A struct
-whose members cannot be laid out is omitted. Supplied layouts still undergo
-the same checks and are used unchanged; the differential corpus checks that
-computed layouts equal them. Byte disjointness of supplied layouts remains
-trusted compiler work.
+whose members cannot be laid out is omitted. For a supplied layout, elaboration
+keeps the supplied field positions. It takes the full stride from the
+independently packed layout when the fields match and 32 times that stride
+equals the supplied byte count modulo 2^256. Otherwise it uses the supplied
+byte count divided by 32 and applies the core layout checks. The differential
+corpus compares the packed and elaborated layouts. Where the stride comes from
+packing, the comparison checks the compiler's size only modulo 2^256. Byte
+disjointness of supplied layouts remains trusted compiler work.
 
 The core program owns semantic struct declarations independently of keyed
 storage layouts, including unused structs with no runtime layout. Its environment
@@ -1140,12 +1139,11 @@ annotations, at the node whose type it computes:
   members. Memory references are rebound to their zero value, leaving aliases
   to the previous object intact. Calldata, local storage pointers and direct
   mapping deletion are rejected;
-- every scalar result is annotated with its own type, and every other
-  annotation decodes to an elementary, rational literal or tuple type, or,
-  for a conditional over storage references (of a mapping, say), matches
-  their type; a tuple written in the source that is assigned, returned or
-  declared from is checked component by component instead, so it may hold
-  storage pointers.
+- scalar results match their type annotations. Tuple expressions check
+  their constituent expressions, and parentheses around a tuple check
+  the `t_tuple$` prefix. A conditional reads the common tuple type
+  recursively and checks each leaf, including its type and location for
+  storage references such as mappings.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -1218,7 +1216,8 @@ leaving a placeholder (`SrcUnsupportedTypeName`, `SrcUnsupportedExpr`,
 `SrcUnsupportedStmt`) with the children it could import, so the reason has a
 line for every unsupported node, each naming it. `solidityPrepareLib` then marks, until nothing changes,
 every function that fails to elaborate, also by calling an unsupported one (by
-an ordinary, `super` or explicit base call). The elaborator builds no
+an ordinary, `super` or explicit base call). Calls and function values of
+a refused declaration report that declaration's blockers. The elaborator builds no
 procedure for them and lists their ids in `core_program.unsupported_procedures`,
 so their selectors, and receive, fallback or the constructor when unsupported,
 still dispatch to them and an external call of one is invalid
@@ -1244,7 +1243,7 @@ and their linearization, using directives, and a core program that fails
 `wf_core_program`. A core program needs an entry procedure, so a unit whose
 lowering has no procedure at all (no supported function, getter, library
 function or constant procedure, and an unsupported constructor) is rejected
-whole too, without the constructor's reason.
+whole too and reports the constructor's blockers.
 
 ## Built-in failures
 
@@ -1370,38 +1369,34 @@ they do not copy the complete array or impose a memory-allocation length cap.
 
 ## Tuple expressions and assignments
 
-Tuple literals and conditional tuple results use the existing product values.
-Conditional components convert to the conditional expression's annotated types;
-only the selected branch runs. Destructuring supports the same destinations as
-ordinary assignment, including storage members, indexed storage locations and
-memory elements. It first evaluates and snapshots the right-hand values, then
-evaluates left-hand operands from left to right, then writes from right to left.
-Storage navigation checks bounds during operand evaluation; memory indices are
-saved and bounds-checked at each write. Holes consume a value without
-capturing a location. Repeated destinations therefore retain the leftmost
-assigned component.
+Tuple expressions retain their component tree during elaboration. A call
+supplies the components of its core product whenever a consumer needs
+them. The compiler omits the location from mapping identifiers, so a
+mapping component of a call result or a function signature denotes a
+storage reference. A conditional converts the selected arm's leaves to the
+annotated common type after evaluating the arm. It uses the scalar join for
+each leaf, including storage, memory and calldata references. Temporary
+join references start as placeholders and are assigned before their first read.
 
-The destinations are matched against the right-hand side level by level, as
-the compiler matches them: a nested destination tuple takes the components of
-the right-hand tuple at the same position, a hole takes a value or a whole
-right-hand subtree (still evaluated, its values discarded), and a tuple of
-destinations takes the components of any other expression of a tuple type of
-its arity (a call returning several values, a conditional over flat tuples). Parentheses around
-a single component are the component itself. Each right-hand expression is
-evaluated once, left to right across all levels, before any destination, and
-each value checks its own type annotation, so a tuple written in the source
-may carry storage pointers such as mappings. Direct, function-value and library
-calls check the same result annotation against their return types. The compiler
-omits the location from mapping identifiers, so a mapping component of a result
-tuple or function signature denotes a storage reference. A conditional with
-nested tuples still cannot supply nested destinations or sit under a hole. A
-fractional constant on the right can be discarded under a hole, with the rest
-of its subtree still evaluated in order.
+Destructuring matches destinations and values level by level. A nested
+destination tuple takes the components of its corresponding value. A
+hole consumes the whole corresponding subtree, including any effects of
+evaluating it. This lets a hole discard a fractional constant without
+converting it. Declaration slots take the top-level components and
+convert them left to right. A tuple assignment evaluates and snapshots
+the entire right-hand side, captures destinations left to right, then
+writes the leaves right to left, so repeated destinations keep the
+leftmost value. Storage bounds checks happen while capturing targets.
+Saved memory indices are checked at the write.
 
-Scalar and tuple conditional joins bind the selected memory reference without
-allocating a default object. Their temporary references cannot be read as fixed
-arrays before assignment; declarations of fixed memory arrays still allocate
-their normal zero-filled objects.
+On the pinned compiler path, `TupleType::isImplicitlyConvertibleTo`
+requires equal arity at each level with destinations, and skips the
+type check at holes. `TypeChecker` rejects compound tuple assignment,
+tuples as scalar operands, empty RHS components, declarations and
+returns with the wrong component count, and miscounted call arguments.
+Malformed inputs still fail at these guards. Binary operators supply two
+targets and two operands, and a successful conversion produces exactly
+two atoms.
 
 ## Implicit conversions and copies
 

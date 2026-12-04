@@ -345,8 +345,8 @@ fun elaboration_failures strict unit =
          [if strict then T else F, unit])))))
 
 (* Mark unsupported the supported functions that fail to elaborate, with
- * their blockers, also because they call an unsupported function (the
- * strict blockers, which name that call), until none does. Each round marks at least one function or ends. The unit comes
+ * their blockers, including blockers propagated from an unsupported function,
+ * until none does. Each round marks at least one function or ends. The unit comes
  * with the definition of its embedded constant, and so does the result.
  * loose is what fails to elaborate non-strictly in the imported unit: a
  * function's non-strict blockers don't depend on what is marked. *)
@@ -365,7 +365,7 @@ fun mark_failures embed_unit loose (unit, def) =
             case List.find (fn (y, _) => x = y) (loose ()) of
               SOME (_, blockers as _ :: _) => String.concatWith "\n" blockers
             | _ => if null strict then "uses an unsupported declaration"
-                   else String.concatWith "\n" strict
+                   else String.concatWith "\n" (dedup strict)
           val marked = mark_unsupported (map (fn f => (#1 f, reason f)) failing) unit
         in
           mark_failures embed_unit loose (marked, embed_unit marked)
