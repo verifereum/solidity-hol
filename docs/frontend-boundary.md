@@ -1132,12 +1132,11 @@ annotations, at the node whose type it computes:
   members. Memory references are rebound to their zero value, leaving aliases
   to the previous object intact. Calldata, local storage pointers and direct
   mapping deletion are rejected;
-- every scalar result is annotated with its own type, and every other
-  annotation decodes to an elementary, rational literal or tuple type, or,
-  for a conditional over storage references (of a mapping, say), matches
-  their type; a tuple written in the source that is assigned, returned or
-  declared from is checked component by component instead, so it may hold
-  storage pointers.
+- scalar results match their type annotations. Tuple expressions check
+  their constituent expressions, and parentheses around a tuple check
+  the `t_tuple$` prefix. A conditional reads the common tuple type
+  recursively and checks each leaf, including its type and location for
+  storage references such as mappings.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
@@ -1364,15 +1363,18 @@ they do not copy the complete array or impose a memory-allocation length cap.
 
 Tuple expressions retain their component tree during elaboration. A call
 supplies the components of its core product whenever a consumer needs
-them. A conditional converts the selected arm's leaves to the annotated
-common type after evaluating the arm. It uses the scalar join for each
-leaf, including storage, memory and calldata references. Temporary join
-references start as placeholders and are assigned before their first read.
+them. The compiler omits the location from mapping identifiers, so a
+mapping component of a call result or a function signature denotes a
+storage reference. A conditional converts the selected arm's leaves to the
+annotated common type after evaluating the arm. It uses the scalar join for
+each leaf, including storage, memory and calldata references. Temporary
+join references start as placeholders and are assigned before their first read.
 
 Destructuring matches destinations and values level by level. A nested
 destination tuple takes the components of its corresponding value. A
 hole consumes the whole corresponding subtree, including any effects of
-evaluating it. Declaration slots take the top-level components and
+evaluating it. This lets a hole discard a fractional constant without
+converting it. Declaration slots take the top-level components and
 convert them left to right. A tuple assignment evaluates and snapshots
 the entire right-hand side, captures destinations left to right, then
 writes the leaves right to left, so repeated destinations keep the
