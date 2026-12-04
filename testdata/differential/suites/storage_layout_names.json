@@ -1,0 +1,15 @@
+{
+  "name": "storage_layout_names",
+  "source": "testdata/differential/storage_layout_names.sol",
+  "contract": "StorageLayoutNames",
+  "artifact": "testdata/differential/expected/storage_layout_names.json",
+  "cases": [
+    {
+      "name": "struct_name_containing_type_syntax",
+      "function": "write",
+      "args": [7],
+      "expect": {"return": [7, 8, 9, 0]},
+      "final_storage": {"0": 7, "1": 8, "4": 9}
+    }
+  ]
+}

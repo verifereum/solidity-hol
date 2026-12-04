@@ -21,8 +21,8 @@
  * with the reasons (fn_unsupported, one line per unsupported node), and with
  * placeholders for the nodes the importer could not represent: dropping it
  * would let a virtual lookup fall through to a function it overrides,
- * and its selector to the fallback. Calls of unsupported functions resolve
- * to nothing (function_table), and elaboration skips them.
+ * and its selector to the fallback. Calls resolve to that declaration and
+ * report its blockers, and elaboration skips its procedure.
  *
  * valid_src_unit checks what holds for the unit as a whole: distinct ids,
  * declarations, function and modifier headers, storage layout, state
@@ -600,12 +600,20 @@ Definition type_identifier_fields_def:
     separated_fields #"$" "" (canonical_storage_identifier 0 0 s)
 End
 
-(* An array, struct, mapping or function adds a level to a delimited type
- * identifier. An array dimension, struct id, or closing delimiter of a
- * mapping or function closes that level. *)
+Definition tuple_identifier_fields_def:
+  tuple_identifier_fields s =
+    if isPREFIX "t_tuple$" s then
+      case REVERSE (type_identifier_fields (DROP 8 s)) of
+        [] :: pieces => SOME (REVERSE pieces)
+      | _ => NONE
+    else NONE
+End
+
+(* A delimited type constructor opens a level. Its dimension, struct id
+ * or closing delimiter closes it. *)
 Definition identifier_component_depth_def:
   identifier_component_depth (depth : num) f =
-    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨
+    if f = "_t_array" ∨ f = "_t_struct" ∨ f = "_t_mapping" ∨ f = "_t_tuple" ∨
        isPREFIX "_t_function_internal_" f ∨
        isPREFIX "_t_function_external_" f then depth + 1
     else if f = "_" then depth - 1
@@ -915,14 +923,13 @@ Definition decode_type_identifier_def:
     if isPREFIX "t_rational_" s then decode_rational (DROP 11 s)
     else if isPREFIX "t_stringliteral_" s then SOME SrcByteLiteral
     else if s = "t_tuple$__$" then SOME (SrcTupleType [])
-    else if isPREFIX "t_tuple$" s then
-      case REVERSE (type_identifier_fields (DROP 8 s)) of
-        [] :: pieces =>
-          (case tuple_identifier_components 0 "" (REVERSE pieces) of
+    else
+      case tuple_identifier_fields s of
+        SOME pieces =>
+          (case tuple_identifier_components 0 "" pieces of
              SOME cs => OPTION_MAP SrcTupleType (all_some (MAP tuple_component cs))
            | NONE => NONE)
-      | _ => NONE
-    else OPTION_MAP SrcType (decode_elementary_identifier s)
+      | NONE => OPTION_MAP SrcType (decode_elementary_identifier s)
 End
 
 (* Normalized and decoded types are valid shapes. *)
@@ -1543,17 +1550,6 @@ Definition call_table_def:
       (call_table fs))
 End
 
-(* The call table of what may be called: without the entries of a key whose
- * function is unsupported, all of them, so that a lookup never falls through
- * to a function that one overrides. *)
-Definition function_table_def:
-  function_table fs =
-    let table = call_table fs in
-    FILTER (λ(x, _). case ALOOKUP table x of
-                       SOME (g : src_function) => g.fn_unsupported = NONE
-                     | NONE => F) table
-End
-
 (* The functions no other function overrides: those calls and the dispatch
  * table can reach. *)
 Definition live_functions_def:
@@ -2073,7 +2069,6 @@ val () = cv_auto_trans getter_shape_def;
 val () = cv_auto_trans getter_result_def;
 val () = cv_auto_trans external_types_def;
 val () = cv_auto_trans call_table_def;
-val () = cv_auto_trans function_table_def;
 val () = cv_auto_trans contract_constructor_def;
 val () = cv_auto_trans constructor_parameters_def;
 val () = cv_auto_trans live_functions_def;

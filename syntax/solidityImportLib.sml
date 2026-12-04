@@ -359,6 +359,14 @@ fun normalize_type_id s =
       | NONE => fail ("malformed type identifier " ^ s)
     fun go i acc =
       if i >= n then String.concat (rev acc)
+      else if at i "t_struct$_" then
+        let val stop = #2 (name_id (i + 10)) in
+          go stop (String.substring (s, i, stop - i) :: acc)
+        end
+      else if at i "t_struct(" then
+        let val stop = #2 (paren_id (i + 9)) in
+          go stop (String.substring (s, i, stop - i) :: acc)
+        end
       else if at i "t_contract$_" then go (#2 (name_id (i + 12))) ("t_address" :: acc)
       else if at i "t_contract(" then go (#2 (paren_id (i + 11))) ("t_address" :: acc)
       else if at i "t_enum$_" then

@@ -1,0 +1,2481 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/frontend/propagated_refusals.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\nlibrary Refusals {\n    function refused(uint256 n) internal pure returns (uint256) {\n        return (new ufixed64x10[](n)).length;\n    }\n}\n\ncontract PropagatedRefusals {\n    struct Item { uint256 value; }\n    struct Batch { Item[] items; }\n\n    mapping(uint256 => Item) stored;\n\n    using {Refusals.refused} for uint256;\n\n    function twice(uint256 n) external pure returns (uint256) {\n        return Refusals.refused(n) + Refusals.refused(n);\n    }\n\n    function value(uint256 n) external pure returns (uint256) {\n        function(uint256) internal pure returns (uint256) f = Refusals.refused;\n        return f(n);\n    }\n\n    function attached(uint256 n) external pure {\n        n.refused;\n    }\n\n    function storageMember(uint256 n) external view returns (uint256) {\n        return stored[Refusals.refused(n)].value;\n    }\n\n    function memoryMember(Batch memory batch, uint256 n) external pure returns (uint256) {\n        return batch.items[Refusals.refused(n)].value;\n    }\n\n    function memoryDestination(Batch memory batch, uint256 n) external pure {\n        batch.items[Refusals.refused(n)].value = 1;\n    }\n\n    function supported() external pure returns (uint256) {\n        return 42;\n    }\n}\n\ncontract RefusedConstructor {\n    constructor(uint256 n) {\n        require((new ufixed64x10[](n)).length == n);\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/frontend/propagated_refusals.sol": {
+        "PropagatedRefusals": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "attached",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint256",
+                          "name": "value",
+                          "type": "uint256"
+                        }
+                      ],
+                      "internalType": "struct PropagatedRefusals.Item[]",
+                      "name": "items",
+                      "type": "tuple[]"
+                    }
+                  ],
+                  "internalType": "struct PropagatedRefusals.Batch",
+                  "name": "batch",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "memoryDestination",
+              "outputs": [],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint256",
+                          "name": "value",
+                          "type": "uint256"
+                        }
+                      ],
+                      "internalType": "struct PropagatedRefusals.Item[]",
+                      "name": "items",
+                      "type": "tuple[]"
+                    }
+                  ],
+                  "internalType": "struct PropagatedRefusals.Batch",
+                  "name": "batch",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "memoryMember",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "storageMember",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "view",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "twice",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "name": "value",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b6106f561002b82396106f590f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610442565b61001d5f3561008c565b80633cf3bbf41461008757806340344edd146100825780634fb86e131461007d578063c03c18c614610078578063c5a46ee614610073578063c9ae24d61461006e5763cfc777ad0361000e5761040e565b6103d9565b610395565b610360565b61032a565b610144565b61010a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b90565b6100b0816100a4565b036100b757565b5f80fd5b905035906100c8826100a7565b565b906020828203126100e3576100e0915f016100bb565b90565b61009c565b6100f1906100a4565b9052565b9190610108905f602085019401906100e8565b565b3461013a576101366101256101203660046100ca565b610483565b61012d610092565b918291826100f5565b0390f35b610098565b5f0190565b3461016b576101543660046100ca565b5061015d610092565b806101678161013f565b0390f35b610098565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061019c90610174565b810190811067ffffffffffffffff8211176101b657604052565b61017e565b906101ce6101c7610092565b9283610192565b565b5f80fd5b5f80fd5b67ffffffffffffffff81116101f05760208091020190565b61017e565b5f80fd5b91906020838203126102215761021b9061021360206101bb565b935f016100bb565b5f830152565b610170565b9092919261023b610236826101d8565b6101bb565b938185526020808601920283019281841161027857915b83831061025f5750505050565b6020809161026d84866101f9565b815201920191610252565b6101f5565b9080601f8301121561029b5781602061029893359101610226565b90565b6101d4565b9190916020818403126102e0576102b760206101bb565b925f82013567ffffffffffffffff81116102db576102d5920161027d565b5f830152565b6101d0565b610170565b9190604083820312610325575f8301359067ffffffffffffffff8211610320576103148161031d9386016102a0565b936020016100bb565b90565b6100a0565b61009c565b3461035b576103576103466103403660046102e5565b906104f0565b61034e610092565b918291826100f5565b0390f35b610098565b346103905761038c61037b6103763660046100ca565b61057c565b610383610092565b918291826100f5565b0390f35b610098565b346103c5576103c16103b06103ab3660046100ca565b6105a6565b6103b8610092565b918291826100f5565b0390f35b610098565b5f9103126103d457565b61009c565b34610409576103e93660046103ca565b6104056103f46105dc565b6103fc610092565b918291826100f5565b0390f35b610098565b3461043d576104276104213660046102e5565b9061061f565b61042f610092565b806104398161013f565b0390f35b610098565b5f80fd5b5f90565b634e487b7160e01b5f52601160045260245ffd5b61046d610473919392936100a4565b926100a4565b820180921161047e57565b61044a565b6104a89061048f610446565b506104a261049c826106b1565b916106b1565b9061045e565b90565b634e487b7160e01b5f52603260045260245ffd5b5190565b906104cd826104bf565b8110156104de576020809102010190565b6104ab565b6104ed90516100a4565b90565b61051461051b9261050e5f8094610505610446565b500151916106b1565b906104c3565b51016104e3565b90565b90565b61053561053061053a926100a4565b61051e565b6100a4565b90565b9061054790610521565b5f5260205260405f2090565b5f1c90565b90565b61056761056c91610553565b610558565b90565b610579905461055b565b90565b5f61059d6105a39261058c610446565b5061059783916106b1565b9061053d565b0161056f565b90565b6105ba906105b2610446565b5060016106e2565b90565b90565b6105d46105cf6105d9926105bd565b61051e565b6100a4565b90565b6105e4610446565b506105ef602a6105c0565b90565b90565b61060961060461060e926105f2565b61051e565b6100a4565b90565b9061061b906100a4565b9052565b5f61064461064b9361063e8361063560016105f5565b950151916106b1565b906104c3565b5101610611565b565b67ffffffffffffffff81116106655760208091020190565b61017e565b9061067c6106778361064d565b6101bb565b918252565b369037565b906106ab6106938361066a565b926020806106a1869361064d565b9201910390610681565b565b5190565b6106c66106cb916106c0610446565b50610686565b6106ad565b90565b634e487b7160e01b5f52605160045260245ffd5b6001036106ce576106f2906106b1565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b610442565b61001d5f3561008c565b80633cf3bbf41461008757806340344edd146100825780634fb86e131461007d578063c03c18c614610078578063c5a46ee614610073578063c9ae24d61461006e5763cfc777ad0361000e5761040e565b6103d9565b610395565b610360565b61032a565b610144565b61010a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b90565b6100b0816100a4565b036100b757565b5f80fd5b905035906100c8826100a7565b565b906020828203126100e3576100e0915f016100bb565b90565b61009c565b6100f1906100a4565b9052565b9190610108905f602085019401906100e8565b565b3461013a576101366101256101203660046100ca565b610483565b61012d610092565b918291826100f5565b0390f35b610098565b5f0190565b3461016b576101543660046100ca565b5061015d610092565b806101678161013f565b0390f35b610098565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061019c90610174565b810190811067ffffffffffffffff8211176101b657604052565b61017e565b906101ce6101c7610092565b9283610192565b565b5f80fd5b5f80fd5b67ffffffffffffffff81116101f05760208091020190565b61017e565b5f80fd5b91906020838203126102215761021b9061021360206101bb565b935f016100bb565b5f830152565b610170565b9092919261023b610236826101d8565b6101bb565b938185526020808601920283019281841161027857915b83831061025f5750505050565b6020809161026d84866101f9565b815201920191610252565b6101f5565b9080601f8301121561029b5781602061029893359101610226565b90565b6101d4565b9190916020818403126102e0576102b760206101bb565b925f82013567ffffffffffffffff81116102db576102d5920161027d565b5f830152565b6101d0565b610170565b9190604083820312610325575f8301359067ffffffffffffffff8211610320576103148161031d9386016102a0565b936020016100bb565b90565b6100a0565b61009c565b3461035b576103576103466103403660046102e5565b906104f0565b61034e610092565b918291826100f5565b0390f35b610098565b346103905761038c61037b6103763660046100ca565b61057c565b610383610092565b918291826100f5565b0390f35b610098565b346103c5576103c16103b06103ab3660046100ca565b6105a6565b6103b8610092565b918291826100f5565b0390f35b610098565b5f9103126103d457565b61009c565b34610409576103e93660046103ca565b6104056103f46105dc565b6103fc610092565b918291826100f5565b0390f35b610098565b3461043d576104276104213660046102e5565b9061061f565b61042f610092565b806104398161013f565b0390f35b610098565b5f80fd5b5f90565b634e487b7160e01b5f52601160045260245ffd5b61046d610473919392936100a4565b926100a4565b820180921161047e57565b61044a565b6104a89061048f610446565b506104a261049c826106b1565b916106b1565b9061045e565b90565b634e487b7160e01b5f52603260045260245ffd5b5190565b906104cd826104bf565b8110156104de576020809102010190565b6104ab565b6104ed90516100a4565b90565b61051461051b9261050e5f8094610505610446565b500151916106b1565b906104c3565b51016104e3565b90565b90565b61053561053061053a926100a4565b61051e565b6100a4565b90565b9061054790610521565b5f5260205260405f2090565b5f1c90565b90565b61056761056c91610553565b610558565b90565b610579905461055b565b90565b5f61059d6105a39261058c610446565b5061059783916106b1565b9061053d565b0161056f565b90565b6105ba906105b2610446565b5060016106e2565b90565b90565b6105d46105cf6105d9926105bd565b61051e565b6100a4565b90565b6105e4610446565b506105ef602a6105c0565b90565b90565b61060961060461060e926105f2565b61051e565b6100a4565b90565b9061061b906100a4565b9052565b5f61064461064b9361063e8361063560016105f5565b950151916106b1565b906104c3565b5101610611565b565b67ffffffffffffffff81116106655760208091020190565b61017e565b9061067c6106778361064d565b6101bb565b918252565b369037565b906106ab6106938361066a565b926020806106a1869361064d565b9201910390610681565b565b5190565b6106c66106cb916106c0610446565b50610686565b6106ad565b90565b634e487b7160e01b5f52605160045260245ffd5b6001036106ce576106f2906106b1565b9056"
+            },
+            "methodIdentifiers": {
+              "attached(uint256)": "40344edd",
+              "memoryDestination(((uint256)[]),uint256)": "cfc777ad",
+              "memoryMember(((uint256)[]),uint256)": "4fb86e13",
+              "storageMember(uint256)": "c03c18c6",
+              "supported()": "c9ae24d6",
+              "twice(uint256)": "3cf3bbf4",
+              "value(uint256)": "c5a46ee6"
+            }
+          },
+          "storageLayout": {
+            "storage": [
+              {
+                "astId": 31,
+                "contract": "testdata/frontend/propagated_refusals.sol:PropagatedRefusals",
+                "label": "stored",
+                "offset": 0,
+                "slot": "0",
+                "type": "t_mapping(t_uint256,t_struct(Item)21_storage)"
+              }
+            ],
+            "types": {
+              "t_mapping(t_uint256,t_struct(Item)21_storage)": {
+                "encoding": "mapping",
+                "key": "t_uint256",
+                "label": "mapping(uint256 => struct PropagatedRefusals.Item)",
+                "numberOfBytes": "32",
+                "value": "t_struct(Item)21_storage"
+              },
+              "t_struct(Item)21_storage": {
+                "encoding": "inplace",
+                "label": "struct PropagatedRefusals.Item",
+                "members": [
+                  {
+                    "astId": 20,
+                    "contract": "testdata/frontend/propagated_refusals.sol:PropagatedRefusals",
+                    "label": "value",
+                    "offset": 0,
+                    "slot": "0",
+                    "type": "t_uint256"
+                  }
+                ],
+                "numberOfBytes": "32"
+              },
+              "t_uint256": {
+                "encoding": "inplace",
+                "label": "uint256",
+                "numberOfBytes": "32"
+              }
+            }
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "Refusals": {
+          "abi": [],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601d57600e6021565b6008602c823930815050600890f35b6027565b60405190565b5f80fdfe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "RefusedConstructor": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "n",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "nonpayable",
+              "type": "constructor"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "60806040523461002d576100196100146100de565b61016c565b610021610032565b600861019c8239600890f35b610038565b60405190565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906100649061003c565b810190811060018060401b0382111761007c57604052565b610046565b9061009461008d610032565b928361005a565b565b5f80fd5b90565b6100a68161009a565b036100ad57565b5f80fd5b905051906100be8261009d565b565b906020828203126100d9576100d6915f016100b1565b90565b610096565b6100fc6101a4803803806100f181610081565b9283398101906100c0565b90565b60018060401b0381116101155760208091020190565b610046565b9061012c610127836100ff565b610081565b918252565b369037565b9061015b6101438361011a565b9260208061015186936100ff565b9201910390610131565b565b5190565b1561016857565b5f80fd5b6101999061019361018d61018761018284610136565b61015d565b9261009a565b9161009a565b14610161565b56fe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "sources": {
+      "testdata/frontend/propagated_refusals.sol": {
+        "ast": {
+          "absolutePath": "testdata/frontend/propagated_refusals.sol",
+          "exportedSymbols": {
+            "PropagatedRefusals": [
+              151
+            ],
+            "Refusals": [
+              18
+            ],
+            "RefusedConstructor": [
+              170
+            ]
+          },
+          "id": 171,
+          "license": "MIT",
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                "^",
+                "0.8",
+                ".37"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "32:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "Refusals",
+              "contractDependencies": [],
+              "contractKind": "library",
+              "fullyImplemented": true,
+              "id": 18,
+              "linearizedBaseContracts": [
+                18
+              ],
+              "name": "Refusals",
+              "nameLocation": "66:8:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 16,
+                    "nodeType": "Block",
+                    "src": "141:53:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "components": [
+                              {
+                                "arguments": [
+                                  {
+                                    "id": 11,
+                                    "name": "n",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 3,
+                                    "src": "177:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    }
+                                  }
+                                ],
+                                "expression": {
+                                  "argumentTypes": [
+                                    {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    }
+                                  ],
+                                  "id": 10,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": true,
+                                  "lValueRequested": false,
+                                  "nodeType": "NewExpression",
+                                  "src": "159:17:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_function_objectcreation_pure$_t_uint256_$returns$_t_array$_t_ufixed64x10_$dyn_memory_ptr_$",
+                                    "typeString": "function (uint256) pure returns (ufixed64x10[] memory)"
+                                  },
+                                  "typeName": {
+                                    "baseType": {
+                                      "id": 8,
+                                      "name": "ufixed64x10",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "163:11:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_ufixed64x10",
+                                        "typeString": "ufixed64x10"
+                                      }
+                                    },
+                                    "id": 9,
+                                    "nodeType": "ArrayTypeName",
+                                    "src": "163:13:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_storage_ptr",
+                                      "typeString": "ufixed64x10[]"
+                                    }
+                                  }
+                                },
+                                "id": 12,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "kind": "functionCall",
+                                "lValueRequested": false,
+                                "nameLocations": [],
+                                "names": [],
+                                "nodeType": "FunctionCall",
+                                "src": "159:20:0",
+                                "tryCall": false,
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                                  "typeString": "ufixed64x10[] memory"
+                                }
+                              }
+                            ],
+                            "id": 13,
+                            "isConstant": false,
+                            "isInlineArray": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "nodeType": "TupleExpression",
+                            "src": "158:22:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                              "typeString": "ufixed64x10[] memory"
+                            }
+                          },
+                          "id": 14,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "181:6:0",
+                          "memberName": "length",
+                          "nodeType": "MemberAccess",
+                          "src": "158:29:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 7,
+                        "id": 15,
+                        "nodeType": "Return",
+                        "src": "151:36:0"
+                      }
+                    ]
+                  },
+                  "id": 17,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "refused",
+                  "nameLocation": "90:7:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 4,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 3,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "106:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 17,
+                        "src": "98:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 2,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "98:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "97:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 7,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 6,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 17,
+                        "src": "132:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 5,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "132:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "131:9:0"
+                  },
+                  "scope": 18,
+                  "src": "81:113:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                }
+              ],
+              "scope": 171,
+              "src": "58:138:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "PropagatedRefusals",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 151,
+              "internalFunctionIDs": {
+                "17": 1
+              },
+              "linearizedBaseContracts": [
+                151
+              ],
+              "name": "PropagatedRefusals",
+              "nameLocation": "207:18:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "canonicalName": "PropagatedRefusals.Item",
+                  "id": 21,
+                  "members": [
+                    {
+                      "constant": false,
+                      "id": 20,
+                      "mutability": "mutable",
+                      "name": "value",
+                      "nameLocation": "254:5:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 21,
+                      "src": "246:13:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      },
+                      "typeName": {
+                        "id": 19,
+                        "name": "uint256",
+                        "nodeType": "ElementaryTypeName",
+                        "src": "246:7:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        }
+                      },
+                      "visibility": "internal"
+                    }
+                  ],
+                  "name": "Item",
+                  "nameLocation": "239:4:0",
+                  "nodeType": "StructDefinition",
+                  "scope": 151,
+                  "src": "232:30:0",
+                  "visibility": "public"
+                },
+                {
+                  "canonicalName": "PropagatedRefusals.Batch",
+                  "id": 26,
+                  "members": [
+                    {
+                      "constant": false,
+                      "id": 25,
+                      "mutability": "mutable",
+                      "name": "items",
+                      "nameLocation": "289:5:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 26,
+                      "src": "282:12:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_array$_t_struct$_Item_$21_storage_$dyn_storage_ptr",
+                        "typeString": "struct PropagatedRefusals.Item[]"
+                      },
+                      "typeName": {
+                        "baseType": {
+                          "id": 23,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 22,
+                            "name": "Item",
+                            "nameLocations": [
+                              "282:4:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 21,
+                            "src": "282:4:0"
+                          },
+                          "referencedDeclaration": 21,
+                          "src": "282:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Item_$21_storage_ptr",
+                            "typeString": "struct PropagatedRefusals.Item"
+                          }
+                        },
+                        "id": 24,
+                        "nodeType": "ArrayTypeName",
+                        "src": "282:6:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_array$_t_struct$_Item_$21_storage_$dyn_storage_ptr",
+                          "typeString": "struct PropagatedRefusals.Item[]"
+                        }
+                      },
+                      "visibility": "internal"
+                    }
+                  ],
+                  "name": "Batch",
+                  "nameLocation": "274:5:0",
+                  "nodeType": "StructDefinition",
+                  "scope": 151,
+                  "src": "267:30:0",
+                  "visibility": "public"
+                },
+                {
+                  "constant": false,
+                  "id": 31,
+                  "mutability": "mutable",
+                  "name": "stored",
+                  "nameLocation": "328:6:0",
+                  "nodeType": "VariableDeclaration",
+                  "scope": 151,
+                  "src": "303:31:0",
+                  "stateVariable": true,
+                  "storageLocation": "default",
+                  "typeDescriptions": {
+                    "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_Item_$21_storage_$",
+                    "typeString": "mapping(uint256 => struct PropagatedRefusals.Item)"
+                  },
+                  "typeName": {
+                    "id": 30,
+                    "keyName": "",
+                    "keyNameLocation": "-1:-1:-1",
+                    "keyType": {
+                      "id": 27,
+                      "name": "uint256",
+                      "nodeType": "ElementaryTypeName",
+                      "src": "311:7:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      }
+                    },
+                    "nodeType": "Mapping",
+                    "src": "303:24:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_Item_$21_storage_$",
+                      "typeString": "mapping(uint256 => struct PropagatedRefusals.Item)"
+                    },
+                    "valueName": "",
+                    "valueNameLocation": "-1:-1:-1",
+                    "valueType": {
+                      "id": 29,
+                      "nodeType": "UserDefinedTypeName",
+                      "pathNode": {
+                        "id": 28,
+                        "name": "Item",
+                        "nameLocations": [
+                          "322:4:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 21,
+                        "src": "322:4:0"
+                      },
+                      "referencedDeclaration": 21,
+                      "src": "322:4:0",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_struct$_Item_$21_storage_ptr",
+                        "typeString": "struct PropagatedRefusals.Item"
+                      }
+                    }
+                  },
+                  "visibility": "internal"
+                },
+                {
+                  "functionList": [
+                    {
+                      "function": {
+                        "id": 32,
+                        "name": "Refusals.refused",
+                        "nameLocations": [
+                          "348:8:0",
+                          "357:7:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 17,
+                        "src": "348:16:0"
+                      }
+                    }
+                  ],
+                  "global": false,
+                  "id": 34,
+                  "nodeType": "UsingForDirective",
+                  "src": "341:37:0",
+                  "typeName": {
+                    "id": 33,
+                    "name": "uint256",
+                    "nodeType": "ElementaryTypeName",
+                    "src": "370:7:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_uint256",
+                      "typeString": "uint256"
+                    }
+                  }
+                },
+                {
+                  "body": {
+                    "id": 51,
+                    "nodeType": "Block",
+                    "src": "442:65:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "commonType": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "id": 49,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftExpression": {
+                            "arguments": [
+                              {
+                                "id": 43,
+                                "name": "n",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 36,
+                                "src": "476:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              }
+                            ],
+                            "expression": {
+                              "argumentTypes": [
+                                {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              ],
+                              "expression": {
+                                "id": 41,
+                                "name": "Refusals",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 18,
+                                "src": "459:8:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                                  "typeString": "type(library Refusals)"
+                                }
+                              },
+                              "id": 42,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "468:7:0",
+                              "memberName": "refused",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 17,
+                              "src": "459:16:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                "typeString": "function (uint256) pure returns (uint256)"
+                              }
+                            },
+                            "id": 44,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "kind": "functionCall",
+                            "lValueRequested": false,
+                            "nameLocations": [],
+                            "names": [],
+                            "nodeType": "FunctionCall",
+                            "src": "459:19:0",
+                            "tryCall": false,
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "BinaryOperation",
+                          "operator": "+",
+                          "rightExpression": {
+                            "arguments": [
+                              {
+                                "id": 47,
+                                "name": "n",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 36,
+                                "src": "498:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              }
+                            ],
+                            "expression": {
+                              "argumentTypes": [
+                                {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              ],
+                              "expression": {
+                                "id": 45,
+                                "name": "Refusals",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 18,
+                                "src": "481:8:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                                  "typeString": "type(library Refusals)"
+                                }
+                              },
+                              "id": 46,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "490:7:0",
+                              "memberName": "refused",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 17,
+                              "src": "481:16:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                "typeString": "function (uint256) pure returns (uint256)"
+                              }
+                            },
+                            "id": 48,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "kind": "functionCall",
+                            "lValueRequested": false,
+                            "nameLocations": [],
+                            "names": [],
+                            "nodeType": "FunctionCall",
+                            "src": "481:19:0",
+                            "tryCall": false,
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "src": "459:41:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 40,
+                        "id": 50,
+                        "nodeType": "Return",
+                        "src": "452:48:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "3cf3bbf4",
+                  "id": 52,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "twice",
+                  "nameLocation": "393:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 37,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 36,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "407:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 52,
+                        "src": "399:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 35,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "399:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "398:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 40,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 39,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 52,
+                        "src": "433:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 38,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "433:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "432:9:0"
+                  },
+                  "scope": 151,
+                  "src": "384:123:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 74,
+                    "nodeType": "Block",
+                    "src": "571:108:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          66
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 66,
+                            "mutability": "mutable",
+                            "name": "f",
+                            "nameLocation": "631:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 74,
+                            "src": "581:51:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                              "typeString": "function (uint256) pure returns (uint256)"
+                            },
+                            "typeName": {
+                              "id": 65,
+                              "nodeType": "FunctionTypeName",
+                              "parameterTypes": {
+                                "id": 61,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 60,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 65,
+                                    "src": "590:7:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "default",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    },
+                                    "typeName": {
+                                      "id": 59,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "590:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint256",
+                                        "typeString": "uint256"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "589:9:0"
+                              },
+                              "returnParameterTypes": {
+                                "id": 64,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 63,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 65,
+                                    "src": "622:7:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "default",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    },
+                                    "typeName": {
+                                      "id": 62,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "622:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint256",
+                                        "typeString": "uint256"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "621:9:0"
+                              },
+                              "src": "581:51:0",
+                              "stateMutability": "pure",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                "typeString": "function (uint256) pure returns (uint256)"
+                              },
+                              "visibility": "internal"
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 69,
+                        "initialValue": {
+                          "expression": {
+                            "id": 67,
+                            "name": "Refusals",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 18,
+                            "src": "635:8:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                              "typeString": "type(library Refusals)"
+                            }
+                          },
+                          "id": 68,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "644:7:0",
+                          "memberName": "refused",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 17,
+                          "src": "635:16:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                            "typeString": "function (uint256) pure returns (uint256)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "581:70:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 71,
+                              "name": "n",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 54,
+                              "src": "670:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            ],
+                            "id": 70,
+                            "name": "f",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 66,
+                            "src": "668:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                              "typeString": "function (uint256) pure returns (uint256)"
+                            }
+                          },
+                          "id": 72,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "668:4:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 58,
+                        "id": 73,
+                        "nodeType": "Return",
+                        "src": "661:11:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c5a46ee6",
+                  "id": 75,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "value",
+                  "nameLocation": "522:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 55,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 54,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "536:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 75,
+                        "src": "528:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 53,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "528:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "527:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 58,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 57,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 75,
+                        "src": "562:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 56,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "562:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "561:9:0"
+                  },
+                  "scope": 151,
+                  "src": "513:166:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 84,
+                    "nodeType": "Block",
+                    "src": "728:26:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 80,
+                            "name": "n",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 77,
+                            "src": "738:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "id": 82,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "740:7:0",
+                          "memberName": "refused",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 17,
+                          "src": "738:9:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$attached_to$_t_uint256_$",
+                            "typeString": "function (uint256) pure returns (uint256)"
+                          }
+                        },
+                        "id": 83,
+                        "nodeType": "ExpressionStatement",
+                        "src": "738:9:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "40344edd",
+                  "id": 85,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "attached",
+                  "nameLocation": "694:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 78,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 77,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "711:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 85,
+                        "src": "703:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 76,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "703:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "702:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 79,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "728:0:0"
+                  },
+                  "scope": 151,
+                  "src": "685:69:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 100,
+                    "nodeType": "Block",
+                    "src": "826:57:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "baseExpression": {
+                              "id": 92,
+                              "name": "stored",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 31,
+                              "src": "843:6:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_mapping$_t_uint256_$_t_struct$_Item_$21_storage_$",
+                                "typeString": "mapping(uint256 => struct PropagatedRefusals.Item storage ref)"
+                              }
+                            },
+                            "id": 97,
+                            "indexExpression": {
+                              "arguments": [
+                                {
+                                  "id": 95,
+                                  "name": "n",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 87,
+                                  "src": "867:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 93,
+                                  "name": "Refusals",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 18,
+                                  "src": "850:8:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                                    "typeString": "type(library Refusals)"
+                                  }
+                                },
+                                "id": 94,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "859:7:0",
+                                "memberName": "refused",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 17,
+                                "src": "850:16:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                  "typeString": "function (uint256) pure returns (uint256)"
+                                }
+                              },
+                              "id": 96,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "850:19:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "nodeType": "IndexAccess",
+                            "src": "843:27:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Item_$21_storage",
+                              "typeString": "struct PropagatedRefusals.Item storage ref"
+                            }
+                          },
+                          "id": 98,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "871:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 20,
+                          "src": "843:33:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 91,
+                        "id": 99,
+                        "nodeType": "Return",
+                        "src": "836:40:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c03c18c6",
+                  "id": 101,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "storageMember",
+                  "nameLocation": "769:13:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 88,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 87,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "791:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 101,
+                        "src": "783:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 86,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "783:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "782:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 91,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 90,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 101,
+                        "src": "817:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 89,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "817:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "816:9:0"
+                  },
+                  "scope": 151,
+                  "src": "760:123:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 120,
+                    "nodeType": "Block",
+                    "src": "974:62:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "baseExpression": {
+                              "expression": {
+                                "id": 111,
+                                "name": "batch",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 104,
+                                "src": "991:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_Batch_$26_memory_ptr",
+                                  "typeString": "struct PropagatedRefusals.Batch memory"
+                                }
+                              },
+                              "id": 112,
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "memberLocation": "997:5:0",
+                              "memberName": "items",
+                              "nodeType": "MemberAccess",
+                              "referencedDeclaration": 25,
+                              "src": "991:11:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_struct$_Item_$21_memory_ptr_$dyn_memory_ptr",
+                                "typeString": "struct PropagatedRefusals.Item memory[] memory"
+                              }
+                            },
+                            "id": 117,
+                            "indexExpression": {
+                              "arguments": [
+                                {
+                                  "id": 115,
+                                  "name": "n",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 106,
+                                  "src": "1020:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                }
+                              ],
+                              "expression": {
+                                "argumentTypes": [
+                                  {
+                                    "typeIdentifier": "t_uint256",
+                                    "typeString": "uint256"
+                                  }
+                                ],
+                                "expression": {
+                                  "id": 113,
+                                  "name": "Refusals",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 18,
+                                  "src": "1003:8:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                                    "typeString": "type(library Refusals)"
+                                  }
+                                },
+                                "id": 114,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "1012:7:0",
+                                "memberName": "refused",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 17,
+                                "src": "1003:16:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                  "typeString": "function (uint256) pure returns (uint256)"
+                                }
+                              },
+                              "id": 116,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "1003:19:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            },
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "nodeType": "IndexAccess",
+                            "src": "991:32:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_Item_$21_memory_ptr",
+                              "typeString": "struct PropagatedRefusals.Item memory"
+                            }
+                          },
+                          "id": 118,
+                          "isConstant": false,
+                          "isLValue": true,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "1024:5:0",
+                          "memberName": "value",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 20,
+                          "src": "991:38:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 110,
+                        "id": 119,
+                        "nodeType": "Return",
+                        "src": "984:45:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "4fb86e13",
+                  "id": 121,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "memoryMember",
+                  "nameLocation": "898:12:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 107,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 104,
+                        "mutability": "mutable",
+                        "name": "batch",
+                        "nameLocation": "924:5:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 121,
+                        "src": "911:18:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Batch_$26_memory_ptr",
+                          "typeString": "struct PropagatedRefusals.Batch"
+                        },
+                        "typeName": {
+                          "id": 103,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 102,
+                            "name": "Batch",
+                            "nameLocations": [
+                              "911:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 26,
+                            "src": "911:5:0"
+                          },
+                          "referencedDeclaration": 26,
+                          "src": "911:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Batch_$26_storage_ptr",
+                            "typeString": "struct PropagatedRefusals.Batch"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 106,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "939:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 121,
+                        "src": "931:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 105,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "931:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "910:31:0"
+                  },
+                  "returnParameters": {
+                    "id": 110,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 109,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 121,
+                        "src": "965:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 108,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "965:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "964:9:0"
+                  },
+                  "scope": 151,
+                  "src": "889:147:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 141,
+                    "nodeType": "Block",
+                    "src": "1114:59:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "id": 139,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftHandSide": {
+                            "expression": {
+                              "baseExpression": {
+                                "expression": {
+                                  "id": 129,
+                                  "name": "batch",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 124,
+                                  "src": "1124:5:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_Batch_$26_memory_ptr",
+                                    "typeString": "struct PropagatedRefusals.Batch memory"
+                                  }
+                                },
+                                "id": 135,
+                                "isConstant": false,
+                                "isLValue": true,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "1130:5:0",
+                                "memberName": "items",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 25,
+                                "src": "1124:11:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_array$_t_struct$_Item_$21_memory_ptr_$dyn_memory_ptr",
+                                  "typeString": "struct PropagatedRefusals.Item memory[] memory"
+                                }
+                              },
+                              "id": 136,
+                              "indexExpression": {
+                                "arguments": [
+                                  {
+                                    "id": 133,
+                                    "name": "n",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 126,
+                                    "src": "1153:1:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    }
+                                  }
+                                ],
+                                "expression": {
+                                  "argumentTypes": [
+                                    {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    }
+                                  ],
+                                  "expression": {
+                                    "id": 131,
+                                    "name": "Refusals",
+                                    "nodeType": "Identifier",
+                                    "overloadedDeclarations": [],
+                                    "referencedDeclaration": 18,
+                                    "src": "1136:8:0",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_type$_t_contract$_Refusals_$18_$",
+                                      "typeString": "type(library Refusals)"
+                                    }
+                                  },
+                                  "id": 132,
+                                  "isConstant": false,
+                                  "isLValue": false,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "memberLocation": "1145:7:0",
+                                  "memberName": "refused",
+                                  "nodeType": "MemberAccess",
+                                  "referencedDeclaration": 17,
+                                  "src": "1136:16:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
+                                    "typeString": "function (uint256) pure returns (uint256)"
+                                  }
+                                },
+                                "id": 134,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "kind": "functionCall",
+                                "lValueRequested": false,
+                                "nameLocations": [],
+                                "names": [],
+                                "nodeType": "FunctionCall",
+                                "src": "1136:19:0",
+                                "tryCall": false,
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "isConstant": false,
+                              "isLValue": true,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "nodeType": "IndexAccess",
+                              "src": "1124:32:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_Item_$21_memory_ptr",
+                                "typeString": "struct PropagatedRefusals.Item memory"
+                              }
+                            },
+                            "id": 137,
+                            "isConstant": false,
+                            "isLValue": true,
+                            "isPure": false,
+                            "lValueRequested": true,
+                            "memberLocation": "1157:5:0",
+                            "memberName": "value",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 20,
+                            "src": "1124:38:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "Assignment",
+                          "operator": "=",
+                          "rightHandSide": {
+                            "hexValue": "31",
+                            "id": 138,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "1165:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_1_by_1",
+                              "typeString": "int_const 1"
+                            },
+                            "value": "1"
+                          },
+                          "src": "1124:42:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "id": 140,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1124:42:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "cfc777ad",
+                  "id": 142,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "memoryDestination",
+                  "nameLocation": "1051:17:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 127,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 124,
+                        "mutability": "mutable",
+                        "name": "batch",
+                        "nameLocation": "1082:5:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 142,
+                        "src": "1069:18:0",
+                        "stateVariable": false,
+                        "storageLocation": "memory",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_Batch_$26_memory_ptr",
+                          "typeString": "struct PropagatedRefusals.Batch"
+                        },
+                        "typeName": {
+                          "id": 123,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 122,
+                            "name": "Batch",
+                            "nameLocations": [
+                              "1069:5:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 26,
+                            "src": "1069:5:0"
+                          },
+                          "referencedDeclaration": 26,
+                          "src": "1069:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_Batch_$26_storage_ptr",
+                            "typeString": "struct PropagatedRefusals.Batch"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 126,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "1097:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 142,
+                        "src": "1089:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 125,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1089:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1068:31:0"
+                  },
+                  "returnParameters": {
+                    "id": 128,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1114:0:0"
+                  },
+                  "scope": 151,
+                  "src": "1042:131:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 149,
+                    "nodeType": "Block",
+                    "src": "1232:26:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "3432",
+                          "id": 147,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "1249:2:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_42_by_1",
+                            "typeString": "int_const 42"
+                          },
+                          "value": "42"
+                        },
+                        "functionReturnParameters": 146,
+                        "id": 148,
+                        "nodeType": "Return",
+                        "src": "1242:9:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 150,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "1188:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 143,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1197:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 146,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 145,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 150,
+                        "src": "1223:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 144,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1223:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1222:9:0"
+                  },
+                  "scope": 151,
+                  "src": "1179:79:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 171,
+              "src": "198:1062:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "RefusedConstructor",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 170,
+              "linearizedBaseContracts": [
+                170
+              ],
+              "name": "RefusedConstructor",
+              "nameLocation": "1271:18:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 168,
+                    "nodeType": "Block",
+                    "src": "1319:60:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "commonType": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              },
+                              "id": 165,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "leftExpression": {
+                                "expression": {
+                                  "components": [
+                                    {
+                                      "arguments": [
+                                        {
+                                          "id": 160,
+                                          "name": "n",
+                                          "nodeType": "Identifier",
+                                          "overloadedDeclarations": [],
+                                          "referencedDeclaration": 153,
+                                          "src": "1356:1:0",
+                                          "typeDescriptions": {
+                                            "typeIdentifier": "t_uint256",
+                                            "typeString": "uint256"
+                                          }
+                                        }
+                                      ],
+                                      "expression": {
+                                        "argumentTypes": [
+                                          {
+                                            "typeIdentifier": "t_uint256",
+                                            "typeString": "uint256"
+                                          }
+                                        ],
+                                        "id": 159,
+                                        "isConstant": false,
+                                        "isLValue": false,
+                                        "isPure": true,
+                                        "lValueRequested": false,
+                                        "nodeType": "NewExpression",
+                                        "src": "1338:17:0",
+                                        "typeDescriptions": {
+                                          "typeIdentifier": "t_function_objectcreation_pure$_t_uint256_$returns$_t_array$_t_ufixed64x10_$dyn_memory_ptr_$",
+                                          "typeString": "function (uint256) pure returns (ufixed64x10[] memory)"
+                                        },
+                                        "typeName": {
+                                          "baseType": {
+                                            "id": 157,
+                                            "name": "ufixed64x10",
+                                            "nodeType": "ElementaryTypeName",
+                                            "src": "1342:11:0",
+                                            "typeDescriptions": {
+                                              "typeIdentifier": "t_ufixed64x10",
+                                              "typeString": "ufixed64x10"
+                                            }
+                                          },
+                                          "id": 158,
+                                          "nodeType": "ArrayTypeName",
+                                          "src": "1342:13:0",
+                                          "typeDescriptions": {
+                                            "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_storage_ptr",
+                                            "typeString": "ufixed64x10[]"
+                                          }
+                                        }
+                                      },
+                                      "id": 161,
+                                      "isConstant": false,
+                                      "isLValue": false,
+                                      "isPure": false,
+                                      "kind": "functionCall",
+                                      "lValueRequested": false,
+                                      "nameLocations": [],
+                                      "names": [],
+                                      "nodeType": "FunctionCall",
+                                      "src": "1338:20:0",
+                                      "tryCall": false,
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                                        "typeString": "ufixed64x10[] memory"
+                                      }
+                                    }
+                                  ],
+                                  "id": 162,
+                                  "isConstant": false,
+                                  "isInlineArray": false,
+                                  "isLValue": false,
+                                  "isPure": false,
+                                  "lValueRequested": false,
+                                  "nodeType": "TupleExpression",
+                                  "src": "1337:22:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                                    "typeString": "ufixed64x10[] memory"
+                                  }
+                                },
+                                "id": 163,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "1360:6:0",
+                                "memberName": "length",
+                                "nodeType": "MemberAccess",
+                                "src": "1337:29:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "nodeType": "BinaryOperation",
+                              "operator": "==",
+                              "rightExpression": {
+                                "id": 164,
+                                "name": "n",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 153,
+                                "src": "1370:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "src": "1337:34:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bool",
+                                "typeString": "bool"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bool",
+                                "typeString": "bool"
+                              }
+                            ],
+                            "id": 156,
+                            "name": "require",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [
+                              -18,
+                              -18,
+                              -18
+                            ],
+                            "referencedDeclaration": -18,
+                            "src": "1329:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_require_pure$_t_bool_$returns$__$",
+                              "typeString": "function (bool) pure"
+                            }
+                          },
+                          "id": 166,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1329:43:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 167,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1329:43:0"
+                      }
+                    ]
+                  },
+                  "id": 169,
+                  "implemented": true,
+                  "kind": "constructor",
+                  "modifiers": [],
+                  "name": "",
+                  "nameLocation": "-1:-1:-1",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 154,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 153,
+                        "mutability": "mutable",
+                        "name": "n",
+                        "nameLocation": "1316:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 169,
+                        "src": "1308:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 152,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1308:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1307:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 155,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1319:0:0"
+                  },
+                  "scope": 170,
+                  "src": "1296:83:0",
+                  "stateMutability": "nonpayable",
+                  "virtual": false,
+                  "visibility": "public"
+                }
+              ],
+              "scope": 171,
+              "src": "1262:119:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "32:1350:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}
