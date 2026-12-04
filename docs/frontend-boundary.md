@@ -1151,7 +1151,11 @@ annotations, at the node whose type it computes:
   their constituent expressions, and parentheses around a tuple check
   the `t_tuple$` prefix. A conditional reads the common tuple type
   recursively and checks each leaf, including its type and location for
-  storage references such as mappings.
+  storage references such as mappings;
+- for a parenthesized expression returning a storage pointer other than a
+  byte sequence, the annotation can name either the pointer type or the
+  type it points to. For other non-scalar, non-tuple results, including
+  memory references and rational literals, the annotation must decode.
 
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each

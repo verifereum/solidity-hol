@@ -1,14 +1,14 @@
 {
   "call_counts": {
-    "agree": 4887,
+    "agree": 4888,
     "not-runnable": 406
   },
-  "core_revision": "e617d318ab4b4e6433e04cdb08584765302f9137",
+  "core_revision": "24f46610a31c144cc8585b66958539c8ee33c971",
   "format": "solidity-hol-semantic-expectations-v1",
   "solidity_pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-  "source_hash": "4ae3c21c5aad5b3e944d650a22fbf1db32252b1792a3356f1a4866986aa197b2",
+  "source_hash": "d899dbdb354c43d70d93a4891a90852567c0295241714af57658236efb1b6356",
   "test_counts": {
-    "agree": 1463,
+    "agree": 1464,
     "not-runnable": 106
   },
   "tests": [
@@ -105192,6 +105192,32 @@
       ],
       "status": "agree",
       "test": "using/module_renamed.sol"
+    },
+    {
+      "calls": [
+        {
+          "actual": {
+            "returned": "0x0000000000000000000000000000000000000000000000000000000000000002"
+          },
+          "calldata": "0x26121ff0",
+          "deploy": false,
+          "events": [],
+          "expected": {
+            "returned": "0x0000000000000000000000000000000000000000000000000000000000000002"
+          },
+          "expected_logs": [],
+          "implicit": false,
+          "index": 0,
+          "logs": [],
+          "observations": [],
+          "sender": "103164821458651970696730694074090566015747358738",
+          "status": "agree",
+          "text": "f() -> 2",
+          "value": 0
+        }
+      ],
+      "status": "agree",
+      "test": "using/private_library_function.sol"
     },
     {
       "calls": [
