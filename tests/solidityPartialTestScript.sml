@@ -521,6 +521,9 @@ fun binding_limit_reason name diagnostic =
 val () =
   if binding_limit_reason "fixedArray" "unsupported new expression" andalso
      binding_limit_reason "fixedStruct" "unsupported declaration" andalso
+     mem ("fixedStructDelete",
+          SOME "312: unsupported declaration\n314: delete of this type or location")
+       binding_limits_outcomes andalso
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
      binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
