@@ -13,6 +13,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/pure_core.json",
   "../testdata/frontend/expected/interface_only.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
+  "../testdata/frontend/expected/dropped_struct_bindings.json",
   "../testdata/frontend/expected/external_library.json",
   "../testdata/frontend/expected/library_mapping_results.json",
   "../testdata/differential/expected/contract_creation.json",
@@ -55,6 +56,93 @@ val () =
   case List.find (fn {name, ...} => name = "emitsPayload") qualified_event_functions of
     SOME {reason = NONE, ...} => ()
   | _ => raise Fail "emitsPayload: qualified struct event not supported";
+
+val () =
+  let
+    val source = "testdata/frontend/dropped_struct_bindings.sol"
+    val artifact = solidityPrepareLib.read_artifact
+      {root = "..", path = "../testdata/frontend/expected/dropped_struct_bindings.json"}
+    val nodes = map JSONUtil.SEL ["output", "sources", source, "ast", "nodes"]
+    fun field decl index =
+      nodes @ [JSONUtil.SUB decl, JSONUtil.SEL "members", JSONUtil.SUB index]
+    val member = field 1 1
+    val type_name = member @ [JSONUtil.SEL "typeName"]
+    fun node_id path =
+      IntInf.toString (JSONUtil.asIntInf (JSONUtil.get (artifact, path @ [JSONUtil.SEL "id"])))
+    fun bad_type_id (member, input) = JSONUtil.replace
+      (input, member @ map JSONUtil.SEL ["typeDescriptions", "typeIdentifier"],
+       JSON.STRING "t_bool")
+    fun field_reason member =
+      "VariableDeclaration " ^ node_id member ^ ": unsupported struct field type"
+    fun check_dependencies members =
+      let
+        val input = List.foldl bad_type_id artifact members
+        val (_, blockers) = solidityImportLib.import_contract_artifact_unit_blockers
+          input source (SOME "StructDependencies")
+      in
+        if blockers = map field_reason members then ()
+        else raise Fail ("StructDependencies: " ^ String.concatWith "\n" blockers)
+      end
+    fun check input reason =
+      let
+        fun prepare contract =
+          solidityPrepareLib.prepare_contract_source input source (SOME contract)
+        fun check_function (prepared : solidityPrepareLib.prepared) (name, expected) =
+          case List.find (fn f => #name f = name) (#functions prepared) of
+            SOME {reason, ...} =>
+              if expected = reason then ()
+              else raise Fail (name ^ ": " ^ getOpt (reason, "admitted"))
+          | NONE => raise Fail (name ^ ": missing function")
+        fun check_unit (contract, functions, unit_rejections) =
+          let
+            val (_, blockers) = solidityImportLib.import_contract_artifact_unit_blockers
+              input source (SOME contract)
+          in
+            case reason of
+              NONE =>
+                if null blockers then
+                  List.app (check_function (prepare contract))
+                    (map (fn name => (name, NONE)) functions)
+                else raise Fail (contract ^ ": unexpected blockers")
+            | SOME r =>
+                (if not (null blockers) andalso List.all (fn b => b = r) blockers then ()
+                 else raise Fail (contract ^ ": " ^ String.concatWith "\n" blockers);
+                 (ignore (prepare contract); raise Fail (contract ^ ": admitted"))
+                 handle solidityPrepareLib.PreparationError
+                          (solidityPrepareLib.UnsupportedImport, message) =>
+                   if message = String.concatWith "\n" (r :: unit_rejections) then ()
+                   else raise Fail (contract ^ ": " ^ message))
+          end
+      in
+        List.app (check_function (prepare "StructBindings"))
+          [("local", reason), ("slotUses", reason), ("supported", NONE)];
+        check_function (prepare "StructTry")
+          ("read", Option.map (fn r => r ^ "\n198: unsupported external call") reason);
+        List.app check_unit
+          [("StructParameter", ["parameter", "supported"], ["130: parameter type"]),
+           ("StructModifier", ["id", "invoke"], ["154: modifier parameter type"]),
+           ("StructState", ["clear", "write", "read"],
+            ["117: storage layout", "117: state variable type"]),
+           ("StructImmutable", [], ["233: immutable"]),
+           ("StructReturn", ["result"], ["273: return type"])]
+      end
+    val state = nodes @ [JSONUtil.SUB 4, JSONUtil.SEL "nodes", JSONUtil.SUB 0]
+    val missing_struct = state @ map JSONUtil.SEL ["typeName", "referencedDeclaration"]
+    val (_, missing_blockers) = solidityImportLib.import_contract_artifact_unit_blockers
+      (JSONUtil.replace (artifact, missing_struct, JSON.INT 0)) source (SOME "StructState")
+  in
+    check artifact NONE;
+    check (JSONUtil.replace (artifact, type_name @ [JSONUtil.SEL "nodeType"],
+                            JSON.STRING "UnknownType"))
+      (SOME ("UnknownType " ^ node_id type_name ^ ": unsupported type name UnknownType"));
+    check (bad_type_id (member, artifact)) (SOME (field_reason member));
+    if mem ("VariableDeclaration " ^ node_id state ^
+            ": state variable of a struct the core cannot hold") missing_blockers then ()
+    else raise Fail ("StructState: " ^ String.concatWith "\n" missing_blockers);
+    ignore (solidityPrepareLib.prepare_contract_source artifact source (SOME "StructDependencies"));
+    check_dependencies [field 1 0, member, field 10 0];
+    check_dependencies [field 12 0, field 1 0, member, field 10 0]
+  end;
 
 fun rejects expected work =
   (work (); raise Fail "preparation unexpectedly accepted input")

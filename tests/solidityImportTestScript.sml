@@ -491,7 +491,7 @@ val () =
     (ignore (import_source_unit [] unsupported artifact_contracts);
      raise Fail "state variable of a left-out struct: imported")
     handle ImportError msg =>
-      if String.isSubstring "state variable of a struct the core cannot hold" msg then ()
+      if String.isSubstring "unsupported type name UnknownType" msg then ()
       else raise Fail ("state variable of a left-out struct: " ^ msg)
   end
 
