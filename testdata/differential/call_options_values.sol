@@ -72,6 +72,14 @@ contract CallOptionsValues {
         s = (this.h{value: 2}).selector;
     }
 
+    function otherPaid() external payable returns (uint256) {
+        return 100 + msg.value;
+    }
+
+    function optionsAfterConditional(bool first) external payable returns (uint256) {
+        return (first ? self(1).paid : self(2).otherPaid){value: bump(3)}();
+    }
+
     function optionReverts(uint256 x) external returns (address) {
         bump(9);
         return this.g{gas: x + 1}.address;
