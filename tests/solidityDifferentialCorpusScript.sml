@@ -166,6 +166,7 @@ Ancestors
   solidityDifferentialCorpus_storage_call_results
   solidityDifferentialCorpus_storage_copy_order
   solidityDifferentialCorpus_storage_enum_arrays
+  solidityDifferentialCorpus_storage_layout_names
   solidityDifferentialCorpus_storage_mapping_audit
   solidityDifferentialCorpus_storage_memory_padding
   solidityDifferentialCorpus_storage_pointer_base
