@@ -17,9 +17,9 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 | outcome | tests |
 | --- | ---: |
-| admitted | 1569 |
+| admitted | 1570 |
 | partially-admitted | 0 |
-| elaboration-rejected | 1 |
+| elaboration-rejected | 0 |
 | import-rejected | 0 |
 | compile-failure | 0 |
 | malformed-input | 0 |
@@ -30,7 +30,7 @@ tools/semantic_tests_coverage.py ../solidity-tests --solc /path/to/solc
 
 ## Functions of admitted units
 
-The 1569 admitted and partially admitted tests have 4021 functions that calls reach, library functions included; 4021 are supported and 0 unsupported, for these reasons (a function can have several):
+The 1570 admitted and partially admitted tests have 4023 functions that calls reach, library functions included; 4023 are supported and 0 unsupported, for these reasons (a function can have several):
 
 | reason | functions |
 | --- | ---: |
@@ -41,7 +41,6 @@ The 1569 admitted and partially admitted tests have 4021 functions that calls re
 
 | feature | tests | only blocker |
 | --- | ---: | ---: |
-| no contract | 1 | 1 |
 
 ## Features in order of tests admitted
 
@@ -49,7 +48,6 @@ Supporting the features in this order admits the most rejected tests at each ste
 
 | step | feature | admitted |
 | ---: | --- | ---: |
-| 1 | no contract | 1 |
 
 ## Skipped and compile failures
 
@@ -1456,6 +1454,7 @@ Supporting the features in this order admits the most rejected tests at each ste
 - `using/library_on_interface.sol`
 - `using/library_through_module.sol`
 - `using/module_renamed.sol`
+- `using/private_library_function.sol`
 - `using/recursive_import.sol`
 - `using/using_global_all_the_types.sol`
 - `using/using_global_for_global.sol`
@@ -1652,5 +1651,4 @@ None.
 
 ## Elaborator rejections
 
-- `using/private_library_function.sol`
-  - 31: no contract
+None.

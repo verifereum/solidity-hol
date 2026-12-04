@@ -1,8 +1,8 @@
 {
   "counts": {
-    "admitted": 1569,
+    "admitted": 1570,
     "compile-failure": 0,
-    "elaboration-rejected": 1,
+    "elaboration-rejected": 0,
     "import-rejected": 0,
     "invalid-core": 0,
     "malformed-input": 0,
@@ -10,24 +10,13 @@
     "skipped": 100,
     "source-rejected": 0
   },
-  "features": [
-    {
-      "feature": "no contract",
-      "only_blocker": 1,
-      "tests": 1
-    }
-  ],
+  "features": [],
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
-    "total": 4021,
+    "total": 4023,
     "unsupported": 0
   },
-  "greedy_order": [
-    {
-      "admitted": 1,
-      "feature": "no contract"
-    }
-  ],
+  "greedy_order": [],
   "profile": "solc-0.8.37-via-ir-osaka",
   "solidity_pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
   "suite": "semanticTests",
@@ -14823,16 +14812,12 @@
       "unsupported": []
     },
     {
-      "blockers": [
-        "31: no contract"
-      ],
-      "category": "elaboration-rejected",
+      "blockers": [],
+      "category": "admitted",
       "creation": [],
-      "features": [
-        "no contract"
-      ],
-      "functions": 0,
-      "reason": "31: no contract",
+      "features": [],
+      "functions": 2,
+      "reason": null,
       "test": "using/private_library_function.sol",
       "unsupported": []
     },
