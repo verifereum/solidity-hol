@@ -1842,23 +1842,31 @@ Definition conditional_join_type_def:
 End
 
 Definition conditional_leaf_def:
-  conditional_leaf ctx n (id : num) (ti : num) (fi : num) tid at vt af vf =
+  conditional_leaf ctx n (id, ti, fi) tid (st, at, vt) false_arm =
     case conditional_join_type ctx tid vt of
       SOME (ty, op) =>
-        (case coerce (n + 3) ty at vt of
-           INR why => reject (ti, why)
-             (case coerce (n + 3) ty af vf of
-                INR other => INR [(fi, other)]
-              | INL x => INL x)
-         | INL ((ct, a), n1) =>
-             (case coerce n1 ty af vf of
-                INL ((cf, b), n2) =>
-                  let (ds, v) = bind_value n ty op in
-                  INL (ds, ct ++ assign_local (n + 1) n ty a,
-                           cf ++ assign_local (n + 2) n ty b,
+        let result_id = case false_arm of INL (_, n1) => n1 | INR _ => n in
+        let start = result_id + 3 in
+        let true_value = coerce start ty at vt in
+        let false_value =
+          case false_arm of
+            INL ((sf, af, vf), _) =>
+              let next = case true_value of INL (_, n1) => n1 | INR _ => start in
+              (case coerce next ty af vf of
+                 INL ((cf, b), n1) => INL ((sf ++ cf, b), n1)
+               | INR why => INR [(fi, why)])
+          | INR bs => INR bs in
+        (case true_value of
+           INR why => reject (ti, why) false_value
+         | INL ((ct, a), _) =>
+             (case false_value of
+                INL ((sf, b), n2) =>
+                  let (ds, v) = bind_value result_id ty op in
+                  INL (ds, st ++ ct ++ assign_local (result_id + 1) result_id ty a,
+                           sf ++ assign_local (result_id + 2) result_id ty b,
                            (v, ElabType ty), n2)
-              | INR why => INR [(fi, why)]))
-    | NONE => INR [(id, "unsupported conditional type")]
+              | INR bs => INR bs))
+    | NONE => reject (id, "unsupported conditional type") false_arm
 End
 
 Definition conditional_values_def:
@@ -1867,7 +1875,8 @@ Definition conditional_values_def:
   (conditional_values fuel ctx n id ti fi (tid :: tids)
                       ((at, vt) :: ts) ((af, vf) :: fs) =
     case (case tuple_type_identifiers tid of
-            NONE => conditional_leaf ctx n id ti fi tid at vt af vf
+            NONE => conditional_leaf ctx n (id, ti, fi) tid ([], at, vt)
+                      (INL (([], af, vf), n))
           | SOME ids =>
               if fuel = 0 then INR [(id, "unsupported conditional type")] else
               case tuple_values n at vt of
@@ -2640,43 +2649,19 @@ Definition elab_expr_def:
               | INR bs =>
                   INR (bs ++ blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f)))
          | NONE =>
-        (* the result is declared first, and each branch writes it: a value
-           or a memory reference, which the result local can hold *)
         (case elab_expr ctx n c of
            INL ((sc, ac', vc), n2) =>
              if vc ≠ ElabType BoolT then
                INR ((expr_id c, "condition not a bool") ::
                     blockers (elab_expr ctx n t) ++ blockers (elab_expr ctx n f))
              else
-             (case elab_expr ctx (n2 + 2) t of
-                INL ((st, at, vt), n3) =>
-                  (case conditional_join_type ctx tid vt of
-                     SOME (ty, op) =>
-                       (case coerce n3 ty at vt of
-                          INL ((ct, at'), n4) =>
-                            (case elab_expr ctx (n4 + 1) f of
-                               INL ((sf, af, vf), n5) =>
-                                 (case coerce n5 ty af vf of
-                                    INL ((cf, af'), n6) =>
-                                      let (rs, res) = bind_value n2 ty op in
-                                      INL ((sc ++ rs ++
-                                            [IfStmt ac'
-                                               (st ++ ct ++ assign_local (n2 + 1) n2 ty at')
-                                               (sf ++ cf ++ assign_local n4 n2 ty af')],
-                                            res, ElabType ty), n6)
-                                  | INR why => INR [(expr_id f, why)])
-                             | INR bs => INR bs)
-                        | INR why =>
-                            reject (expr_id t, why)
-                              (case elab_expr ctx n f of
-                                 INL ((_, af, vf), n4) =>
-                                   (case coerce n4 ty af vf of
-                                      INL x => INL x
-                                    | INR why' => INR [(expr_id f, why')])
-                               | INR bs => INR bs))
-                   | NONE =>
-                       reject (info.node_id, "unsupported conditional type")
-                         (elab_expr ctx n f))
+             (case elab_expr ctx n2 t of
+                INL (true_arm, n3) =>
+                  (case conditional_leaf ctx n3 (info.node_id, expr_id t, expr_id f)
+                          tid true_arm (elab_expr ctx n3 f) of
+                     INL (ds, ct, cf, (a, vt), n4) =>
+                       INL ((sc ++ ds ++ [IfStmt ac' ct cf], a, vt), n4)
+                   | INR bs => INR bs)
               | INR bs => INR (bs ++ blockers (elab_expr ctx n f)))
          | INR bs =>
              INR (bs ++ blockers (elab_expr ctx n t) ++ blockers (elab_expr ctx n f))))
