@@ -514,12 +514,16 @@ val binding_limits_outcomes =
   map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
 
 fun check_fixture_outcomes fixture expected outcomes =
-  if length outcomes <> length expected then
-    raise Fail ("unexpected " ^ fixture ^ " outcome count")
+  if length outcomes = length expected andalso
+     List.all (fn outcome => mem outcome outcomes) expected then ()
   else
-    case List.find (fn outcome => not (mem outcome outcomes)) expected of
-      NONE => ()
-    | SOME (name, _) => raise Fail ("unexpected " ^ fixture ^ " outcome for " ^ name);
+    let
+      val observed = map (fn (name, reason) =>
+        name ^ ": " ^ Option.getOpt (reason, "supported")) outcomes
+    in
+      raise Fail ("unexpected " ^ fixture ^ " outcomes:\n" ^
+                  String.concatWith "\n" observed)
+    end;
 
 val binding_limit_blockers =
   [("fixedArray", SOME "38: unsupported new expression"),
