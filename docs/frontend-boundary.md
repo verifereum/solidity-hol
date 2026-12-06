@@ -91,6 +91,20 @@ event function types. It does not establish complete coverage of function
 pointer types, fixed arrays, strings, dynamic bytes, payable addresses, contract
 types, or every literal category.
 
+### Calldata object types
+
+The calldata model requires an ABI layout for each object, including objects
+whose references are set in inline assembly. It refuses recursive structs and
+objects with leaves such as internal function values that have no ABI
+representation. Solc's [`StructType::interfaceType`][recursive-struct-abi]
+also excludes recursive structs from external ABI signatures. Solc can compile
+internal code that navigates a recursive calldata struct through an
+assembly-set reference. The frontend refuses that object at the same layout
+check as other non-ABI calldata objects
+(`testdata/frontend/recursive_calldata.sol`).
+
+[recursive-struct-abi]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L2384-L2427
+
 ## Expressions and calls
 
 Numeric literals retain solc's exact rational type annotation, including the
@@ -709,10 +723,8 @@ value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
 `!=`. Calling through the value checks the argument and result layouts.
-Mapping keys exclude function types. ABI encodings exclude internal
-function types. Calldata objects require an ABI representation for every
-field and array element, including when a local calldata reference is set
-in assembly.
+Mapping keys exclude function types. ABI encodings exclude internal function
+types.
 
 External function values store an address followed by a four-byte selector.
 `c.f` and `this.f` construct values. The `.address` and `.selector` members
