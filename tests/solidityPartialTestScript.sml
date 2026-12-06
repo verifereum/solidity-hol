@@ -513,6 +513,14 @@ val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
 val binding_limits_outcomes =
   map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
 
+fun check_fixture_outcomes fixture expected outcomes =
+  if length outcomes <> length expected then
+    raise Fail ("unexpected " ^ fixture ^ " outcome count")
+  else
+    case List.find (fn outcome => not (mem outcome outcomes)) expected of
+      NONE => ()
+    | SOME (name, _) => raise Fail ("unexpected " ^ fixture ^ " outcome for " ^ name);
+
 val binding_limit_blockers =
   [("fixedArray", SOME "38: unsupported new expression"),
    ("fixedStruct", SOME "52: unsupported declaration"),
@@ -554,10 +562,7 @@ val binding_limit_blockers =
    ("supported", NONE)];
 
 val () =
-  case List.find (fn outcome => not (mem outcome binding_limits_outcomes))
-    binding_limit_blockers of
-    NONE => ()
-  | SOME (name, _) => raise Fail ("unexpected binding_layout_limits outcome for " ^ name);
+  check_fixture_outcomes "binding_layout_limits" binding_limit_blockers binding_limits_outcomes;
 
 (* Implicit conversions to fixed-point types, which the compiler accepts in
  * functions it leaves out of its code, reach the conversion refusal. *)
@@ -795,10 +800,5 @@ val () =
        ("read", SOME "20: unsupported parameter or return type"),
        ("supported", NONE)]
   in
-    if length outcomes <> length expected then
-      raise Fail "unexpected recursive_calldata outcome count"
-    else
-      case List.find (fn outcome => not (mem outcome outcomes)) expected of
-        NONE => ()
-      | SOME (name, _) => raise Fail ("unexpected recursive_calldata outcome for " ^ name)
+    check_fixture_outcomes "recursive_calldata" expected outcomes
   end;
