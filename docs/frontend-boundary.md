@@ -97,7 +97,8 @@ The calldata model requires an ABI layout for each object, including objects
 whose references are set in inline assembly. It refuses recursive structs and
 objects with leaves such as internal function values that have no ABI
 representation. Solc's [`StructType::interfaceType`][recursive-struct-abi]
-also excludes recursive structs from external ABI signatures. Solc can compile
+also excludes recursive structs from external contract ABI signatures. A
+library can take a recursive struct as a storage pointer. Solc can compile
 internal code that navigates a recursive calldata struct through an
 assembly-set reference. The frontend refuses that object at the same layout
 check as other non-ABI calldata objects

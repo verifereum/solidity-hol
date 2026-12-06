@@ -795,7 +795,10 @@ val () =
        ("read", SOME "20: unsupported parameter or return type"),
        ("supported", NONE)]
   in
-    case List.find (fn outcome => not (mem outcome outcomes)) expected of
-      NONE => ()
-    | SOME (name, _) => raise Fail ("unexpected recursive_calldata outcome for " ^ name)
+    if length outcomes <> length expected then
+      raise Fail "unexpected recursive_calldata outcome count"
+    else
+      case List.find (fn outcome => not (mem outcome outcomes)) expected of
+        NONE => ()
+      | SOME (name, _) => raise Fail ("unexpected recursive_calldata outcome for " ^ name)
   end;
