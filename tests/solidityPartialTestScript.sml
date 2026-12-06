@@ -17,6 +17,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
+  "../testdata/frontend/expected/recursive_calldata.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/assembly_library_reference.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
@@ -771,4 +772,30 @@ val () =
       if String.isSubstring "unsupported new expression" reason andalso
          not (String.isSubstring "no supported function or creation" reason)
       then () else raise Fail ("constructor: " ^ reason)
+  end;
+
+val () =
+  let
+    val {functions, ...} = #prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/recursive_calldata.json",
+       source = "testdata/frontend/recursive_calldata.sol"})
+    val outcomes = map (fn {name, reason, ...} => (name, reason)) functions
+    val expected =
+      [("forge", SOME "47: unsupported parameter or return type"),
+       ("readRoot", SOME "57: unsupported declaration"),
+       ("callReader", SOME "72: unsupported parameter type\n71: unsupported parameter type"),
+       ("callValue", SOME ("95: unsupported call of a function value\n" ^
+                          "94: unsupported parameter type")),
+       ("modified", SOME ("39: unsupported modifier parameter type\n" ^
+                         "102: unsupported parameter type")),
+       ("discardMember", SOME ("121: unsupported parameter or return type\n" ^
+                              "118: unsupported receiver type")),
+       ("conditional", SOME ("150: unsupported parameter or return type\n" ^
+                            "145: unsupported conditional type")),
+       ("read", SOME "20: unsupported parameter or return type"),
+       ("supported", NONE)]
+  in
+    case List.find (fn outcome => not (mem outcome outcomes)) expected of
+      NONE => ()
+    | SOME (name, _) => raise Fail ("unexpected recursive_calldata outcome for " ^ name)
   end;
