@@ -527,12 +527,16 @@ val binding_limits_outcomes =
   map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
 
 fun check_fixture_outcomes fixture expected outcomes =
-  if length outcomes <> length expected then
-    raise Fail ("unexpected " ^ fixture ^ " outcome count")
+  if length outcomes = length expected andalso
+     List.all (fn outcome => mem outcome outcomes) expected then ()
   else
-    case List.find (fn outcome => not (mem outcome outcomes)) expected of
-      NONE => ()
-    | SOME (name, _) => raise Fail ("unexpected " ^ fixture ^ " outcome for " ^ name);
+    let
+      val observed = map (fn (name, reason) =>
+        name ^ ": " ^ Option.getOpt (reason, "supported")) outcomes
+    in
+      raise Fail ("unexpected " ^ fixture ^ " outcomes:\n" ^
+                  String.concatWith "\n" observed)
+    end;
 
 val binding_limit_blockers =
   [("fixedArray", SOME "38: unsupported new expression"),
@@ -784,6 +788,17 @@ val () =
       if List.all (fn b => mem b observed) expected andalso
          List.all (fn b => mem b expected) observed then ()
       else raise Fail ("raw constant blockers: " ^ term_to_string raw)
+    val isolated = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_functions :=
+        MAP (λf. if f.fn_name = "supported" ∨ f.fn_name = "transitiveFlag" then f
+                 else f with fn_unsupported := SOME "excluded for raw case")
+            c.contract_functions) (^unit).unit_contracts”))
+    val transitive_raw = cv “elaborate_unit_reason ^isolated”
+    val () =
+      if aconv transitive_raw
+        “INR [(12, "unsupported type conversion"); (16, "unsupported type conversion")] :
+         core_program + (num # string) list” then ()
+      else raise Fail ("isolated raw transitiveFlag: " ^ term_to_string transitive_raw)
     (* Solc rejects this use during codegen, so test creation on the imported unit. *)
     val initialized = rhs (concl (EVAL
       “^unit with unit_contracts := MAP (λc. c with contract_initializers :=

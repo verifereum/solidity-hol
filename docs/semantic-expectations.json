@@ -3,10 +3,10 @@
     "agree": 4888,
     "not-runnable": 406
   },
-  "core_revision": "3a6fd86c548dc87ddd52b698c28cb7097f4a0862",
+  "core_revision": "387ff2326152c95e93b9cefac5ccb64c1e3ca23d",
   "format": "solidity-hol-semantic-expectations-v1",
   "solidity_pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-  "source_hash": "06cd7e201b9793d49b568e18680efeb616f0f9eeed0a3c65548909c9e29c6a2f",
+  "source_hash": "ce9ce3373fb40fa9804fec67a7c3fe6204f31909f1a605012d3870322acac7c5",
   "test_counts": {
     "agree": 1464,
     "not-runnable": 106

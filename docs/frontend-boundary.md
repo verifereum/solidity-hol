@@ -1244,10 +1244,10 @@ function (`testdata/frontend/assembly_library_reference.sol`).
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused. An unselected
-unit with no deployable target is refused with `no contract`
-(`testdata/frontend/interface_only.sol`). A selected
-abstract contract can also hold what solc compiles only because it
+contract, or a name the source does not define, is refused. Unselected
+preparation excludes interfaces and libraries. It refuses a unit with no
+eligible target with `no contract` (`testdata/frontend/interface_only.sol`).
+A selected abstract contract can also hold what solc compiles only because it
 generates no code for it, a bodyless modifier (`modifier without a body`) or
 a fixed-point getter (`getter type`), which are refused with it
 (`testdata/frontend/abstract_selection.sol`); the bodyless modifier's
