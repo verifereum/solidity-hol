@@ -513,36 +513,56 @@ val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
 val binding_limits_outcomes =
   map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
 
-fun binding_limit_reason name diagnostic =
-  List.exists (fn (n, reason) =>
-    n = name andalso
-    (case reason of SOME why => String.isSubstring diagnostic why | NONE => false))
-    binding_limits_outcomes;
+fun check_fixture_outcomes fixture expected outcomes =
+  if length outcomes <> length expected then
+    raise Fail ("unexpected " ^ fixture ^ " outcome count")
+  else
+    case List.find (fn outcome => not (mem outcome outcomes)) expected of
+      NONE => ()
+    | SOME (name, _) => raise Fail ("unexpected " ^ fixture ^ " outcome for " ^ name);
+
+val binding_limit_blockers =
+  [("fixedArray", SOME "38: unsupported new expression"),
+   ("fixedStruct", SOME "52: unsupported declaration"),
+   ("fixedAbi", SOME ("64: unsupported ABI parameter or return type\n" ^
+                     "64: unsupported parameter or return type")),
+   ("length", SOME "76: unsupported parameter or return type"),
+   ("directFixedCall", SOME ("87: unsupported parameter type\n" ^
+                            "86: unsupported new expression")),
+   ("indirectFixedCall", SOME ("112: unsupported call of a function value\n" ^
+                              "111: unsupported new expression")),
+   ("fixedResult", SOME ("128: unsupported parameter or return type\n" ^
+                        "125: unsupported new expression")),
+   ("directFixedReturn", SOME "134: unsupported parameter type"),
+   ("indirectFixedReturn", SOME "153: unsupported call of a function value"),
+   ("calldataFunctions", SOME "167: unsupported parameter or return type"),
+   ("withCalldataModifier", SOME ("183: unsupported modifier parameter type\n" ^
+                                  "187: unsupported parameter type")),
+   ("fixedExternalCall", SOME ("204: unsupported external call\n" ^
+                              "203: unsupported type conversion")),
+   ("fixedExternalResult", SOME "217: unsupported external call"),
+   ("fixedCaughtResult", SOME "230: unsupported external call"),
+   ("fixedGetterResult", SOME ("254: unsupported external call\n" ^
+                              "254: call with this argument count")),
+   ("fixedCaughtGetter", SOME ("267: unsupported external call\n" ^
+                              "267: call with this argument count")),
+   ("fixedGetterKey", SOME ("295: unsupported external call\n" ^
+                           "295: call with this argument count\n" ^
+                           "294: unsupported type conversion")),
+   ("fixedStructDelete", SOME ("312: unsupported declaration\n" ^
+                              "314: delete of this type or location")),
+   ("withFixedModifier", SOME ("345: unsupported modifier parameter type\n" ^
+                              "352: unsupported new expression")),
+   ("fixedFunctionValueCall", SOME "375: unsupported external function value call"),
+   ("fixedAttachedReceiver", SOME "383: unsupported receiver type"),
+   ("fixedStorageCopy", SOME "391: storage copy of this type"),
+   ("fixedStoragePush", SOME "401: storage copy of this type"),
+   ("fixedTupleCopy", SOME "413: storage copy of this type"),
+   ("observe", SOME "429: unsupported parameter or return type"),
+   ("supported", NONE)];
 
 val () =
-  if binding_limit_reason "fixedArray" "unsupported new expression" andalso
-     binding_limit_reason "fixedStruct" "unsupported declaration" andalso
-     mem ("fixedStructDelete",
-          SOME "312: unsupported declaration\n314: delete of this type or location")
-       binding_limits_outcomes andalso
-     binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
-     binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
-     binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
-     binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
-     binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
-     binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
-     binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
-     binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
-     binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
-     binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterResult" "unsupported external call" andalso
-     binding_limit_reason "fixedCaughtGetter" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterKey" "unsupported external call" andalso
-     List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
-  then ()
-  else raise Fail ("unexpected binding_layout_limits outcomes: " ^
-    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
-      (case r of SOME m => m | NONE => "supported")) binding_limits_outcomes));
+  check_fixture_outcomes "binding_layout_limits" binding_limit_blockers binding_limits_outcomes;
 
 (* Implicit conversions to fixed-point types, which the compiler accepts in
  * functions it leaves out of its code, reach the conversion refusal. *)
@@ -780,7 +800,5 @@ val () =
        ("read", SOME "20: unsupported parameter or return type"),
        ("supported", NONE)]
   in
-    case List.find (fn outcome => not (mem outcome outcomes)) expected of
-      NONE => ()
-    | SOME (name, _) => raise Fail ("unexpected recursive_calldata outcome for " ^ name)
+    check_fixture_outcomes "recursive_calldata" expected outcomes
   end;

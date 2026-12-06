@@ -97,7 +97,8 @@ The calldata model requires an ABI layout for each object, including objects
 whose references are set in inline assembly. It refuses recursive structs and
 objects with leaves such as internal function values that have no ABI
 representation. Solc's [`StructType::interfaceType`][recursive-struct-abi]
-also excludes recursive structs from external ABI signatures. Solc can compile
+also excludes recursive structs from external contract ABI signatures. A
+library can take a recursive struct as a storage pointer. Solc can compile
 internal code that navigates a recursive calldata struct through an
 assembly-set reference. The frontend refuses that object at the same layout
 check as other non-ABI calldata objects
@@ -860,6 +861,8 @@ external function, and a getter's fixed-point result or key (a getter's
 parameters are its mapping keys and array indices). The compiler analyzes
 such a call in a function its code generator omits, but cannot encode
 fixed-point values in code it emits, so the call stays rejected.
+A getter with a fixed-point result or key has no operand signature. Its call
+reports `call with this argument count` alongside `unsupported external call`.
 Every other check follows from the compiler's own:
 
 - Call options. The importer reads `salt` only on `new`, and passes no
@@ -1213,7 +1216,16 @@ fails), leaving the function unsupported:
 - the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
   (`testdata/frontend/fixed_point_shifts.sol`).
 
-The elaborator refuses their conversions, arithmetic and stores (below).
+The elaborator refuses conversions, arithmetic and stores of fixed-point
+values. Memory and calldata bindings cannot contain a fixed-point leaf.
+This rejects local declarations, parameters and results, modifier parameters,
+new arrays and attached receivers at their layout checks. Calls through an
+external function value require ABI-representable parameters and results, so
+a fixed-point leaf there gives `unsupported external function value call`.
+Storage copies through assignment, tuple assignment or `push(value)` require
+a memory representation of the destination's object type. A fixed-point leaf
+gives `storage copy of this type`. Checked preparation exercises these
+refusals in `testdata/frontend/binding_layout_limits.sol`.
 
 ### Unlinked libraries
 
@@ -1232,7 +1244,9 @@ function (`testdata/frontend/assembly_library_reference.sol`).
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused. A selected
+contract, or a name the source does not define, is refused. An unselected
+unit with no deployable target is refused with `no contract`
+(`testdata/frontend/interface_only.sol`). A selected
 abstract contract can also hold what solc compiles only because it
 generates no code for it, a bodyless modifier (`modifier without a body`) or
 a fixed-point getter (`getter type`), which are refused with it
