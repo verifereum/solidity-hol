@@ -328,9 +328,8 @@ fun mark_unsupported reasons unit0 =
             | field => field) (#2 (TypeBase.dest_record unit)))
   end
 
-(* What fails to elaborate, by function id (or the id of the contract for
- * what isn't in a function), with its blocker lines, elaborated strictly
- * (as elaborate_unit does) or not (calls may reach unsupported functions). *)
+(* What fails to elaborate, by function, constant or contract id, with
+ * its blocker lines. The loose pass admits calls to unsupported functions. *)
 fun elaboration_failures strict unit =
   map (fn t =>
          case pairSyntax.strip_pair t of
@@ -363,7 +362,7 @@ fun mark_failures embed_unit loose (unit, def) =
         let
           fun reason (x, strict) =
             case List.find (fn (y, _) => x = y) (loose ()) of
-              SOME (_, blockers as _ :: _) => String.concatWith "\n" blockers
+              SOME (_, blockers as _ :: _) => String.concatWith "\n" (dedup blockers)
             | _ => if null strict then "uses an unsupported declaration"
                    else String.concatWith "\n" (dedup strict)
           val marked = mark_unsupported (map (fn f => (#1 f, reason f)) failing) unit
@@ -529,8 +528,7 @@ fun creation_blockers unit program loose =
   end
 
 (* The public constants whose getters the program leaves unsupported, as
- * their initializers fail to elaborate, as function outcomes. A getter's
- * reason is its contract's blocker lines at nodes of its declaration. *)
+ * their initializers fail to elaborate, as function outcomes. *)
 fun dropped_getters unit program loose =
   let
     val unsupported = List.mapPartial (fn t =>
@@ -543,35 +541,24 @@ fun dropped_getters unit program loose =
     fun node_id r = numSyntax.int_of_term (record_field (record_field r "var_info") "node_id")
     fun contract_getters c =
       let
-        val cid = numSyntax.int_of_term (record_field (record_field c "contract_info") "node_id")
         val getters = map (numSyntax.int_of_term o #1 o pairSyntax.dest_pair)
           (#1 (listSyntax.dest_list (record_field c "contract_getters")))
-        val dropped = List.filter (fn (v, _) => mem (node_id v) getters andalso mem (node_id v) unsupported)
-          (map pairSyntax.dest_pair
-             (#1 (listSyntax.dest_list (record_field c "contract_constants"))))
-        val lines = dedup (List.concat (map #2 (List.filter (fn (x, _) => x = cid) (loose ()))))
-        fun line_id l = Int.fromString (hd (String.fields (fn c => c = #":") l))
-        fun reason (v, e) =
-          let
-            val info_ty = type_of (record_field v "var_info")
-            val ids = List.mapPartial (fn t =>
-                case List.find (fn (n, _) => n = "node_id") (#2 (TypeBase.dest_record t)) of
-                  SOME (_, i) =>
-                    if numSyntax.is_numeral i then SOME (numSyntax.int_of_term i) else NONE
-                | NONE => NONE)
-              (find_terms (fn t => type_of t = info_ty andalso TypeBase.is_record t)
-                 (pairSyntax.mk_pair (v, e)))
-          in
-            case List.filter (fn l => case line_id l of
-                                        SOME i => mem i ids
-                                      | NONE => false) lines of
-              [] => "unsupported constant"
-            | own => String.concatWith "\n" own
+        val constants = map (#1 o pairSyntax.dest_pair)
+          (#1 (listSyntax.dest_list (record_field c "contract_constants")))
+        fun outcome v =
+          let val id = node_id v in
+            if mem id getters andalso mem id unsupported then
+              let val reason =
+                case List.find (fn (x, _) => x = id) (loose ()) of
+                  SOME (_, lines as _ :: _) => String.concatWith "\n" (dedup lines)
+                | _ => "unsupported constant"
+              in SOME {id = id,
+                       name = stringSyntax.fromHOLstring (record_field v "var_name"),
+                       reason = SOME reason} end
+            else NONE
           end
       in
-        map (fn (v, e) => {id = node_id v,
-                           name = stringSyntax.fromHOLstring (record_field v "var_name"),
-                           reason = SOME (reason (v, e))}) dropped
+        List.mapPartial outcome constants
       end
   in
     List.concat (map contract_getters

@@ -1261,8 +1261,8 @@ reverts first, as a supported one would, when it is sent value it does not
 accept. An unsupported function never runs, so its `super` and base calls reach nothing:
 a base function only they reach is neither checked nor elaborated. A constant
 whose value does not elaborate, also by reading such a constant, has no
-procedure either: its getter is listed as unsupported, and a function reading
-it fails to elaborate. A modifier
+procedure either. Its getter and references to it report the original blockers,
+including through dependent constant initializers. A modifier
 whose body fails import keeps its header and its body with placeholders. The prepared unit
 lists each function calls can reach, with its reason if unsupported.
 
