@@ -1401,7 +1401,8 @@ val assembly_guard_ctx =
                                (2, LocatedT CalldataLoc BytesT);
                                (3, FunctionT ExternalFn PureMut [] []);
                                (4, LocatedT CalldataLoc (ArrayT (UintT 256) (SOME 1)))];
-                 constants := [(5, StringT, 6)] |>”;
+                 constants := [(5, LiveConstant StringT 6);
+                                (7, RefusedConstant [(8, "refused initializer")])] |>”;
 
 Theorem invalid_assembly_references_refused:
   EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
@@ -1409,7 +1410,9 @@ Theorem invalid_assembly_references_refused:
     [SrcAssemblyValue 1; SrcAssemblyValue 2; SrcAssemblyValue 3; SrcAssemblyValue 5] ∧
   EVERY (λr. elab_assembly_reference ^assembly_guard_ctx 10 40 r =
              INR [(40, "unsupported assembly reference")])
-    [SrcAssemblyValue 6; SrcAssemblySlot 2; SrcAssemblyOffset 4; SrcAssemblyLength 4]
+    [SrcAssemblyValue 6; SrcAssemblySlot 2; SrcAssemblyOffset 4; SrcAssemblyLength 4] ∧
+  elab_assembly_reference ^assembly_guard_ctx 10 40 (SrcAssemblyValue 7) =
+    INR [(8, "refused initializer")]
 Proof
   EVAL_TAC
 QED

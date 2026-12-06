@@ -1,0 +1,2015 @@
+{
+  "compiler": {
+    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v1",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/frontend/recursive_calldata.sol": {
+        "content": "pragma solidity >=0.8.0;\n\nlibrary RecursiveReceiver {\n    struct R { R[] children; uint256 number; }\n    function read(R calldata r) internal pure returns (uint256) { return r.number; }\n}\n\ncontract RecursiveCalldata {\n    using RecursiveReceiver for RecursiveReceiver.R;\n\n    modifier withR(RecursiveReceiver.R calldata r) {\n        require(r.number == 7);\n        _;\n    }\n\n    function forge() internal pure returns (RecursiveReceiver.R calldata r) {\n        assembly { r := 4 }\n    }\n\n    function readRoot() external pure returns (uint256) {\n        RecursiveReceiver.R calldata r;\n        assembly { r := 4 }\n        return r.number;\n    }\n\n    function callReader() external pure returns (uint256) {\n        return RecursiveReceiver.read(forge());\n    }\n\n    function callValue() external pure returns (uint256) {\n        function(RecursiveReceiver.R calldata) internal pure returns (uint256) f = RecursiveReceiver.read;\n        return f(forge());\n    }\n\n    function modified() external pure withR(forge()) returns (uint256) { return 7; }\n\n    function discardMember(RecursiveReceiver.R calldata r) internal pure {\n        r.read;\n    }\n\n    function supported() external pure returns (uint256) { return 7; }\n\n    function conditional(bool pick, RecursiveReceiver.R calldata a, RecursiveReceiver.R calldata b)\n        internal pure returns (uint256)\n    {\n        return (pick ? a : b).number;\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/frontend/recursive_calldata.sol": {
+        "RecursiveCalldata": {
+          "abi": [
+            {
+              "inputs": [],
+              "name": "callReader",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "callValue",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "modified",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "readRoot",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "supported",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601c57600e6020565b61033361002b823961033390f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b6101bd565b61001d5f3561006c565b806310839bf71461006757806345ecd3d71461006257806365cb94901461005d578063c9ae24d6146100585763d62457f60361000e57610188565b610153565b61011e565b6100e9565b6100b4565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261008a57565b61007c565b90565b61009b9061008f565b9052565b91906100b2905f60208501940190610092565b565b346100e4576100c4366004610080565b6100e06100cf6101ea565b6100d7610072565b9182918261009f565b0390f35b610078565b34610119576100f9366004610080565b610115610104610282565b61010c610072565b9182918261009f565b0390f35b610078565b3461014e5761012e366004610080565b61014a610139610295565b610141610072565b9182918261009f565b0390f35b610078565b3461018357610163366004610080565b61017f61016e6102b1565b610176610072565b9182918261009f565b0390f35b610078565b346101b857610198366004610080565b6101b46101a36102c7565b6101ab610072565b9182918261009f565b0390f35b610078565b5f80fd5b5f90565b3690565b6101d28161008f565b036101d957565b5f80fd5b356101e7816101c9565b90565b6101f26101c1565b506101fb6101c5565b5061020960206004016101dd565b90565b90565b90565b61022661022161022b9261020c565b61020f565b61008f565b90565b1561023557565b5f80fd5b6102719061026c610253602061024d6102e6565b016101dd565b6102666102606007610212565b9161008f565b1461022e565b610274565b90565b5061027f6007610212565b90565b61029261028d6101c1565b610239565b90565b61029d6101c1565b506102ae6102a96102e6565b6102f4565b90565b6102b96101c1565b506102c46007610212565b90565b6102cf6101c1565b506102e360016102dd6102e6565b90610320565b90565b6102ee6101c5565b50600490565b6020610309916103026101c1565b50016101dd565b90565b634e487b7160e01b5f52605160045260245ffd5b60010361030c57610330906102f4565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040526004361015610013575b6101bd565b61001d5f3561006c565b806310839bf71461006757806345ecd3d71461006257806365cb94901461005d578063c9ae24d6146100585763d62457f60361000e57610188565b610153565b61011e565b6100e9565b6100b4565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261008a57565b61007c565b90565b61009b9061008f565b9052565b91906100b2905f60208501940190610092565b565b346100e4576100c4366004610080565b6100e06100cf6101ea565b6100d7610072565b9182918261009f565b0390f35b610078565b34610119576100f9366004610080565b610115610104610282565b61010c610072565b9182918261009f565b0390f35b610078565b3461014e5761012e366004610080565b61014a610139610295565b610141610072565b9182918261009f565b0390f35b610078565b3461018357610163366004610080565b61017f61016e6102b1565b610176610072565b9182918261009f565b0390f35b610078565b346101b857610198366004610080565b6101b46101a36102c7565b6101ab610072565b9182918261009f565b0390f35b610078565b5f80fd5b5f90565b3690565b6101d28161008f565b036101d957565b5f80fd5b356101e7816101c9565b90565b6101f26101c1565b506101fb6101c5565b5061020960206004016101dd565b90565b90565b90565b61022661022161022b9261020c565b61020f565b61008f565b90565b1561023557565b5f80fd5b6102719061026c610253602061024d6102e6565b016101dd565b6102666102606007610212565b9161008f565b1461022e565b610274565b90565b5061027f6007610212565b90565b61029261028d6101c1565b610239565b90565b61029d6101c1565b506102ae6102a96102e6565b6102f4565b90565b6102b96101c1565b506102c46007610212565b90565b6102cf6101c1565b506102e360016102dd6102e6565b90610320565b90565b6102ee6101c5565b50600490565b6020610309916103026101c1565b50016101dd565b90565b634e487b7160e01b5f52605160045260245ffd5b60010361030c57610330906102f4565b9056"
+            },
+            "methodIdentifiers": {
+              "callReader()": "65cb9490",
+              "callValue()": "d62457f6",
+              "modified()": "45ecd3d7",
+              "readRoot()": "10839bf7",
+              "supported()": "c9ae24d6"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "RecursiveReceiver": {
+          "abi": [],
+          "evm": {
+            "bytecode": {
+              "object": "608060405234601d57600e6021565b6008602c823930815050600890f35b6027565b60405190565b5f80fdfe60806040525f80fd"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "object": "60806040525f80fd"
+            },
+            "methodIdentifiers": {}
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "component": "general",
+        "errorCode": "1878",
+        "formattedMessage": "Warning: SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.\n--> testdata/frontend/recursive_calldata.sol\n\n",
+        "message": "SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": -1,
+          "file": "testdata/frontend/recursive_calldata.sol",
+          "start": -1
+        },
+        "type": "Warning"
+      }
+    ],
+    "sources": {
+      "testdata/frontend/recursive_calldata.sol": {
+        "ast": {
+          "absolutePath": "testdata/frontend/recursive_calldata.sol",
+          "exportedSymbols": {
+            "RecursiveCalldata": [
+              151
+            ],
+            "RecursiveReceiver": [
+              21
+            ]
+          },
+          "id": 152,
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "0:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "RecursiveReceiver",
+              "contractDependencies": [],
+              "contractKind": "library",
+              "fullyImplemented": true,
+              "id": 21,
+              "linearizedBaseContracts": [
+                21
+              ],
+              "name": "RecursiveReceiver",
+              "nameLocation": "34:17:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "canonicalName": "RecursiveReceiver.R",
+                  "id": 8,
+                  "members": [
+                    {
+                      "constant": false,
+                      "id": 5,
+                      "mutability": "mutable",
+                      "name": "children",
+                      "nameLocation": "73:8:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 8,
+                      "src": "69:12:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_array$_t_struct$_R_$8_storage_$dyn_storage_ptr",
+                        "typeString": "struct RecursiveReceiver.R[]"
+                      },
+                      "typeName": {
+                        "baseType": {
+                          "id": 3,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 2,
+                            "name": "R",
+                            "nameLocations": [
+                              "69:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "69:1:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "69:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "id": 4,
+                        "nodeType": "ArrayTypeName",
+                        "src": "69:3:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_array$_t_struct$_R_$8_storage_$dyn_storage_ptr",
+                          "typeString": "struct RecursiveReceiver.R[]"
+                        }
+                      },
+                      "visibility": "internal"
+                    },
+                    {
+                      "constant": false,
+                      "id": 7,
+                      "mutability": "mutable",
+                      "name": "number",
+                      "nameLocation": "91:6:0",
+                      "nodeType": "VariableDeclaration",
+                      "scope": 8,
+                      "src": "83:14:0",
+                      "stateVariable": false,
+                      "storageLocation": "default",
+                      "typeDescriptions": {
+                        "typeIdentifier": "t_uint256",
+                        "typeString": "uint256"
+                      },
+                      "typeName": {
+                        "id": 6,
+                        "name": "uint256",
+                        "nodeType": "ElementaryTypeName",
+                        "src": "83:7:0",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        }
+                      },
+                      "visibility": "internal"
+                    }
+                  ],
+                  "name": "R",
+                  "nameLocation": "65:1:0",
+                  "nodeType": "StructDefinition",
+                  "scope": 21,
+                  "src": "58:42:0",
+                  "visibility": "public"
+                },
+                {
+                  "body": {
+                    "id": 19,
+                    "nodeType": "Block",
+                    "src": "165:20:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 16,
+                            "name": "r",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 11,
+                            "src": "174:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                              "typeString": "struct RecursiveReceiver.R calldata"
+                            }
+                          },
+                          "id": 17,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "176:6:0",
+                          "memberName": "number",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 7,
+                          "src": "174:8:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 15,
+                        "id": 18,
+                        "nodeType": "Return",
+                        "src": "167:15:0"
+                      }
+                    ]
+                  },
+                  "id": 20,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "read",
+                  "nameLocation": "114:4:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 12,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 11,
+                        "mutability": "mutable",
+                        "name": "r",
+                        "nameLocation": "130:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 20,
+                        "src": "119:12:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 10,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 9,
+                            "name": "R",
+                            "nameLocations": [
+                              "119:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "119:1:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "119:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "118:14:0"
+                  },
+                  "returnParameters": {
+                    "id": 15,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 14,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 20,
+                        "src": "156:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 13,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "156:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "155:9:0"
+                  },
+                  "scope": 21,
+                  "src": "105:80:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                }
+              ],
+              "scope": 152,
+              "src": "26:161:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "RecursiveCalldata",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 151,
+              "internalFunctionIDs": {
+                "20": 1
+              },
+              "linearizedBaseContracts": [
+                151
+              ],
+              "name": "RecursiveCalldata",
+              "nameLocation": "198:17:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "global": false,
+                  "id": 25,
+                  "libraryName": {
+                    "id": 22,
+                    "name": "RecursiveReceiver",
+                    "nameLocations": [
+                      "228:17:0"
+                    ],
+                    "nodeType": "IdentifierPath",
+                    "referencedDeclaration": 21,
+                    "src": "228:17:0"
+                  },
+                  "nodeType": "UsingForDirective",
+                  "src": "222:48:0",
+                  "typeName": {
+                    "id": 24,
+                    "nodeType": "UserDefinedTypeName",
+                    "pathNode": {
+                      "id": 23,
+                      "name": "RecursiveReceiver.R",
+                      "nameLocations": [
+                        "250:17:0",
+                        "268:1:0"
+                      ],
+                      "nodeType": "IdentifierPath",
+                      "referencedDeclaration": 8,
+                      "src": "250:19:0"
+                    },
+                    "referencedDeclaration": 8,
+                    "src": "250:19:0",
+                    "typeDescriptions": {
+                      "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                      "typeString": "struct RecursiveReceiver.R"
+                    }
+                  }
+                },
+                {
+                  "body": {
+                    "id": 38,
+                    "nodeType": "Block",
+                    "src": "323:50:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "commonType": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              },
+                              "id": 34,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "lValueRequested": false,
+                              "leftExpression": {
+                                "expression": {
+                                  "id": 31,
+                                  "name": "r",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 28,
+                                  "src": "341:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                    "typeString": "struct RecursiveReceiver.R calldata"
+                                  }
+                                },
+                                "id": 32,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "memberLocation": "343:6:0",
+                                "memberName": "number",
+                                "nodeType": "MemberAccess",
+                                "referencedDeclaration": 7,
+                                "src": "341:8:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_uint256",
+                                  "typeString": "uint256"
+                                }
+                              },
+                              "nodeType": "BinaryOperation",
+                              "operator": "==",
+                              "rightExpression": {
+                                "hexValue": "37",
+                                "id": 33,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": true,
+                                "kind": "number",
+                                "lValueRequested": false,
+                                "nodeType": "Literal",
+                                "src": "353:1:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_rational_7_by_1",
+                                  "typeString": "int_const 7"
+                                },
+                                "value": "7"
+                              },
+                              "src": "341:13:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_bool",
+                                "typeString": "bool"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_bool",
+                                "typeString": "bool"
+                              }
+                            ],
+                            "id": 30,
+                            "name": "require",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [
+                              -18,
+                              -18,
+                              -18
+                            ],
+                            "referencedDeclaration": -18,
+                            "src": "333:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_require_pure$_t_bool_$returns$__$",
+                              "typeString": "function (bool) pure"
+                            }
+                          },
+                          "id": 35,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "333:22:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_tuple$__$",
+                            "typeString": "tuple()"
+                          }
+                        },
+                        "id": 36,
+                        "nodeType": "ExpressionStatement",
+                        "src": "333:22:0"
+                      },
+                      {
+                        "id": 37,
+                        "nodeType": "PlaceholderStatement",
+                        "src": "365:1:0"
+                      }
+                    ]
+                  },
+                  "id": 39,
+                  "name": "withR",
+                  "nameLocation": "285:5:0",
+                  "nodeType": "ModifierDefinition",
+                  "parameters": {
+                    "id": 29,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 28,
+                        "mutability": "mutable",
+                        "name": "r",
+                        "nameLocation": "320:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 39,
+                        "src": "291:30:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 27,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 26,
+                            "name": "RecursiveReceiver.R",
+                            "nameLocations": [
+                              "291:17:0",
+                              "309:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "291:19:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "291:19:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "290:32:0"
+                  },
+                  "src": "276:97:0",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 46,
+                    "nodeType": "Block",
+                    "src": "451:35:0",
+                    "statements": [
+                      {
+                        "AST": {
+                          "nativeSrc": "470:10:0",
+                          "nodeType": "YulBlock",
+                          "src": "470:10:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "472:6:0",
+                              "nodeType": "YulAssignment",
+                              "src": "472:6:0",
+                              "value": {
+                                "kind": "number",
+                                "nativeSrc": "477:1:0",
+                                "nodeType": "YulLiteral",
+                                "src": "477:1:0",
+                                "type": "",
+                                "value": "4"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "r",
+                                  "nativeSrc": "472:1:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "472:1:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 43,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "472:1:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 45,
+                        "nodeType": "InlineAssembly",
+                        "src": "461:19:0"
+                      }
+                    ]
+                  },
+                  "id": 47,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "forge",
+                  "nameLocation": "388:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 40,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "393:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 44,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 43,
+                        "mutability": "mutable",
+                        "name": "r",
+                        "nameLocation": "448:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 47,
+                        "src": "419:30:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 42,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 41,
+                            "name": "RecursiveReceiver.R",
+                            "nameLocations": [
+                              "419:17:0",
+                              "437:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "419:19:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "419:19:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "418:32:0"
+                  },
+                  "scope": 151,
+                  "src": "379:107:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 62,
+                    "nodeType": "Block",
+                    "src": "544:100:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          56
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 56,
+                            "mutability": "mutable",
+                            "name": "r",
+                            "nameLocation": "583:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 62,
+                            "src": "554:30:0",
+                            "stateVariable": false,
+                            "storageLocation": "calldata",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                              "typeString": "struct RecursiveReceiver.R"
+                            },
+                            "typeName": {
+                              "id": 55,
+                              "nodeType": "UserDefinedTypeName",
+                              "pathNode": {
+                                "id": 54,
+                                "name": "RecursiveReceiver.R",
+                                "nameLocations": [
+                                  "554:17:0",
+                                  "572:1:0"
+                                ],
+                                "nodeType": "IdentifierPath",
+                                "referencedDeclaration": 8,
+                                "src": "554:19:0"
+                              },
+                              "referencedDeclaration": 8,
+                              "src": "554:19:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                                "typeString": "struct RecursiveReceiver.R"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 57,
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "554:30:0"
+                      },
+                      {
+                        "AST": {
+                          "nativeSrc": "603:10:0",
+                          "nodeType": "YulBlock",
+                          "src": "603:10:0",
+                          "statements": [
+                            {
+                              "nativeSrc": "605:6:0",
+                              "nodeType": "YulAssignment",
+                              "src": "605:6:0",
+                              "value": {
+                                "kind": "number",
+                                "nativeSrc": "610:1:0",
+                                "nodeType": "YulLiteral",
+                                "src": "610:1:0",
+                                "type": "",
+                                "value": "4"
+                              },
+                              "variableNames": [
+                                {
+                                  "name": "r",
+                                  "nativeSrc": "605:1:0",
+                                  "nodeType": "YulIdentifier",
+                                  "src": "605:1:0"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "evmVersion": "osaka",
+                        "externalReferences": [
+                          {
+                            "declaration": 56,
+                            "isOffset": false,
+                            "isSlot": false,
+                            "src": "605:1:0",
+                            "valueSize": 1
+                          }
+                        ],
+                        "id": 58,
+                        "nodeType": "InlineAssembly",
+                        "src": "594:19:0"
+                      },
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 59,
+                            "name": "r",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 56,
+                            "src": "629:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                              "typeString": "struct RecursiveReceiver.R calldata"
+                            }
+                          },
+                          "id": 60,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "631:6:0",
+                          "memberName": "number",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 7,
+                          "src": "629:8:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 51,
+                        "id": 61,
+                        "nodeType": "Return",
+                        "src": "622:15:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "10839bf7",
+                  "id": 63,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "readRoot",
+                  "nameLocation": "501:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 48,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "509:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 51,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 50,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 63,
+                        "src": "535:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 49,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "535:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "534:9:0"
+                  },
+                  "scope": 151,
+                  "src": "492:152:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 74,
+                    "nodeType": "Block",
+                    "src": "704:55:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [],
+                              "expression": {
+                                "argumentTypes": [],
+                                "id": 70,
+                                "name": "forge",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 47,
+                                "src": "744:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_R_$8_calldata_ptr_$",
+                                  "typeString": "function () pure returns (struct RecursiveReceiver.R calldata)"
+                                }
+                              },
+                              "id": 71,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "744:7:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                "typeString": "struct RecursiveReceiver.R calldata"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                "typeString": "struct RecursiveReceiver.R calldata"
+                              }
+                            ],
+                            "expression": {
+                              "id": 68,
+                              "name": "RecursiveReceiver",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 21,
+                              "src": "721:17:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_type$_t_contract$_RecursiveReceiver_$21_$",
+                                "typeString": "type(library RecursiveReceiver)"
+                              }
+                            },
+                            "id": 69,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "739:4:0",
+                            "memberName": "read",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 20,
+                            "src": "721:22:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$",
+                              "typeString": "function (struct RecursiveReceiver.R calldata) pure returns (uint256)"
+                            }
+                          },
+                          "id": 72,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "721:31:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 67,
+                        "id": 73,
+                        "nodeType": "Return",
+                        "src": "714:38:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "65cb9490",
+                  "id": 75,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "callReader",
+                  "nameLocation": "659:10:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 64,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "669:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 67,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 66,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 75,
+                        "src": "695:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 65,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "695:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "694:9:0"
+                  },
+                  "scope": 151,
+                  "src": "650:109:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 97,
+                    "nodeType": "Block",
+                    "src": "818:141:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          88
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 88,
+                            "mutability": "mutable",
+                            "name": "f",
+                            "nameLocation": "899:1:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 97,
+                            "src": "828:72:0",
+                            "stateVariable": false,
+                            "storageLocation": "default",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$",
+                              "typeString": "function (struct RecursiveReceiver.R) pure returns (uint256)"
+                            },
+                            "typeName": {
+                              "id": 87,
+                              "nodeType": "FunctionTypeName",
+                              "parameterTypes": {
+                                "id": 83,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 82,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 87,
+                                    "src": "837:28:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "calldata",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                      "typeString": "struct RecursiveReceiver.R"
+                                    },
+                                    "typeName": {
+                                      "id": 81,
+                                      "nodeType": "UserDefinedTypeName",
+                                      "pathNode": {
+                                        "id": 80,
+                                        "name": "RecursiveReceiver.R",
+                                        "nameLocations": [
+                                          "837:17:0",
+                                          "855:1:0"
+                                        ],
+                                        "nodeType": "IdentifierPath",
+                                        "referencedDeclaration": 8,
+                                        "src": "837:19:0"
+                                      },
+                                      "referencedDeclaration": 8,
+                                      "src": "837:19:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                                        "typeString": "struct RecursiveReceiver.R"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "836:30:0"
+                              },
+                              "returnParameterTypes": {
+                                "id": 86,
+                                "nodeType": "ParameterList",
+                                "parameters": [
+                                  {
+                                    "constant": false,
+                                    "id": 85,
+                                    "mutability": "mutable",
+                                    "name": "",
+                                    "nameLocation": "-1:-1:-1",
+                                    "nodeType": "VariableDeclaration",
+                                    "scope": 87,
+                                    "src": "890:7:0",
+                                    "stateVariable": false,
+                                    "storageLocation": "default",
+                                    "typeDescriptions": {
+                                      "typeIdentifier": "t_uint256",
+                                      "typeString": "uint256"
+                                    },
+                                    "typeName": {
+                                      "id": 84,
+                                      "name": "uint256",
+                                      "nodeType": "ElementaryTypeName",
+                                      "src": "890:7:0",
+                                      "typeDescriptions": {
+                                        "typeIdentifier": "t_uint256",
+                                        "typeString": "uint256"
+                                      }
+                                    },
+                                    "visibility": "internal"
+                                  }
+                                ],
+                                "src": "889:9:0"
+                              },
+                              "src": "828:72:0",
+                              "stateMutability": "pure",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$",
+                                "typeString": "function (struct RecursiveReceiver.R) pure returns (uint256)"
+                              },
+                              "visibility": "internal"
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 91,
+                        "initialValue": {
+                          "expression": {
+                            "id": 89,
+                            "name": "RecursiveReceiver",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 21,
+                            "src": "903:17:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_contract$_RecursiveReceiver_$21_$",
+                              "typeString": "type(library RecursiveReceiver)"
+                            }
+                          },
+                          "id": 90,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "921:4:0",
+                          "memberName": "read",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 20,
+                          "src": "903:22:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$",
+                            "typeString": "function (struct RecursiveReceiver.R calldata) pure returns (uint256)"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "828:97:0"
+                      },
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "arguments": [],
+                              "expression": {
+                                "argumentTypes": [],
+                                "id": 93,
+                                "name": "forge",
+                                "nodeType": "Identifier",
+                                "overloadedDeclarations": [],
+                                "referencedDeclaration": 47,
+                                "src": "944:5:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_R_$8_calldata_ptr_$",
+                                  "typeString": "function () pure returns (struct RecursiveReceiver.R calldata)"
+                                }
+                              },
+                              "id": 94,
+                              "isConstant": false,
+                              "isLValue": false,
+                              "isPure": false,
+                              "kind": "functionCall",
+                              "lValueRequested": false,
+                              "nameLocations": [],
+                              "names": [],
+                              "nodeType": "FunctionCall",
+                              "src": "944:7:0",
+                              "tryCall": false,
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                "typeString": "struct RecursiveReceiver.R calldata"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                "typeString": "struct RecursiveReceiver.R calldata"
+                              }
+                            ],
+                            "id": 92,
+                            "name": "f",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 88,
+                            "src": "942:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$",
+                              "typeString": "function (struct RecursiveReceiver.R calldata) pure returns (uint256)"
+                            }
+                          },
+                          "id": 95,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "942:10:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 79,
+                        "id": 96,
+                        "nodeType": "Return",
+                        "src": "935:17:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "d62457f6",
+                  "id": 98,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "callValue",
+                  "nameLocation": "774:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 76,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "783:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 79,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 78,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 98,
+                        "src": "809:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 77,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "809:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "808:9:0"
+                  },
+                  "scope": 151,
+                  "src": "765:194:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 109,
+                    "nodeType": "Block",
+                    "src": "1032:13:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "37",
+                          "id": 107,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "1041:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_7_by_1",
+                            "typeString": "int_const 7"
+                          },
+                          "value": "7"
+                        },
+                        "functionReturnParameters": 106,
+                        "id": 108,
+                        "nodeType": "Return",
+                        "src": "1034:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "45ecd3d7",
+                  "id": 110,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [
+                    {
+                      "arguments": [
+                        {
+                          "arguments": [],
+                          "expression": {
+                            "argumentTypes": [],
+                            "id": 101,
+                            "name": "forge",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 47,
+                            "src": "1005:5:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_R_$8_calldata_ptr_$",
+                              "typeString": "function () pure returns (struct RecursiveReceiver.R calldata)"
+                            }
+                          },
+                          "id": 102,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "1005:7:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                            "typeString": "struct RecursiveReceiver.R calldata"
+                          }
+                        }
+                      ],
+                      "id": 103,
+                      "kind": "modifierInvocation",
+                      "modifierName": {
+                        "id": 100,
+                        "name": "withR",
+                        "nameLocations": [
+                          "999:5:0"
+                        ],
+                        "nodeType": "IdentifierPath",
+                        "referencedDeclaration": 39,
+                        "src": "999:5:0"
+                      },
+                      "nodeType": "ModifierInvocation",
+                      "src": "999:14:0"
+                    }
+                  ],
+                  "name": "modified",
+                  "nameLocation": "974:8:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 99,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "982:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 106,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 105,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 110,
+                        "src": "1023:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 104,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1023:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1022:9:0"
+                  },
+                  "scope": 151,
+                  "src": "965:80:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 120,
+                    "nodeType": "Block",
+                    "src": "1120:23:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 116,
+                            "name": "r",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 113,
+                            "src": "1130:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                              "typeString": "struct RecursiveReceiver.R calldata"
+                            }
+                          },
+                          "id": 118,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "1132:4:0",
+                          "memberName": "read",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 20,
+                          "src": "1130:6:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_function_internal_pure$_t_struct$_R_$8_calldata_ptr_$returns$_t_uint256_$attached_to$_t_struct$_R_$8_calldata_ptr_$",
+                            "typeString": "function (struct RecursiveReceiver.R calldata) pure returns (uint256)"
+                          }
+                        },
+                        "id": 119,
+                        "nodeType": "ExpressionStatement",
+                        "src": "1130:6:0"
+                      }
+                    ]
+                  },
+                  "id": 121,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "discardMember",
+                  "nameLocation": "1060:13:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 114,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 113,
+                        "mutability": "mutable",
+                        "name": "r",
+                        "nameLocation": "1103:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 121,
+                        "src": "1074:30:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 112,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 111,
+                            "name": "RecursiveReceiver.R",
+                            "nameLocations": [
+                              "1074:17:0",
+                              "1092:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "1074:19:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "1074:19:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1073:32:0"
+                  },
+                  "returnParameters": {
+                    "id": 115,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1120:0:0"
+                  },
+                  "scope": 151,
+                  "src": "1051:92:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 128,
+                    "nodeType": "Block",
+                    "src": "1202:13:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "hexValue": "37",
+                          "id": 126,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "number",
+                          "lValueRequested": false,
+                          "nodeType": "Literal",
+                          "src": "1211:1:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_rational_7_by_1",
+                            "typeString": "int_const 7"
+                          },
+                          "value": "7"
+                        },
+                        "functionReturnParameters": 125,
+                        "id": 127,
+                        "nodeType": "Return",
+                        "src": "1204:8:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "c9ae24d6",
+                  "id": 129,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "supported",
+                  "nameLocation": "1158:9:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 122,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "1167:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 125,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 124,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 129,
+                        "src": "1193:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 123,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1193:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1192:9:0"
+                  },
+                  "scope": 151,
+                  "src": "1149:66:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 149,
+                    "nodeType": "Block",
+                    "src": "1361:45:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "expression": {
+                            "components": [
+                              {
+                                "condition": {
+                                  "id": 142,
+                                  "name": "pick",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 131,
+                                  "src": "1379:4:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_bool",
+                                    "typeString": "bool"
+                                  }
+                                },
+                                "falseExpression": {
+                                  "id": 144,
+                                  "name": "b",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 137,
+                                  "src": "1390:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                    "typeString": "struct RecursiveReceiver.R calldata"
+                                  }
+                                },
+                                "id": 145,
+                                "isConstant": false,
+                                "isLValue": false,
+                                "isPure": false,
+                                "lValueRequested": false,
+                                "nodeType": "Conditional",
+                                "src": "1379:12:0",
+                                "trueExpression": {
+                                  "id": 143,
+                                  "name": "a",
+                                  "nodeType": "Identifier",
+                                  "overloadedDeclarations": [],
+                                  "referencedDeclaration": 134,
+                                  "src": "1386:1:0",
+                                  "typeDescriptions": {
+                                    "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                    "typeString": "struct RecursiveReceiver.R calldata"
+                                  }
+                                },
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                                  "typeString": "struct RecursiveReceiver.R calldata"
+                                }
+                              }
+                            ],
+                            "id": 146,
+                            "isConstant": false,
+                            "isInlineArray": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "nodeType": "TupleExpression",
+                            "src": "1378:14:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                              "typeString": "struct RecursiveReceiver.R calldata"
+                            }
+                          },
+                          "id": 147,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "1393:6:0",
+                          "memberName": "number",
+                          "nodeType": "MemberAccess",
+                          "referencedDeclaration": 7,
+                          "src": "1378:21:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 141,
+                        "id": 148,
+                        "nodeType": "Return",
+                        "src": "1371:28:0"
+                      }
+                    ]
+                  },
+                  "id": 150,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "conditional",
+                  "nameLocation": "1230:11:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 138,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 131,
+                        "mutability": "mutable",
+                        "name": "pick",
+                        "nameLocation": "1247:4:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 150,
+                        "src": "1242:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_bool",
+                          "typeString": "bool"
+                        },
+                        "typeName": {
+                          "id": 130,
+                          "name": "bool",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1242:4:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_bool",
+                            "typeString": "bool"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 134,
+                        "mutability": "mutable",
+                        "name": "a",
+                        "nameLocation": "1282:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 150,
+                        "src": "1253:30:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 133,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 132,
+                            "name": "RecursiveReceiver.R",
+                            "nameLocations": [
+                              "1253:17:0",
+                              "1271:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "1253:19:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "1253:19:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      },
+                      {
+                        "constant": false,
+                        "id": 137,
+                        "mutability": "mutable",
+                        "name": "b",
+                        "nameLocation": "1314:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 150,
+                        "src": "1285:30:0",
+                        "stateVariable": false,
+                        "storageLocation": "calldata",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_struct$_R_$8_calldata_ptr",
+                          "typeString": "struct RecursiveReceiver.R"
+                        },
+                        "typeName": {
+                          "id": 136,
+                          "nodeType": "UserDefinedTypeName",
+                          "pathNode": {
+                            "id": 135,
+                            "name": "RecursiveReceiver.R",
+                            "nameLocations": [
+                              "1285:17:0",
+                              "1303:1:0"
+                            ],
+                            "nodeType": "IdentifierPath",
+                            "referencedDeclaration": 8,
+                            "src": "1285:19:0"
+                          },
+                          "referencedDeclaration": 8,
+                          "src": "1285:19:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_struct$_R_$8_storage_ptr",
+                            "typeString": "struct RecursiveReceiver.R"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1241:75:0"
+                  },
+                  "returnParameters": {
+                    "id": 141,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 140,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 150,
+                        "src": "1348:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 139,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "1348:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "1347:9:0"
+                  },
+                  "scope": 151,
+                  "src": "1221:185:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "internal"
+                }
+              ],
+              "scope": 152,
+              "src": "189:1219:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "0:1409:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.37",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

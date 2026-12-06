@@ -91,6 +91,21 @@ event function types. It does not establish complete coverage of function
 pointer types, fixed arrays, strings, dynamic bytes, payable addresses, contract
 types, or every literal category.
 
+### Calldata object types
+
+The calldata model requires an ABI layout for each object, including objects
+whose references are set in inline assembly. It refuses recursive structs and
+objects with leaves such as internal function values that have no ABI
+representation. Solc's [`StructType::interfaceType`][recursive-struct-abi]
+also excludes recursive structs from external contract ABI signatures. A
+library can take a recursive struct as a storage pointer. Solc can compile
+internal code that navigates a recursive calldata struct through an
+assembly-set reference. The frontend refuses that object at the same layout
+check as other non-ABI calldata objects
+(`testdata/frontend/recursive_calldata.sol`).
+
+[recursive-struct-abi]: https://github.com/ethereum/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/libsolidity/ast/Types.cpp#L2384-L2427
+
 ## Expressions and calls
 
 Numeric literals retain solc's exact rational type annotation, including the
@@ -709,10 +724,8 @@ value and any other unassigned word panic with 0x51 after the arguments.
 Internal function values can be parameters, returns, state variables, struct
 fields, array elements and mapping values. They support `delete`, `==` and
 `!=`. Calling through the value checks the argument and result layouts.
-Mapping keys exclude function types. ABI encodings exclude internal
-function types. Calldata objects require an ABI representation for every
-field and array element, including when a local calldata reference is set
-in assembly.
+Mapping keys exclude function types. ABI encodings exclude internal function
+types.
 
 External function values store an address followed by a four-byte selector.
 `c.f` and `this.f` construct values. The `.address` and `.selector` members
@@ -848,6 +861,8 @@ external function, and a getter's fixed-point result or key (a getter's
 parameters are its mapping keys and array indices). The compiler analyzes
 such a call in a function its code generator omits, but cannot encode
 fixed-point values in code it emits, so the call stays rejected.
+A getter with a fixed-point result or key has no operand signature. Its call
+reports `call with this argument count` alongside `unsupported external call`.
 Every other check follows from the compiler's own:
 
 - Call options. The importer reads `salt` only on `new`, and passes no
@@ -1201,7 +1216,16 @@ fails), leaving the function unsupported:
 - the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
   (`testdata/frontend/fixed_point_shifts.sol`).
 
-The elaborator refuses their conversions, arithmetic and stores (below).
+The elaborator refuses conversions, arithmetic and stores of fixed-point
+values. Memory and calldata bindings cannot contain a fixed-point leaf.
+This rejects local declarations, parameters and results, modifier parameters,
+new arrays and attached receivers at their layout checks. Calls through an
+external function value require ABI-representable parameters and results, so
+a fixed-point leaf there gives `unsupported external function value call`.
+Storage copies through assignment, tuple assignment or `push(value)` require
+a memory representation of the destination's object type. A fixed-point leaf
+gives `storage copy of this type`. Checked preparation exercises these
+refusals in `testdata/frontend/binding_layout_limits.sol`.
 
 ### Unlinked libraries
 
@@ -1220,8 +1244,10 @@ function (`testdata/frontend/assembly_library_reference.sol`).
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused. A selected
-abstract contract can also hold what solc compiles only because it
+contract, or a name the source does not define, is refused. Unselected
+preparation excludes interfaces and libraries. It refuses a unit with no
+eligible target with `no contract` (`testdata/frontend/interface_only.sol`).
+A selected abstract contract can also hold what solc compiles only because it
 generates no code for it, a bodyless modifier (`modifier without a body`) or
 a fixed-point getter (`getter type`), which are refused with it
 (`testdata/frontend/abstract_selection.sol`); the bodyless modifier's
@@ -1261,8 +1287,8 @@ reverts first, as a supported one would, when it is sent value it does not
 accept. An unsupported function never runs, so its `super` and base calls reach nothing:
 a base function only they reach is neither checked nor elaborated. A constant
 whose value does not elaborate, also by reading such a constant, has no
-procedure either: its getter is listed as unsupported, and a function reading
-it fails to elaborate. A modifier
+procedure either. Its getter and references to it report the original blockers,
+including through dependent constant initializers. A modifier
 whose body fails import keeps its header and its body with placeholders. The prepared unit
 lists each function calls can reach, with its reason if unsupported.
 

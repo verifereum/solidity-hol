@@ -17,6 +17,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/fallback_params.json",
   "../testdata/frontend/expected/creation_argument.json",
   "../testdata/frontend/expected/function_type_limits.json",
+  "../testdata/frontend/expected/recursive_calldata.json",
   "../testdata/frontend/expected/binding_layout_limits.json",
   "../testdata/frontend/expected/assembly_library_reference.json",
   "../testdata/frontend/expected/fixed_point_conversions.json",
@@ -26,6 +27,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
+  "../testdata/frontend/expected/refused_constants.json",
   "../testdata/frontend/expected/helper_contracts.json"
 ]
 
@@ -194,17 +196,29 @@ val () =
       end
     val (half, half_reason) = reject_initializer "HALF"
     val (third, third_reason) = reject_initializer "THIRD"
-    val functions = #functions (solidityPrepareLib.prepare_unit (subst [half, third] unit))
-    fun reasons name =
-      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+    fun field name t = #2 (valOf (List.find (fn (f, _) => f = name)
+                                   (#2 (TypeBase.dest_record t))))
+    val half_id = field "node_id" (field "var_info"
+      (#1 (pairSyntax.dest_pair (find_term (constant "HALF") unit))))
+    val third_expr = #2 (pairSyntax.dest_pair (find_term (constant "THIRD") unit))
+    val third_info = hd (#2 (strip_comb third_expr))
+    val alias = third_expr |-> “SrcIdentifier ^third_info "HALF" ^half_id "t_uint256"”
+    fun check replacement expected =
+      let
+        val functions = #functions (solidityPrepareLib.prepare_unit
+          (subst [half, replacement] unit))
+        fun reasons name =
+          map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+      in
+        case (reasons "HALF", reasons "THIRD", reasons "add") of
+          ([SOME h], [SOME t], [NONE]) =>
+            if h = half_reason andalso t = expected then ()
+            else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
+        | _ => raise Fail "dropped getters: unexpected outcomes"
+      end
   in
-    case (reasons "HALF", reasons "THIRD", reasons "add") of
-      ([SOME h], [SOME t], [NONE]) =>
-        if h = half_reason andalso t = third_reason then ()
-        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
-    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
-             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
-               (case reason of SOME m => m | NONE => "supported")) functions))
+    check third third_reason;
+    check alias half_reason
   end;
 
 (* A unit whose helper contract a concrete contract embeds, selected without a
@@ -512,36 +526,60 @@ val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
 val binding_limits_outcomes =
   map (fn {name, reason, ...} => (name, reason)) (#functions binding_limits_prepared);
 
-fun binding_limit_reason name diagnostic =
-  List.exists (fn (n, reason) =>
-    n = name andalso
-    (case reason of SOME why => String.isSubstring diagnostic why | NONE => false))
-    binding_limits_outcomes;
+fun check_fixture_outcomes fixture expected outcomes =
+  if length outcomes = length expected andalso
+     List.all (fn outcome => mem outcome outcomes) expected then ()
+  else
+    let
+      val observed = map (fn (name, reason) =>
+        name ^ ": " ^ Option.getOpt (reason, "supported")) outcomes
+    in
+      raise Fail ("unexpected " ^ fixture ^ " outcomes:\n" ^
+                  String.concatWith "\n" observed)
+    end;
+
+val binding_limit_blockers =
+  [("fixedArray", SOME "38: unsupported new expression"),
+   ("fixedStruct", SOME "52: unsupported declaration"),
+   ("fixedAbi", SOME ("64: unsupported ABI parameter or return type\n" ^
+                     "64: unsupported parameter or return type")),
+   ("length", SOME "76: unsupported parameter or return type"),
+   ("directFixedCall", SOME ("87: unsupported parameter type\n" ^
+                            "86: unsupported new expression")),
+   ("indirectFixedCall", SOME ("112: unsupported call of a function value\n" ^
+                              "111: unsupported new expression")),
+   ("fixedResult", SOME ("128: unsupported parameter or return type\n" ^
+                        "125: unsupported new expression")),
+   ("directFixedReturn", SOME "134: unsupported parameter type"),
+   ("indirectFixedReturn", SOME "153: unsupported call of a function value"),
+   ("calldataFunctions", SOME "167: unsupported parameter or return type"),
+   ("withCalldataModifier", SOME ("183: unsupported modifier parameter type\n" ^
+                                  "187: unsupported parameter type")),
+   ("fixedExternalCall", SOME ("204: unsupported external call\n" ^
+                              "203: unsupported type conversion")),
+   ("fixedExternalResult", SOME "217: unsupported external call"),
+   ("fixedCaughtResult", SOME "230: unsupported external call"),
+   ("fixedGetterResult", SOME ("254: unsupported external call\n" ^
+                              "254: call with this argument count")),
+   ("fixedCaughtGetter", SOME ("267: unsupported external call\n" ^
+                              "267: call with this argument count")),
+   ("fixedGetterKey", SOME ("295: unsupported external call\n" ^
+                           "295: call with this argument count\n" ^
+                           "294: unsupported type conversion")),
+   ("fixedStructDelete", SOME ("312: unsupported declaration\n" ^
+                              "314: delete of this type or location")),
+   ("withFixedModifier", SOME ("345: unsupported modifier parameter type\n" ^
+                              "352: unsupported new expression")),
+   ("fixedFunctionValueCall", SOME "375: unsupported external function value call"),
+   ("fixedAttachedReceiver", SOME "383: unsupported receiver type"),
+   ("fixedStorageCopy", SOME "391: storage copy of this type"),
+   ("fixedStoragePush", SOME "401: storage copy of this type"),
+   ("fixedTupleCopy", SOME "413: storage copy of this type"),
+   ("observe", SOME "429: unsupported parameter or return type"),
+   ("supported", NONE)];
 
 val () =
-  if binding_limit_reason "fixedArray" "unsupported new expression" andalso
-     binding_limit_reason "fixedStruct" "unsupported declaration" andalso
-     mem ("fixedStructDelete",
-          SOME "312: unsupported declaration\n314: delete of this type or location")
-       binding_limits_outcomes andalso
-     binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
-     binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
-     binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
-     binding_limit_reason "indirectFixedCall" "unsupported call of a function value" andalso
-     binding_limit_reason "indirectFixedReturn" "unsupported call of a function value" andalso
-     binding_limit_reason "calldataFunctions" "unsupported parameter or return type" andalso
-     binding_limit_reason "withCalldataModifier" "unsupported modifier parameter type" andalso
-     binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
-     binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
-     binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterResult" "unsupported external call" andalso
-     binding_limit_reason "fixedCaughtGetter" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterKey" "unsupported external call" andalso
-     List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
-  then ()
-  else raise Fail ("unexpected binding_layout_limits outcomes: " ^
-    String.concatWith "; " (map (fn (n, r) => n ^ " " ^
-      (case r of SOME m => m | NONE => "supported")) binding_limits_outcomes));
+  check_fixture_outcomes "binding_layout_limits" binding_limit_blockers binding_limits_outcomes;
 
 (* Implicit conversions to fixed-point types, which the compiler accepts in
  * functions it leaves out of its code, reach the conversion refusal. *)
@@ -707,6 +745,89 @@ val () =
 
 val () =
   let
+    val source = "testdata/frontend/refused_constants.sol"
+    val path = "../testdata/frontend/expected/refused_constants.json"
+    val {artifact, prepared = {functions, program_def, creation, ...}} =
+      solidityPrepareLib.prepare_artifact {root = "..", path = path, source = source}
+    val unit = solidityPrepareLib.import_unit artifact source
+    fun cv t = rhs (concl (cv_eval t))
+    val scalar = [(6, "unsupported type conversion")]
+    val flag = [(12, "unsupported type conversion"), (16, "unsupported type conversion")]
+    val late = [(26, "unsupported type conversion"), (30, "unsupported type conversion")]
+    val own = [(45, "unsupported type conversion"), (49, "unsupported type conversion")]
+    fun lines bs = map (fn (id, tag) => Int.toString id ^ ": " ^ tag) bs
+    fun outcome name =
+      case List.filter (fn {name = n, ...} => name = n) functions of
+        [{reason, ...}] => reason
+      | _ => raise Fail (name ^ ": expected one function outcome")
+    val () = List.app (fn (name, bs) =>
+      if outcome name = SOME (String.concatWith "\n" (lines bs)) then ()
+      else raise Fail (name ^ ": " ^ getOpt (outcome name, "admitted")))
+      [("scalar", scalar), ("flag", flag), ("transitiveFlag", flag),
+       ("mixed", flag @ late), ("both", own @ flag), ("repeated", flag)]
+    val () =
+      if outcome "supported" = NONE andalso null creation then ()
+      else raise Fail "unrelated code refused"
+    val refused = “[AstId 7; AstId 18; AstId 21; AstId 32; AstId 35; AstId 40;
+                    AstId 54; AstId 59]”
+    val program = rhs (concl program_def)
+    val ids_ok = rhs (concl (EVAL
+      “LENGTH (^program).procedures = 2 ∧
+       EVERY (λid. MEM id (^program).unsupported_procedures ∧
+                   ¬MEM id (MAP (λp. p.procedure_id) (^program).procedures))
+             ^refused”))
+    val () = if aconv ids_ok T then () else raise Fail "refused constant has a procedure"
+    val raw = cv “elaborate_unit_reason ^unit”
+    val raw_blockers = #1 (listSyntax.dest_list (#1 (sumSyntax.dest_inr raw)))
+    fun blocker t =
+      let val (id, tag) = pairSyntax.dest_pair t
+      in (numSyntax.int_of_term id, stringSyntax.fromHOLstring tag) end
+    val observed = map blocker raw_blockers
+    val expected = scalar @ flag @ late @ own
+    val () =
+      if List.all (fn b => mem b observed) expected andalso
+         List.all (fn b => mem b expected) observed then ()
+      else raise Fail ("raw constant blockers: " ^ term_to_string raw)
+    val isolated = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_functions :=
+        MAP (λf. if f.fn_name = "supported" ∨ f.fn_name = "transitiveFlag" then f
+                 else f with fn_unsupported := SOME "excluded for raw case")
+            c.contract_functions) (^unit).unit_contracts”))
+    val transitive_raw = cv “elaborate_unit_reason ^isolated”
+    val () =
+      if aconv transitive_raw
+        “INR [(12, "unsupported type conversion"); (16, "unsupported type conversion")] :
+         core_program + (num # string) list” then ()
+      else raise Fail ("isolated raw transitiveFlag: " ^ term_to_string transitive_raw)
+    (* Solc rejects this use during codegen, so test creation on the imported unit. *)
+    val initialized = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_initializers :=
+        [(61, SrcIdentifier
+                <| node_id := 122; node_location :=
+                   <| loc_start := 0; loc_length := 0; loc_source := 0 |> |>
+                "C" 21 "t_bool")]) (^unit).unit_contracts”))
+    val () =
+      if #creation (solidityPrepareLib.prepare_unit initialized) = lines flag then ()
+      else raise Fail "creation did not preserve the referenced constant's blockers"
+    val untyped = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_constants :=
+        MAP (λ(v, e). (if v.var_info.node_id = 18 then
+                        v with var_type_name := SrcUnsupportedTypeName
+                          <| node_id := 8; node_location :=
+                             <| loc_start := 0; loc_length := 0; loc_source := 0 |> |>
+                          "fixture constant type"
+                      else v, e)) c.contract_constants) (^unit).unit_contracts”))
+    val untyped_raw = cv “elaborate_unit_reason ^untyped”
+    val untyped_reference = cv “ALOOKUP (unit_elaboration_failures F ^untyped) 93”
+  in
+    if aconv untyped_raw “INR [(8, "fixture constant type")] : core_program + (num # string) list” andalso
+       aconv untyped_reference “SOME [(8, "fixture constant type")]” then ()
+    else raise Fail ("untyped constant: " ^ term_to_string untyped_raw ^ " / " ^
+                     term_to_string untyped_reference)
+  end;
+
+val () =
+  let
     val source = "testdata/frontend/propagated_refusals.sol"
     val artifact = solidityPrepareLib.read_artifact
       {root = "..", path = "../testdata/frontend/expected/propagated_refusals.json"}
@@ -756,4 +877,28 @@ val () =
       if String.isSubstring "unsupported new expression" reason andalso
          not (String.isSubstring "no supported function or creation" reason)
       then () else raise Fail ("constructor: " ^ reason)
+  end;
+
+val () =
+  let
+    val {functions, ...} = #prepared (solidityPrepareLib.prepare_artifact
+      {root = "..", path = "../testdata/frontend/expected/recursive_calldata.json",
+       source = "testdata/frontend/recursive_calldata.sol"})
+    val outcomes = map (fn {name, reason, ...} => (name, reason)) functions
+    val expected =
+      [("forge", SOME "47: unsupported parameter or return type"),
+       ("readRoot", SOME "57: unsupported declaration"),
+       ("callReader", SOME "72: unsupported parameter type\n71: unsupported parameter type"),
+       ("callValue", SOME ("95: unsupported call of a function value\n" ^
+                          "94: unsupported parameter type")),
+       ("modified", SOME ("39: unsupported modifier parameter type\n" ^
+                         "102: unsupported parameter type")),
+       ("discardMember", SOME ("121: unsupported parameter or return type\n" ^
+                              "118: unsupported receiver type")),
+       ("conditional", SOME ("150: unsupported parameter or return type\n" ^
+                            "145: unsupported conditional type")),
+       ("read", SOME "20: unsupported parameter or return type"),
+       ("supported", NONE)]
+  in
+    check_fixture_outcomes "recursive_calldata" expected outcomes
   end;
