@@ -179,18 +179,18 @@ QED
 val () = rejects solidityPrepareLib.InvalidCore
   (fn () => ignore (solidityPrepareLib.prepare_unit “invalid_generated_layout”));
 
-fun rejects_unselected source path expected =
+fun rejects_unselected source path matches =
   (ignore (solidityPrepareLib.prepare_artifact
      {root = "..", path = path, source = source});
    raise Fail (source ^ ": preparation unexpectedly accepted unselected input"))
   handle solidityPrepareLib.PreparationError
            (solidityPrepareLib.UnsupportedLowering, msg) =>
-    if List.exists (String.isSuffix (": " ^ expected))
-         (String.fields (fn c => c = #"\n") msg) then ()
+    if matches msg then ()
     else raise Fail (source ^ ": wrong unit-level reason: " ^ msg);
 
 val () = rejects_unselected "testdata/frontend/interface_only.sol"
-  "../testdata/frontend/expected/interface_only.json" "no contract";
+  "../testdata/frontend/expected/interface_only.json"
+  (fn msg => msg = "testdata/frontend/interface_only.sol: 8: no contract");
 
 val () =
   let
@@ -224,7 +224,9 @@ val () =
   in
     if unit_reasons ~~ boolSyntax.T then ()
     else raise Fail (source ^ ": wrong elaborator reasons for unselected contracts");
-    rejects_unselected source path "more than one contract";
+    rejects_unselected source path
+      (List.exists (String.isSuffix ": more than one contract") o
+       String.fields (fn c => c = #"\n"));
     List.app check_target ["SelectionStub", "SelectionProxy", "SelectionOther"]
   end;
 

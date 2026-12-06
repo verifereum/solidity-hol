@@ -1203,7 +1203,16 @@ fails), leaving the function unsupported:
 - the shifts `>>>` and `>>>=`, which solc admits only on fixed-point operands
   (`testdata/frontend/fixed_point_shifts.sol`).
 
-The elaborator refuses their conversions, arithmetic and stores (below).
+The elaborator refuses conversions, arithmetic and stores of fixed-point
+values. Memory and calldata bindings cannot contain a fixed-point leaf.
+This rejects local declarations, parameters and results, modifier parameters,
+new arrays and attached receivers at their layout checks. Calls through an
+external function value require ABI-representable parameters and results, so
+a fixed-point leaf there gives `unsupported external function value call`.
+Storage copies through assignment, tuple assignment or `push(value)` require
+a memory representation of the destination's object type. A fixed-point leaf
+gives `storage copy of this type`. Checked preparation exercises these
+refusals in `testdata/frontend/binding_layout_limits.sol`.
 
 ### Unlinked libraries
 
