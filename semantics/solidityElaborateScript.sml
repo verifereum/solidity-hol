@@ -61,13 +61,17 @@ Libs
    contractABI's, so every descendant sees one translation. *)
 val () = cv_rep_delete "solidityImport.cv_num_to_dec_string_thm";
 
+Datatype:
+  constant_binding = LiveConstant sol_type num
+                   | RefusedConstant ((num # string) list)
+End
+
 (* What an expression or statement sees: virtual and static function targets
  * by declaration id; the struct, enum (member count) and event declarations;
  * the variables in lexical scope; the
  * state variables it may read and write (none in a pure or library
  * function), and those inline assembly may name by slot and offset; the
- * immutables and constants (with the id of the constant's wrapping
- * procedure); the enclosing function's return variables and, in a modifier,
+ * immutables and constants (with the wrapping procedure id or blockers); the enclosing function's return variables and, in a modifier,
  * the procedure its placeholder calls and the variables it passes; the
  * arithmetic mode; the innermost scope node, which
  * declares the locals of a declaration statement; the id of the return
@@ -86,7 +90,7 @@ Datatype:
     state : (num # sol_type) list;
     locations : (num # sol_type) list;
     immutables : (num # sol_type) list;
-    constants : (num # sol_type # num) list;
+    constants : (num # constant_binding) list;
     returns : (num # sol_type) list;
     placeholder : (num # (num # sol_type) list) option;
     mode : arithmetic_mode;
@@ -2053,7 +2057,8 @@ Definition elab_expr_def:
              INL ((ls ++ ss, a, ElabType (read_value_type ty)), n2)
          | NONE =>
              case ALOOKUP ctx.constants x of
-               SOME (ty, w) =>
+               SOME (RefusedConstant bs) => INR bs
+             | SOME (LiveConstant ty w) =>
                  if ¬source_type_matches ty tid
                  then INR [(info.node_id, "type annotation mismatch")] else
                  let p = if ctx.mode = CheckedArithmetic then x else w in
@@ -3411,7 +3416,8 @@ Definition elab_assembly_reference_def:
            | _ => INR [(id, "assembly reference of this type")])
     | NONE =>
       case ALOOKUP ctx.constants x of
-        SOME (ty, w) =>
+        SOME (RefusedConstant bs) => INR bs
+      | SOME (LiveConstant ty w) =>
           if assembly_value_type (elab_enum_environment ctx) ty then
             let p = if ctx.mode = CheckedArithmetic then x else w in
             let (ss, a) = bind_value n ty (InternalCallOperation (AstId p) []) in
@@ -4230,18 +4236,23 @@ Definition constant_procedure_def:
     | INR bs => INR bs
 End
 
+Definition elab_constant_procedures_def:
+  elab_constant_procedures ctx n x ty w e =
+    case constant_procedure (ctx with mode := CheckedArithmetic) n x ty e of
+      INL (checked, n1) =>
+        (case constant_procedure (ctx with mode := UncheckedArithmetic) n1 w ty e of
+           INL (wrapping, n2) => INL ([checked; wrapping], n2)
+         | INR bs => INR bs)
+    | INR bs => INR bs
+End
+
 Definition elab_constant_def:
   elab_constant ctx n ((v : src_variable), e) =
-    case ALOOKUP ctx.constants v.var_info.node_id of
-      SOME (ty, w) =>
-        (case constant_procedure (ctx with mode := CheckedArithmetic) n
-                v.var_info.node_id ty e of
-           INL (checked, n1) =>
-             (case constant_procedure (ctx with mode := UncheckedArithmetic) n1 w ty e of
-                INL (wrapping, n2) => INL ([checked; wrapping], n2)
-              | INR bs => INR bs)
-         | INR bs => INR bs)
-    | NONE => INR [(v.var_info.node_id, "unsupported constant")]
+    let x = v.var_info.node_id in
+    case ALOOKUP ctx.constants x of
+      SOME (LiveConstant ty w) => elab_constant_procedures ctx n x ty w e
+    | SOME (RefusedConstant bs) => INR bs
+    | NONE => INR [(x, "unsupported constant")]
 End
 
 Definition elab_constants_def:
@@ -4259,7 +4270,12 @@ End
 Definition number_constants_def:
   (number_constants n [] = []) ∧
   (number_constants n ((x, ty) :: cs) =
-    (x, (ty : sol_type), (n : num)) :: number_constants (n + 1) cs)
+    (x, LiveConstant ty n) :: number_constants (n + 1) cs)
+End
+
+Definition constant_bindings_def:
+  constant_bindings live refused =
+    live ++ MAP (λ(x, bs). (x, RefusedConstant bs)) refused
 End
 
 (* The dispatch table: the functions with a selector, which the compiler
@@ -4421,21 +4437,40 @@ Definition unsupported_creation_def:
       c.contract_functions
 End
 
-(* The contract without the constants whose values do not elaborate, given
- * the constants that remain: a constant may read another, so dropping one can
- * make another fail; each round drops one or more, or ends. A function
- * reading a dropped constant then fails to elaborate on its own.
- *)
+Definition constant_entries_def:
+  (constant_entries ((v, e) :: cs) ((x, LiveConstant ty w) :: bindings) =
+    (x, ty, w, e) :: constant_entries cs bindings) ∧
+  (constant_entries _ _ = [])
+End
+
+(* A refused constant can still learn blockers from dependencies that fail
+ * in later rounds. Solc forbids cycles, so the number of constants bounds
+ * the number of rounds required. *)
+Definition resolve_constant_bindings_def:
+  (resolve_constant_bindings 0 c entries seeded bindings = bindings) ∧
+  (resolve_constant_bindings (SUC k) c entries seeded bindings =
+    let ctx = contract_ctx c [] [] [] (bindings ++ seeded) in
+    let next = MAP (λ(x, ty, w, e).
+      (x, case elab_constant_procedures ctx 0 x ty w e of
+            INL _ => LiveConstant ty w
+          | INR bs => RefusedConstant (REVERSE (nub (REVERSE bs))))) entries in
+    if next = bindings then bindings
+    else resolve_constant_bindings k c entries seeded next)
+End
+
 Definition live_constants_def:
-  (live_constants 0 c = c) ∧
-  (live_constants (SUC k) (c : src_contract) =
-    case constant_table c of
-      NONE => c
-    | SOME table =>
-        let ctx = contract_ctx c [] [] [] (number_constants 0 table) in
-        let cs = FILTER (λx. ISL (elab_constant ctx 0 x)) c.contract_constants in
-        if LENGTH cs = LENGTH c.contract_constants then c
-        else live_constants k (c with contract_constants := cs))
+  live_constants (c : src_contract) table seeded =
+    let bindings = number_constants 0 table in
+    let entries = constant_entries c.contract_constants bindings in
+    let resolved = resolve_constant_bindings (LENGTH entries) c entries
+                     (constant_bindings [] seeded) bindings in
+    let refused = seeded ++ FLAT (MAP (λ(x, binding).
+      case binding of LiveConstant _ _ => [] | RefusedConstant bs => [(x, bs)])
+      resolved) in
+    let cs = FILTER (λ(v, _). IS_NONE (ALOOKUP refused v.var_info.node_id))
+               c.contract_constants in
+    let live = FILTER (λ(x, _). IS_NONE (ALOOKUP refused x)) table in
+    (c with contract_constants := cs, live, refused)
 End
 
 (* The checked procedures of the constants live_constants dropped, which a
@@ -4650,15 +4685,15 @@ Definition elaborate_unit_reason_def:
   elaborate_unit_reason (u : src_unit) =
     case u.unit_contracts of
       [c0] =>
-        let c = live_constants (LENGTH c0.contract_constants) c0 in
-        let calls = call_table (c.contract_functions ++
-                                    c.contract_library_functions) in
-        (case (all_some (MAP (state_variable c.contract_bases) c.contract_state_variables),
-               constant_table c, immutable_table c) of
+        (case (all_some (MAP (state_variable c0.contract_bases) c0.contract_state_variables),
+               constant_table c0, immutable_table c0) of
            (SOME state, SOME table, SOME immutables) =>
-             let constants = number_constants (MAX_LIST (unit_ids u) + 1) table in
+             let (c, live, refused) = live_constants c0 table [] in
+             let calls = call_table (c.contract_functions ++ c.contract_library_functions) in
+             let n0 = MAX_LIST (unit_ids u) + 1 in
+             let constants = constant_bindings (number_constants n0 live) refused in
              let ctx = contract_ctx c calls state immutables constants in
-             let n = MAX_LIST (unit_ids u) + 1 + LENGTH table in
+             let n = n0 + LENGTH live in
              (case elaborate_contract ctx c0 c state immutables n of
                 SOME p => INL p
               | NONE =>
@@ -4690,50 +4725,43 @@ Definition diagnostic_function_def:
     if strict then f else f with fn_unsupported := NONE
 End
 
-(* A contract's failures, as unit_elaboration_failures lists them: its own
- * blockers under its id, then each function that fails. Its tables leave out
- * the entries that do not elaborate, whose references then fail with no
- * blocker of their own; a constant is reported only if it fails with every
- * typed constant in scope. *)
+(* Refusals are keyed by declaration, with creation and the remaining
+ * contract-level checks under the contract id. *)
 Definition contract_elaboration_failures_def:
   contract_elaboration_failures strict n0 several (c0 : src_contract) =
     let typed = FILTER (λx. IS_SOME (constant_variable
                                        (c0.contract_bases ++ c0.contract_libraries) (FST x)))
                   c0.contract_constants in
-    let c = live_constants (LENGTH typed) (c0 with contract_constants := typed) in
-    let table = (case constant_table c of SOME t => t | NONE => []) in
+    let seeded = MAP (λ(v, _). (v.var_info.node_id, variable_blockers "unsupported constant" v))
+                   (FILTER (λx. IS_NONE (constant_variable
+                                           (c0.contract_bases ++ c0.contract_libraries) (FST x)))
+                      c0.contract_constants) in
+    let typed_contract = c0 with contract_constants := typed in
+    let table = (case constant_table typed_contract of SOME t => t | NONE => []) in
+    let (c, live, refused) = live_constants typed_contract table seeded in
     let state = FLAT (MAP (λv. case state_variable c.contract_bases v of
                                  SOME b => [b] | NONE => [])
                         c.contract_state_variables) in
     let immutables = FLAT (MAP (λv. case immutable_variable c.contract_bases v of
                                       SOME b => [b] | NONE => [])
                              c.contract_immutables) in
-    let live = MAP (λx. (FST x).var_info.node_id) c.contract_constants in
     let bad = MAP (λv. v.var_info.node_id)
                 (FILTER (λv. IS_NONE (state_variable c.contract_bases v))
                    c.contract_state_variables ++
                  FILTER (λv. IS_NONE (immutable_variable c.contract_bases v))
-                   c.contract_immutables ++
-                 MAP FST (FILTER (λx. ¬MEM (FST x).var_info.node_id live)
-                            c0.contract_constants)) in
+                   c.contract_immutables) in
     let fs = MAP (diagnostic_function strict)
                  (c.contract_functions ++ c.contract_library_functions) in
-    let ctx = (contract_ctx c (call_table fs) state immutables (number_constants n0 table)) with
+    let constants = constant_bindings (number_constants n0 live) refused in
+    let ctx = (contract_ctx c (call_table fs) state immutables constants) with
       <| bad_ids := bad;
          static_functions := MAP (λf. (f.fn_info.node_id, diagnostic_function strict f))
                                  c.contract_functions |> in
-    let n = n0 + LENGTH table in
-    let typed_ctx = contract_ctx c [] [] []
-                      (number_constants 0
-                         (case constant_table (c0 with contract_constants := typed) of
-                            SOME t => t | NONE => [])) in
+    let n = n0 + LENGTH live in
     let own = (if several then [(c0.contract_info.node_id, "more than one contract")]
                else []) ++
-              table_blockers c0 ++
-              FLAT (MAP (λx. if MEM (FST x).var_info.node_id live then []
-                             else blockers (elab_constant typed_ctx 0 x)) typed) ++
-              blockers (elab_creation ctx c n) in
-    (if own = [] then [] else [(c0.contract_info.node_id, own)]) ++
+              table_blockers c ++ blockers (elab_creation ctx c n) in
+    (if own = [] then [] else [(c0.contract_info.node_id, own)]) ++ refused ++
     FLAT (MAP (λf. case elab_function ctx c F n f of
                      INL _ => []
                    | INR bs => [(f.fn_info.node_id, bs)])
@@ -4745,8 +4773,8 @@ Definition contract_elaboration_failures_def:
 End
 
 (* Every part of a unit that fails to elaborate, with its blockers: each
- * contract, by id, for its own blockers (its tables, constants and creation),
- * and each function, supported or not, elaborated as elaborate_unit elaborates
+ * contract, constant and function, keyed by id. Functions are elaborated
+ * as elaborate_unit elaborates
  * it when strict. When not strict, calls may reach unsupported
  * functions: a function failing only strictly fails because it calls one.
  * Preparation marks the supported functions listed unsupported. *)
@@ -5225,9 +5253,11 @@ val () = cv_auto_trans getter_reads_def;
 val () = cv_auto_trans elab_getter_def;
 val () = cv_auto_trans elab_getters_def;
 val () = cv_auto_trans constant_procedure_def;
+val () = cv_auto_trans elab_constant_procedures_def;
 val () = cv_auto_trans elab_constant_def;
 val () = cv_auto_trans elab_constants_def;
 val () = cv_auto_trans number_constants_def;
+val () = cv_auto_trans constant_bindings_def;
 val () = cv_auto_trans external_functions_def;
 val () = cv_auto_trans special_function_def;
 val elab_base_arguments_pre_def =
@@ -5258,6 +5288,8 @@ val () = cv_auto_trans elaborated_functions_def;
 val () = cv_auto_trans elaborated_library_functions_def;
 val () = cv_auto_trans unsupported_functions_def;
 val () = cv_auto_trans unsupported_creation_def;
+val () = cv_auto_trans constant_entries_def;
+val () = cv_auto_trans resolve_constant_bindings_def;
 val () = cv_auto_trans live_constants_def;
 val () = cv_auto_trans dropped_constants_def;
 val () = cv_auto_trans operation_references_def;

@@ -27,6 +27,7 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/external_function_limits.json",
   "../testdata/frontend/expected/function_value_limits.json",
   "../testdata/frontend/expected/dropped_getters.json",
+  "../testdata/frontend/expected/refused_constants.json",
   "../testdata/frontend/expected/helper_contracts.json"
 ]
 
@@ -195,17 +196,29 @@ val () =
       end
     val (half, half_reason) = reject_initializer "HALF"
     val (third, third_reason) = reject_initializer "THIRD"
-    val functions = #functions (solidityPrepareLib.prepare_unit (subst [half, third] unit))
-    fun reasons name =
-      map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+    fun field name t = #2 (valOf (List.find (fn (f, _) => f = name)
+                                   (#2 (TypeBase.dest_record t))))
+    val half_id = field "node_id" (field "var_info"
+      (#1 (pairSyntax.dest_pair (find_term (constant "HALF") unit))))
+    val third_expr = #2 (pairSyntax.dest_pair (find_term (constant "THIRD") unit))
+    val third_info = hd (#2 (strip_comb third_expr))
+    val alias = third_expr |-> “SrcIdentifier ^third_info "HALF" ^half_id "t_uint256"”
+    fun check replacement expected =
+      let
+        val functions = #functions (solidityPrepareLib.prepare_unit
+          (subst [half, replacement] unit))
+        fun reasons name =
+          map #reason (List.filter (fn {name = n, ...} => n = name) functions)
+      in
+        case (reasons "HALF", reasons "THIRD", reasons "add") of
+          ([SOME h], [SOME t], [NONE]) =>
+            if h = half_reason andalso t = expected then ()
+            else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
+        | _ => raise Fail "dropped getters: unexpected outcomes"
+      end
   in
-    case (reasons "HALF", reasons "THIRD", reasons "add") of
-      ([SOME h], [SOME t], [NONE]) =>
-        if h = half_reason andalso t = third_reason then ()
-        else raise Fail ("dropped getters: reasons " ^ h ^ " / " ^ t)
-    | _ => raise Fail ("dropped getters: unexpected outcomes " ^
-             String.concatWith "; " (map (fn {name, reason, ...} => name ^ " " ^
-               (case reason of SOME m => m | NONE => "supported")) functions))
+    check third third_reason;
+    check alias half_reason
   end;
 
 (* A unit whose helper contract a concrete contract embeds, selected without a
@@ -725,6 +738,78 @@ val () =
   else raise Fail ("unexpected function_value_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^
       (case r of SOME m => m | NONE => "supported")) value_limits_outcomes));
+
+val () =
+  let
+    val source = "testdata/frontend/refused_constants.sol"
+    val path = "../testdata/frontend/expected/refused_constants.json"
+    val {artifact, prepared = {functions, program_def, creation, ...}} =
+      solidityPrepareLib.prepare_artifact {root = "..", path = path, source = source}
+    val unit = solidityPrepareLib.import_unit artifact source
+    fun cv t = rhs (concl (cv_eval t))
+    val scalar = [(6, "unsupported type conversion")]
+    val flag = [(12, "unsupported type conversion"), (16, "unsupported type conversion")]
+    val late = [(26, "unsupported type conversion"), (30, "unsupported type conversion")]
+    val own = [(45, "unsupported type conversion"), (49, "unsupported type conversion")]
+    fun lines bs = map (fn (id, tag) => Int.toString id ^ ": " ^ tag) bs
+    fun outcome name =
+      case List.filter (fn {name = n, ...} => name = n) functions of
+        [{reason, ...}] => reason
+      | _ => raise Fail (name ^ ": expected one function outcome")
+    val () = List.app (fn (name, bs) =>
+      if outcome name = SOME (String.concatWith "\n" (lines bs)) then ()
+      else raise Fail (name ^ ": " ^ getOpt (outcome name, "admitted")))
+      [("scalar", scalar), ("flag", flag), ("transitiveFlag", flag),
+       ("mixed", flag @ late), ("both", own @ flag), ("repeated", flag)]
+    val () =
+      if outcome "supported" = NONE andalso null creation then ()
+      else raise Fail "unrelated code refused"
+    val refused = “[AstId 7; AstId 18; AstId 21; AstId 32; AstId 35; AstId 40;
+                    AstId 54; AstId 59]”
+    val program = rhs (concl program_def)
+    val ids_ok = rhs (concl (EVAL
+      “LENGTH (^program).procedures = 2 ∧
+       EVERY (λid. MEM id (^program).unsupported_procedures ∧
+                   ¬MEM id (MAP (λp. p.procedure_id) (^program).procedures))
+             ^refused”))
+    val () = if aconv ids_ok T then () else raise Fail "refused constant has a procedure"
+    val raw = cv “elaborate_unit_reason ^unit”
+    val raw_blockers = #1 (listSyntax.dest_list (#1 (sumSyntax.dest_inr raw)))
+    fun blocker t =
+      let val (id, tag) = pairSyntax.dest_pair t
+      in (numSyntax.int_of_term id, stringSyntax.fromHOLstring tag) end
+    val observed = map blocker raw_blockers
+    val expected = scalar @ flag @ late @ own
+    val () =
+      if List.all (fn b => mem b observed) expected andalso
+         List.all (fn b => mem b expected) observed then ()
+      else raise Fail ("raw constant blockers: " ^ term_to_string raw)
+    (* Solc rejects this use during codegen, so test creation on the imported unit. *)
+    val initialized = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_initializers :=
+        [(61, SrcIdentifier
+                <| node_id := 122; node_location :=
+                   <| loc_start := 0; loc_length := 0; loc_source := 0 |> |>
+                "C" 21 "t_bool")]) (^unit).unit_contracts”))
+    val () =
+      if #creation (solidityPrepareLib.prepare_unit initialized) = lines flag then ()
+      else raise Fail "creation did not preserve the referenced constant's blockers"
+    val untyped = rhs (concl (EVAL
+      “^unit with unit_contracts := MAP (λc. c with contract_constants :=
+        MAP (λ(v, e). (if v.var_info.node_id = 18 then
+                        v with var_type_name := SrcUnsupportedTypeName
+                          <| node_id := 8; node_location :=
+                             <| loc_start := 0; loc_length := 0; loc_source := 0 |> |>
+                          "fixture constant type"
+                      else v, e)) c.contract_constants) (^unit).unit_contracts”))
+    val untyped_raw = cv “elaborate_unit_reason ^untyped”
+    val untyped_reference = cv “ALOOKUP (unit_elaboration_failures F ^untyped) 93”
+  in
+    if aconv untyped_raw “INR [(8, "fixture constant type")] : core_program + (num # string) list” andalso
+       aconv untyped_reference “SOME [(8, "fixture constant type")]” then ()
+    else raise Fail ("untyped constant: " ^ term_to_string untyped_raw ^ " / " ^
+                     term_to_string untyped_reference)
+  end;
 
 val () =
   let
