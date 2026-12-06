@@ -848,6 +848,8 @@ external function, and a getter's fixed-point result or key (a getter's
 parameters are its mapping keys and array indices). The compiler analyzes
 such a call in a function its code generator omits, but cannot encode
 fixed-point values in code it emits, so the call stays rejected.
+A getter with a fixed-point result or key has no operand signature. Its call
+reports `call with this argument count` alongside `unsupported external call`.
 Every other check follows from the compiler's own:
 
 - Call options. The importer reads `salt` only on `new`, and passes no
@@ -1220,7 +1222,9 @@ function (`testdata/frontend/assembly_library_reference.sol`).
 ### Contract selection
 
 A unit is imported for a contract with bytecode: selecting an abstract
-contract, or a name the source does not define, is refused. A selected
+contract, or a name the source does not define, is refused. An unselected
+unit with no deployable target is refused with `no contract`
+(`testdata/frontend/interface_only.sol`). A selected
 abstract contract can also hold what solc compiles only because it
 generates no code for it, a bodyless modifier (`modifier without a body`) or
 a fixed-point getter (`getter type`), which are refused with it

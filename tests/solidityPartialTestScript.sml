@@ -518,12 +518,32 @@ fun binding_limit_reason name diagnostic =
     (case reason of SOME why => String.isSubstring diagnostic why | NONE => false))
     binding_limits_outcomes;
 
+val binding_limit_blockers =
+  [("length", SOME "76: unsupported parameter or return type"),
+   ("fixedResult", SOME ("128: unsupported parameter or return type\n" ^
+                        "125: unsupported new expression")),
+   ("fixedGetterResult", SOME ("254: unsupported external call\n" ^
+                              "254: call with this argument count")),
+   ("fixedCaughtGetter", SOME ("267: unsupported external call\n" ^
+                              "267: call with this argument count")),
+   ("fixedGetterKey", SOME ("295: unsupported external call\n" ^
+                           "295: call with this argument count\n" ^
+                           "294: unsupported type conversion")),
+   ("fixedStructDelete", SOME ("312: unsupported declaration\n" ^
+                              "314: delete of this type or location")),
+   ("withFixedModifier", SOME ("345: unsupported modifier parameter type\n" ^
+                              "352: unsupported new expression")),
+   ("fixedFunctionValueCall", SOME "375: unsupported external function value call"),
+   ("fixedAttachedReceiver", SOME "383: unsupported receiver type"),
+   ("fixedStorageCopy", SOME "391: storage copy of this type"),
+   ("fixedStoragePush", SOME "401: storage copy of this type"),
+   ("fixedTupleCopy", SOME "413: storage copy of this type"),
+   ("observe", SOME "429: unsupported parameter or return type"),
+   ("supported", NONE)];
+
 val () =
   if binding_limit_reason "fixedArray" "unsupported new expression" andalso
      binding_limit_reason "fixedStruct" "unsupported declaration" andalso
-     mem ("fixedStructDelete",
-          SOME "312: unsupported declaration\n314: delete of this type or location")
-       binding_limits_outcomes andalso
      binding_limit_reason "fixedAbi" "unsupported ABI parameter or return type" andalso
      binding_limit_reason "directFixedCall" "unsupported parameter type" andalso
      binding_limit_reason "directFixedReturn" "unsupported parameter type" andalso
@@ -534,10 +554,7 @@ val () =
      binding_limit_reason "fixedExternalCall" "unsupported external call" andalso
      binding_limit_reason "fixedExternalResult" "unsupported external call" andalso
      binding_limit_reason "fixedCaughtResult" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterResult" "unsupported external call" andalso
-     binding_limit_reason "fixedCaughtGetter" "unsupported external call" andalso
-     binding_limit_reason "fixedGetterKey" "unsupported external call" andalso
-     List.exists (fn item => item = ("supported", NONE)) binding_limits_outcomes
+     List.all (fn outcome => mem outcome binding_limits_outcomes) binding_limit_blockers
   then ()
   else raise Fail ("unexpected binding_layout_limits outcomes: " ^
     String.concatWith "; " (map (fn (n, r) => n ^ " " ^

@@ -98,4 +98,44 @@ contract BindingLayoutLimits {
         Pair memory p;
         delete p;
     }
+
+    using FixedPointReceivers for ufixed64x10[];
+
+    ufixed64x10[] fixedValues;
+    ufixed64x10[] fixedTarget;
+    ufixed64x10[][] fixedRows;
+
+    modifier needsFixed(ufixed64x10[] memory items) {
+        require(items.length != 0);
+        _;
+    }
+
+    function withFixedModifier() external pure needsFixed(new ufixed64x10[](1)) {}
+
+    function fixedFunctionValueCall(FixedPointPeer peer, ufixed64x10 x) internal {
+        function(ufixed64x10) external f = peer.take;
+        f(x);
+    }
+
+    function fixedAttachedReceiver() internal view {
+        fixedValues.observe;
+    }
+
+    function fixedStorageCopy() internal {
+        fixedTarget = fixedValues;
+    }
+
+    function fixedStoragePush() internal {
+        fixedRows.push(fixedValues);
+    }
+
+    function fixedTupleCopy() internal {
+        (fixedTarget, fixedValues) = (fixedValues, fixedTarget);
+    }
+}
+
+library FixedPointReceivers {
+    function observe(ufixed64x10[] memory items) internal pure returns (uint256) {
+        return items.length;
+    }
 }
