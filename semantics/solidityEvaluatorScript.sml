@@ -341,15 +341,15 @@ Definition eval_builtin_def:
         let (p, st1) = memory_load 64 st in
         let st2 = memory_write p (hb ++ num_to_bytes 32 (Num vi) ++ rb ++ sb) st1 in
         let st3 = memory_store 0 0 st2 in
-        let input = FST (memory_read p 128 st3) in
+        let (input, st4) = memory_read p 128 st3 in
         let result = ecrecover (word_of_bytes_be (TAKE 32 input))
                        (num_of_be_bytes (TAKE 32 (DROP 32 input)))
                        (num_of_be_bytes (TAKE 32 (DROP 64 input)))
                        (num_of_be_bytes (DROP 96 input)) in
         INL (ScalarValue (AddressValue (case result of SOME a => a | NONE => 0w)),
              case result of
-               SOME a => memory_store 0 (w2n a) st3
-             | NONE => st3)
+               SOME a => memory_store 0 (w2n a) st4
+             | NONE => st4)
     | (CodeLengthBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
           (wrap_integer F 256 (&(LENGTH (lookup_account address st.world.accounts).code)))), st)
