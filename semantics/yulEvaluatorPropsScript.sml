@@ -742,3 +742,219 @@ Proof
   Induct >> simp [yul_memory_write_def, yul_mem_write_def,
                   yulStateTheory.yul_machine_component_equality]
 QED
+
+(* Inert bands are preserved, and replacing one changes only that field in
+   the result. The preservation conjunct supplies the premise at recursive
+   calls on an intermediate machine. *)
+Overload result_band_replaced[local] =
+  “λold new (r : yul_result) (s : yul_result).
+     r.machine.band = old ∧
+     s = r with machine updated_by (λm. m with band := new)”
+
+Overload expr_band_replaced[local] =
+  “λold new r s.
+     case r of
+       EvalValues vs m => m.band = old ∧ s = EvalValues vs (m with band := new)
+     | EvalAbrupt c m => m.band = old ∧ s = EvalAbrupt c (m with band := new)”
+
+Triviality yul_band_update_self[simp]:
+  (m : yul_machine) with band := m.band = m
+Proof
+  simp[yulStateTheory.yul_machine_component_equality]
+QED
+
+Triviality yul_memory_region_zero_reserve:
+  m.band.reserve = 0 ⇒
+  yul_memory_region m p sz =
+    (yul_memory_touch m p sz, yul_mem_read m.memory p sz)
+Proof
+  simp[yul_memory_region_def, yul_memory_touch_def, band_overlaps_def,
+       yul_memory_read_mem]
+QED
+
+Triviality yul_memory_store_zero_reserve:
+  m.band.reserve = 0 ⇒
+  yul_memory_store m p sz bs =
+    (yul_memory_touch m p sz) with memory := yul_mem_write m.memory p bs
+Proof
+  simp[yul_memory_store_def, yul_memory_touch_def, band_overlaps_def,
+       yul_memory_write_mem]
+QED
+
+Triviality yul_external_zero_reserve:
+  (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+   expr_band_replaced m.band b
+     (yul_call m static delegate gas callee value inp insz out outsz)
+     (yul_call (m with band := b) static delegate gas callee value
+        inp insz out outsz)) ∧
+  (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+   expr_band_replaced m.band b
+     (yul_call_code m gas callee value inp insz out outsz)
+     (yul_call_code (m with band := b) gas callee value inp insz out outsz)) ∧
+  (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+   expr_band_replaced m.band b
+     (yul_create m salt value inp insz)
+     (yul_create (m with band := b) salt value inp insz))
+Proof
+  rpt strip_tac >>
+  simp[yul_call_with_result_def, yul_call_code_def, yul_create_def,
+       yul_memory_region_zero_reserve, yul_memory_touch_def,
+       finish_yul_call_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >>
+       gvs[yul_memory_store_zero_reserve, yul_memory_touch_def])
+QED
+
+local
+  val external_band_simps = SIMP_RULE bool_ss [] yul_external_zero_reserve
+
+  val split_builtin_tac =
+    Cases_on `opc` >> CONV_TAC BasicProvers.CASE_SIMP_CONV
+
+  val simplify_builtin_tac =
+    gvs[yul_mload_def, yul_mstore_def, yul_memory_region_zero_reserve,
+        yul_memory_store_zero_reserve, yul_memory_touch_def, external_band_simps,
+        yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def,
+        yul_return_data_copy_def, yul_self_destruct_def, pairTheory.UNCURRY]
+
+  val finish_builtin_tac =
+    rpt (BasicProvers.CASE_TAC >> gvs[external_band_simps])
+in
+Triviality eval_yul_builtin_zero_reserve:
+  m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+  expr_band_replaced m.band b (eval_yul_builtin opc args m)
+    (eval_yul_builtin opc args (m with band := b))
+Proof
+  strip_tac >> once_rewrite_tac[eval_yul_builtin_def] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+  BasicProvers.namedCases_on `args` ["", "arg1 tail1"] >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV
+  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
+  BasicProvers.namedCases_on `tail1` ["", "arg2 tail2"] >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV
+  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
+  BasicProvers.namedCases_on `tail2` ["", "arg3 tail3"] >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV
+  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
+  BasicProvers.namedCases_on `tail3` ["", "arg4 tail4"] >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV
+  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac)
+  >> split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac
+QED
+end
+
+Triviality yul_mstore_foldl_zero_reserve:
+  ∀offs m b pos v. m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+    (FOLDL (λst off. yul_mstore st (pos + off) (v : bytes32)) m offs).band =
+      m.band ∧
+    FOLDL (λst off. yul_mstore st (pos + off) v) (m with band := b) offs =
+      (FOLDL (λst off. yul_mstore st (pos + off) v) m offs) with band := b
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`yul_mstore m (pos + h) v`, `b`, `pos`, `v`] mp_tac) >>
+  simp[yul_mstore_def, yul_memory_store_zero_reserve, yul_memory_touch_def]
+QED
+
+Triviality yul_set_immutable_zero_reserve:
+  m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+  (yul_set_immutable name position v m).band = m.band ∧
+  yul_set_immutable name position v (m with band := b) =
+    (yul_set_immutable name position v m) with band := b
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL
+    [`case FLOOKUP m.immutable_offsets name of NONE => [] | SOME os => os`,
+     `m`, `b`, `w2n (position : bytes32)`, `v`] yul_mstore_foldl_zero_reserve) >>
+  simp[yul_set_immutable_def] >> strip_tac >> simp[]
+QED
+
+Triviality eval_yul_builtin_call_zero_reserve:
+  m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+  expr_band_replaced m.band b (eval_yul_builtin_call opc args vs m)
+    (eval_yul_builtin_call opc args vs (m with band := b))
+Proof
+  strip_tac >> Cases_on `yul_call_budget opc args` >>
+  gvs[eval_yul_builtin_call_def, SIMP_RULE bool_ss [] eval_yul_builtin_zero_reserve] >>
+  Cases_on `opc` >> simp[SIMP_RULE bool_ss [] eval_yul_builtin_zero_reserve] >>
+  rpt (BasicProvers.CASE_TAC >>
+       gvs[SIMP_RULE bool_ss [] eval_yul_builtin_zero_reserve,
+           yul_set_immutable_zero_reserve]) >>
+  metis_tac[yul_set_immutable_zero_reserve]
+QED
+
+Triviality yul_binding_band:
+  result_band_replaced m.band b (yul_bind names vs m)
+    (yul_bind names vs (m with band := b)) ∧
+  result_band_replaced m.band b (yul_assign names vs m)
+    (yul_assign names vs (m with band := b))
+Proof
+  simp[yul_bind_def, yul_assign_def, yul_normal_def, yul_abrupt_def,
+       yul_invalid_def] >>
+  rpt (BasicProvers.CASE_TAC >> simp[])
+QED
+
+Triviality yul_builtin_call_band:
+  m.band = old ∧ m.band.reserve = 0 ∧ b.reserve = 0 ⇒
+  expr_band_replaced old b (eval_yul_builtin_call opc args vs m)
+    (eval_yul_builtin_call opc args vs (m with band := b))
+Proof
+  simp[] >> metis_tac[eval_yul_builtin_call_zero_reserve]
+QED
+
+local
+  val eval_band_simps = LIST_CONJ
+    [yul_normal_def, yul_abrupt_def, yul_invalid_def,
+     yul_pop_result_def, yul_push_scope_def, yul_pop_scope_def,
+     yul_push_frame_def, SIMP_RULE bool_ss [] yul_binding_band,
+     SIMP_RULE bool_ss [] yul_builtin_call_band]
+in
+Theorem eval_yul_zero_reserve:
+  ∀b. b.reserve = 0 ⇒
+    (∀n fns ss m. m.band.reserve = 0 ⇒
+       result_band_replaced m.band b (eval_yul_block n fns ss m)
+         (eval_yul_block n fns ss (m with band := b))) ∧
+    (∀n fns s m. m.band.reserve = 0 ⇒
+       result_band_replaced m.band b (eval_yul_stmt n fns s m)
+         (eval_yul_stmt n fns s (m with band := b))) ∧
+    (∀n fns e m. m.band.reserve = 0 ⇒
+       expr_band_replaced m.band b (eval_yul_expr n fns e m)
+         (eval_yul_expr n fns e (m with band := b))) ∧
+    (∀n fns es m. m.band.reserve = 0 ⇒
+       expr_band_replaced m.band b (eval_yul_args n fns es m)
+         (eval_yul_args n fns es (m with band := b))) ∧
+    (∀n fns cond post body m. m.band.reserve = 0 ⇒
+       result_band_replaced m.band b (eval_yul_loop n fns cond post body m)
+         (eval_yul_loop n fns cond post body (m with band := b))) ∧
+    (∀n fns v cases default m. m.band.reserve = 0 ⇒
+       result_band_replaced m.band b (eval_yul_cases n fns v cases default m)
+         (eval_yul_cases n fns v cases default (m with band := b))) ∧
+    (∀n fns name args m. m.band.reserve = 0 ⇒
+       expr_band_replaced m.band b (invoke_yul n fns name args m)
+         (invoke_yul n fns name args (m with band := b)))
+Proof
+  gen_tac >> disch_tac >> ho_match_mp_tac eval_yul_block_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt disch_tac >>
+  once_rewrite_tac[eval_yul_block_def] >>
+  gvs[eval_band_simps]
+  >~ [‘eval_yul_loop (_ - 1) _ _ _ _ _’] >-
+    (rpt (BasicProvers.TOP_CASE_TAC >> gvs[eval_band_simps])) >>
+  rpt (BasicProvers.CASE_TAC >> gvs[eval_band_simps])
+QED
+end
+
+Theorem run_yul_zero_reserve:
+  m.band.reserve = 0 ⇒
+  (run_yul fuel code m).completion =
+    (run_yul fuel code (m with band := no_yul_band)).completion ∧
+  (run_yul fuel code m).machine =
+    (run_yul fuel code (m with band := no_yul_band)).machine with band := m.band
+Proof
+  strip_tac >>
+  qspec_then `no_yul_band` mp_tac eval_yul_zero_reserve >>
+  simp[yulStateTheory.no_yul_band_def] >>
+  disch_then (mp_tac o cj 1) >>
+  disch_then (qspecl_then
+    [`fuel`, `yul_env code`, `code`, `yul_push_scope m`] mp_tac) >>
+  simp[GSYM run_yul_def, yul_push_scope_def] >>
+  strip_tac >> gvs[run_yul_def, yulStateTheory.yul_machine_component_equality]
+QED
