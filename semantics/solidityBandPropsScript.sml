@@ -2042,3 +2042,466 @@ Proof
   drule abrupt_result_clear >> rfs[source_band_inputs_def] >> gvs[] >>
   drule source_agrees_outside_band_fields >> strip_tac >> gvs[]
 QED
+
+Theorem source_band_value_dirty_rhs[local]:
+  entry.band.violated ∧ source_band_value entry left left ⇒
+  source_band_value entry left right
+Proof
+  Cases_on ‘left’ >> simp[source_band_value_def] >>
+  Cases_on ‘x’ >> simp[] >> metis_tac[]
+QED
+
+Theorem source_band_value_related[local]:
+  ∀(f : source_state -> 'a # source_state + source_completion) st1 st2.
+    source_band_inputs st1 st2 ∧
+    (∀s1 s2. source_agrees_outside_band s1 s2 ∧ source_band_inputs s1 s2 ⇒
+               source_band_value s1 (f s1) (f s2)) ⇒
+    source_band_value st1 (f st1) (f st2)
+Proof
+  rpt strip_tac >>
+  Cases_on ‘st1.band.violated’
+  >- (irule source_band_value_dirty_rhs >> simp[] >>
+      first_x_assum match_mp_tac >>
+      simp[source_agrees_outside_band_def, memory_agrees_outside_band_def]) >>
+  first_x_assum match_mp_tac >> fs[source_band_inputs_def]
+QED
+
+Theorem outcome_result_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (outcome_result st1 outcome) (outcome_result st2 outcome)
+Proof
+  Cases_on ‘outcome’ >> simp[outcome_result_def]
+QED
+
+Theorem navigate_result_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (navigate_result env r scalar st1) (navigate_result env r scalar st2)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_related >> simp[] >> rpt strip_tac >>
+  drule source_agrees_outside_band_fields >> strip_tac >>
+  simp[navigate_result_def] >> BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem key_preimage_write_band[local,simp]:
+  (key_preimage_write bs slot st).band.base = st.band.base ∧
+  (st.band.violated ⇒ (key_preimage_write bs slot st).band.violated)
+Proof
+  simp[key_preimage_write_def, LET_THM, pairTheory.UNCURRY]
+QED
+
+Theorem key_preimage_write_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (key_preimage_write bs slot st1) (key_preimage_write bs slot st2)
+Proof
+  rw[source_band_inputs_def] >> simp[] >>
+  drule_all memory_load_free_pointer_agrees >>
+  rw[key_preimage_write_def, LET_THM, pairTheory.UNCURRY, memory_store_def,
+     memory_write_agrees_outside_band]
+QED
+
+Theorem navigate_mapping_key_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (navigate_result env
+      (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+      (BytesValue bs)
+      (key_preimage_write bs slot st1))
+    (navigate_result env
+      (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+      (BytesValue bs)
+      (key_preimage_write bs slot st2))
+Proof
+  strip_tac >>
+  ‘source_band_value (key_preimage_write bs slot st1)
+    (navigate_result env
+      (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+      (BytesValue bs) (key_preimage_write bs slot st1))
+    (navigate_result env
+      (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+      (BytesValue bs) (key_preimage_write bs slot st2))’ by simp[] >>
+  qmatch_goalsub_abbrev_tac ‘source_band_value st1 left right’ >>
+  Cases_on ‘left’ >> gvs[source_band_value_def]
+  >- (Cases_on ‘x’ >> fs[] >> metis_tac[key_preimage_write_band]) >>
+  gvs[navigate_result_def, solidityStorageTheory.navigate_storage_def, AllCaseEqs(),
+      supported_completion_def]
+QED
+
+Theorem navigate_mapping_key_failure[local]:
+  navigate_result env
+    (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+    (BytesValue bs) st = INR c ⇒ ¬supported_completion c
+Proof
+  simp[navigate_result_def, solidityStorageTheory.navigate_storage_def] >>
+  Cases_on ‘mapping_key_bytes env key (BytesValue bs)’ >> simp[supported_completion_def]
+QED
+
+Theorem memory_bytes_to_fixed_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (let (n, s1) = memory_load p st1; (w, s2) = memory_load (p + 32) s1 in
+       INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n (num_to_bytes 32 w)))), s2))
+    (let (n, s1) = memory_load p st2; (w, s2) = memory_load (p + 32) s1 in
+       INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n (num_to_bytes 32 w)))), s2))
+Proof
+  strip_tac >>
+  ‘source_band_pair (memory_load p st1) (memory_load p st2)’ by simp[] >>
+  Cases_on ‘memory_load p st1’ >> Cases_on ‘memory_load p st2’ >>
+  gvs[LET_THM, source_band_pair_def, source_band_value_def] >>
+  rename1 ‘memory_load p st1 = (n, left)’ >>
+  rename1 ‘memory_load p st2 = (n2, right)’ >>
+  ‘source_band_pair (memory_load (p + 32) left) (memory_load (p + 32) right)’ by simp[] >>
+  Cases_on ‘memory_load (p + 32) left’ >> Cases_on ‘memory_load (p + 32) right’ >>
+  gvs[source_band_pair_def, source_band_value_def, source_band_inputs_def] >>
+  rpt strip_tac >> imp_res_tac memory_load_band_fields >> gvs[]
+QED
+
+Theorem memory_array_length_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (let (n, s) = memory_length ty p st1 in
+       if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), s)
+       else INR (InvalidCompletion "array length out of range"))
+    (let (n, s) = memory_length ty p st2 in
+       if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), s)
+       else INR (InvalidCompletion "array length out of range"))
+Proof
+  strip_tac >>
+  ‘source_band_value st1 (INL (memory_length ty p st1)) (INL (memory_length ty p st2))’ by
+    (Cases_on ‘ty’ >> simp[memory_length_def] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  Cases_on ‘memory_length ty p st1’ >> Cases_on ‘memory_length ty p st2’ >>
+  gvs[source_band_value_def] >>
+  IF_CASES_TAC >> simp[supported_completion_def] >>
+  rw[] >> gvs[]
+QED
+
+Theorem source_band_value_scratch[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (INL (v, scratch_write ws st1)) (INL (v, scratch_write ws st2))
+Proof
+  Cases_on ‘ws’ >> simp[scratch_write_def]
+QED
+
+Theorem source_band_value_outcome_write[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (outcome_result (memory_write p bs st1) outcome)
+                        (outcome_result (memory_write p bs st2) outcome)
+Proof
+  Cases_on ‘outcome’ >> simp[outcome_result_def]
+QED
+
+Theorem memory_write_world[local,simp]:
+  (memory_write p bs st).world = st.world
+Proof
+  simp[memory_write_def, memory_touch_def]
+QED
+
+Theorem memory_byte_reference_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case memory_byte_element p i st1 of
+       INL (q, s) => INL (ReferenceValue (MemoryReference q (FixedBytesT 1)), s)
+     | INR c => INR c)
+    (case memory_byte_element p i st2 of
+       INL (q, s) => INL (ReferenceValue (MemoryReference q (FixedBytesT 1)), s)
+     | INR c => INR c)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_map >> simp[]
+QED
+
+Theorem navigate_mapping_reference_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case byte_contents st1 r of
+       INL (bs, s) => navigate_result env
+         (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+         (BytesValue bs) (key_preimage_write bs slot s)
+     | INR c => INR c)
+    (case byte_contents st2 r of
+       INL (bs, s) => navigate_result env
+         (StorageReference PersistentStorage addr slot 0 (MappingT key valty) layout)
+         (BytesValue bs) (key_preimage_write bs slot s)
+     | INR c => INR c)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_then >>
+  simp[] >> metis_tac[navigate_mapping_key_failure]
+QED
+
+Theorem eval_operation_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (eval_operation env st1 op) (eval_operation env st2 op)
+Proof
+  strip_tac >>
+  match_mp_tac (BETA_RULE (Q.ISPECL [‘λst. eval_operation env st op’, ‘st1 : source_state’, ‘st2 : source_state’]
+    source_band_value_related)) >> simp[] >>
+  rpt strip_tac >> rename1 ‘source_agrees_outside_band left right’ >>
+  drule source_agrees_outside_band_fields >> strip_tac >>
+  Cases_on ‘op’
+  >~ [‘eval_operation env left (ArrayIndexOperation a idx)’] >-
+    (simp[eval_operation_def] >>
+     Cases_on ‘eval_atom right.scopes a’ >> Cases_on ‘eval_atom right.scopes idx’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes idx = SOME index_value’ >>
+     Cases_on ‘index_value’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes idx = SOME (ScalarValue index_scalar)’ >>
+     Cases_on ‘index_scalar’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes a = SOME input_value’ >>
+     Cases_on ‘input_value’ >> simp[]
+     >- (rename1 ‘eval_atom right.scopes a = SOME (ScalarValue input_scalar)’ >>
+         Cases_on ‘input_scalar’ >> simp[]) >>
+     rename1 ‘eval_atom right.scopes a = SOME (ReferenceValue input_ref)’ >>
+     Cases_on ‘input_ref’ >> simp[byte_contents_def]
+     >~ [‘navigate_result env _ _ _’] >-
+       (rename1 ‘StorageReference backend addr slot offset ty layout’ >>
+        Cases_on ‘indexed_element_type (LocatedT StorageLoc ty)’ >> simp[navigate_result_def] >>
+        rename1 ‘ScalarValue (IntegerValue i)’ >>
+        Cases_on ‘navigate_storage env right.world.accounts
+          (StorageReference backend addr slot offset ty layout) (IntegerValue i)’ >>
+        simp[] >> rename1 ‘ValueOk v’ >> Cases_on ‘v’ >> simp[])
+     >~ [‘memory_byte_element _ _ _’] >-
+       (rename1 ‘MemoryReference p rty’ >> Cases_on ‘rty’ >>
+        simp[solidityCoreWfTheory.byte_sequence_type_def])
+      >> rpt (BasicProvers.TOP_CASE_TAC >> simp[solidityCoreWfTheory.byte_sequence_type_def]))
+  >~ [‘eval_operation env left (ArrayLengthOperation a)’] >-
+    (simp[eval_operation_def] >>
+     Cases_on ‘eval_atom right.scopes a’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes a = SOME v’ >> Cases_on ‘v’ >> simp[] >>
+     rename1 ‘ReferenceValue r’ >> Cases_on ‘r’ >> simp[]
+     >~ [‘memory_length _ _ _’] >-
+       (COND_CASES_TAC >> simp[LET_THM, pairTheory.UNCURRY] >>
+        match_mp_tac
+          (SIMP_RULE (srw_ss()) [LET_THM, pairTheory.UNCURRY] memory_array_length_band_value) >> simp[])
+     >> IF_CASES_TAC >> simp[])
+  >~ [‘eval_operation env left (CalldataSliceOperation _ _ end_atom)’] >-
+    (Cases_on ‘end_atom’ >> simp[eval_operation_def, LET_THM] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> simp[]))
+  >~ [‘eval_operation env left (NavigateOperation ty a nav)’] >-
+    (Cases_on ‘nav’ >> simp[eval_operation_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> simp[] >> rpt (COND_CASES_TAC >> simp[])))
+  >> simp[eval_operation_def]
+  >~ [‘read_result _’] >-
+    (rpt (BasicProvers.TOP_CASE_TAC >> simp[]))
+  >~ [‘take_pad_0 _ _’] >-
+    (rename1 ‘valid_fixed_bytes_width k’ >>
+     Cases_on ‘valid_fixed_bytes_width k’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes a’ >>
+     Cases_on ‘eval_atom right.scopes a’ >> simp[] >>
+     rename1 ‘eval_atom right.scopes a = SOME v’ >>
+     Cases_on ‘v’ >> simp[] >> rename1 ‘ReferenceValue r’ >> Cases_on ‘r’ >>
+     simp[memory_bytes_to_fixed_band_value]
+     >~ [‘storage_byte_length _ _ _’] >-
+       (rename1 ‘StorageReference backend addr slot offset ty layout’ >>
+        Cases_on ‘backend’ >> Cases_on ‘offset’ >> simp[]
+        >~ [‘storage_byte_length _ _ _’] >-
+          (Cases_on ‘byte_sequence_type ty’ >> simp[] >>
+           Cases_on ‘storage_byte_length right.world.accounts addr slot’ >> simp[])
+        >> ho_match_mp_tac source_band_value_map >> simp[])
+     >~ [‘memory_load p left’] >-
+       (IF_CASES_TAC >> simp[] >>
+        simp[LET_THM, pairTheory.UNCURRY] >>
+        match_mp_tac (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY] memory_bytes_to_fixed_band_value) >> simp[])
+     >> ho_match_mp_tac source_band_value_map >> simp[])
+  >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+QED
+
+Definition source_band_effect_def:
+  source_band_effect (entry : source_state) l r ⇔
+    source_band_pair l r ∧ (entry.band.violated ⇒ (SND l).band.violated)
+End
+
+Definition source_band_trace_def:
+  source_band_trace entry (x, k, st1) (y, m, st2) ⇔
+    source_band_effect entry ((x, k), st1) ((y, m), st2)
+End
+
+Theorem source_band_effect_ok[local,simp]:
+  source_band_inputs st1 st2 ⇒ source_band_effect st1 (x, st1) (x, st2)
+Proof
+  simp[source_band_effect_def, source_band_pair_def]
+QED
+
+Theorem source_band_trace_ok[local,simp]:
+  source_band_inputs st1 st2 ⇒ source_band_trace st1 (x, k, st1) (x, k, st2)
+Proof
+  simp[source_band_trace_def]
+QED
+
+Theorem source_band_effect_inputs[local]:
+  source_band_effect entry l r ⇒ source_band_inputs (SND l) (SND r)
+Proof
+  Cases_on ‘l’ >> Cases_on ‘r’ >> simp[source_band_effect_def, source_band_pair_def]
+QED
+
+Theorem source_band_effect_bind[local]:
+  ∀entry l r (next : 'a -> source_state -> 'b # source_state).
+    source_band_effect entry l r ∧
+    (∀v st1 st2. l = (v, st1) ∧ source_band_inputs st1 st2 ⇒
+       source_band_effect st1 (next v st1) (next v st2)) ⇒
+    source_band_effect entry
+      (case l of (v, s) => next v s)
+      (case r of (v, s) => next v s)
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  simp[source_band_effect_def, source_band_pair_def] >> strip_tac >>
+  rename1 ‘source_band_inputs left right’ >>
+  Cases_on ‘next l0 left’ >> Cases_on ‘next r0 right’ >>
+  Cases_on ‘(left : source_state).band.violated’
+  >- (first_x_assum (qspec_then ‘left’ mp_tac) >>
+      simp[source_band_inputs_def, source_band_pair_def]) >>
+  first_x_assum (qspec_then ‘right’ mp_tac) >> gvs[]
+QED
+
+Theorem source_band_trace_bind[local]:
+  ∀entry l r (next : 'a -> num -> source_state -> 'b # num # source_state).
+    source_band_trace entry l r ∧
+    (∀v k st1 st2. l = (v, k, st1) ∧ source_band_inputs st1 st2 ⇒
+       source_band_trace st1 (next v k st1) (next v k st2)) ⇒
+    source_band_trace entry
+      ((λ(v, k, s). next v k s) l)
+      ((λ(v, k, s). next v k s) r)
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  simp[source_band_trace_def, source_band_effect_def, source_band_pair_def] >> strip_tac >>
+  rename1 ‘source_band_inputs left right’ >>
+  Cases_on ‘next l0 l1 left’ >> Cases_on ‘next r0 r1 right’ >>
+  rename1 ‘next l0 l1 left = (lv, lrest)’ >>
+  rename1 ‘next r0 r1 right = (rv, rrest)’ >>
+  PairCases_on ‘lrest’ >> PairCases_on ‘rrest’ >>
+  Cases_on ‘(left : source_state).band.violated’
+  >- (first_x_assum (qspec_then ‘left’ mp_tac) >>
+      simp[source_band_trace_def, source_band_effect_def, source_band_inputs_def, source_band_pair_def]) >>
+  first_x_assum (qspec_then ‘right’ mp_tac) >> gvs[source_band_trace_def, source_band_effect_def]
+QED
+
+Theorem source_band_trace_case_bind[local]:
+  ∀entry l r (next : 'a -> num -> source_state -> 'b # num # source_state).
+    source_band_trace entry l r ∧
+    (∀v k st1 st2. l = (v, k, st1) ∧ source_band_inputs st1 st2 ⇒
+       source_band_trace st1 (next v k st1) (next v k st2)) ⇒
+    source_band_trace entry
+      ((λ(v, tail). (λ(k, s). next v k s) tail) l)
+      ((λ(v, tail). (λ(k, s). next v k s) tail) r)
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  mp_tac (Q.SPECL [‘entry’, ‘(l0, l1, l2)’, ‘(r0, r1, r2)’, ‘next’] source_band_trace_bind) >>
+  simp[]
+QED
+
+Theorem source_band_effect_to_trace[local]:
+  ∀entry l r (next : 'a -> source_state -> 'b # num # source_state).
+    source_band_effect entry l r ∧
+    (∀v st1 st2. l = (v, st1) ∧ source_band_inputs st1 st2 ⇒
+       source_band_trace st1 (next v st1) (next v st2)) ⇒
+    source_band_trace entry
+      (case l of (v, s) => next v s)
+      (case r of (v, s) => next v s)
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  simp[source_band_trace_def, source_band_effect_def, source_band_pair_def] >> strip_tac >>
+  rename1 ‘source_band_inputs left right’ >>
+  Cases_on ‘next l0 left’ >> Cases_on ‘next r0 right’ >>
+  rename1 ‘next l0 left = (lv, lrest)’ >>
+  rename1 ‘next r0 right = (rv, rrest)’ >>
+  PairCases_on ‘lrest’ >> PairCases_on ‘rrest’ >>
+  Cases_on ‘(left : source_state).band.violated’
+  >- (first_x_assum (qspec_then ‘left’ mp_tac) >>
+      simp[source_band_trace_def, source_band_effect_def, source_band_inputs_def, source_band_pair_def]) >>
+  first_x_assum (qspec_then ‘right’ mp_tac) >> gvs[source_band_trace_def, source_band_effect_def]
+QED
+
+Theorem source_band_trace_map[local]:
+  ∀entry l r (f : 'a -> num -> source_state -> 'b) (g : 'a -> num -> num).
+    source_band_trace entry l r ∧
+    (∀v k s1 s2. source_agrees_outside_band s1 s2 ⇒ f v k s1 = f v k s2) ⇒
+    source_band_trace entry
+      (case l of (v, k, s) => (f v k s, g v k, s))
+      (case r of (v, k, s) => (f v k s, g v k, s))
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  rw[source_band_trace_def, source_band_effect_def, source_band_pair_def, source_band_inputs_def] >>
+  gvs[]
+QED
+
+Theorem memory_load_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (memory_load p st1) (memory_load p st2)
+Proof
+  strip_tac >> simp[source_band_effect_def]
+QED
+
+Theorem memory_length_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (memory_length ty p st1) (memory_length ty p st2)
+Proof
+  strip_tac >> Cases_on ‘ty’ >> simp[memory_length_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem memory_bytes_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (memory_bytes p st1) (memory_bytes p st2)
+Proof
+  strip_tac >>
+  drule memory_bytes_band_value >> disch_then (qspec_then ‘p’ mp_tac) >>
+  Cases_on ‘memory_bytes p st1’ >> Cases_on ‘memory_bytes p st2’ >>
+  simp_tac (srw_ss()) [source_band_value_def, source_band_effect_def, source_band_pair_def,
+     source_band_inputs_def] >> metis_tac[]
+QED
+
+Theorem read_memory_word_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (read_memory_word env ty p st1) (read_memory_word env ty p st2)
+Proof
+  strip_tac >>
+  drule memory_load_band_effect >> disch_then (qspec_then ‘p’ mp_tac) >>
+  Cases_on ‘memory_load p st1’ >> Cases_on ‘memory_load p st2’ >>
+  simp[read_memory_word_def, LET_THM, source_band_effect_def, source_band_pair_def] >>
+  metis_tac[]
+QED
+
+Theorem memory_value_band_trace[local]:
+  (∀env fuel ty v reach st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_trace st1
+       (memory_value env fuel ty v reach st1) (memory_value env fuel ty v reach st2)) ∧
+  (∀env fuel elt p n reach st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_trace st1
+       (memory_elements env fuel elt p n reach st1)
+       (memory_elements env fuel elt p n reach st2)) ∧
+  (∀env fuel tys p reach st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_trace st1
+       (memory_fields env fuel tys p reach st1)
+       (memory_fields env fuel tys p reach st2))
+Proof
+  ho_match_mp_tac memory_value_ind >> rpt conj_tac >> rpt strip_tac >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (ONCE_REWRITE_CONV [memory_value_def]))) >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [memory_value_def])) >>
+  simp[]
+  >- (Cases_on ‘v’ >> simp[] >>
+      Cases_on ‘r’ >> simp[] >>
+      Cases_on ‘ty’ >> gvs[LET_THM]
+      >~ [‘memory_elements env _ _ _ _ _ _’] >-
+        (IF_CASES_TAC >> gvs[] >>
+         ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] source_band_effect_to_trace) >>
+         simp[] >> rpt strip_tac >> gvs[] >>
+         ho_match_mp_tac source_band_trace_bind >> simp[])
+      >~ [‘memory_fields env _ _ _ _ _’] >-
+        (IF_CASES_TAC >> gvs[] >>
+         rename1 ‘lookup_struct env struct_id’ >> Cases_on ‘lookup_struct env struct_id’ >> gvs[] >>
+         Cases_on ‘fuel = 0’ >> gvs[] >>
+         ho_match_mp_tac source_band_trace_bind >>
+         simp[])
+      >> IF_CASES_TAC >> simp[] >>
+      ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] source_band_effect_to_trace) >>
+      simp[])
+  >> rpt (COND_CASES_TAC >> simp[]) >>
+  ho_match_mp_tac source_band_effect_to_trace >> simp[] >> rpt strip_tac >>
+  rename1 ‘read_memory_word env _ p st1 = (word, first)’ >>
+  Cases_on ‘word’ >> gvs[] >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac source_band_trace_case_bind >>
+  simp[] >> rpt strip_tac >> gvs[] >>
+  rename1 ‘memory_value env _ _ _ _ first = (payload, _, _)’ >>
+  Cases_on ‘payload’ >> gvs[] >|
+    [ho_match_mp_tac source_band_trace_bind >> simp[],
+     PairCases_on ‘y’ >> simp[],
+     ho_match_mp_tac source_band_trace_bind >> simp[],
+     PairCases_on ‘y’ >> simp[]]
+QED
