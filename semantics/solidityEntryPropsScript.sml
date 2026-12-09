@@ -90,7 +90,8 @@ Theorem call_contract_accepted_transport:
     (runtime_band r) NONE CallEntry
 Proof
   strip_tac >> irule call_contract_dispatch_call >>
-  metis_tac[dispatch_accepted_transport]
+  irule dispatch_accepted_transport >>
+  gvs[runtime_band_def, ADD_COMM]
 QED
 
 Theorem call_entry_frame_return:
@@ -153,8 +154,7 @@ Proof
   qpat_x_assum ‘r.unused_gas_evidence = []’
     (fn h => simp_tac (srw_ss()) [h]) >>
   Cases_on ‘r.completion’ >>
-  simp_tac (srw_ss()) [solidityStateTheory.finish_source_frame_def,
-    pairTheory.UNCURRY]
+  gvs[solidityStateTheory.finish_source_frame_def]
 QED
 
 Theorem call_contract_nonpayable:
@@ -190,7 +190,8 @@ Theorem call_contract_accepted_transport_decode_panic:
   call_contract fuel prog r imm fr w = ContractReverted (panic_data n) w
 Proof
   rw[call_contract_def, call_contract_with_gas_thm, dispatch_def,
-     unconsumed_gas_result_def] >> fs[unconsumed_gas_result_def]
+     runtime_band_def, unconsumed_gas_result_def] >>
+  gvs[runtime_band_def, ADD_COMM, unconsumed_gas_result_def]
 QED
 
 (* The call prologue writes the free-memory pointer, at the heap start,
@@ -203,11 +204,20 @@ Theorem entry_memory_call:
         (word_to_bytes_be (n2w (st.band.base + st.band.reserve) : bytes32));
       memory_size := MAX st.memory_size 96 |>)
 Proof
-  ‘num_to_bytes 32 128 = word_to_bytes_be (128w : bytes32)’ by
-    EVAL_TAC >>
+  strip_tac >>
+  ‘∀k n. bytes_of_num k (n MOD 256 ** k) = bytes_of_num k n’ by
+    (Induct >> simp[bytes_of_num_def, EXP, dimword_8, MOD_MULT_MOD,
+                    GSYM DIV_MOD_MOD_DIV]) >>
+  ‘∀n. word_to_bytes_be (n2w n : bytes32) = num_to_bytes 32 n’ by
+    (qpat_x_assum ‘∀k n. _’ (qspec_then ‘32’ mp_tac) >>
+     simp[cv_stdTheory.word_to_bytes_be_eq_bytes_of_num, num_to_bytes_def,
+          w2n_n2w, dimword_def]) >>
+  ‘∀n. num_to_bytes 32 n ≠ []’ by
+    (gen_tac >> disch_then (mp_tac o AP_TERM “LENGTH : word8 list -> num”) >>
+     simp[num_to_bytes_length]) >>
   simp[entry_memory_def, memory_store_def, memory_write_def, memory_touch_def,
-       touched_size_def, word_size_def, word_to_bytes_be_def,
-       EVAL “word_to_bytes (128w : bytes32) T = []”]
+       num_to_bytes_length, touched_size_def, word_size_def, band_overlaps_def,
+       NOT_LESS]
 QED
 
 (* Elementary decoded arguments are already scalar values, so the source
@@ -429,7 +439,8 @@ Theorem memory_write_empty:
   memory_write p [] st = st
 Proof
   simp[solidityStateTheory.source_state_component_equality, memory_write_def,
-       memory_touch_def, touched_size_def, yul_mem_write_def, MAX_0]
+       memory_touch_def, touched_size_def, yul_mem_write_def, band_overlaps_def,
+       MAX_0]
 QED
 
 (* No elementary value reads memory during encoding or writes a spill.
