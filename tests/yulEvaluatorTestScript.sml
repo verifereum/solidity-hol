@@ -1611,3 +1611,36 @@ Theorem a_read_takes_band_bytes_from_the_stream:
 Proof
   CONV_TAC cv_eval
 QED
+
+Theorem a_second_band_read_resumes_at_the_cursor:
+  SND (yul_memory_region yul_band_machine 0x80 2) = [1w; 2w] ∧
+  SND (yul_memory_region (FST (yul_memory_region yul_band_machine 0x80 2)) 0x9e 2) =
+    [3w; 0w] ∧
+  (FST (yul_memory_region (FST (yul_memory_region yul_band_machine 0x80 2)) 0x9e 2)).band =
+    yul_band_machine.band with cursor := 4
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition one_byte_return_def:
+  one_byte_return =
+    <| call_success := T; call_return := [1w]; call_accounts := empty_accounts;
+       call_transient := empty_transient_storage; call_logs := [];
+       call_original := empty_accounts; call_to_delete := [] |>
+End
+
+val () = cv_auto_trans one_byte_return_def;
+
+(* Only one byte comes back, so only 0x60 is written, but the requested output
+   region [0x60, 0xa0) meets the band. *)
+Theorem a_short_call_return_flags_its_whole_output_region:
+  case finish_yul_call (yul_band_machine with memory := FEMPTY |+ (0x80, 0xbbw))
+         0x60w 0x40w (SOME one_byte_return)
+  of
+    EvalValues vs m =>
+      vs = [1w] ∧ m.band = (yul_band_machine.band with violated := T) ∧
+      yul_mem_read m.memory 0x60 1 = [1w] ∧ yul_mem_read m.memory 0x80 1 = [0xbbw]
+  | _ => F
+Proof
+  CONV_TAC cv_eval
+QED
