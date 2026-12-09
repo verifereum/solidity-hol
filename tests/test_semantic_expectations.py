@@ -33,6 +33,12 @@ class ExpectationTests(unittest.TestCase):
                         runner.parse_args([*replay_args, "--output", str(output)])
             with self.assertRaises(SystemExit):
                 runner.parse_args([*replay_args, "--output", str(coverage_path)])
+            cross_suffix = work / "cross-suffix"
+            cross_suffix.with_suffix(".md").symlink_to(root / "docs" / "semantic-tests-coverage.json")
+            with self.assertRaises(SystemExit):
+                census.parse_args([*base, "--output", str(cross_suffix)])
+            with self.assertRaises(SystemExit):
+                runner.parse_args([*replay_args, "--output", str(cross_suffix)])
 
     def test_replay_requires_the_semantic_census(self) -> None:
         family = runner.exporter.ProfileFamily.select(runner.exporter.DEFAULT_PROFILE)
@@ -89,6 +95,20 @@ class ExpectationTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in results], ["agree"] * 3)
         self.assertEqual([r["bytecode_status"] for r in results],
                          ["disagree", "not-runnable", "not-runnable"])
+
+    def test_evm_failed_deployment_blocks_later_bytecode_calls(self) -> None:
+        for declaration, deploy_key in (("", -1), ("// constructor() ->\n", 0)):
+            with self.subTest(declaration=declaration):
+                calls = runner.parse_calls('// ----\n' + declaration + '// f() ->', {"f()": "12345678"})
+                executed = {
+                    call.index: dict(status="executed", actual={"returned": "0x"},
+                                     logs=[], expected_logs=[], bytecode_logs=[],
+                                     bytecode={"reverted" if call.index == deploy_key else "returned": "0x"})
+                    for call in calls
+                }
+                results = runner.classify(calls, executed, verify_bytecode=True)
+                self.assertEqual([r["bytecode_status"] for r in results], ["disagree", "not-runnable"])
+                self.assertEqual([r["status"] for r in results], ["agree", "agree"])
 
     def test_dynamic_arguments_are_raw_bytes(self) -> None:
         calls = runner.parse_calls('// ----\n// f(bytes): 0x20, 3, "abc" -> 3', {"f(bytes)": "12345678"})

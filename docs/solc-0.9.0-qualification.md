@@ -25,6 +25,26 @@ gave 203 version-pragma refusals, one internal-function-pointer equality
 refusal, and 10 successes. The refused inputs remain old-profile cases and
 their artifacts have not been regenerated.
 
+## Intermediate releases
+
+- [0.8.38](https://github.com/argotorg/solidity/releases/tag/v0.8.38)
+  introduced the via-IR dispatch predicate seen in the witness and corrected
+  Yul optimizer behavior. The short-calldata observation agrees under both
+  pins. The optimized candidate fixture checks the retry path, not every
+  optimizer change. Removed experimental CFG/debug interfaces and Amsterdam
+  instruction-name warnings do not change the Standard JSON outputs requested
+  by this Osaka profile.
+- [0.8.39](https://github.com/argotorg/solidity/releases/tag/v0.8.39)
+  changed recursive storage-copy code generation and corrected a nested tuple
+  assignment conversion. The revised storage-copy helper family includes
+  `copyToStorageWithOverlapGuardFunction` and `targetContainsSourceFunction`
+  in the [0.9.0 code generator](https://github.com/argotorg/solidity/blob/v0.9.0/libsolidity/codegen/YulUtilFunctions.cpp).
+  These are changes to account for when comparing execution, not new AST
+  kinds. A default switch needs the storage-copy model to match the corrected
+  behavior and the paired execution checks to pass at the active profiles
+  for copy and tuple operations. Experimental Ethdebug and SMTChecker output
+  and Amsterdam code-size limits are outside the profile checked here.
+
 ## Paired upstream check
 
 | Upstream suite | Admitted | Skipped | Compilation or preparation failures |
@@ -43,16 +63,18 @@ All 1,506 same-input pairs also have the same non-gas expectation block.
 1,284 blocks are identical as read, and 222 differ only in `// gas ` lines.
 This is the comparison cohort, not a coverage claim. The three-test
 source/bytecode/expectation smoke agrees on all 13 calls at each pin.
-The separate 0.9.0 source-only replay checkpoint covers 592 admitted tests
-(568 agreements, 24 not runnable, no mismatches or preparation failures).
-556 have a corresponding result with the same inputs and expectations in
-the 0.8.37 source replay. 534 agree at both pins and 22 are not runnable at
-both. The remaining pairs have no source execution comparison at this
-checkpoint. Full bytecode execution is **not** qualified by these results:
-the initial unbounded replay reached 32 of 1,570 old-pin tests and 16 of 1,636
-candidate tests before progress stopped in long-running batches. A running batch is not evidence
-of agreement or disagreement. A default switch needs the missing replay
-evidence and separate checks of compiler-version-dependent behavior.
+The separate 0.9.0 source-only checkpoint covers the first 1,248 admitted tests
+in manifest order. Of those, 1,161 agreed, 81 were not runnable, and six new
+upstream recursive storage-copy cases disagreed. There were no preparation
+failures. 1,154 tests have identical inputs and non-gas expectations and a
+result in the checked-in 0.8.37 source replay. Of those, 1,091 agree and 63
+are not runnable at both pins. None changes category.
+
+Full bytecode execution is **not** qualified by these results. The initial
+unbounded run completed 32 of 1,570 old-pin tests and 16 of 1,636
+candidate tests before progress stopped in long-running batches. Pending
+tests are not evidence of agreement or disagreement. The opt-in profile
+does not replace 0.8.37.
 
 ## Reproduce
 
@@ -75,12 +97,29 @@ python3 tools/run_semantic_expectations.py "$new" --solc "$solc_new" --profile "
   --coverage "$out/new-census.json" --work-dir "$out/new-work" --output "$out/new-replay"
 ```
 
-For the independent bytecode check, add `--verify-bytecode` and use separate
-work and output paths. Count bytecode outcomes from `bytecode_status`, not the
-source `status`.
+The smoke uses `smoke/basic.sol`, `modifiers/function_modifier.sol`, and
+`events/event_emit.sol`. To select them from the full censuses rather than
+a three-file checkout, run each once at each pin:
 
-The following compares the emitted JSON reports. Tests without a replay row
-are marked `unreplayed`, not counted as agreeing.
+```sh
+for test in smoke/basic.sol modifiers/function_modifier.sol events/event_emit.sol; do
+  name=${test##*/}
+  python3 tools/run_semantic_expectations.py "$old" --solc "$solc_old" \
+    --coverage "$out/old-census.json" --work-dir "$out/old-$name-work" \
+    --output "$out/old-${name%.sol}-smoke" --match "$test" --verify-bytecode
+  python3 tools/run_semantic_expectations.py "$new" --solc "$solc_new" --profile "$candidate" \
+    --coverage "$out/new-census.json" --work-dir "$out/new-$name-work" \
+    --output "$out/new-${name%.sol}-smoke" --match "$test" --verify-bytecode
+done
+```
+
+For the independent bytecode sweep, add `--verify-bytecode` to the full commands
+and use `$out/old-evm-work` and `$out/new-evm-work` as separate work directories.
+Keep the source and bytecode classifications separate. The following
+comparison reads completed batches from either a finished or interrupted
+run. It uses the checked-in 0.8.37 source report and limits the candidate
+source records to the first 1,248 manifest entries to recover the
+reported checkpoint. Remove that limit to include later entries.
 
 ```sh
 PYTHONPATH=tools python3 - "$old" "$new" "$out" <<'PY'
@@ -89,6 +128,7 @@ import json
 from pathlib import Path
 import sys
 from semantic_tests_coverage import TESTS_DIR, read_test
+from run_semantic_expectations import Call, classify, result_files, result_records, test_status
 
 old, new, out = map(Path, sys.argv[1:])
 
@@ -97,7 +137,37 @@ def rows(label, report, key):
             json.loads((out / f"{label}-{report}.json").read_text())["tests"]}
 
 a, b = (rows(pin, "census", "category") for pin in ("old", "new"))
-src_a, src_b = (rows(pin, "replay", "status") for pin in ("old", "new"))
+def replay(work, *, bytecode=False, limit=None):
+    if not (work / "manifest.json").is_file():
+        return {}
+    entries = json.loads((work / "manifest.json").read_text())["tests"][:limit]
+    complete, observations = set(), {}
+    for batch in result_files(work):
+        for row in result_records(batch.read_text()):
+            name = row.pop("test")
+            if row.get("kind") in ("complete", "preparation"):
+                complete.add(name)
+            else:
+                observations.setdefault(name, {})[row.pop("index")] = row
+    statuses = {}
+    for entry in entries:
+        name = entry["test"]
+        if name not in complete:
+            continue
+        calls = classify([Call(**c) for c in entry["calls"]], observations.get(name, {}),
+                         verify_bytecode=bytecode)
+        if bytecode:
+            verdicts = {c["bytecode_status"] for c in calls}
+            statuses[name] = ("disagree" if "disagree" in verdicts else
+                              "agree" if verdicts == {"agree"} else "not-runnable")
+        else:
+            statuses[name] = test_status(calls)
+    return statuses
+
+old_snapshot = json.loads(Path("docs/semantic-expectations.json").read_text())
+src_a = {r["test"]: r["status"] for r in old_snapshot["tests"]}
+src_b = replay(out / "new-work", limit=1248)
+evm_a, evm_b = (replay(out / f"{pin}-evm-work", bytecode=True) for pin in ("old", "new"))
 same, different, same_expectations = set(), set(), set()
 identical_blocks = 0
 for name in a.keys() & b.keys():
@@ -116,7 +186,10 @@ print("old only / new only", Counter(a[n] for n in a.keys()-b.keys()),
 for label, cohort in (("same inputs", same), ("different inputs", different)):
     print(label, Counter((a[n], b[n]) for n in cohort))
 print("identical / non-gas-identical expectation blocks", identical_blocks, len(same_expectations))
-print("source transitions", Counter((src_a.get(n, "unreplayed"), src_b.get(n, "unreplayed"))
-      for n in same_expectations if a[n] == b[n] == "admitted"))
+shared = {n for n in same_expectations if a[n] == b[n] == "admitted"}
+print("source checkpoint", Counter(src_b.values()))
+for label, left, right in (("source", src_a, src_b), ("bytecode", evm_a, evm_b)):
+    print(label, "transitions",
+          Counter((left.get(n, "pending"), right.get(n, "pending")) for n in shared))
 PY
 ```

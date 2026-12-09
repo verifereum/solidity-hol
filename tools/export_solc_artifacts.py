@@ -30,6 +30,7 @@ class ProfileFamily:
     unoptimized: Path
     optimized: Path
     primary_pin_file: Path | None = None
+    optimized_selected: bool = False
 
     @classmethod
     def select(cls, path: Path | None = None, *, root: Path | None = None) -> ProfileFamily:
@@ -37,21 +38,35 @@ class ProfileFamily:
         profiles = root / "profiles"
         legacy = profiles / DEFAULT_PROFILE.name
         legacy_optimized = profiles / OPTIMIZED_PROFILE.name
-        if path is None or path.resolve() in (legacy, legacy_optimized):
+        path = path.resolve() if path is not None else None
+        if path is None or path in (legacy, legacy_optimized):
             pin_file = root / PIN_FILE.name
             pin = pin_file.read_text(encoding="ascii").strip()
             if PIN_RE.fullmatch(pin) is None:
                 raise SystemExit(f"{pin_file} must contain one lowercase 40-character SHA")
             directory = profiles / pin
             if directory.is_dir():
-                return cls(pin, directory / "unoptimized.json", directory / "optimized.json", pin_file)
-            return cls(pin, legacy, legacy_optimized, pin_file)
-        path = path.resolve()
+                return cls(pin, directory / "unoptimized.json", directory / "optimized.json",
+                           pin_file, optimized_selected=path == legacy_optimized)
+            return cls(pin, legacy, legacy_optimized, pin_file, optimized_selected=path == legacy_optimized)
         directory = path.parent
         if (directory.parent != profiles or PIN_RE.fullmatch(directory.name) is None
                 or path.name not in ("unoptimized.json", "optimized.json")):
             raise SystemExit(f"profile is not a configured compiler profile: {path}")
-        return cls(directory.name, directory / "unoptimized.json", directory / "optimized.json")
+        return cls(directory.name, directory / "unoptimized.json", directory / "optimized.json",
+                   optimized_selected=path.name == "optimized.json")
+
+    @property
+    def selected(self) -> Path:
+        return self.optimized if self.optimized_selected else self.unoptimized
+
+    def check_optimizer_pair(self) -> None:
+        initial = read_json(self.unoptimized)
+        if initial["settings"]["optimizer"]["enabled"] is False:
+            initial["settings"]["optimizer"]["enabled"] = True
+            if json_text(initial) == json_text(read_json(self.optimized)):
+                return
+        raise SystemExit("profiles must have optimizer.enabled off/on and no other differences")
 
     @property
     def opt_in_pin(self) -> str | None:
@@ -252,7 +267,7 @@ def build_artifact_from_sources(
 ) -> dict[str, Any]:
     """Compile named sources with optional solc import remappings."""
     family = ProfileFamily.select(profile_path)
-    if profile_path is not None and profile_path.resolve() != family.unoptimized:
+    if family.optimized_selected:
         raise SystemExit("source artifacts must start with the pinned unoptimized profile")
     profile = read_json(family.unoptimized)
     expected_version = profile.get("compilerVersion")
@@ -275,6 +290,7 @@ def build_artifact_from_sources(
         if not stack_depth_errors(error.errors):
             raise
         failure = {"profile": profile, "errors": error.errors}
+        family.check_optimizer_pair()
         profile = read_json(family.optimized)
         compiler_input["settings"] = {
             **compiler_input["settings"], **profile["settings"],

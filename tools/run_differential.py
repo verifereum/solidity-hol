@@ -339,6 +339,7 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
     compiler/profile contract again when building the kernel-checked corpus.
     """
     family = family or exporter.ProfileFamily.select(root=root)
+    family.check_optimizer_pair()
     pin = family.pin
     optimized_profile = family.optimized
     default_profile = exporter.read_json(family.unoptimized)
@@ -680,7 +681,7 @@ def summarise(report: dict[str, Any]) -> str:
 
 def build_report(root: Path, corpus_path: Path, corpus: dict[str, Any],
                  checks: list[dict[str, str]], hol: dict[str, Any] | None,
-                 report_dir: Path) -> dict[str, Any]:
+                 report_dir: Path, *, family: exporter.ProfileFamily) -> dict[str, Any]:
     failures: list[dict[str, Any]] = [
         {"kind": "external-check", **item} for item in checks if item["status"] != "pass"
     ]
@@ -728,6 +729,8 @@ def build_report(root: Path, corpus_path: Path, corpus: dict[str, Any],
                              "log": hol.get("log")})
     return {
         "format": REPORT_FORMAT,
+        "solidity_pin": family.pin,
+        "profile": family.report_id,
         "corpus": corpus_path.as_posix(),
         "hol": None if hol is None else {k: hol[k] for k in ("command", "status", "ran") if k in hol},
         "kernel_checked": kernel_checked,
@@ -780,7 +783,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parse_args(argv)
     corpus_path = args.corpus or CORPUS
     family = exporter.ProfileFamily.select(args.profile, root=root)
-    if args.profile is not None and args.profile.resolve() != family.unoptimized:
+    if family.optimized_selected:
         raise SystemExit("--profile must name an unoptimized profile")
     try:
         corpus = load_corpus(root / corpus_path)
@@ -815,7 +818,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         raise SystemExit("alternate corpus reports must not replace the primary report")
     if (report_dir / "failures").exists():
         shutil.rmtree(report_dir / "failures")
-    report = build_report(root, corpus_path, corpus, checks, hol, report_dir)
+    report = build_report(root, corpus_path, corpus, checks, hol, report_dir, family=family)
     exporter.write_json_atomic(report_dir / "report.json", report)
     (report_dir / "report.md").write_text(summarise(report), encoding="utf-8")
     proved = sum(1 for w in report["kernel_checked"] if "case" in w)

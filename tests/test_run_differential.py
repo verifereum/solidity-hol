@@ -206,6 +206,8 @@ class CorpusTests(unittest.TestCase):
                 "--report-dir", temporary, *compiler,
             ]), 0)
             report = json.loads((Path(temporary) / "report.json").read_text())
+            self.assertEqual(report["solidity_pin"], profile.parent.name)
+            self.assertEqual(report["profile"], f"{profile.parent.name}/unoptimized")
             if solc:
                 self.assertEqual(sum(c["check"] == "artifact-reproducible"
                                      for c in report["external_checks"]), 2)

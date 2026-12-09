@@ -57,9 +57,11 @@ PRIMARY_EXPECTATIONS_REPORT = ROOT / "docs" / "semantic-expectations"
 
 
 def primary_report_destination(path: Path) -> bool:
-    return any(path.with_suffix(suffix).resolve() == snapshot.with_suffix(suffix).resolve()
-               for suffix in (".json", ".md")
-               for snapshot in (PRIMARY_COVERAGE_REPORT, PRIMARY_EXPECTATIONS_REPORT))
+    suffixes = (".json", ".md")
+    snapshots = {snapshot.with_suffix(suffix).resolve()
+                 for snapshot in (PRIMARY_COVERAGE_REPORT, PRIMARY_EXPECTATIONS_REPORT)
+                 for suffix in suffixes}
+    return any(path.with_suffix(suffix).resolve() in snapshots for suffix in suffixes)
 
 SOURCE_MARKER = re.compile(r"^==== (Source|ExternalSource): (.*) ====\s*$")
 SETTING = re.compile(r"^//\s*([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*?)\s*$")
@@ -667,7 +669,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         "(default for semanticTests: docs/semantic-tests-coverage)")
     args = parser.parse_args(argv)
     args.family = exporter.ProfileFamily.select(args.profile)
-    if args.profile is not None and args.profile.resolve() != args.family.unoptimized:
+    if args.family.optimized_selected:
         parser.error("--profile must name an unoptimized profile")
     if args.family.opt_in_pin and (args.output is None or primary_report_destination(args.output)):
         parser.error("an opt-in profile needs --output outside the primary report paths")

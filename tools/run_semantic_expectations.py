@@ -290,7 +290,7 @@ class _BytecodeReplay:
     blocked: str | None = None
 
     def compare(self, call: Call, *, outcome_matches: bool | None,
-                logs_match: bool | None, reason: str) -> _BytecodeVerdict:
+                logs_match: bool | None, failed_deployment: bool, reason: str) -> _BytecodeVerdict:
         if self.blocked is not None:
             return _BytecodeVerdict("not-runnable", "earlier transaction not runnable: " + self.blocked)
         if call.builtin:
@@ -298,6 +298,8 @@ class _BytecodeReplay:
         if outcome_matches is None:
             self.blocked = reason
             return _BytecodeVerdict("not-runnable", reason)
+        if failed_deployment:
+            self.blocked = "bytecode deployment failed"
         if not call.implicit and logs_match is None:
             return _BytecodeVerdict("not-runnable", "missing expected logs")
         return _BytecodeVerdict("agree" if outcome_matches and (call.implicit or logs_match) else "disagree")
@@ -336,14 +338,13 @@ def classify(calls: list[Call], executed: dict[int, dict[str, Any]], *,
             verdict = bytecode.compare(
                 call, outcome_matches=None if observed is None else observed == call.expected,
                 logs_match=None if expected_logs is None else result.get("bytecode_logs") == expected_logs,
+                failed_deployment=call.deploy and observed is not None and "returned" not in observed,
                 reason=result.get("bytecode_reason", result.get("reason", "no EVM result")),
             )
             result.update(asdict(verdict))
-        if not call.implicit:
-            results.append(result)
-        elif result["status"] != "agree" or (verify_bytecode and result["bytecode_status"] != "agree"):
-            # An implicit deployment failure must remain visible even in an empty test.
-            results.append(result)
+        if call.implicit and result["status"] == "agree" and (not verify_bytecode or result["bytecode_status"] == "agree"):
+            continue
+        results.append(result)
     return results
 
 
@@ -648,7 +649,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args(argv)
     family = exporter.ProfileFamily.select(args.profile)
-    if args.profile is not None and args.profile.resolve() != family.unoptimized:
+    if family.optimized_selected:
         parser.error("--profile must name an unoptimized profile")
     if family.opt_in_pin and (args.coverage is None or args.output is None
                               or coverage.primary_report_destination(args.output)):

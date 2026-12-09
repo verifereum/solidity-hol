@@ -39,10 +39,9 @@ def build_yul_artifact(
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
     family = exporter.ProfileFamily.select(profile_path)
-    profile_path = family.unoptimized if profile_path is None else profile_path.resolve()
-    if profile_path not in (family.unoptimized, family.optimized):
-        raise SystemExit("Yul artifacts need a profile from the selected compiler pair")
-    profile = exporter.read_json(profile_path)
+    if family.optimized_selected:
+        family.check_optimizer_pair()
+    profile = exporter.read_json(family.selected)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
     if not isinstance(expected_version, str) or not isinstance(settings, dict):

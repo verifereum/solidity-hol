@@ -16,22 +16,46 @@ SOURCE = ROOT / "testdata" / "frontend" / "types.sol"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import export_solc_artifacts as exporter  # noqa: E402
+import export_solc_yul as yul_exporter  # noqa: E402
 
 
 class ExporterTests(unittest.TestCase):
-    def test_primary_profile_follows_pin_in_sha_layout(self) -> None:
+    def test_exporters_resolve_legacy_stage_names_in_sha_layout(self) -> None:
         candidate = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "SOLIDITY_PIN").write_text(candidate + "\n")
             profiles = root / "profiles" / candidate
             profiles.mkdir(parents=True)
-            family = exporter.ProfileFamily.select(root=root)
-            self.assertEqual(family.pin, candidate)
-            self.assertIsNone(family.opt_in_pin)
-            self.assertEqual(family.report_id, f"{candidate}/unoptimized")
-            self.assertEqual(family.unoptimized, profiles / "unoptimized.json")
-            self.assertEqual(family.optimized, profiles / "optimized.json")
+            unoptimized, optimized = "unoptimized.json", "optimized.json"
+            for name in (unoptimized, optimized):
+                (profiles / name).write_bytes((ROOT / "profiles" / candidate / name).read_bytes())
+            with patch.object(exporter, "ROOT", root), \
+                 patch.object(exporter, "compiler_identity", return_value="identity"), \
+                 patch.object(exporter, "compile_standard_json", return_value={}) as compile_json:
+                solc = Path("solc")
+                legacy = root / "profiles" / exporter.DEFAULT_PROFILE.name
+                legacy_opt = root / "profiles" / exporter.OPTIMIZED_PROFILE.name
+                source = exporter.build_artifact_from_sources(solc, {}, legacy)
+                yul = yul_exporter.build_yul_artifact(solc, {}, legacy_opt)
+                self.assertEqual(source["compiler"]["pin"], candidate)
+                self.assertEqual(yul["compiler"]["pin"], candidate)
+                self.assertEqual(source["profile"], exporter.read_json(profiles / unoptimized))
+                self.assertEqual(yul["profile"], exporter.read_json(profiles / optimized))
+                with self.assertRaises(SystemExit):
+                    exporter.build_artifact_from_sources(solc, {}, legacy_opt)
+
+                drift = exporter.read_json(profiles / optimized)
+                drift["settings"]["optimizer"]["runs"] += 1
+                exporter.write_json_atomic(profiles / optimized, drift)
+                with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
+                    yul_exporter.build_yul_artifact(solc, {}, legacy_opt)
+                fallback = exporter.read_json(ROOT / "testdata/frontend/expected/stack_depth.json")
+                compile_json.reset_mock()
+                compile_json.side_effect = [exporter.CompilationError(fallback["unoptimizedFailure"]["errors"])]
+                with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
+                    exporter.build_artifact_from_sources(solc, {}, legacy)
+                self.assertEqual(compile_json.call_count, 1)
 
     def test_links_distinct_libraries_before_recording_bytecode(self) -> None:
         output = {"sources": {
