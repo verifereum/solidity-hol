@@ -1,6 +1,6 @@
 Theory solidityBandProps
 Ancestors
-  arithmetic finite_map solidityState solidityMemory solidityEvaluator
+  arithmetic finite_map solidityScalar solidityState solidityMemory solidityEvaluator
   yulAST yulState yulEvaluator yulEvaluatorProps
 
 Definition memory_agrees_outside_band_def:
@@ -522,4 +522,449 @@ Proof
   rw[] >> rpt BasicProvers.TOP_CASE_TAC >>
   simp[assembly_result_agrees_outside_band, run_yul_agrees_outside_band,
        assembly_machine_agreement]
+QED
+
+Definition supported_completion_def:
+  (supported_completion (InvalidCompletion _) ⇔ F) ∧
+  (supported_completion FuelExhausted ⇔ F) ∧
+  (supported_completion _ ⇔ T)
+End
+
+Theorem supported_completion_cases[local]:
+  supported_completion c ⇔ (∀reason. c ≠ InvalidCompletion reason) ∧ c ≠ FuelExhausted
+Proof
+  Cases_on ‘c’ >> simp[supported_completion_def]
+QED
+
+Definition source_band_inputs_def:
+  source_band_inputs (st1 : source_state) st2 ⇔
+    st1.band.violated ∨
+    (96 ≤ st1.band.base ∧ source_agrees_outside_band st1 st2)
+End
+
+Definition source_band_results_def:
+  source_band_results (st1 : source_state) (r1 : source_result) r2 ⇔
+    supported_completion r1.completion ∧ ¬r1.state.band.violated ⇒
+    ¬st1.band.violated ∧ 96 ≤ r1.state.band.base ∧ source_results_agree r1 r2
+End
+
+Theorem normal_result_band[local,simp]:
+  (normal_result st gas).state = st ∧
+  (normal_result st gas).completion = NormalCompletion ∧
+  (normal_result st gas).unused_gas_evidence = gas
+Proof
+  simp[normal_result_def]
+QED
+
+Theorem abrupt_result_band[local,simp]:
+  (abrupt_result c st gas).completion = c ∧
+  (abrupt_result c st gas).state.band.base = st.band.base ∧
+  (st.band.violated ⇒ (abrupt_result c st gas).state.band.violated)
+Proof
+  Cases_on ‘c’ >> simp[abrupt_result_def, completion_memory_def]
+QED
+
+Theorem abrupt_result_clear[local]:
+  ¬(abrupt_result c st gas).state.band.violated ⇒ ¬st.band.violated
+Proof
+  metis_tac[abrupt_result_band]
+QED
+
+Theorem source_band_result_base[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_results st1 (normal_result st1 gas) (normal_result st2 gas) ∧
+  source_band_results st1 (abrupt_result c st1 gas) (abrupt_result c st2 gas)
+Proof
+  simp[source_band_inputs_def, source_band_results_def, supported_completion_def] >>
+  metis_tac[source_normal_results_agree, source_abrupt_results_agree, abrupt_result_clear]
+QED
+
+Theorem assembly_result_band[local]:
+  (assembly_result env refs st r gas).state.band.base = st.band.base ∧
+  (st.band.violated ⇒ (assembly_result env refs st r gas).state.band.violated)
+Proof
+  Cases_on ‘r.completion’ >>
+  simp[assembly_result_def, assembly_band_def] >>
+  rpt BasicProvers.TOP_CASE_TAC >>
+  rw[]
+QED
+
+Theorem eval_assembly_band[local]:
+  (eval_assembly n env code refs st gas).state.band.base = st.band.base ∧
+  (st.band.violated ⇒ (eval_assembly n env code refs st gas).state.band.violated)
+Proof
+  simp[eval_assembly_def] >>
+  rpt BasicProvers.TOP_CASE_TAC >>
+  rw[assembly_result_band]
+QED
+
+Theorem eval_assembly_band_results[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_results st1 (eval_assembly n env code refs st1 gas)
+                          (eval_assembly n env code refs st2 gas)
+Proof
+  rw[source_band_inputs_def, source_band_results_def] >-
+    metis_tac[eval_assembly_band] >>
+  simp[eval_assembly_agrees_outside_band, eval_assembly_band] >>
+  metis_tac[eval_assembly_band]
+QED
+
+Theorem source_band_inputs_scope[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (push_scope st1) (push_scope st2) ∧
+  source_band_inputs (enter_procedure st1 scope) (enter_procedure st2 scope)
+Proof
+  simp[source_band_inputs_def, source_agrees_outside_band_def,
+       push_scope_def, enter_procedure_def, source_state_component_equality] >>
+  metis_tac[]
+QED
+
+Definition source_band_pair_def:
+  source_band_pair (v1, st1) (v2, st2) ⇔
+    source_band_inputs st1 st2 ∧ (¬st1.band.violated ⇒ v1 = v2)
+End
+
+Theorem memory_touch_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (memory_touch p n st1) (memory_touch p n st2)
+Proof
+  rw[source_band_inputs_def] >> simp[memory_touch_agrees_outside_band]
+QED
+
+Theorem memory_write_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (memory_write p bs st1) (memory_write p bs st2)
+Proof
+  rw[source_band_inputs_def] >> simp[memory_write_agrees_outside_band]
+QED
+
+Theorem memory_read_band_pair[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_pair (memory_read p n st1) (memory_read p n st2)
+Proof
+  rw[memory_read_def, source_band_pair_def, source_band_inputs_def,
+     memory_touch_agrees_outside_band] >>
+  mp_tac (Q.SPECL [‘p’, ‘n’] (Q.GENL [‘p’, ‘n’] memory_read_agrees_outside_band)) >>
+  simp[memory_read_def]
+QED
+
+Theorem memory_load_band_pair[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_pair (memory_load p st1) (memory_load p st2)
+Proof
+  strip_tac >>
+  ‘source_band_pair (memory_read p 32 st1) (memory_read p 32 st2)’ by simp[] >>
+  Cases_on ‘memory_read p 32 st1’ >> Cases_on ‘memory_read p 32 st2’ >>
+  gvs[memory_load_def, source_band_pair_def]
+QED
+
+Theorem memory_load_band[local,simp]:
+  (SND (memory_load p st)).band = (memory_touch p 32 st).band
+Proof
+  simp[memory_load_def, memory_read_def]
+QED
+
+Theorem memory_store_band[local,simp]:
+  (memory_store p value st).band = (memory_touch p 32 st).band
+Proof
+  simp[memory_store_def, num_to_bytes_def]
+QED
+
+Theorem memory_store_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (memory_store p value st1) (memory_store p value st2)
+Proof
+  simp[memory_store_def]
+QED
+
+Theorem memory_load_free_pointer_band[local,simp]:
+  96 ≤ st.band.base ⇒ (SND (memory_load 64 st)).band = st.band
+Proof
+  simp[memory_touch_def, band_overlaps_def]
+QED
+
+Theorem memory_store_free_pointer_band[local,simp]:
+  96 ≤ st.band.base ⇒ (memory_store 64 value st).band = st.band
+Proof
+  simp[memory_touch_def, band_overlaps_def]
+QED
+
+Theorem memory_load_free_pointer_agrees[local]:
+  source_agrees_outside_band st1 st2 ∧ 96 ≤ st1.band.base ⇒
+  FST (memory_load 64 st1) = FST (memory_load 64 st2) ∧
+  source_agrees_outside_band (SND (memory_load 64 st1)) (SND (memory_load 64 st2))
+Proof
+  strip_tac >>
+  simp[memory_load_def, memory_read_def, memory_touch_agrees_outside_band] >>
+  ‘yul_mem_read st1.memory 64 32 = yul_mem_read st2.memory 64 32’ suffices_by simp[] >>
+  irule yul_mem_read_agrees_outside_band >>
+  qexistsl_tac [‘st1.band.base’, ‘st1.band.reserve’] >>
+  fs[source_agrees_outside_band_def, band_overlaps_def]
+QED
+
+Theorem source_band_step_inputs[local]:
+  source_band_results st1 r1 r2 ∧ supported_completion r1.completion ⇒
+  source_band_inputs r1.state r2.state
+Proof
+  rw[source_band_results_def, source_band_inputs_def, source_results_agree_def] >>
+  metis_tac[]
+QED
+
+Theorem source_band_pop_result[local]:
+  source_band_results st1 r1 r2 ⇒
+  source_band_results st1 (pop_result r1) (pop_result r2)
+Proof
+  rw[source_band_results_def, pop_result_def] >>
+  gvs[source_results_agree_def, source_agrees_outside_band_def,
+      source_state_component_equality]
+QED
+
+Theorem source_band_bind_call_result[local]:
+  source_band_results st1 r1 r2 ⇒
+  source_band_results st1 (bind_call_result x ty r1) (bind_call_result x ty r2)
+Proof
+  Cases_on ‘r1.completion’ >>
+  gvs[bind_call_result_def, source_band_results_def, supported_completion_def,
+      define_binding_def] >>
+  rw[] >>
+  gvs[source_results_agree_def, source_agrees_outside_band_def,
+      source_state_component_equality, normal_result_def] >>
+  Cases_on ‘r2.completion’ >> gvs[normal_result_def, define_binding_def]
+QED
+
+Theorem source_band_restore_caller[local]:
+  source_band_inputs st1 st2 ∧
+  source_band_results (enter_procedure st1 scope) r1 r2 ⇒
+  source_band_results st1
+    (abrupt_result (procedure_completion p r1) (restore_caller st1 r1.state)
+                   r1.unused_gas_evidence)
+    (abrupt_result (procedure_completion p r2) (restore_caller st2 r2.state)
+                   r2.unused_gas_evidence)
+Proof
+  rw[source_band_results_def, enter_procedure_def] >>
+  ‘¬r1.state.band.violated’ by
+    (drule abrupt_result_clear >> simp[restore_caller_def]) >>
+  ‘supported_completion r1.completion’ by
+    (Cases_on ‘r1.completion’ >> gvs[procedure_completion_def, supported_completion_def]) >>
+  fs[source_results_agree_def, source_band_inputs_def] >>
+  qpat_x_assum ‘source_agrees_outside_band st1 st2’
+    (strip_assume_tac o MATCH_MP source_agrees_outside_band_fields) >>
+  qpat_x_assum ‘source_agrees_outside_band r1.state r2.state’
+    (fn th => assume_tac th >> strip_assume_tac (MATCH_MP source_agrees_outside_band_fields th)) >>
+  ‘source_agrees_outside_band (restore_caller st1 r1.state) (restore_caller st2 r2.state)’
+    by gvs[restore_caller_def, source_agrees_outside_band_def, source_state_component_equality] >>
+  gvs[restore_caller_def] >>
+  ‘procedure_completion p r1 = procedure_completion p r2’ by simp[procedure_completion_def] >>
+  Cases_on ‘procedure_completion p r2’ >>
+  gvs[abrupt_result_def, completion_memory_def, memory_write_agrees_outside_band]
+QED
+
+Theorem source_band_results_dirty_rhs[local]:
+  st1.band.violated ∧ source_band_results st1 r1 r1 ⇒ source_band_results st1 r1 r2
+Proof
+  simp[source_band_results_def] >> metis_tac[]
+QED
+
+Theorem source_inputs_same[local,simp]:
+  source_band_inputs st st ⇔ st.band.violated ∨ 96 ≤ st.band.base
+Proof
+  simp[source_band_inputs_def, source_agrees_outside_band_def,
+       source_state_component_equality, memory_agrees_outside_band_def]
+QED
+
+Theorem source_band_results_push_scope[local,simp]:
+  source_band_results (push_scope st) r1 r2 ⇔ source_band_results st r1 r2
+Proof
+  simp[source_band_results_def, push_scope_def]
+QED
+
+Theorem loop_after_body_supported[local]:
+  loop_after_body c ≠ LoopStop ⇒ supported_completion c
+Proof
+  Cases_on ‘c’ >> simp[loop_after_body_def, supported_completion_def]
+QED
+
+Theorem loop_next_band_results[local]:
+  source_band_results st1 a1 a2 ∧
+  (loop_after_body a1.completion = LoopNext ∧ n ≠ 0 ⇒
+    ∀st2. source_band_inputs a1.state st2 ⇒
+      source_band_results a1.state
+        (eval_loop (n - 1) env pre c bd a1.state a1.unused_gas_evidence)
+        (eval_loop (n - 1) env pre c bd st2 a1.unused_gas_evidence)) ⇒
+  source_band_results st1
+    (case loop_after_body a1.completion of
+       LoopExit => a1 with completion := NormalCompletion
+     | LoopStop => a1
+     | LoopNext => if n = 0 then a1 with completion := FuelExhausted
+                   else eval_loop (n - 1) env pre c bd a1.state a1.unused_gas_evidence)
+    (case loop_after_body a2.completion of
+       LoopExit => a2 with completion := NormalCompletion
+     | LoopStop => a2
+     | LoopNext => if n = 0 then a2 with completion := FuelExhausted
+                   else eval_loop (n - 1) env pre c bd a2.state a2.unused_gas_evidence)
+Proof
+  strip_tac >>
+  Cases_on ‘loop_after_body a1.completion’ >>
+  gvs[source_band_results_def, supported_completion_def]
+  >~ [‘NormalCompletion’] >-
+    (rw[] >> fs[source_results_agree_def] >>
+     ‘supported_completion a1.completion’ by (irule loop_after_body_supported >> simp[]) >>
+     gvs[source_results_agree_def])
+  >~ [‘eval_loop (n - 1) env pre c bd a1.state _’] >-
+    (Cases_on ‘n = 0’ >> gvs[supported_completion_def] >>
+     rw[] >>
+     ‘¬a1.state.band.violated’ by
+       (CCONTR_TAC >> fs[] >>
+        first_x_assum (qspec_then ‘a1.state’ mp_tac) >> simp[]) >>
+     ‘supported_completion a1.completion’ by (irule loop_after_body_supported >> simp[]) >>
+     fs[source_results_agree_def] >>
+     ‘source_band_inputs a1.state a2.state’ by simp[source_band_inputs_def] >>
+     first_x_assum (qspec_then ‘a2.state’ mp_tac) >> gvs[])
+  >- (rw[] >> fs[source_results_agree_def] >> gvs[])
+QED
+
+Theorem loop_branches_band_results[local]:
+  source_band_results st1 a1 a2 ∧
+  (a1.completion = NormalCompletion ∧ branch_of a1.state c = SOME T ⇒
+    ∀right. source_band_inputs a1.state right ⇒
+      source_band_results a1.state
+        (loop_step a1.state a1.unused_gas_evidence)
+        (loop_step right a1.unused_gas_evidence)) ⇒
+  source_band_results st1
+    (if a1.completion ≠ NormalCompletion then pop_result a1 else
+     case branch_of a1.state c of
+       NONE => pop_result (a1 with completion := InvalidCompletion "non-boolean condition")
+     | SOME b => if ¬b then pop_result a1
+                 else loop_step a1.state a1.unused_gas_evidence)
+    (if a2.completion ≠ NormalCompletion then pop_result a2 else
+     case branch_of a2.state c of
+       NONE => pop_result (a2 with completion := InvalidCompletion "non-boolean condition")
+     | SOME b => if ¬b then pop_result a2
+                 else loop_step a2.state a2.unused_gas_evidence)
+Proof
+  strip_tac >>
+  Cases_on ‘a1.completion = NormalCompletion’
+  >- (Cases_on ‘branch_of a1.state c’ >>
+      gvs[source_band_results_def, pop_result_def, supported_completion_def] >>
+      rename1 ‘SOME b’ >> Cases_on ‘b’ >>
+      simp[supported_completion_def] >> strip_tac
+      >- (‘¬a1.state.band.violated’ by
+            (CCONTR_TAC >> fs[] >>
+             first_x_assum (qspec_then ‘a1.state’ mp_tac) >> simp[]) >>
+          fs[supported_completion_def, source_results_agree_def] >>
+          ‘branch_of a2.state c = SOME T’ by
+            metis_tac[branch_of_def, source_agrees_outside_band_fields] >>
+          ‘source_band_inputs a1.state a2.state’ by simp[source_band_inputs_def] >>
+          first_x_assum (qspec_then ‘a2.state’ mp_tac) >> gvs[]) >>
+      fs[supported_completion_def, source_results_agree_def] >>
+      ‘branch_of a2.state c = SOME F’ by
+        metis_tac[branch_of_def, source_agrees_outside_band_fields] >>
+      gvs[source_agrees_outside_band_def, source_state_component_equality])
+  >- (simp[source_band_results_def, pop_result_def] >>
+      strip_tac >> fs[source_band_results_def, source_results_agree_def] >>
+      gvs[source_agrees_outside_band_def, source_state_component_equality])
+QED
+
+Theorem eval_control_band_results[local]:
+  (∀n env s st1 gas st2. source_band_inputs st1 st2 ⇒
+     source_band_results st1 (simple_stmt n env s st1 gas)
+                             (simple_stmt n env s st2 gas)) ⇒
+  (∀n env ss st1 gas st2. source_band_inputs st1 st2 ⇒
+     source_band_results st1 (eval_block n env ss st1 gas)
+                             (eval_block n env ss st2 gas)) ∧
+  (∀n env s st1 gas st2. source_band_inputs st1 st2 ⇒
+     source_band_results st1 (eval_stmt n env s st1 gas)
+                             (eval_stmt n env s st2 gas)) ∧
+  (∀n env prelude c bd st1 gas st2. source_band_inputs st1 st2 ⇒
+     source_band_results st1 (eval_loop n env prelude c bd st1 gas)
+                             (eval_loop n env prelude c bd st2 gas)) ∧
+  (∀n env f args st1 gas st2. source_band_inputs st1 st2 ⇒
+     source_band_results st1 (invoke_source n env f args st1 gas)
+                             (invoke_source n env f args st2 gas))
+Proof
+  strip_tac >> ho_match_mp_tac eval_block_ind >> rpt strip_tac >>
+  once_rewrite_tac[eval_block_def] >> PURE_REWRITE_TAC[LET_THM] >>
+  asm_simp_tac bool_ss [source_band_result_base, eval_assembly_band_results]
+  >~ [‘eval_stmt n env s st1 gas’] >-
+    (qabbrev_tac ‘a1 = eval_stmt n env s st1 gas’ >>
+     qabbrev_tac ‘a2 = eval_stmt n env s st2 gas’ >>
+     ‘source_band_results st1 a1 a2’ by simp[Abbr ‘a1’, Abbr ‘a2’] >>
+     Cases_on ‘a1.completion = NormalCompletion’ >> fs[]
+     >- (‘source_band_inputs a1.state a2.state’ by
+           metis_tac[source_band_step_inputs, supported_completion_def] >>
+         ‘source_band_results a1.state
+            (eval_block n env ss a1.state a1.unused_gas_evidence)
+            (eval_block n env ss a2.state a1.unused_gas_evidence)’ by simp[] >>
+         rw[source_band_results_def] >>
+         fs[source_band_results_def, source_results_agree_def, supported_completion_def] >> gvs[]) >>
+     rw[source_band_results_def] >> fs[source_band_results_def, source_results_agree_def])
+  >~ [‘InvalidCompletion "unbound atom"’] >-
+    (Cases_on ‘st1.band.violated’ >-
+       (irule source_band_results_dirty_rhs >>
+        simp[] >> Cases_on ‘eval_atoms st1.scopes atoms’ >>
+        gvs[source_band_bind_call_result, source_band_inputs_def]) >>
+     fs[source_band_inputs_def] >> drule source_agrees_outside_band_fields >>
+     strip_tac >>
+     Cases_on ‘eval_atoms st2.scopes atoms’ >>
+     gvs[source_band_bind_call_result, source_band_inputs_def])
+  >~ [‘panic_zero_function’] >-
+    (Cases_on ‘st1.band.violated’
+     >- (irule source_band_results_dirty_rhs >> simp[] >>
+         rpt BasicProvers.TOP_CASE_TAC >>
+         rw[] >> gvs[source_band_bind_call_result, source_band_inputs_def]) >>
+     fs[source_band_inputs_def] >> drule source_agrees_outside_band_fields >>
+     strip_tac >>
+     gvs[] >> rpt BasicProvers.TOP_CASE_TAC >>
+     rw[] >> gvs[source_band_bind_call_result, source_band_inputs_def])
+  >~ [‘InvalidCompletion "non-boolean condition"’, ‘branch_of st1 _’] >-
+    (Cases_on ‘st1.band.violated’
+     >- (irule source_band_results_dirty_rhs >> simp[] >>
+         Cases_on ‘branch_of st1 c’ >> gvs[source_band_inputs_def] >>
+         rename1 ‘SOME b’ >> Cases_on ‘b’ >>
+         gvs[source_band_pop_result, source_band_inputs_def, push_scope_def]) >>
+     ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+     ‘branch_of st1 c = branch_of st2 c’ by
+       metis_tac[branch_of_def, source_agrees_outside_band_fields] >>
+     ‘source_band_inputs (push_scope st1) (push_scope st2)’ by simp[] >>
+     Cases_on ‘branch_of st2 c’ >> gvs[] >>
+     rename1 ‘SOME b’ >> Cases_on ‘b’ >>
+     simp[source_band_pop_result])
+  >~ [‘lookup_procedure env f’] >-
+    (Cases_on ‘n = 0’ >> gvs[] >>
+     Cases_on ‘lookup_procedure env f’ >> gvs[] >>
+     rename1 ‘lookup_procedure env f = SOME p’ >>
+     Cases_on ‘entry_scope env p args’ >> gvs[] >>
+     irule source_band_restore_caller >>
+     gvs[] >>
+     rename1 ‘entry_scope env p args = SOME scope’ >>
+     qexists_tac ‘scope’ >> gvs[])
+  >~ [‘branch_of (eval_block n env prelude _ _).state c’] >-
+    (match_mp_tac
+       (SIMP_RULE (srw_ss()) [] (BETA_RULE (Q.INST
+         [‘a1’ |-> ‘eval_block n env prelude (push_scope st1) gas’,
+          ‘a2’ |-> ‘eval_block n env prelude (push_scope st2) gas’,
+          ‘loop_step’ |->
+         ‘λst g.
+            case loop_after_body (pop_result (eval_block n env bd st g)).completion of
+              LoopExit => pop_result (eval_block n env bd st g) with completion := NormalCompletion
+            | LoopStop => pop_result (eval_block n env bd st g)
+            | LoopNext => if n = 0 then
+                            pop_result (eval_block n env bd st g) with completion := FuelExhausted
+                          else eval_loop (n - 1) env prelude c bd
+                                 (pop_result (eval_block n env bd st g)).state
+                                 (pop_result (eval_block n env bd st g)).unused_gas_evidence’]
+         loop_branches_band_results))) >>
+     conj_tac >-
+       (qpat_x_assum ‘∀right. source_band_inputs (push_scope st1) right ⇒ _’
+          (qspec_then ‘push_scope st2’ mp_tac) >> simp[]) >>
+     rpt strip_tac >>
+     match_mp_tac (SIMP_RULE (srw_ss()) [] (Q.INST
+       [‘st1’ |-> ‘(eval_block n env prelude (push_scope st1) gas).state’,
+        ‘a1’ |-> ‘pop_result (eval_block n env bd
+           (eval_block n env prelude (push_scope st1) gas).state
+           (eval_block n env prelude (push_scope st1) gas).unused_gas_evidence)’,
+        ‘a2’ |-> ‘pop_result (eval_block n env bd
+           right (eval_block n env prelude (push_scope st1) gas).unused_gas_evidence)’]
+       loop_next_band_results)) >>
+     simp[source_band_pop_result])
 QED
