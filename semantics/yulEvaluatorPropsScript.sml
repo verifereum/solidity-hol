@@ -806,40 +806,23 @@ QED
 
 local
   val external_band_simps = SIMP_RULE bool_ss [] yul_external_zero_reserve
-
-  val split_builtin_tac =
-    Cases_on `opc` >> CONV_TAC BasicProvers.CASE_SIMP_CONV
-
-  val simplify_builtin_tac =
-    gvs[yul_mload_def, yul_mstore_def, yul_memory_region_zero_reserve,
-        yul_memory_store_zero_reserve, yul_memory_touch_def, external_band_simps,
-        yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def,
-        yul_return_data_copy_def, yul_self_destruct_def, pairTheory.UNCURRY]
-
-  val finish_builtin_tac =
-    rpt (BasicProvers.CASE_TAC >> gvs[external_band_simps])
 in
 Triviality eval_yul_builtin_zero_reserve:
   m.band.reserve = 0 ∧ b.reserve = 0 ⇒
   expr_band_replaced m.band b (eval_yul_builtin opc args m)
     (eval_yul_builtin opc args (m with band := b))
 Proof
-  strip_tac >> once_rewrite_tac[eval_yul_builtin_def] >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  CONV_TAC BasicProvers.CASE_SIMP_CONV >>
-  BasicProvers.namedCases_on `args` ["", "arg1 tail1"] >>
-  CONV_TAC BasicProvers.CASE_SIMP_CONV
-  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
-  BasicProvers.namedCases_on `tail1` ["", "arg2 tail2"] >>
-  CONV_TAC BasicProvers.CASE_SIMP_CONV
-  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
-  BasicProvers.namedCases_on `tail2` ["", "arg3 tail3"] >>
-  CONV_TAC BasicProvers.CASE_SIMP_CONV
-  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac) >>
-  BasicProvers.namedCases_on `tail3` ["", "arg4 tail4"] >>
-  CONV_TAC BasicProvers.CASE_SIMP_CONV
-  >- (split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac)
-  >> split_builtin_tac >> simplify_builtin_tac >> finish_builtin_tac
+  (* Give each opcode its own tactic steps. *)
+  strip_tac >> Cases_on `opc` >>~-
+  ([`eval_yul_builtin _ _ _`],
+   once_rewrite_tac[eval_yul_builtin_def] >>
+   CONV_TAC (DEPTH_CONV BETA_CONV) >>
+   CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+   gvs[yul_mload_def, yul_mstore_def, yul_memory_region_zero_reserve,
+       yul_memory_store_zero_reserve, yul_memory_touch_def, external_band_simps,
+       yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def,
+       yul_return_data_copy_def, yul_self_destruct_def, pairTheory.UNCURRY] >>
+   rpt (BasicProvers.CASE_TAC >> gvs[external_band_simps]))
 QED
 end
 
