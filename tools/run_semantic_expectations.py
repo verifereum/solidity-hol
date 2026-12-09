@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Callable
 
@@ -278,10 +279,38 @@ def parse_block(source: str, methods: dict[str, str]) -> list[Call]:
     return calls
 
 
-def classify(calls: list[Call], executed: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+@dataclass(frozen=True)
+class _BytecodeVerdict:
+    bytecode_status: str
+    bytecode_reason: str | None = None
+
+
+@dataclass
+class _BytecodeReplay:
+    blocked: str | None = None
+
+    def compare(self, call: Call, *, outcome_matches: bool | None,
+                logs_match: bool | None, failed_deployment: bool, reason: str) -> _BytecodeVerdict:
+        if self.blocked is not None:
+            return _BytecodeVerdict("not-runnable", "earlier transaction not runnable: " + self.blocked)
+        if call.builtin:
+            return _BytecodeVerdict("not-runnable", "builtin directives are not replayed on bytecode")
+        if outcome_matches is None:
+            self.blocked = reason
+            return _BytecodeVerdict("not-runnable", reason)
+        if failed_deployment:
+            self.blocked = "bytecode deployment failed"
+        if not call.implicit and logs_match is None:
+            return _BytecodeVerdict("not-runnable", "missing expected logs")
+        return _BytecodeVerdict("agree" if outcome_matches and (call.implicit or logs_match) else "disagree")
+
+
+def classify(calls: list[Call], executed: dict[int, dict[str, Any]], *,
+             verify_bytecode: bool = False) -> list[dict[str, Any]]:
     """Combine parsing and execution evidence; diagnostics never agree."""
     results: list[dict[str, Any]] = []
     transaction_logs: list[dict[str, Any]] = []
+    bytecode = _BytecodeReplay()
     for call in calls:
         result = call.manifest()
         actual = executed.get(call.index)
@@ -303,17 +332,25 @@ def classify(calls: list[Call], executed: dict[int, dict[str, Any]]) -> list[dic
                     result["status"] = "agree"
                 else:
                     result["status"] = "disagree"
-        if not call.implicit:
-            results.append(result)
-        elif result["status"] != "agree":
-            # An implicit deployment failure must remain visible even in an empty test.
-            results.append(result)
+        if verify_bytecode:
+            observed = result.get("bytecode")
+            expected_logs = result.get("expected_logs")
+            verdict = bytecode.compare(
+                call, outcome_matches=None if observed is None else observed == call.expected,
+                logs_match=None if expected_logs is None else result.get("bytecode_logs") == expected_logs,
+                failed_deployment=call.deploy and observed is not None and "returned" not in observed,
+                reason=result.get("bytecode_reason", result.get("reason", "no EVM result")),
+            )
+            result.update(asdict(verdict))
+        if call.implicit and result["status"] == "agree" and (not verify_bytecode or result["bytecode_status"] == "agree"):
+            continue
+        results.append(result)
     return results
 
 
 def test_status(calls: list[dict[str, Any]]) -> str:
     """Disagreements take precedence over incomplete replay."""
-    statuses = {c["status"] for c in calls}
+    statuses = {c["status"] for c in calls if not (c["implicit"] and c["status"] == "agree")}
     if "disagree" in statuses:
         return "disagree"
     if not statuses or "not-runnable" in statuses:
@@ -344,13 +381,19 @@ def markdown(report: dict[str, Any]) -> str:
              "| outcome | tests | calls |", "| --- | ---: | ---: |"]
     for status in ("agree", "disagree", "not-runnable"):
         lines.append(f"| {status} | {report['test_counts'].get(status, 0)} | {report['call_counts'].get(status, 0)} |")
+    if "bytecode_call_counts" in report:
+        counts = ", ".join(f"{count} {status}"
+                           for status, count in sorted(report["bytecode_call_counts"].items()))
+        lines += ["", f"Bytecode against expectations (calls): {counts}. "
+                  "See the JSON report for each call's bytecode outcome, logs and any unavailable reason."]
     lines += ["", "Calls execute after deployment in order, sharing storage, balances and immutables. "
               "A skipped transaction makes subsequent calls not runnable. A diagnostic is never agreement. "
               "Test categories prioritize disagreement, then not runnable; fully agreeing tests have every call agreeing.", "",
               "Gas observations are recorded separately as untested because the core does not track gas. Agreement covers return/revert bytes and event logs.", "",
               "## Per-test results", "", "| test | outcome | agree / disagree / not runnable |", "| --- | --- | --- |"]
     for test in report["tests"]:
-        counts = Counter(c["status"] for c in test["calls"])
+        counts = Counter(c["status"] for c in test["calls"]
+                         if not (c["implicit"] and c["status"] == "agree"))
         lines.append(f"| `{test['test']}` | {test['status']} | " + " / ".join(str(counts[s]) for s in ("agree", "disagree", "not-runnable")) + " |")
     lines += ["", "## Calls requiring attention", ""]
     for test in report["tests"]:
@@ -444,7 +487,8 @@ def stage_entry(batch: Path, index: int, entry: dict[str, Any]) -> tuple[dict[st
 
 
 def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
-                    script: BatchScript = EXPECTATIONS) -> bool:
+                    script: BatchScript = EXPECTATIONS, *,
+                    family: exporter.ProfileFamily | None = None) -> bool:
     """Run one batch as a cached action; False means no coordinator was configured."""
     staged = []
     supports = []
@@ -453,13 +497,10 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
         staged.append(staged_entry)
         supports.extend(files)
     manifest = batch / "batch.json"
-    exporter.write_json_atomic(manifest, {script.key: staged})
+    family = family or exporter.ProfileFamily.select()
+    _write_batch_manifest(manifest, script, staged, family.opt_in_pin)
     supports.append(manifest)
-    for source in (exporter.PIN_FILE, exporter.DEFAULT_PROFILE, exporter.OPTIMIZED_PROFILE):
-        target = batch / source.relative_to(ROOT)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        supports.append(target)
+    supports.extend(family.stage(batch))
     staged_script = batch / script.path.name
     shutil.copyfile(script.path, staged_script)
     command = [holbuild, "-j1", "run-action", "--remote-only", "--skip-checkpoints",
@@ -499,10 +540,18 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
     return True
 
 
+def _write_batch_manifest(path: Path, script: BatchScript, entries: list[dict[str, Any]],
+                          pin: str | None) -> None:
+    exporter.write_json_atomic(
+        path, {script.key: entries, "compiler_pin": pin} if pin else {script.key: entries}
+    )
+
+
 def run_local_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
-                    script: BatchScript = EXPECTATIONS) -> None:
+                    script: BatchScript = EXPECTATIONS, *,
+                    family: exporter.ProfileFamily | None = None) -> None:
     manifest = batch / "batch.json"
-    exporter.write_json_atomic(manifest, {script.key: entries})
+    _write_batch_manifest(manifest, script, entries, family.opt_in_pin if family else None)
     # Results stream to the batch's results file, so a resume keeps finished entries.
     with (batch / "results.jsonl").open("w") as stream:
         status = subprocess.run([holbuild, "-j1", "run", str(script.path)],
@@ -514,7 +563,8 @@ def run_local_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
 
 def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
                 script: BatchScript = EXPECTATIONS,
-                failed: Callable[[ActionFailed, list[dict[str, Any]]], None] | None = None) -> None:
+                failed: Callable[[ActionFailed, list[dict[str, Any]]], None] | None = None, *,
+                family: exporter.ProfileFamily | None = None) -> None:
     """Run bounded batches on the fleet, or locally without remote configuration.
     A fleet action that fails stops the run, unless `failed` records it for its
     entries and the run goes on."""
@@ -533,7 +583,7 @@ def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
         batch = work / f"batch-{index:04d}"
         batch.mkdir()
         try:
-            ran = fleet and run_fleet_batch(holbuild, batch, entries, script)
+            ran = fleet and run_fleet_batch(holbuild, batch, entries, script, family=family)
         except ActionFailed as failure:
             if failed is None:
                 raise
@@ -547,33 +597,35 @@ def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
                 raise SystemExit("the HOL fleet action failed: coordinator disappeared "
                                  "after the first batch")
             fleet = False
-            run_local_batch(holbuild, batch, entries, script)
+            run_local_batch(holbuild, batch, entries, script, family=family)
         print(f"Executed {offset + len(entries)}/{len(pending)} pending {script.key}",
               file=sys.stderr, flush=True)
 
 
 def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
-                   categories: tuple[str, ...] = (coverage.ADMITTED,)) -> list[str]:
+                   categories: tuple[str, ...] = (coverage.ADMITTED,), *,
+                   family: exporter.ProfileFamily | None = None) -> list[str]:
     """The tests of a coverage report in the given categories, after checking
     that the compiler, the test corpus and the report match this checkout's pin."""
-    pin = exporter.PIN_FILE.read_text().strip()
-    profile = exporter.read_json(exporter.DEFAULT_PROFILE)
-    exporter.compiler_identity(solc, profile["compilerVersion"], pin)
+    family = family or exporter.ProfileFamily.select()
+    profile = exporter.read_json(family.unoptimized)
+    exporter.compiler_identity(solc, profile["compilerVersion"], family.pin)
     report = exporter.read_json(coverage_path)
-    if report["solidity_pin"] != pin or report["profile"] != exporter.DEFAULT_PROFILE.stem:
+    if report["suite"] != "semanticTests":
+        raise SystemExit("replay needs a semanticTests census")
+    if report["solidity_pin"] != family.pin or report["profile"] != family.report_id:
         raise SystemExit("coverage report compiler pin/profile differs from this checkout")
-    corpus_pin = subprocess.check_output(["git", "-C", str(solidity), "rev-parse", "HEAD"], text=True).strip()
-    if corpus_pin != pin:
-        raise SystemExit(f"test corpus revision {corpus_pin} differs from pin {pin}")
+    family.check_corpus_revision(solidity)
     return [t["test"] for t in report["tests"] if t["category"] in categories]
 
 
-def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path, *,
+                     profile: Path | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile a test into work: its entry (test, artifact, source, contract),
     the contract being the one isoltest deploys, as the coverage census
     judges it, and the artifact."""
     test = coverage.read_test(tests_root, tests_root / name)
-    artifact = coverage.compile_test(solc, test, exporter.DEFAULT_PROFILE)
+    artifact = coverage.compile_test(solc, test, profile)
     path = work / (hashlib.sha256(name.encode()).hexdigest()[:16] + ".json")
     exporter.write_json_atomic(path, artifact)
     source, contract = coverage.isoltest_target(test, artifact)
@@ -582,12 +634,13 @@ def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path) -> tup
     return {"test": name, "artifact": str(path), "source": source, "contract": contract}, artifact
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("solidity", type=Path)
     parser.add_argument("--solc", type=Path, required=True)
-    parser.add_argument("--coverage", type=Path, default=ROOT / "docs/semantic-tests-coverage.json")
-    parser.add_argument("--output", type=Path, default=ROOT / "docs/semantic-expectations")
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--coverage", type=Path)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--work-dir", type=Path, required=True, help="retain manifests, compiler artifacts and HOL log")
     parser.add_argument("--match", default="", help="run only test names containing this string")
     parser.add_argument("--resume", action="store_true", help="reuse completed tests from the same input and runner sources")
@@ -595,40 +648,66 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verify-bytecode", action="store_true", help="also execute compiled bytecode for mismatch triage")
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args(argv)
-    pin = exporter.PIN_FILE.read_text().strip()
+    family = exporter.ProfileFamily.select(args.profile)
+    if family.optimized_selected:
+        parser.error("--profile must name an unoptimized profile")
+    if family.opt_in_pin and (args.coverage is None or args.output is None
+                              or coverage.primary_report_destination(args.output)):
+        parser.error("an opt-in profile needs --coverage and --output outside the primary report paths")
+    args.family = family
+    args.coverage = args.coverage or coverage.PRIMARY_COVERAGE_REPORT.with_suffix(".json")
+    args.output = args.output or coverage.PRIMARY_EXPECTATIONS_REPORT
+    if args.coverage.resolve() in (args.output.with_suffix(suffix).resolve() for suffix in (".json", ".md")):
+        parser.error("replay output must not overwrite its input census")
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    family = args.family
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
+    manifest = work / "manifest.json"
+    if not args.resume and manifest.exists():
+        raise SystemExit(f"work directory already contains a run: use --resume or a new directory: {work}")
+    previous = exporter.read_json(manifest) if args.resume else None
     tests_root = args.solidity / coverage.TESTS_DIR
-    selected = [t for t in admitted_tests(args.solidity, args.solc, args.coverage) if args.match in t]
+    selected = [t for t in admitted_tests(args.solidity, args.solc, args.coverage, family=family)
+                if args.match in t]
 
     def compile_one(name: str) -> dict[str, Any]:
-        entry, artifact = compile_admitted(args.solc, tests_root, name, work)
+        entry, artifact = compile_admitted(args.solc, tests_root, name, scratch, profile=family.unoptimized)
         methods = artifact["output"]["contracts"][entry["source"]][entry["contract"]]["evm"]["methodIdentifiers"]
         calls = parse_calls((tests_root / name).read_text(), methods)
         return {**entry, "calls": [c.manifest() for c in calls], "verify_bytecode": args.verify_bytecode}
 
-    with ThreadPoolExecutor(max_workers=args.j) as pool:
-        tests = list(pool.map(compile_one, selected))
-    manifest = work / "manifest.json"
     fingerprint = hashlib.sha256()
     for name in subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines():
         path = ROOT / name
         if path.suffix in (".sml", ".sig", ".py", ".toml") or name == "SOLIDITY_PIN":
             fingerprint.update(name.encode())
             fingerprint.update(path.read_bytes())
-    for test in tests:
-        fingerprint.update(Path(test["artifact"]).read_bytes())
-    inputs = {"source_hash": fingerprint.hexdigest(), "tests": tests}
-    completed: set[str] = set()
-    if args.resume:
-        if exporter.read_json(manifest) != inputs:
+    with tempfile.TemporaryDirectory(dir=work) as temporary:
+        scratch = Path(temporary)
+        with ThreadPoolExecutor(max_workers=args.j) as pool:
+            tests = list(pool.map(compile_one, selected))
+        for test in tests:
+            artifact = Path(test["artifact"])
+            fingerprint.update(artifact.read_bytes())
+            test["artifact"] = str(work / artifact.name)
+        fingerprint.update(family.pin.encode("ascii"))
+        fingerprint.update(family.unoptimized.read_bytes())
+        fingerprint.update(family.optimized.read_bytes())
+        inputs = dict(source_hash=fingerprint.hexdigest(), tests=tests, compiler_pin=family.pin)
+        if args.resume and previous != inputs:
             raise SystemExit("cannot resume: test inputs or runner/evaluator sources changed")
-        completed = completed_tests(work)
-    elif manifest.exists():
-        raise SystemExit(f"work directory already contains a run: use --resume or a new directory: {work}")
-    else:
-        exporter.write_json_atomic(manifest, inputs)
-    run_batches(args.holbuild, work, [test for test in tests if test["test"] not in completed])
+        for artifact in scratch.iterdir():
+            artifact.replace(work / artifact.name)
+        if not args.resume:
+            exporter.write_json_atomic(manifest, inputs)
+    completed = completed_tests(work) if args.resume else set()
+    run_batches(args.holbuild, work, [test for test in tests if test["test"] not in completed],
+                family=family)
     executed: dict[str, dict[int, dict[str, Any]]] = {}
     preparations: dict[str, str] = {}
     complete = set()
@@ -648,20 +727,31 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"HOL run failed: {len(missing)} tests missing; see {work}")
     results = []
     for test in tests:
-        calls = classify([Call(**c) for c in test["calls"]], executed.get(test["test"], {}))
+        calls = classify([Call(**c) for c in test["calls"]], executed.get(test["test"], {}),
+                         verify_bytecode=args.verify_bytecode)
         if test["test"] in preparations:
             for call in calls:
                 call.update(status="not-runnable", reason="preparation: " + preparations[test["test"]])
+                if args.verify_bytecode:
+                    call.update(bytecode_status="not-runnable", bytecode_reason=call["reason"])
         results.append({"test": test["test"], "status": test_status(calls), "calls": calls})
-    result_report = {"format": "solidity-hol-semantic-expectations-v1", "solidity_pin": pin,
-                     "source_hash": inputs["source_hash"],
+    result_report = {"format": "solidity-hol-semantic-expectations-v1", "solidity_pin": family.pin,
+                     "source_hash": inputs["source_hash"], "profile": family.report_id,
                      "core_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                      "untested_observations": dict(Counter(o["reason"] for t in results for c in t["calls"] for o in c["observations"])),
                      "test_counts": dict(Counter(t["status"] for t in results)),
-                     "call_counts": dict(Counter(c["status"] for t in results for c in t["calls"])), "tests": results}
+                     "tests": results}
+    legs = [("status", "call_counts")]
+    if args.verify_bytecode:
+        legs.append(("bytecode_status", "bytecode_call_counts"))
+    counts = dict(test_counts=result_report["test_counts"])
+    for verdict, key in legs:
+        counts[key] = dict(Counter(c[verdict] for t in results for c in t["calls"]
+                                   if not (c["implicit"] and c[verdict] == "agree")))
+    result_report.update(counts)
     exporter.write_json_atomic(args.output.with_suffix(".json"), result_report)
     args.output.with_suffix(".md").write_text(markdown(result_report))
-    print(json.dumps({k: result_report[k] for k in ("test_counts", "call_counts")}))
+    print(json.dumps(counts))
     return 0
 
 

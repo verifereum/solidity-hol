@@ -70,20 +70,25 @@ val output_selection = JSON.OBJECT [("*", JSON.OBJECT [
     "evm.bytecode.object", "evm.deployedBytecode.object",
     "evm.deployedBytecode.immutableReferences", "evm.methodIdentifiers"]))])]
 
-fun read_artifact {root, path} = json_input (fn () =>
+fun valid_pin pin = size pin = 40 andalso
+  CharVector.all (fn c => Char.isDigit c orelse (#"a" <= c andalso c <= #"f")) pin
+
+fun scoped_profiles root pin =
+  let val dir = OS.Path.concat (root, "profiles/" ^ pin)
+  in (OS.Path.concat (dir, "unoptimized.json"), OS.Path.concat (dir, "optimized.json")) end
+
+fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () =>
   let
     val artifact = read_json path
-    val default_profile = read_json
-      (OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka.json"))
+    val default_profile = read_json unoptimized
     val profile = field artifact "profile"
-    val pin = read_pin root
     fun require condition message =
       if condition then () else reject MalformedInput (path ^ ": " ^ message)
     val format = string_field artifact "format"
     val () = require (format = "solidity-hol-solc-artifact-v1")
       ("artifact format " ^ format ^ "; expected solidity-hol-solc-artifact-v1")
     val compiler = field artifact "compiler"
-    val () = require (string_field compiler "pin" = pin) "compiler pin differs from SOLIDITY_PIN"
+    val () = require (string_field compiler "pin" = pin) "compiler pin differs from selected profile"
     val prefix = string_field default_profile "compilerVersion" ^ "+commit."
     fun identity token =
       String.isPrefix prefix token andalso
@@ -100,14 +105,21 @@ fun read_artifact {root, path} = json_input (fn () =>
     val () = require (reported_identity
       (String.tokens Char.isSpace (string_field compiler "reportedVersion")))
       "reported compiler version/commit differs from pinned profile"
+    val optimizer_enabled = map JSONUtil.SEL ["settings", "optimizer", "enabled"]
+    val () = require (json_equal (JSONUtil.get (default_profile, optimizer_enabled),
+                                  JSON.BOOL false))
+      "initial profile must disable the optimizer"
     val () =
       if json_equal (profile, default_profile) then
         require (not (Option.isSome (JSONUtil.findField artifact "unoptimizedFailure")))
           "unoptimized profile must not record a fallback"
       else
         let
-          val optimized_profile = read_json
-            (OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka-optimized.json"))
+          val optimized_profile = read_json optimized
+          val () = require (json_equal
+            (JSONUtil.replace (default_profile, optimizer_enabled, JSON.BOOL true),
+             optimized_profile))
+            "optimized profile changes settings other than optimizer.enabled"
           val () = require (json_equal (profile, optimized_profile))
             "recorded profile differs from pinned profiles"
           val failure = field artifact "unoptimizedFailure"
@@ -161,6 +173,24 @@ fun read_artifact {root, path} = json_input (fn () =>
   in
     artifact
   end)
+
+fun read_artifact_for_pin {root, path, pin} =
+  if valid_pin pin then read_checked_artifact pin (scoped_profiles root pin) path
+  else reject MalformedInput (path ^ ": compiler pin must be a lowercase 40-character SHA")
+
+fun read_artifact {root, path} =
+  let
+    val pin = read_pin root
+    val () = if valid_pin pin then ()
+      else reject MalformedInput "SOLIDITY_PIN must contain a lowercase 40-character SHA"
+    val (unoptimized, optimized) = scoped_profiles root pin
+    val profiles = if (OS.FileSys.isDir (OS.Path.dir unoptimized) handle OS.SysErr _ => false)
+      then (unoptimized, optimized)
+      else (OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka.json"),
+            OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka-optimized.json"))
+  in
+    read_checked_artifact pin profiles path
+  end
 
 type function_outcome = {id : int, name : string, reason : string option}
 type prepared = {unit : term, program : term, source_valid : thm,
@@ -640,14 +670,20 @@ fun prepare_contract_source artifact source contract =
 
 fun prepare_source artifact source = prepare_contract_source artifact source NONE
 
-fun prepare_contract_artifact {root, path, source, contract} =
+fun prepare_checked_artifact artifact source contract =
   let
-    val artifact = read_artifact {root = root, path = path}
     val prepared = prepare_contract_source artifact source contract
       handle PreparationError (kind, message) => reject kind (source ^ ": " ^ message)
   in
     {artifact = artifact, prepared = prepared}
   end
+
+fun prepare_contract_artifact {root, path, source, contract} =
+  prepare_checked_artifact (read_artifact {root = root, path = path}) source contract
+
+fun prepare_contract_artifact_for_pin {root, path, source, contract, pin} =
+  prepare_checked_artifact (read_artifact_for_pin {root = root, path = path, pin = pin})
+    source contract
 
 fun prepare_artifact {root, path, source} =
   prepare_contract_artifact {root = root, path = path, source = source, contract = NONE}

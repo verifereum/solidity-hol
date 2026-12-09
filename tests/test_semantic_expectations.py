@@ -1,15 +1,148 @@
 """Regression examples from upstream isoltest's expectation language."""
 
 from pathlib import Path
+import contextlib
+import io
 import json
+import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_semantic_expectations as runner
+import semantic_tests_coverage as census
+
+
+def compile_fixture(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: Path):
+    path = dest / "retained.json"
+    path.write_text("new")
+    artifact = dict(output=dict(contracts={"test.sol": {"C": {
+        "evm": {"methodIdentifiers": {"f()": "12345678"}},
+    }}}))
+    return dict(test=name, artifact=str(path), source="test.sol", contract="C"), artifact
 
 
 class ExpectationTests(unittest.TestCase):
+    def test_opt_in_reports_do_not_replace_primary_or_input_reports(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        profile = root / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+        base = ["source", "--solc", "solc", "--profile", str(profile)]
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
+            work = Path(temporary)
+            coverage_path = work / "input-census.json"
+            alias = work / "alias"
+            alias.symlink_to(root / "docs", target_is_directory=True)
+            replay_args = [*base, "--coverage", str(coverage_path), "--work-dir", temporary]
+            for output in (alias / "semantic-expectations", alias / "semantic-tests-coverage"):
+                with self.subTest(output=output):
+                    with self.assertRaises(SystemExit):
+                        census.parse_args([*base, "--output", str(output)])
+                    with self.assertRaises(SystemExit):
+                        runner.parse_args([*replay_args, "--output", str(output)])
+            with self.assertRaises(SystemExit):
+                runner.parse_args([*replay_args, "--output", str(coverage_path)])
+            cross_suffix = work / "cross-suffix"
+            cross_suffix.with_suffix(".md").symlink_to(root / "docs" / "semantic-tests-coverage.json")
+            with self.assertRaises(SystemExit):
+                census.parse_args([*base, "--output", str(cross_suffix)])
+            with self.assertRaises(SystemExit):
+                runner.parse_args([*replay_args, "--output", str(cross_suffix)])
+
+    def test_replay_requires_the_semantic_census(self) -> None:
+        family = runner.exporter.ProfileFamily.select(runner.exporter.DEFAULT_PROFILE)
+        with tempfile.TemporaryDirectory() as temporary:
+            coverage_path = Path(temporary) / "coverage.json"
+            coverage_path.write_text(json.dumps(dict(
+                solidity_pin=family.pin, profile=family.report_id, suite="syntaxTests", tests=[],
+            )))
+            with patch.object(runner.exporter, "compiler_identity"), \
+                 patch.object(type(family), "check_corpus_revision"):
+                with self.assertRaisesRegex(SystemExit, "semanticTests"):
+                    runner.admitted_tests(Path("upstream"), Path("solc"), coverage_path)
+
+    def test_existing_replay_is_not_compiled_into_on_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            (work / "manifest.json").write_text("{}")
+            retained = work / "artifact.json"
+            retained.write_text("original")
+            upstream = work / "upstream"
+            source = upstream / census.TESTS_DIR / "test.sol"
+            source.parent.mkdir(parents=True)
+            source.touch()
+            command = [str(upstream), "--solc", "solc", "--work-dir", temporary]
+
+            with patch.object(runner, "admitted_tests", return_value=["test.sol"]), \
+                 patch.object(runner, "compile_admitted", side_effect=compile_fixture):
+                for flags in ([], ["--resume"]):
+                    with self.subTest(flags=flags), self.assertRaises(SystemExit):
+                        runner.main([*command, *flags])
+                    self.assertEqual(retained.read_text(), "original")
+
+    def test_implicit_deploy_counts_are_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            work = Path(temporary)
+            source = work / census.TESTS_DIR / "test.sol"
+            source.parent.mkdir(parents=True)
+            source.write_text("// ----\n// f() ->\n")
+            returned = dict(returned="0x")
+            executed = dict(test=source.name, status="executed", actual=returned,
+                            logs=[], expected_logs=[], bytecode=returned, bytecode_logs=[])
+            with patch.object(runner, "admitted_tests", return_value=[source.name]), \
+                 patch.object(runner, "compile_admitted", side_effect=compile_fixture), \
+                 patch.object(runner, "run_batches"):
+                for source_status in ("executed", "not-runnable"):
+                    with self.subTest(source_status=source_status):
+                        replay = work / source_status
+                        batch = replay / "batch-000"
+                        batch.mkdir(parents=True)
+                        rows = [dict(executed, index=-1, status=source_status), dict(executed, index=0),
+                                dict(test=source.name, kind="complete")]
+                        (batch / "results.jsonl").write_text("".join(
+                            runner.PREFIX + json.dumps(row) + "\n" for row in rows))
+                        output = replay / "report"
+                        self.assertEqual(runner.main([
+                            str(work), "--solc", "solc", "--work-dir", str(replay),
+                            "--output", str(output), "--verify-bytecode",
+                        ]), 0)
+                        report = json.loads(output.with_suffix(".json").read_text())
+                        self.assertEqual(report["bytecode_call_counts"], dict(agree=1))
+                        self.assertEqual(
+                            report["test_counts"], dict(agree=1) if source_status == "executed"
+                            else {"not-runnable": 1})
+
+    def test_bytecode_replay_reports_its_own_mismatch_and_unavailable_sequence(self) -> None:
+        calls = runner.parse_calls('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"})
+        returned = {"returned": "0x"}
+        valid = dict(status="executed", actual=returned, logs=[], expected_logs=[],
+                     bytecode=returned, bytecode_logs=[])
+        actual = {
+            calls[0].index: valid,
+            calls[1].index: {**valid, "bytecode_logs": [{"data": "0x"}]},
+            calls[2].index: dict(status="executed", actual=returned, logs=[], expected_logs=[],
+                                 bytecode_reason="EVM call left the model"),
+            calls[3].index: valid,
+        }
+        results = runner.classify(calls, actual, verify_bytecode=True)
+        self.assertEqual([r["status"] for r in results], ["agree"] * 3)
+        self.assertEqual([r["bytecode_status"] for r in results],
+                         ["disagree", "not-runnable", "not-runnable"])
+
+    def test_evm_failed_deployment_blocks_later_bytecode_calls(self) -> None:
+        for declaration, deploy_key in (("", -1), ("// constructor() ->\n", 0)):
+            with self.subTest(declaration=declaration):
+                calls = runner.parse_calls('// ----\n' + declaration + '// f() ->', {"f()": "12345678"})
+                executed = {
+                    call.index: dict(status="executed", actual={"returned": "0x"},
+                                     logs=[], expected_logs=[], bytecode_logs=[],
+                                     bytecode={"reverted" if call.index == deploy_key else "returned": "0x"})
+                    for call in calls
+                }
+                results = runner.classify(calls, executed, verify_bytecode=True)
+                self.assertEqual([r["bytecode_status"] for r in results], ["disagree", "not-runnable"])
+                self.assertEqual([r["status"] for r in results], ["agree", "agree"])
+
     def test_dynamic_arguments_are_raw_bytes(self) -> None:
         calls = runner.parse_calls('// ----\n// f(bytes): 0x20, 3, "abc" -> 3', {"f(bytes)": "12345678"})
         self.assertEqual(calls[1].calldata, "0x12345678" + (32).to_bytes(32, "big").hex()

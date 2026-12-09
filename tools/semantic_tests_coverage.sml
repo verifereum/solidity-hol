@@ -57,9 +57,9 @@ local
    * prepared by name in its source or, with none, the source as the importer
    * selects it (semantic_tests_coverage.py's targets: in semanticTests the
    * contract isoltest deploys, elsewhere every concrete contract). *)
-  fun run_test test path targets =
+  fun run_test read test path targets =
     let
-      val artifact = solidityPrepareLib.read_artifact {root = ".", path = path}
+      val artifact = read {root = ".", path = path}
       fun prepare (source, contract) =
         Prepared (solidityPrepareLib.prepare_contract_source artifact source contract)
         handle solidityPrepareLib.PreparationError (kind, message) =>
@@ -115,13 +115,24 @@ local
         (source, if contract = "" then NONE else SOME contract) :: pairs line rest
     | pairs _ [] = []
     | pairs line _ = raise Fail ("malformed manifest line " ^ line)
+  val stream = TextIO.openIn manifest
+  val rows = lines stream before TextIO.closeIn stream
+  val (read, tests) =
+    case rows of
+      first :: rest =>
+        (case String.fields (fn c => c = #"\t") first of
+           ["compiler-pin", pin] =>
+             (fn {root, path} => solidityPrepareLib.read_artifact_for_pin
+                                    {root = root, path = path, pin = pin}, rest)
+         | _ => (solidityPrepareLib.read_artifact, rows))
+    | [] => (solidityPrepareLib.read_artifact, [])
 in
   val () =
     List.app
       (fn line =>
          case String.fields (fn c => c = #"\t") line of
-           test :: path :: targets => run_test test path (pairs line targets)
+           test :: path :: targets => run_test read test path (pairs line targets)
          | _ => raise Fail ("malformed manifest line " ^ line))
-      (lines (TextIO.openIn manifest))
+      tests
   val () = case output_dir of NONE => () | SOME _ => TextIO.closeOut output
 end;

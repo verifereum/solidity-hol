@@ -34,17 +34,19 @@ EXPERIMENTAL = True
 
 
 def build_yul_artifact(
-    solc: Path, sources: dict[str, str], profile_path: Path,
+    solc: Path, sources: dict[str, str], profile_path: Path | None,
     libraries: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
-    pin = exporter.PIN_FILE.read_text(encoding="ascii").strip()
-    profile = exporter.read_json(profile_path)
+    family = exporter.ProfileFamily.select(profile_path)
+    if family.optimized_selected:
+        family.check_optimizer_pair()
+    profile = exporter.read_json(family.selected)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
     if not isinstance(expected_version, str) or not isinstance(settings, dict):
         raise SystemExit("profile must contain compilerVersion and settings")
-    identity = exporter.compiler_identity(solc, expected_version, pin)
+    identity = exporter.compiler_identity(solc, expected_version, family.pin)
 
     compiler_input = {
         "language": "Solidity",
@@ -60,7 +62,7 @@ def build_yul_artifact(
     compiler_output = exporter.compile_standard_json(solc, compiler_input)
     return {
         "format": "solidity-hol-solc-artifact-v1",
-        "compiler": {"pin": pin, "reportedVersion": identity},
+        "compiler": {"pin": family.pin, "reportedVersion": identity},
         "profile": profile,
         "input": compiler_input,
         "output": compiler_output,
@@ -71,12 +73,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path)
     parser.add_argument("--solc", required=True, type=Path)
-    parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
+    parser.add_argument("--profile", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
 
-def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path) -> dict[str, Any]:
+def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path | None) -> dict[str, Any]:
     sources: dict[str, str] = {}
     for path in source_paths:
         name = exporter.source_name(path)

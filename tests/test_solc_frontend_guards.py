@@ -7,10 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from export_solc_artifacts import (
-    DEFAULT_PROFILE,
-    OPTIMIZED_PROFILE,
     OUTPUT_SELECTION,
-    PIN_FILE,
+    ProfileFamily,
     CompilationError,
     compile_standard_json,
     compiler_identity,
@@ -23,18 +21,22 @@ class SolcFrontendGuards(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.solc = Path(os.environ["SOLC"])
-        compiler_identity(cls.solc, read_json(DEFAULT_PROFILE)["compilerVersion"],
-                          PIN_FILE.read_text(encoding="ascii").strip())
+        profile = os.environ.get("SOLC_PROFILE")
+        family = ProfileFamily.select(Path(profile) if profile else None)
+        cls.profiles = (family.unoptimized, family.optimized)
+        cls.version = read_json(family.unoptimized)["compilerVersion"]
+        compiler_identity(cls.solc, cls.version, family.pin)
 
-    def compile(self, source, profile):
+    def compile(self, source: str, profile: Path, *,
+                selection: dict[str, dict[str, list[str]]] = OUTPUT_SELECTION):
         return compile_standard_json(self.solc, {
             "language": "Solidity",
             "sources": {"C.sol": {"content": source}},
-            "settings": {**read_json(profile)["settings"], "outputSelection": OUTPUT_SELECTION},
+            "settings": {**read_json(profile)["settings"], "outputSelection": selection},
         })
 
     def assert_rejected(self, source, *codes):
-        for profile in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
+        for profile in self.profiles:
             with self.subTest(profile=profile.name):
                 with self.assertRaises(CompilationError) as rejected:
                     self.compile(source, profile)
@@ -100,7 +102,7 @@ class SolcFrontendGuards(unittest.TestCase):
                 }
             }
         """
-        for profile in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
+        for profile in self.profiles:
             with self.subTest(profile=profile.name):
                 output = self.compile(source, profile)
                 contract, = output["sources"]["C.sol"]["ast"]["nodes"]
@@ -133,6 +135,18 @@ class SolcFrontendGuards(unittest.TestCase):
                              "assembly { let v := x.unknown } } }", "8198")
         self.assert_rejected("contract C { function g() internal {} function g(uint) internal {}"
                              "function f() external { assembly { let v := g } } }", "4718")
+
+    def test_short_calldata_dispatch_predicate(self) -> None:
+        predicates = {"0.8.37": "iszero(lt(calldatasize(), 4))",
+                      "0.9.0": "gt(calldatasize(), 3)"}
+        version = self.version.split("+")[0]
+        if version not in predicates:
+            self.skipTest("dispatch witness compares 0.8.37 and 0.9.0")
+        source = (ROOT / "testdata/differential/profile-specific/solc09_declarations.sol").read_text()
+        output = self.compile(source, self.profiles[0], selection={"*": {"Probe": ["ir"]}})
+        predicate = f"if {predicates[version]} {{"
+        ir = output["contracts"]["C.sol"]["Probe"]["ir"]
+        self.assertTrue(predicate in " ".join(ir.split()), f"expected {predicate}")
 
 
 def yul_identifiers(node):
