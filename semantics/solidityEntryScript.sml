@@ -320,14 +320,13 @@ End
 
 Theorem call_contract_with_gas_thm:
   call_contract_with_gas fuel prog r imm fr w gas =
-    let env = core_program_environment prog in
-    case dispatch env prog (runtime_band r) fr of
+    case dispatch (core_program_environment prog) prog (runtime_band r) fr of
       DispatchRevert => unconsumed_gas_result gas (ContractReverted [] w)
     | DispatchPanic n => unconsumed_gas_result gas (ContractReverted (panic_data n) w)
     | DispatchInvalid reason => unconsumed_gas_result gas (ContractInvalid reason)
     | DispatchCall p args kind =>
-        run_entry_with_gas fuel env p args fr w (SOME imm)
-          (runtime_band r) NONE kind gas
+        run_entry_with_gas fuel (core_program_environment prog) p args fr w
+          (SOME imm) (runtime_band r) NONE kind gas
 Proof
   rw[call_contract_with_gas_def, call_contract_frame_def, run_entry_with_gas_def] >>
   CASE_TAC >> simp[pairTheory.UNCURRY]
