@@ -71,6 +71,27 @@ Datatype:
   |>
 End
 
+(* The reserved band [base, base + reserve) sits below the heap, which starts
+ * at base + reserve.  The program must not write it: a write overlapping it
+ * sets violated, which stays set.  A read takes the band's bytes in address
+ * order from stream at cursor, one stream byte a band byte and zero past its
+ * end, so a property of a run can quantify over what the band holds.
+ *)
+Datatype:
+  yul_band = <|
+    base : num;
+    reserve : num;
+    stream : word8 list;
+    cursor : num;
+    violated : bool
+  |>
+End
+
+Definition no_yul_band_def:
+  no_yul_band = <| base := 0; reserve := 0; stream := []; cursor := 0;
+                   violated := F |>
+End
+
 Datatype:
   yul_machine = <|
     accounts : evm_accounts;
@@ -92,7 +113,8 @@ Datatype:
     scopes : (string |-> bytes32) list;
     transaction_parameters : transaction_parameters;
     original : evm_accounts;
-    to_delete : address list
+    to_delete : address list;
+    band : yul_band
   |>
 End
 

@@ -43,6 +43,7 @@ family:
 | `accounts`, `transient`, `logs` | the world a call starts from and the world it leaves |
 | `call_value`, `call_data` | the callee sees them only through its own frame; the caller's are untouched by a call |
 | `memory`, `memory_size` | the call's input region, and its output region |
+| `band` | the reserved band: input bytes inside it come from its stream, and an output region meeting it sets `violated` |
 | `transaction_parameters` | inherited by the callee's frame, so `origin`, `chainid` and the block builtins agree |
 | `return_data` | what `returndatasize` and `returndatacopy` read |
 | `gas_limit` | what `gas` reports, and the most a call here can hand on |
@@ -53,7 +54,7 @@ frame's caller supplies them, and nothing in the frame writes `gas_limit`.
 ## The callee's run
 
 `call` and `staticcall` share one definition, `yul_call`, differing only in the
-`static` flag; `delegatecall` is the third use of it, below. It reads the input region out of the caller's memory, then hands
+`static` flag; `delegatecall` is the third use of it, below. It reads the input region out of the caller's memory, the bytes inside a nonempty reserved band from the band's stream (moving its cursor), then hands
 the call to `run_external_call`:
 
 ```
@@ -100,7 +101,9 @@ returndatasize)` bytes, the same `TAKE r.size output` Verifereum's
 left as they were rather than zeroed, and an output size of zero writes
 nothing; an input size of zero reads nothing. Both regions are touched, so a
 call expands the caller's memory to cover them, as the EVM's
-`max_expansion_range` does.
+`max_expansion_range` does. The output region meets the reserved band if any
+of its `out_size` bytes do, written or not, so a short return still sets
+`violated`.
 
 ## Return data
 
