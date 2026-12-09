@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -193,6 +194,23 @@ class CorpusTests(unittest.TestCase):
         corpus_path = ROOT / "testdata/differential/profile-specific/assembly_msize.json"
         checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
         self.assertEqual([check for check in checks if check["status"] != "pass"], [])
+
+    def test_candidate_corpus_checks_through_cli(self) -> None:
+        profile = ROOT / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+        candidate = ROOT / "testdata/differential/profile-specific/solc09.json"
+        solc = os.environ.get("SOLC_090")
+        compiler = ["--solc", solc] if solc else []
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(driver.main([
+                "--no-hol", "--profile", str(profile), "--corpus", str(candidate),
+                "--report-dir", temporary, *compiler,
+            ]), 0)
+            report = json.loads((Path(temporary) / "report.json").read_text())
+            self.assertEqual(report["solidity_pin"], profile.parent.name)
+            self.assertEqual(report["profile"], f"{profile.parent.name}/unoptimized")
+            if solc:
+                self.assertEqual(sum(c["check"] == "artifact-reproducible"
+                                     for c in report["external_checks"]), 2)
 
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}
@@ -558,6 +576,8 @@ class DriverTests(unittest.TestCase):
                  "theorem": "a_f_returns", "outcome": RETURNED},
             ], 0))
             self.assertEqual(status, 0)
+            self.assertEqual(report["solidity_pin"], (fake.root / "SOLIDITY_PIN").read_text().strip())
+            self.assertEqual(report["profile"], "solc-0.8.37-via-ir-osaka")
             self.assertNotIn("--force=theory", report["hol"]["command"])
             self.assertEqual(report["failures"], [])
             self.assertIn({"theorem": "a_f_returns", "suite": "a", "case": "f_returns",

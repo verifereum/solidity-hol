@@ -1,0 +1,72 @@
+{
+  "format": "solidity-hol-differential-corpus-v1",
+  "fuel": 1000,
+  "suites": [
+    {
+      "artifact": "testdata/differential/profile-specific/solc09_declarations_expected.json",
+      "cases": [
+        {
+          "args": [
+            5
+          ],
+          "expect": {
+            "return": [
+              183
+            ]
+          },
+          "final_storage": {
+            "0": 2
+          },
+          "function": "run",
+          "name": "inherited_constants_and_modifier"
+        },
+        {
+          "calldata": "0x001122",
+          "expect": {
+            "revert": "0x"
+          },
+          "name": "short_dispatch"
+        }
+      ],
+      "contract": "Probe",
+      "name": "solc09_declarations",
+      "source": "testdata/differential/profile-specific/solc09_declarations.sol"
+    },
+    {
+      "artifact": "testdata/differential/profile-specific/solc09_stack_depth_expected.json",
+      "cases": [
+        {
+          "args": [
+            2,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            3
+          ],
+          "expect": {
+            "return": [
+              6
+            ]
+          },
+          "function": "product",
+          "name": "multiply_words"
+        }
+      ],
+      "contract": "StackDepth",
+      "name": "solc09_stack_depth",
+      "source": "testdata/differential/profile-specific/solc09_stack_depth.sol"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "compilerVersion": "0.9.0",
+  "settings": {
+    "debug": {
+      "revertStrings": "default"
+    },
+    "evmVersion": "osaka",
+    "metadata": {
+      "appendCBOR": false,
+      "bytecodeHash": "none"
+    },
+    "optimizer": {
+      "enabled": false,
+      "runs": 200
+    },
+    "viaIR": true
+  }
+}
