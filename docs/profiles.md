@@ -30,6 +30,42 @@ Via IR is the forward-looking primary pipeline. The legacy code generator is
 outside the initial supported profile and may be added later as a separate
 compatibility profile. It does not define the canonical Solidity-HOL semantics.
 
+## Opt-in 0.9.0 profile
+
+The [Solidity v0.9.0 release](https://github.com/argotorg/solidity/releases/tag/v0.9.0)
+has a separate pair at
+[`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/).
+It keeps via IR, Osaka and the same optimizer policy. An opt-in pair is keyed by
+the full compiler commit and contains `unoptimized.json` and `optimized.json`.
+The primary pin and existing fixture inputs stay on 0.8.37. Some of those
+inputs use version pragmas or syntax that 0.9.0 rejects.
+
+Pass the unoptimized profile explicitly to export a source artifact or run the
+upstream acceptance census. Run the census against the matching upstream
+checkout, then pass its report to expectation replay. Keep both reports
+separate from the primary snapshots.
+
+```sh
+profile=profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json
+python3 tools/semantic_tests_coverage.py "$solidity_checkout" \
+  --solc "$solc" --profile "$profile" --output "$scratch/coverage"
+python3 tools/run_semantic_expectations.py "$solidity_checkout" \
+  --solc "$solc" --profile "$profile" --coverage "$scratch/coverage.json" \
+  --output "$scratch/replay" --work-dir "$scratch/work" --verify-bytecode
+```
+
+Replay reports bytecode return or revert data and log comparisons separately
+from source agreement. Gas remains untested. The normal HOL preparation API
+still checks against `SOLIDITY_PIN`. Call
+`solidityPrepareLib.prepare_contract_artifact_for_pin` with the selected commit
+to prepare an opt-in artifact. The artifact cannot select its own profile.
+
+The [profile-specific tests](../testdata/differential/profile-specific/solc09.json)
+exercise a library constant reference, an inherited modifier, the short
+calldata dispatch boundary, and a real unoptimized stack-depth failure followed
+by successful optimized execution. The importer follows declaration IDs and
+does not depend on the expression `isConstant` field removed in 0.9.0.
+
 ## Stack-depth fallback
 
 Some contracts cannot generate bytecode with the unoptimized via-IR pipeline:

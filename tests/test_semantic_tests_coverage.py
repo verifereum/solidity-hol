@@ -167,7 +167,8 @@ class ManifestTests(unittest.TestCase):
             artifact = {"output": {"sources": {}}}
             seen: list[str] = []
 
-            def run_hol(holbuild: str, work: Path, units: list) -> dict:
+            def run_hol(holbuild: str, work: Path, units: list, *,
+                        family: coverage.exporter.ProfileFamily) -> dict:
                 seen.extend(name for name, _, _ in units)
                 return {name: {"status": coverage.ADMITTED} for name, _, _ in units}
 

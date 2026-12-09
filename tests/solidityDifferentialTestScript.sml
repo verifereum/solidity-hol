@@ -18,6 +18,10 @@ val () = holbuild_extra_deps [
   "../testdata/differential/profile-specific/assembly_msize.sol",
   "../testdata/differential/profile-specific/assembly_msize.json",
   "../testdata/differential/profile-specific/assembly_msize_expected.json",
+  "../testdata/differential/profile-specific/solc09.json",
+  "../testdata/differential/profile-specific/solc09_declarations_expected.json",
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1",
   "../testdata/differential/expected/mutant.json",
   "../testdata/differential/negative/bridge.json",
   "../testdata/differential/negative/memory_size.json",
@@ -32,6 +36,10 @@ val () = holbuild_extra_deps [
 (* Solc rejects msize when the Yul optimizer is enabled. *)
 val () = solidityDifferentialLib.run_corpus
   {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json"}
+
+val () = solidityDifferentialLib.run_corpus_for_pin
+  {root = "..", corpus = "testdata/differential/profile-specific/solc09.json",
+   pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1"}
 
 (* testdata/differential/mutant.sol: PureCore.add, but wrapping. *)
 Definition mutant_code_def:

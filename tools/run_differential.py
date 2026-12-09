@@ -331,14 +331,19 @@ def read_artifact(root: Path, path: str) -> dict[str, Any]:
     return artifact
 
 
-def check_artifacts(root: Path, corpus: dict[str, Any]) -> list[dict[str, str]]:
+def check_artifacts(root: Path, corpus: dict[str, Any], *,
+                    family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
     """Solc-free diagnostics and source freshness before the authoritative SML check.
 
     These checks do not admit an artifact: solidityPrepareLib enforces the full
     compiler/profile contract again when building the kernel-checked corpus.
     """
-    pin = (root / exporter.PIN_FILE.relative_to(exporter.ROOT)).read_text(encoding="ascii").strip()
-    default_profile = exporter.read_json(root / exporter.DEFAULT_PROFILE.relative_to(exporter.ROOT))
+    pin = family.pin if family else (
+        root / exporter.PIN_FILE.relative_to(exporter.ROOT)
+    ).read_text(encoding="ascii").strip()
+    unoptimized = family.unoptimized if family else exporter.DEFAULT_PROFILE
+    optimized_profile = family.optimized if family else exporter.OPTIMIZED_PROFILE
+    default_profile = exporter.read_json(root / unoptimized.relative_to(exporter.ROOT))
     checks: list[dict[str, str]] = []
     artifacts: dict[str, dict[str, Any] | None] = {}
     for suite in (c for s in corpus["suites"] for c in compiled_contracts(s)):
@@ -355,7 +360,7 @@ def check_artifacts(root: Path, corpus: dict[str, Any]) -> list[dict[str, str]]:
             recorded_pin = artifact.get("compiler", {}).get("pin")
             checks.append(check(
                 "artifact-compiler-pin", path,
-                None if recorded_pin == pin else f"records {recorded_pin}, SOLIDITY_PIN is {pin}",
+                None if recorded_pin == pin else f"records {recorded_pin}, expected pin {pin}",
             ))
             profile = default_profile
             failure = artifact.get("unoptimizedFailure")
@@ -364,7 +369,7 @@ def check_artifacts(root: Path, corpus: dict[str, Any]) -> list[dict[str, str]]:
             if artifact.get("profile") != default_profile:
                 try:
                     optimized = exporter.read_json(
-                        root / exporter.OPTIMIZED_PROFILE.relative_to(exporter.ROOT))
+                        root / optimized_profile.relative_to(exporter.ROOT))
                 except (OSError, json.JSONDecodeError):
                     optimized = None
                 if optimized is not None and artifact.get("profile") == optimized:
@@ -473,7 +478,8 @@ def check_staging(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict
                  if stale else None)
 
 
-def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool) -> list[dict[str, str]]:
+def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool, *,
+                        family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
     checks = []
     for path in sorted({c["artifact"] for s in corpus["suites"] for c in compiled_contracts(s)}):
         try:
@@ -489,7 +495,7 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             sources = {name: (root / name).read_text(encoding="utf-8")
                        for name in committed["input"]["sources"]}
             fresh = exporter.build_artifact_from_sources(
-                solc, sources, exporter.DEFAULT_PROFILE,
+                solc, sources, family.unoptimized if family else exporter.DEFAULT_PROFILE,
                 remappings=remappings,
             )
         except (OSError, KeyError, json.JSONDecodeError, CorpusError, SystemExit) as error:

@@ -28,6 +28,7 @@ sig
     {root : string, suite_file : string, yul_root : string} -> unit
 
   val run_corpus : {root : string, corpus : string} -> unit
+  val run_corpus_for_pin : {root : string, corpus : string, pin : string} -> unit
   (* Standalone upstream expectation sweep; calls share deployment state.
    * The manifest and result protocol are owned by run_semantic_expectations.py.
    *)

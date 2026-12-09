@@ -10,6 +10,23 @@ import run_semantic_expectations as runner
 
 
 class ExpectationTests(unittest.TestCase):
+    def test_bytecode_replay_reports_its_own_mismatch_and_unavailable_sequence(self) -> None:
+        calls = runner.parse_calls('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"})
+        returned = {"returned": "0x"}
+        valid = dict(status="executed", actual=returned, logs=[], expected_logs=[],
+                     bytecode=returned, bytecode_logs=[])
+        actual = {
+            calls[0].index: valid,
+            calls[1].index: {**valid, "bytecode_logs": [{"data": "0x"}]},
+            calls[2].index: dict(status="executed", actual=returned, logs=[], expected_logs=[],
+                                 bytecode_reason="EVM call left the model"),
+            calls[3].index: valid,
+        }
+        results = runner.classify(calls, actual, verify_bytecode=True)
+        self.assertEqual([r["status"] for r in results], ["agree"] * 3)
+        self.assertEqual([r["bytecode_status"] for r in results],
+                         ["disagree", "not-runnable", "not-runnable"])
+
     def test_dynamic_arguments_are_raw_bytes(self) -> None:
         calls = runner.parse_calls('// ----\n// f(bytes): 0x20, 3, "abc" -> 3', {"f(bytes)": "12345678"})
         self.assertEqual(calls[1].calldata, "0x12345678" + (32).to_bytes(32, "big").hex()

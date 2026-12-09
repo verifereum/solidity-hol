@@ -302,7 +302,8 @@ def read_hol_results(result_file: Path, log: Path, status: int,
 
 
 def run_fleet_shard(holbuild: str, work: Path,
-                    units: list[Unit]) -> dict[str, dict[str, Any]] | None:
+                    units: list[Unit], *,
+                    family: exporter.ProfileFamily | None = None) -> dict[str, dict[str, Any]] | None:
     """Run one cached action; None means no coordinator was configured."""
     work.mkdir(parents=True, exist_ok=True)
     manifest = work / "manifest.txt"
@@ -311,17 +312,13 @@ def run_fleet_shard(holbuild: str, work: Path,
         staged = work / f"{index}.json"
         shutil.copyfile(source, staged)
         staged_units.append((name, staged, unit_targets))
-    manifest.write_text("".join(manifest_line(name, path.name, unit_targets)
+    family = family or exporter.ProfileFamily.select(exporter.DEFAULT_PROFILE)
+    manifest.write_text(_manifest_header(family) + "".join(manifest_line(name, path.name, unit_targets)
                                 for name, path, unit_targets in staged_units),
                         encoding="utf-8")
     script = work / HOL_SCRIPT.name
     shutil.copyfile(HOL_SCRIPT, script)
-    supports = [manifest]
-    for source in (exporter.PIN_FILE, exporter.DEFAULT_PROFILE, exporter.OPTIMIZED_PROFILE):
-        target = work / source.relative_to(ROOT)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        supports.append(target)
+    supports = [manifest, *family.stage(work)]
     supports.extend(path for _, path, _ in staged_units)
     command = [holbuild, "-j1", "run-action", "--remote-only", "--skip-checkpoints",
                "--skip-proof-steps", "--script", str(script),
@@ -349,7 +346,12 @@ def run_fleet_shard(holbuild: str, work: Path,
     return read_hol_results(result_file, log, status, units)
 
 
-def run_hol(holbuild: str, work: Path, units: list[Unit]) -> dict[str, dict[str, Any]]:
+def _manifest_header(family: exporter.ProfileFamily | None) -> str:
+    return f"compiler-pin\t{family.opt_in_pin}\n" if family and family.opt_in_pin else ""
+
+
+def run_hol(holbuild: str, work: Path, units: list[Unit], *,
+            family: exporter.ProfileFamily | None = None) -> dict[str, dict[str, Any]]:
     """Prepare bounded batches on the fleet, or locally without remote configuration."""
     work = work.resolve()
     # `holbuild run` loads built theories but does not build them.
@@ -364,7 +366,8 @@ def run_hol(holbuild: str, work: Path, units: list[Unit]) -> dict[str, dict[str,
         shards = [units[i:i + 128] for i in range(0, len(units), 128)] or [[]]
 
         def run_shard(index: int) -> dict[str, dict[str, Any]] | None:
-            return run_fleet_shard(holbuild, work / "shards" / f"{index:04}", shards[index])
+            return run_fleet_shard(holbuild, work / "shards" / f"{index:04}", shards[index],
+                                   family=family)
 
         results = run_shard(0)
         if results is not None:
@@ -384,7 +387,8 @@ def run_hol(holbuild: str, work: Path, units: list[Unit]) -> dict[str, dict[str,
                          "configured remote execution/cache instead of running coverage locally")
 
     local_manifest = work / "local-manifest.txt"
-    local_manifest.write_text("".join(manifest_line(name, str(path.resolve()), unit_targets)
+    local_manifest.write_text(_manifest_header(family) + "".join(
+        manifest_line(name, str(path.resolve()), unit_targets)
                                       for name, path, unit_targets in units),
                               encoding="utf-8")
     command = [holbuild, "-j1", "run", str(HOL_SCRIPT)]
@@ -646,6 +650,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("solidity", type=Path,
                         help="a checkout of argotorg/solidity at SOLIDITY_PIN")
     parser.add_argument("--solc", required=True, type=Path)
+    parser.add_argument("--profile", type=Path, default=exporter.DEFAULT_PROFILE)
     parser.add_argument("--holbuild", default="holbuild")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--suite", choices=SUITES, default="semanticTests")
@@ -653,19 +658,30 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="report path without extension; .md and .json are written "
                         "(default for semanticTests: docs/semantic-tests-coverage)")
     args = parser.parse_args(argv)
+    snapshot = ROOT / "docs" / "semantic-tests-coverage"
+    args.family = exporter.ProfileFamily.select(args.profile)
+    if args.profile.resolve() != args.family.unoptimized:
+        parser.error("--profile must name an unoptimized profile")
+    if args.family.opt_in_pin and (args.output is None or any(
+        args.output.with_suffix(suffix).resolve() == snapshot.with_suffix(suffix)
+        for suffix in (".json", ".md")
+    )):
+        parser.error("an opt-in profile needs --output outside the default snapshot")
     if args.output is None:
         if args.suite != "semanticTests":
             parser.error(f"--suite {args.suite} needs --output")
-        args.output = ROOT / "docs" / "semantic-tests-coverage"
+        args.output = snapshot
     return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    pin = exporter.PIN_FILE.read_text(encoding="ascii").strip()
-    profile = exporter.read_json(exporter.DEFAULT_PROFILE)
+    family = args.family
+    profile = exporter.read_json(family.unoptimized)
+    if family.opt_in_pin is not None:
+        family.check_corpus_revision(args.solidity)
     # Checked once here, so that every failure below is the test's own.
-    exporter.compiler_identity(args.solc, profile["compilerVersion"], pin)
+    exporter.compiler_identity(args.solc, profile["compilerVersion"], family.pin)
     tests_root = args.solidity / tests_dir(args.suite)
     tests = [read_test(tests_root, path) for path in find_tests(tests_root)]
 
@@ -680,7 +696,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def compile_one(test: SemanticTest) -> tuple[SemanticTest, dict[str, Any] | str]:
         try:
-            return test, compile_test(args.solc, test, exporter.DEFAULT_PROFILE)
+            return test, compile_test(args.solc, test, family.unoptimized)
         except SystemExit as error:
             return test, str(error)
 
@@ -701,11 +717,11 @@ def main(argv: list[str] | None = None) -> int:
                 path.write_text(json.dumps(outcome), encoding="utf-8")
                 units.append((test.name, path, unit_targets))
         print(f"{len(tests)} tests, {len(units)} compiled", file=sys.stderr, flush=True)
-        hol = run_hol(args.holbuild, work, units)
+        hol = run_hol(args.holbuild, work, units, family=family)
     for name, _, _ in units:
         results[name] = classify(name, hol[name])
 
-    report = Report(pin, exporter.DEFAULT_PROFILE.stem, [results[t.name] for t in tests],
+    report = Report(family.pin, family.report_id, [results[t.name] for t in tests],
                     args.suite)
     exporter.write_json_atomic(args.output.with_suffix(".json"), report.json())
     args.output.with_suffix(".md").write_text(report.markdown(), encoding="utf-8")

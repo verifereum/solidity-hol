@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,56 @@ DEFAULT_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka.json"
 OPTIMIZED_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka-optimized.json"
 PIN_FILE = ROOT / "SOLIDITY_PIN"
 VERSION_RE = re.compile(r"Version:\s*(\d+\.\d+\.\d+)\+commit\.([0-9a-fA-F]+)")
+PIN_RE = re.compile(r"[0-9a-f]{40}")
+
+
+@dataclass(frozen=True)
+class ProfileFamily:
+    pin: str
+    unoptimized: Path
+    optimized: Path
+    primary_pin_file: Path | None = None
+
+    @classmethod
+    def select(cls, path: Path) -> ProfileFamily:
+        path = path.resolve()
+        if path in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
+            pin = PIN_FILE.read_text(encoding="ascii").strip()
+            if PIN_RE.fullmatch(pin) is None:
+                raise SystemExit(f"{PIN_FILE} must contain one lowercase 40-character SHA")
+            return cls(pin, DEFAULT_PROFILE, OPTIMIZED_PROFILE, PIN_FILE)
+        directory = path.parent
+        if (directory.parent != ROOT / "profiles" or PIN_RE.fullmatch(directory.name) is None
+                or path.name not in ("unoptimized.json", "optimized.json")):
+            raise SystemExit(f"profile is not a configured compiler profile: {path}")
+        return cls(directory.name, directory / "unoptimized.json", directory / "optimized.json")
+
+    @property
+    def opt_in_pin(self) -> str | None:
+        return self.pin if self.primary_pin_file is None else None
+
+    @property
+    def report_id(self) -> str:
+        return self.unoptimized.stem if self.opt_in_pin is None else f"{self.pin}/unoptimized"
+
+    def stage(self, directory: Path) -> list[Path]:
+        sources = [self.unoptimized, self.optimized]
+        if self.primary_pin_file is not None:
+            sources.insert(0, self.primary_pin_file)
+        targets = []
+        for source in sources:
+            target = directory / source.relative_to(ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            targets.append(target)
+        return targets
+
+    def check_corpus_revision(self, solidity: Path) -> None:
+        revision = subprocess.check_output(
+            ["git", "-C", str(solidity), "rev-parse", "HEAD"], text=True
+        ).strip()
+        if revision != self.pin:
+            raise SystemExit(f"test corpus revision {revision} differs from pin {self.pin}")
 
 OUTPUT_SELECTION: dict[str, dict[str, list[str]]] = {
     "*": {
@@ -189,18 +241,15 @@ def build_artifact_from_sources(
     remappings: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Compile named sources with optional solc import remappings."""
-    pin = PIN_FILE.read_text(encoding="ascii").strip()
-    if re.fullmatch(r"[0-9a-f]{40}", pin) is None:
-        raise SystemExit(f"{PIN_FILE} must contain one lowercase 40-character SHA")
-
-    profile = read_json(profile_path)
-    if profile != read_json(DEFAULT_PROFILE):
+    family = ProfileFamily.select(profile_path)
+    if profile_path.resolve() != family.unoptimized:
         raise SystemExit("source artifacts must start with the pinned unoptimized profile")
+    profile = read_json(family.unoptimized)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
     if not isinstance(expected_version, str) or not isinstance(settings, dict):
         raise SystemExit("profile must contain compilerVersion and settings")
-    identity = compiler_identity(solc, expected_version, pin)
+    identity = compiler_identity(solc, expected_version, family.pin)
 
     compiler_input = {
         "language": "Solidity",
@@ -216,7 +265,7 @@ def build_artifact_from_sources(
         if not stack_depth_errors(error.errors):
             raise
         failure = {"profile": profile, "errors": error.errors}
-        profile = read_json(OPTIMIZED_PROFILE)
+        profile = read_json(family.optimized)
         compiler_input["settings"] = {
             **compiler_input["settings"], **profile["settings"],
         }
@@ -227,7 +276,7 @@ def build_artifact_from_sources(
     artifact = {
         "format": "solidity-hol-solc-artifact-v1",
         "compiler": {
-            "pin": pin,
+            "pin": family.pin,
             "reportedVersion": identity,
         },
         "profile": profile,

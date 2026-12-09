@@ -307,7 +307,7 @@ fun check_supported (prepared : solidityPrepareLib.prepared) =
                 String.concatWith "; "
                   (map (fn {name, reason, ...} => name ^ ": " ^ valOf reason) fs))
 
-fun run_suite_with_bytecode bytecode root fuel s =
+fun run_suite_with_bytecode prepare bytecode root fuel s =
   let
     val suite = name_field s "name"
     val prefix = "corpus_" ^ suite
@@ -317,7 +317,7 @@ fun run_suite_with_bytecode bytecode root fuel s =
     val cases = array_field s "cases"
   in
     let
-      val checked = solidityPrepareLib.prepare_contract_artifact
+      val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
         {root = root, path = artifact, source = source, contract = SOME contract}
       val () = check_unit_contracts (#prepared checked) contract
       val () = check_supported (#prepared checked)
@@ -356,11 +356,14 @@ fun run_suite_with_bytecode bytecode root fuel s =
        | e as HOL_ERR _ => suite_failure (string_field s "name" handle _ => "?")
                              "error" (General.exnMessage e)
 
-fun run_suite root fuel s = run_suite_with_bytecode NONE root fuel s
+fun prepare_for_pin pin {root, path, source, contract} =
+  solidityPrepareLib.prepare_contract_artifact_for_pin
+    {pin = pin, root = root, path = path, source = source, contract = contract}
 
 (* The source side reuses its suite's independently checked bytecode results. *)
 fun run_suite_file {root, suite_file, fuel, bytecode_theory} =
-  if run_suite_with_bytecode (SOME bytecode_theory) root fuel
+  if run_suite_with_bytecode solidityPrepareLib.prepare_contract_artifact
+       (SOME bytecode_theory) root fuel
        (JSONParser.parseFile (root ^ "/" ^ suite_file)) then ()
   else raise ERR "run_suite_file" "differential suite failed"
 
@@ -379,14 +382,15 @@ fun corpus_suites path v =
           val () = if null names then fail (dir ^ ": no suite JSON files") else ()
         in map (fn name => JSONParser.parseFile (OS.Path.concat (dir, name))) names end
 
-fun run_corpus {root, corpus} =
+fun run_corpus_with prepare {root, corpus} =
   let
     val path = root ^ "/" ^ corpus
     val v = JSONParser.parseFile path
     val () = if string_field v "format" = "solidity-hol-differential-corpus-v1"
              then () else raise ERR "run_corpus" (path ^ ": unsupported format")
     val fuel = integer (field v "fuel")
-    val ok = List.foldl (fn (s, ok) => run_suite root fuel s andalso ok) true
+    val ok = List.foldl
+      (fn (s, ok) => run_suite_with_bytecode prepare NONE root fuel s andalso ok) true
                (corpus_suites path v)
   in
     if ok then ()
@@ -394,6 +398,11 @@ fun run_corpus {root, corpus} =
                                 \differential-result lines"
   end
   handle CorpusError msg => raise ERR "run_corpus" msg
+
+fun run_corpus args = run_corpus_with solidityPrepareLib.prepare_contract_artifact args
+
+fun run_corpus_for_pin {root, corpus, pin} =
+  run_corpus_with (prepare_for_pin pin) {root = root, corpus = corpus}
 
 (* The three-way run: the compiler's own Yul, at the three stages the design
  * separates, held to the same expectation the corpus theory holds the
@@ -950,6 +959,11 @@ fun run_three_way {root, corpus, yul_root} =
  * as the maintained corpus. Only transaction sequencing differs. *)
 fun run_expectations {root, manifest} =
   let
+    val input = JSONParser.parseFile manifest
+    val prepare =
+      case JSONUtil.findField input "compiler_pin" of
+        NONE => solidityPrepareLib.prepare_contract_artifact
+      | SOME pin => prepare_for_pin (JSONUtil.asString pin)
     fun discharge th =
       if is_imp (concl th) then
         let val premise = fst (dest_imp (concl th))
@@ -980,7 +994,7 @@ fun run_expectations {root, manifest} =
         val source = string_field test "source"
         val contract = string_field test "contract"
         val prefix = "expectation_" ^ Int.toString index
-        val checked = solidityPrepareLib.prepare_contract_artifact
+        val checked = prepare
           {root = root, path = artifact, source = source, contract = SOME contract}
         val () = check_unit_contracts (#prepared checked) contract
         val (unit, program) = prepared_constants prefix (#prepared checked)
@@ -1282,8 +1296,11 @@ fun run_expectations {root, manifest} =
                    val () = output (fields @
                      bytecode_fields @ [("status", json_string (if diagnostic then "not-runnable" else "executed")),
                       ("actual", outcome_json outcome)] @
-                     (if not diagnostic then [("logs", if is_con "Reverted" outcome then "[]" else event_logs_json logs),
-                       ("expected_logs", event_logs_json expected_logs)] else []) @
+                     (if not diagnostic then
+                        [("logs", if is_con "Reverted" outcome then "[]" else event_logs_json logs)]
+                      else []) @
+                     (if not diagnostic orelse verify then
+                        [("expected_logs", event_logs_json expected_logs)] else []) @
                      (case !stopped of SOME why => [("reason", json_string why)] | NONE => []))
                  in () end
                | _ => fail "calldata must be a hex string"))
@@ -1297,7 +1314,7 @@ fun run_expectations {root, manifest} =
                 ("kind", json_string "preparation"),
                 ("status", json_string (solidityPrepareLib.failure_name kind)),
                 ("reason", json_string message)]
-    val tests = array_field (JSONParser.parseFile manifest) "tests"
+    val tests = array_field input "tests"
   in
     List.app run_test (ListPair.zip (List.tabulate (length tests, fn i => i), tests))
   end

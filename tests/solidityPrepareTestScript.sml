@@ -21,6 +21,8 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
   "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1",
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
   "../testdata/frontend/expected/stack_depth.json",
   "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
@@ -395,7 +397,7 @@ fun with_artifact_text text check =
     val stream = TextIO.openOut path
     val () = TextIO.output (stream, text)
     val () = TextIO.closeOut stream
-    val () = check (fn () => solidityPrepareLib.read_artifact {root = "..", path = path})
+    val () = check path
       handle e => (OS.FileSys.remove path; raise e)
   in
     OS.FileSys.remove path
@@ -413,7 +415,8 @@ fun replace_text old replacement text =
  * recorded stack-depth failure. *)
 val () = with_artifact_text
   (replace_text "\"enabled\": false" "\"enabled\": true" artifact_text)
-  (fn read => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read ())));
+  (fn path => rejects solidityPrepareLib.MalformedInput
+     (fn () => ignore (solidityPrepareLib.read_artifact {root = "..", path = path})));
 
 val fallback_stream = TextIO.openIn fallback_path;
 val fallback_text = TextIO.inputAll fallback_stream;
@@ -421,10 +424,29 @@ val () = TextIO.closeIn fallback_stream;
 val (without_failure, _) = Substring.position ",\n  \"unoptimizedFailure\""
   (Substring.full fallback_text);
 val () = List.app (fn text => with_artifact_text text
-    (fn read => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read ()))))
+    (fn path => rejects solidityPrepareLib.MalformedInput
+      (fn () => ignore (solidityPrepareLib.read_artifact {root = "..", path = path}))))
   [Substring.string without_failure ^ "\n}\n",
    replace_text "\"type\": \"YulException\"" "\"type\": \"ParserError\"" fallback_text,
    replace_text "too deep in the stack" "unrelated compilation error" fallback_text];
+
+val candidate_fallback =
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json";
+val candidate_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1";
+fun read_candidate path = solidityPrepareLib.read_artifact_for_pin
+  {root = "..", path = path, pin = candidate_pin};
+val () = rejects solidityPrepareLib.MalformedInput (fn () =>
+  ignore (solidityPrepareLib.read_artifact {root = "..", path = candidate_fallback}));
+val () = rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_candidate fallback_path));
+val candidate_stream = TextIO.openIn candidate_fallback;
+val candidate_text = TextIO.inputAll candidate_stream before TextIO.closeIn candidate_stream;
+val (candidate_prefix, candidate_suffix) =
+  Substring.position "\"unoptimizedFailure\"" (Substring.full candidate_text);
+val () = if Substring.isEmpty candidate_suffix then raise Fail "no candidate fallback" else ();
+val () = with_artifact_text
+  (Substring.string candidate_prefix ^
+   replace_text "0.9.0" "0.8.37" (Substring.string candidate_suffix))
+  (fn path => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_candidate path)));
 
 (* A factory with a realistically sized child initcode must pass the same
  * preparation checks, with every byte retained in the resulting program. *)

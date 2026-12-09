@@ -38,13 +38,13 @@ def build_yul_artifact(
     libraries: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
-    pin = exporter.PIN_FILE.read_text(encoding="ascii").strip()
+    family = exporter.ProfileFamily.select(profile_path)
     profile = exporter.read_json(profile_path)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
     if not isinstance(expected_version, str) or not isinstance(settings, dict):
         raise SystemExit("profile must contain compilerVersion and settings")
-    identity = exporter.compiler_identity(solc, expected_version, pin)
+    identity = exporter.compiler_identity(solc, expected_version, family.pin)
 
     compiler_input = {
         "language": "Solidity",
@@ -60,7 +60,7 @@ def build_yul_artifact(
     compiler_output = exporter.compile_standard_json(solc, compiler_input)
     return {
         "format": "solidity-hol-solc-artifact-v1",
-        "compiler": {"pin": pin, "reportedVersion": identity},
+        "compiler": {"pin": family.pin, "reportedVersion": identity},
         "profile": profile,
         "input": compiler_input,
         "output": compiler_output,
