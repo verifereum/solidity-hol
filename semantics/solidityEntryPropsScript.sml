@@ -456,7 +456,7 @@ Proof
      simp[external_abi_type_def, entry_return_values_def, is_elementary_type_def]) >>
   first_x_assum drule >> strip_tac >>
   simp[entry_output_types_def, encoded_runtime_values_def, runtime_abi_values_elementary,
-       encoder_state_def, guard_result_def, encoded_abi_tuple_def, encoded_elementary_parts,
+       encoder_state_def, encoded_abi_tuple_def, encoded_elementary_parts,
        memory_write_empty]
 QED
 

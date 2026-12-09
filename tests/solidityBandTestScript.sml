@@ -112,6 +112,26 @@ Proof
   CONV_TAC cv_eval
 QED
 
+(* Decoding a bytes at 0x60, below the band, zeroes the word past its data,
+ * [0x80, 0xa0), as the compiler's copy does, before the next argument, a
+ * bool holding 2, reverts. *)
+Definition decoder_cleanup_def:
+  decoder_cleanup reserve =
+    let band = <| base := 0x80; reserve := reserve; violated := F |> in
+    (decode_arguments static_copy_env [LocatedT MemoryLoc BytesT; BoolT]
+       (num_to_bytes 32 64 ++ num_to_bytes 32 2 ++ num_to_bytes 32 0) 0 0x60 band,
+     copy_calldata_array static_copy_env [] BytesT 0 0 0x60 band)
+End
+
+val () = cv_auto_trans decoder_cleanup_def;
+
+Theorem decoder_cleanup_band:
+  decoder_cleanup 0x20 = (INR band_failure, INR band_failure) ∧
+  decoder_cleanup 0 = (INR (RevertCompletion []), INL (ScalarValue (BytesValue [])))
+Proof
+  CONV_TAC cv_eval
+QED
+
 (* abi.decode of memory bytes at 0x60 whose payload, a bool word holding 2,
  * lies in the band, so the decoder reverts after reading it. *)
 Definition decode_band_read_def:
@@ -207,6 +227,27 @@ Theorem assembly_band_runs_band:
      ContractReturned [] (settle_source_world initial_state.world);
      ContractReturned (REPLICATE 32 0w) (settle_source_world initial_state.world)] ∧
   spin_band_run = SOME ContractOutOfFuel
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* A constructor's assembly sets the free memory pointer to 0x80, where the
+ * creation code copies the deployed code, into the band when r = 0x20. *)
+Definition deploy_code_band_def:
+  deploy_code_band r =
+    deploy_contract 50
+      (band_program with procedures :=
+         MAP (λp. if p.procedure_id = AstId 610 then
+                    p with body := [AssemblyStmt [ymstore (ylit 0x40w) (ylit 0x80w)] []]
+                  else p) band_program.procedures)
+      r (initial_state.frame with call_data := num_to_bytes 32 7) initial_state.world
+End
+
+val () = cv_auto_trans deploy_code_band_def;
+
+Theorem deploy_code_band_band:
+  deploy_code_band 0x20 = ContractInvalid "unsupported: reserved memory" ∧
+  deploy_code_band 0 = ContractCreated FEMPTY (settle_source_world initial_state.world)
 Proof
   CONV_TAC cv_eval
 QED
