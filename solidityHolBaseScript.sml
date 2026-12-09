@@ -7,7 +7,7 @@ Ancestors
   solidityEVMCallTest solidityEVMCreateTest solidityCreateCallTest solidityEVMFrameTest
   solidityEVMReentryTest solidityEVMBookkeepingTest
   externalCall solidityMemory solidityEvaluator solidityABI solidityEntry solidityEntryProps solidityEvaluatorProps solidityEvaluatorTest
-  solidityBandTest
+  solidityBandTest solidityBandProps
   solidityCoreProgramsTest solidityImport solidityImportTest
   solidityElaborate solidityElaborateTest solidityPrepareTest solidityPartialTest
   solidityDifferential solidityDifferentialTest solidityDirtyBitsTest
