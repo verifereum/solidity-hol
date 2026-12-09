@@ -1128,7 +1128,7 @@ Definition call_external_mode_def:
                    INR c => abrupt_result c st5 gas
                  | INL st6 =>
                  case decode_arguments env words (FST (memory_read p size st6)) 0
-                        (FST (memory_load 64 st6)) of
+                        (FST (memory_load 64 st6)) st6.band of
                    INL rvs =>
                      (case materialize_arguments env rets rvs st6 of
                         INL (values, st7) =>
@@ -1187,7 +1187,7 @@ Definition try_decode_error_def:
              if p + offset = 0 then INL (missing, st3) else
              INL (TupleValue [ScalarValue (BoolValue T);
                     ReferenceValue (MemoryReference (p + offset) StringT)], st3)
-         | INR c => INR c)
+         | INR c => INR (band_fail st2 c))
     | GenericCatch => INR (InvalidCompletion "generic catch decoder")
 End
 
@@ -1294,7 +1294,7 @@ Definition copy_to_memory_def:
     case v of
       ReferenceValue (CalldataReference data n rty) =>
         (case copy_calldata_array env st.frame.call_data rty data n
-                (FST (memory_load 64 st)) of
+                (FST (memory_load 64 st)) st.band of
            INL v' =>
              (case materialize_value env rty v' st of
                 INL r => INL r
@@ -1355,15 +1355,15 @@ Definition allocate_encoding_def:
         entry gas
     else
     let (p, st1) = memory_load 64 st in
-    case finalize_allocation p (32 + n)
-           (memory_store p n (memory_write (p + 32 + n) spill
-              (write_call_data (p + 32) prefix bs st1))) of
-      INR c => abrupt_result c st gas
-    | INL st2 =>
+    let st2 = memory_store p n (memory_write (p + 32 + n) spill
+                (write_call_data (p + 32) prefix bs st1)) in
+    case finalize_allocation p (32 + n) st2 of
+      INR c => abrupt_result (band_fail st2 c) st gas
+    | INL st3 =>
         let element = if ty = SingleType (LocatedT MemoryLoc StringT) then StringT
                       else BytesT in
         normal_result (define_binding x ty
-          (ReferenceValue (MemoryReference p element)) st2) gas
+          (ReferenceValue (MemoryReference p element)) st3) gas
 End
 
 Definition abi_encode_def:
@@ -1501,7 +1501,7 @@ Definition simple_stmt_def:
                   if 2 ** 255 ≤ input_len then abrupt_result (RevertCompletion []) st0 gas else
                   let free = FST (memory_load 64 st0) in
                   let bound = decode_bound r free input_len in
-                  (case decode_input env tys bs input_len bound 0 free of
+                  (case decode_input env tys bs input_len bound 0 free st0.band of
                      INL (vs, reach) =>
                        if bound < reach then
                          abrupt_result (InvalidCompletion
@@ -1525,6 +1525,8 @@ Definition simple_stmt_def:
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode input overlapping the free memory pointer")
                            st gas
+                       else if decode_reads_band st0.band r input_len then
+                         abrupt_result (InvalidCompletion "unsupported: reserved memory") st gas
                        else abrupt_result c st0 gas)
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad abi.decode operand") st gas)
@@ -1882,7 +1884,8 @@ Definition assembly_machine_def:
        gas_limit := external_call_gas; gas_observations := []; scopes := [scope];
        transaction_parameters := st.frame.tx_params;
        original := st.world.original; to_delete := st.world.to_delete;
-       band := no_yul_band |>
+       band := <| base := st.band.base; reserve := st.band.reserve; stream := [];
+                  cursor := 0; violated := F |> |>
 End
 
 Definition assembly_world_def:
@@ -2026,6 +2029,14 @@ Definition assembly_return_data_def:
     else SOME m.return_data
 End
 
+(* The frame's band after an inline assembly block: flagged when the block
+ * wrote or read the band. *)
+Definition assembly_band_def:
+  assembly_band (st : source_state) (m : yul_machine) =
+    st.band with violated :=
+      (st.band.violated ∨ m.band.violated ∨ m.band.cursor ≠ 0)
+End
+
 (* The frame after an inline assembly block. A halting block leaves the
  * frame its memory, as the halt does in the compiled code. *)
 Definition assembly_result_def:
@@ -2045,17 +2056,22 @@ Definition assembly_result_def:
                normal_result (st with <| scopes := scopes; world := world;
                    memory := r.machine.memory;
                    memory_size := r.machine.memory_size;
-                   return_data := assembly_return_data st r.machine |>) gas
+                   return_data := assembly_return_data st r.machine;
+                   band := assembly_band st r.machine |>) gas
          | INR reason => abrupt_result (InvalidCompletion reason) st gas)
     | YulReturn data =>
         abrupt_result (HaltCompletion data)
           (st with <| world := world; memory := r.machine.memory;
-                      memory_size := r.machine.memory_size |>) gas
+                      memory_size := r.machine.memory_size;
+                      band := assembly_band st r.machine |>) gas
     | YulRevert data =>
         abrupt_result (RevertCompletion data)
           (st with <| memory := r.machine.memory;
-                      memory_size := r.machine.memory_size |>) gas
-    | YulAbort => abrupt_result AbortCompletion st gas
+                      memory_size := r.machine.memory_size;
+                      band := assembly_band st r.machine |>) gas
+    | YulAbort =>
+        abrupt_result AbortCompletion
+          (st with band := assembly_band st r.machine) gas
     | YulInvalid reason => abrupt_result (InvalidCompletion reason) st gas
     | YulOutOfFuel => abrupt_result FuelExhausted st gas
     | _ =>
@@ -2291,6 +2307,7 @@ val () = cv_auto_trans calldata_span_def;
 val () = cv_auto_trans calldata_in_bounds_def;
 val () = cv_auto_trans assembly_calldata_ok_def;
 val () = cv_auto_trans assembly_write_back_def;
+val () = cv_auto_trans assembly_band_def;
 val () = cv_auto_trans assembly_result_def;
 val () = cv_auto_trans assembly_rejection_def;
 val () = cv_auto_trans eval_assembly_def;

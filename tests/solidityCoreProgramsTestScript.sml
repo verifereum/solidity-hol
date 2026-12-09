@@ -320,7 +320,7 @@ Definition programs_state_def:
     (* the free memory pointer at 0x40 holds 0x80, as the prologue leaves it *)
     memory := FEMPTY |+ (0x5F, 0x80w); memory_size := 96;
     immutables := SOME FEMPTY;
-    targets := FEMPTY; return_data := SOME []
+    targets := FEMPTY; return_data := SOME []; band := no_source_band
   |>
 End
 

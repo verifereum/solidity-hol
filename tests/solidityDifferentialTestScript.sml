@@ -418,7 +418,7 @@ end
 Definition enter_transient_guard_def:
   enter_transient_guard world =
     case input_call corpus_transient_values_unit (NamedCall "enter" []) of
-      INR (data, _) => call_contract 1000 corpus_transient_values_program FEMPTY
+      INR (data, _) => call_contract 1000 corpus_transient_values_program 0 FEMPTY
         (differential_frame 0x2000w 0 data) world
     | INL _ => ContractInvalid "test calldata"
 End
@@ -453,7 +453,7 @@ Definition delegated_library_slot_observations_def:
     let data = [0xB3w; 0x9Fw; 0x04w; 0x39w] ++
                num_to_bytes 32 7 ++ num_to_bytes 32 42 in
     let fr = differential_frame 0x2000w 0 data with self_address := peer_address in
-    let source = call_contract 1000 corpus_library_target_program FEMPTY fr
+    let source = call_contract 1000 corpus_library_target_program 0 FEMPTY fr
                                (differential_world accounts) in
     let evm = run_delegate_call peer_address fr.sender_address fr.call_value
                 fr.code_address data F 10000000 accounts accounts
@@ -484,10 +484,11 @@ val oversized_library_argument = “differential_frame 0x2000w 0
 
 Theorem library_dispatch_lookup_and_decode_order:
   dispatch ((core_program_environment corpus_library_target_program) with
-      procedures := []) corpus_library_target_program ^oversized_library_argument =
+      procedures := []) corpus_library_target_program (runtime_band 0)
+      ^oversized_library_argument =
     DispatchInvalid "unknown procedure" ∧
   dispatch (core_program_environment corpus_library_target_program)
-    corpus_library_target_program
+    corpus_library_target_program (runtime_band 0)
     (^oversized_library_argument with self_address := peer_address) =
     DispatchPanic 65
 Proof

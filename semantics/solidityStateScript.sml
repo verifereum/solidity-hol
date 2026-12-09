@@ -43,6 +43,17 @@ Datatype:
   |>
 End
 
+(* The reserved band [base, base + reserve) sits below the heap, which starts
+ * at base + reserve. A run that reads or writes it sets violated, which stays
+ * set, and is unsupported. *)
+Datatype:
+  source_band = <| base : num; reserve : num; violated : bool |>
+End
+
+Definition no_source_band_def:
+  no_source_band = <| base := 0; reserve := 0; violated := F |>
+End
+
 (* Scopes and targets are num-keyed finite maps (keyed by the ast_id's
  * number), which cv encodes as sptrees. Memory is the frame's EVM memory, a
  * byte per address (absent bytes are zero) with its active size, as the
@@ -65,7 +76,8 @@ Datatype:
     memory : num |-> word8;
     memory_size : num;
     targets : num |-> captured_target;
-    return_data : byte list option
+    return_data : byte list option;
+    band : source_band
   |>
 End
 

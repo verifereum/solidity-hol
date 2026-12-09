@@ -85,8 +85,9 @@ Definition entry_context_ok_def:
     ¬e.delegate_only ∨ fr.self_address ≠ fr.code_address
 End
 
+(* The arguments are decoded into the heap, which starts past the band. *)
 Definition dispatch_def:
-  dispatch env (prog : core_program) (fr : source_frame) =
+  dispatch env (prog : core_program) (band : source_band) (fr : source_frame) =
     let data = fr.call_data in
     case (if 4 ≤ LENGTH data
           then lookup_external (TAKE 4 data) prog.external_functions
@@ -98,7 +99,7 @@ Definition dispatch_def:
          | SOME p =>
              if ¬entry_context_ok e fr then DispatchRevert else
              case decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-                    (DROP 4 data) 4 128 of
+                    (DROP 4 data) 4 (band.base + band.reserve) band of
                INL args => DispatchCall p args CallEntry
              | INR (PanicCompletion n) => DispatchPanic n
              | INR (InvalidCompletion reason) => DispatchInvalid reason
@@ -169,12 +170,12 @@ Definition settle_source_world_def:
 End
 
 (* The memory a frame starts with, as the compiler's prologue leaves it: the
- * free memory pointer at 0x40, past the reserved memory (a creation frame's
- * immutables); then, for a constructor with parameters, its arguments copied
- * to memory allocated for them. *)
+ * free memory pointer at 0x40, at the heap start past the reserved memory (a
+ * creation frame's immutables) and the band; then, for a constructor with
+ * parameters, its arguments copied to memory allocated for them. *)
 Definition entry_memory_def:
-  entry_memory reserved copy (st : source_state) =
-    let st1 = memory_store 64 (128 + reserved) st in
+  entry_memory copy (st : source_state) =
+    let st1 = memory_store 64 (st.band.base + st.band.reserve) st in
     case copy of
       NONE => INL st1
     | SOME bs =>
@@ -206,16 +207,17 @@ End
 
 (* One frame running procedure p on its arguments, with the values imm of
  * the immutables (NONE in a creation frame, which keeps them in its reserved
- * memory), and the frame's memory when it ends, which source code cannot
- * observe. An inline assembly halt returns its bytes as the frame's data; in
- * a creation frame those bytes are the deployed code, as the EVM installs a
- * creation's output, which it refuses when the code starts with 0xEF or is
- * longer than max_code_size with an exceptional halt, an abort. A
- * creation frame that ends normally yields the immutables' final values, the
- * words of its reserved memory.
+ * memory) and the reserved band below its heap, and the frame's memory when
+ * it ends, which source code cannot observe. An inline assembly halt returns
+ * its bytes as the frame's data; in a creation frame those bytes are the
+ * deployed code, as the EVM installs a creation's output, which it refuses
+ * when the code starts with 0xEF or is longer than max_code_size with an
+ * exceptional halt, an abort. A creation frame that ends normally yields the
+ * immutables' final values, the words of its reserved memory. A frame that
+ * met the band is unsupported, unless it ran out of fuel.
  *)
 Definition run_entry_frame_def:
-  run_entry_frame fuel env p args (fr : source_frame) (w : source_world) imm reserved
+  run_entry_frame fuel env p args (fr : source_frame) (w : source_world) imm band
             copy kind gas =
     let w0 = if kind = CreationEntry then
                w with original :=
@@ -223,8 +225,8 @@ Definition run_entry_frame_def:
              else w in
     let st = <| world := w0; frame := fr; immutables := imm; scopes := [];
                 memory := FEMPTY; memory_size := 0;
-                targets := FEMPTY; return_data := SOME [] |> in
-    let r = case entry_memory reserved copy st of
+                targets := FEMPTY; return_data := SOME []; band := band |> in
+    let r = case entry_memory copy st of
       INR c => abrupt_result c st gas
     | INL st0 =>
       case materialize_arguments env (MAP SND p.parameters) args st0 of
@@ -236,6 +238,8 @@ Definition run_entry_frame_def:
       | _ => (INL [], r.state) in
     (if r.unused_gas_evidence ≠ [] then
       ContractInvalid "unconsumed gas observation"
+    else if (SND out).band.violated ∧ r.completion ≠ FuelExhausted then
+      ContractInvalid "unsupported: reserved memory"
     else (case fin of
       FrameSuccess vs w' =>
         (case FST out of
@@ -264,13 +268,13 @@ Definition run_entry_frame_def:
 End
 
 Definition run_entry_with_gas_def:
-  run_entry_with_gas fuel env p args fr w imm reserved copy kind gas =
-    FST (run_entry_frame fuel env p args fr w imm reserved copy kind gas)
+  run_entry_with_gas fuel env p args fr w imm band copy kind gas =
+    FST (run_entry_frame fuel env p args fr w imm band copy kind gas)
 End
 
 Definition run_entry_def:
-  run_entry fuel env p args fr w imm reserved copy kind =
-    run_entry_with_gas fuel env p args fr w imm reserved copy kind []
+  run_entry fuel env p args fr w imm band copy kind =
+    run_entry_with_gas fuel env p args fr w imm band copy kind []
 End
 
 (* Dispatch can end a frame before its body reads any evidence. *)
@@ -280,45 +284,53 @@ Definition unconsumed_gas_result_def:
     else ContractInvalid "unconsumed gas observation"
 End
 
-(* A call of the deployed contract, whose immutables have the values imm, with
- * its frame's final memory; NONE when dispatch ends it before a frame runs. *)
+(* The band of a call of the deployed code: r bytes from 0x80. *)
+Definition runtime_band_def:
+  runtime_band r = <| base := 128; reserve := r; violated := F |>
+End
+
+(* A call of the deployed contract, whose immutables have the values imm and
+ * whose heap starts r bytes past 0x80, with its frame's final memory; NONE
+ * when dispatch ends it before a frame runs. *)
 Definition call_contract_frame_def:
-  call_contract_frame fuel (prog : core_program) imm (fr : source_frame)
+  call_contract_frame fuel (prog : core_program) r imm (fr : source_frame)
                 (w : source_world) gas =
     let env = core_program_environment prog in
-    case dispatch env prog fr of
+    let band = runtime_band r in
+    case dispatch env prog band fr of
       DispatchRevert => (unconsumed_gas_result gas (ContractReverted [] w), NONE)
     | DispatchPanic n =>
         (unconsumed_gas_result gas (ContractReverted (panic_data n) w), NONE)
     | DispatchInvalid reason =>
         (unconsumed_gas_result gas (ContractInvalid reason), NONE)
     | DispatchCall p args kind =>
-        let (r, image) = run_entry_frame fuel env p args fr w (SOME imm) 0 NONE kind gas in
-        (r, SOME image)
+        let (res, image) = run_entry_frame fuel env p args fr w (SOME imm) band NONE kind gas in
+        (res, SOME image)
 End
 
 Definition call_contract_with_gas_def:
-  call_contract_with_gas fuel prog imm fr w gas =
-    FST (call_contract_frame fuel prog imm fr w gas)
+  call_contract_with_gas fuel prog r imm fr w gas =
+    FST (call_contract_frame fuel prog r imm fr w gas)
 End
 
 Theorem call_contract_with_gas_thm:
-  call_contract_with_gas fuel prog imm fr w gas =
+  call_contract_with_gas fuel prog r imm fr w gas =
     let env = core_program_environment prog in
-    case dispatch env prog fr of
+    case dispatch env prog (runtime_band r) fr of
       DispatchRevert => unconsumed_gas_result gas (ContractReverted [] w)
     | DispatchPanic n => unconsumed_gas_result gas (ContractReverted (panic_data n) w)
     | DispatchInvalid reason => unconsumed_gas_result gas (ContractInvalid reason)
     | DispatchCall p args kind =>
-        run_entry_with_gas fuel env p args fr w (SOME imm) 0 NONE kind gas
+        run_entry_with_gas fuel env p args fr w (SOME imm)
+          (runtime_band r) NONE kind gas
 Proof
   rw[call_contract_with_gas_def, call_contract_frame_def, run_entry_with_gas_def] >>
   CASE_TAC >> simp[pairTheory.UNCURRY]
 QED
 
 Definition call_contract_def:
-  call_contract fuel prog imm fr w =
-    call_contract_with_gas fuel prog imm fr w []
+  call_contract fuel prog r imm fr w =
+    call_contract_with_gas fuel prog r imm fr w []
 End
 
 (* The creation transaction's frame of a contract, from a world in which its
@@ -328,13 +340,13 @@ End
  * is empty. A creation sent value reverts unless the constructor is payable,
  * and arguments the decoder rejects revert. The immutables start at zero in
  * their reserved words, and a successful creation yields their values. Memory above the scratch space
- * holds a word for each immutable, then, for a constructor with parameters,
- * the copied arguments, so both the decoder and the constructor allocate
- * above them. A constructor without parameters gets no argument copy, as
+ * holds a word for each immutable, then the band of r bytes, then, for a
+ * constructor with parameters, the copied arguments, so both the decoder
+ * and the constructor allocate above them. A constructor without parameters gets no argument copy, as
  * in solc, and ignores any bytes after its initcode.
  *)
 Definition deploy_contract_frame_def:
-  deploy_contract_frame fuel (prog : core_program) (fr : source_frame)
+  deploy_contract_frame fuel (prog : core_program) r (fr : source_frame)
                   (w : source_world) gas =
     let env = core_program_environment prog in
     case prog.creation_procedure of
@@ -346,32 +358,33 @@ Definition deploy_contract_frame_def:
         case lookup_procedure env f of
           NONE => (unconsumed_gas_result gas (ContractInvalid "unknown procedure"), NONE)
         | SOME p =>
-            let reserved = 32 * LENGTH prog.immutables +
-                           (if p.parameters = [] then 0
-                            else 32 * ((LENGTH fr.call_data + 31) DIV 32)) in
+            let band = <| base := 128 + 32 * LENGTH prog.immutables; reserve := r;
+                          violated := F |>;
+                copied = (if p.parameters = [] then 0
+                          else 32 * ((LENGTH fr.call_data + 31) DIV 32)) in
             case decode_arguments env (MAP SND p.parameters) fr.call_data 0
-              (128 + reserved) of
+              (band.base + band.reserve + copied) band of
               INR (PanicCompletion n) =>
                 (unconsumed_gas_result gas (ContractReverted (panic_data n) w), NONE)
             | INR (InvalidCompletion reason) =>
                 (unconsumed_gas_result gas (ContractInvalid reason), NONE)
             | INR _ => (unconsumed_gas_result gas (ContractReverted [] w), NONE)
             | INL args =>
-                let (r, image) =
+                let (res, image) =
                   run_entry_frame fuel env p args (fr with call_data := []) w
-                    NONE (32 * LENGTH prog.immutables)
+                    NONE band
                     (if p.parameters = [] then NONE else SOME fr.call_data)
                     CreationEntry gas in
-                (r, SOME image)
+                (res, SOME image)
 End
 
 Definition deploy_contract_with_gas_def:
-  deploy_contract_with_gas fuel prog fr w gas =
-    FST (deploy_contract_frame fuel prog fr w gas)
+  deploy_contract_with_gas fuel prog r fr w gas =
+    FST (deploy_contract_frame fuel prog r fr w gas)
 End
 
 Theorem deploy_contract_with_gas_thm:
-  deploy_contract_with_gas fuel prog fr w gas =
+  deploy_contract_with_gas fuel prog r fr w gas =
     case prog.creation_procedure of
       NONE => unconsumed_gas_result gas (ContractInvalid "no creation procedure")
     | SOME (f, payable) =>
@@ -383,9 +396,11 @@ Theorem deploy_contract_with_gas_thm:
         | SOME p =>
             case decode_arguments (core_program_environment prog)
               (MAP SND p.parameters) fr.call_data 0
-              (128 + (32 * LENGTH prog.immutables +
-                      if p.parameters = [] then 0
-                      else 32 * ((LENGTH fr.call_data + 31) DIV 32))) of
+              (128 + 32 * LENGTH prog.immutables + r +
+               (if p.parameters = [] then 0
+                else 32 * ((LENGTH fr.call_data + 31) DIV 32)))
+              <| base := 128 + 32 * LENGTH prog.immutables; reserve := r;
+                 violated := F |> of
               INR (PanicCompletion n) =>
                 unconsumed_gas_result gas (ContractReverted (panic_data n) w)
             | INR (InvalidCompletion reason) =>
@@ -394,7 +409,8 @@ Theorem deploy_contract_with_gas_thm:
             | INL args =>
                 run_entry_with_gas fuel (core_program_environment prog) p args
                   (fr with call_data := []) w
-                  NONE (32 * LENGTH prog.immutables)
+                  NONE <| base := 128 + 32 * LENGTH prog.immutables; reserve := r;
+                          violated := F |>
                   (if p.parameters = [] then NONE else SOME fr.call_data)
                   CreationEntry gas
 Proof
@@ -403,7 +419,7 @@ Proof
 QED
 
 Definition deploy_contract_def:
-  deploy_contract fuel prog fr w = deploy_contract_with_gas fuel prog fr w []
+  deploy_contract fuel prog r fr w = deploy_contract_with_gas fuel prog r fr w []
 End
 
 (* A constructor without parameters decodes nothing, and solc copies no
@@ -413,8 +429,8 @@ Theorem deploy_contract_parameterless_ignores_arguments:
   prog.creation_procedure = SOME (f, payable) ∧
   lookup_procedure (core_program_environment prog) f = SOME p ∧
   p.parameters = [] ⇒
-  deploy_contract fuel prog fr w =
-  deploy_contract fuel prog (fr with call_data := []) w
+  deploy_contract fuel prog r fr w =
+  deploy_contract fuel prog r (fr with call_data := []) w
 Proof
   rw[deploy_contract_def, deploy_contract_with_gas_thm,
      solidityABITheory.decode_arguments_def, solidityABITheory.decode_input_def,
@@ -423,7 +439,7 @@ Proof
 QED
 
 Theorem call_contract_revert_restores_world:
-  call_contract fuel prog imm fr w = ContractReverted data w' ⇒ w' = w
+  call_contract fuel prog r imm fr w = ContractReverted data w' ⇒ w' = w
 Proof
   rw[call_contract_def, call_contract_with_gas_thm,
      run_entry_with_gas_def, run_entry_frame_def, entry_output_def,
@@ -439,7 +455,7 @@ Theorem call_contract_unsupported:
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   MEM e.external_procedure prog.unsupported_procedures ∧
   (e.payable ∨ fr.call_value = 0) ⇒
-  call_contract fuel prog imm fr w = ContractInvalid "unknown procedure"
+  call_contract fuel prog r imm fr w = ContractInvalid "unknown procedure"
 Proof
   rw[solidityCoreWfTheory.wf_core_program_def, listTheory.EVERY_MEM] >> first_x_assum drule >>
   rw[call_contract_def, call_contract_with_gas_thm,
@@ -475,6 +491,7 @@ val () = cv_auto_trans run_entry_frame_def;
 val () = cv_auto_trans run_entry_with_gas_def;
 val () = cv_auto_trans run_entry_def;
 val () = cv_auto_trans unconsumed_gas_result_def;
+val () = cv_auto_trans runtime_band_def;
 val () = cv_auto_trans call_contract_frame_def;
 val () = cv_auto_trans call_contract_with_gas_def;
 val () = cv_auto_trans deploy_contract_frame_def;

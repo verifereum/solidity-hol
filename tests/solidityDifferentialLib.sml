@@ -1165,8 +1165,8 @@ fun run_expectations {root, manifest} =
                        ^entered.accounts”
                      else entered
                    val invocation = if creating then
-                     “deploy_contract 10000 ^program ^fr ^entered”
-                     else “call_contract 10000 ^program ^(!imm) ^fr ^entered”
+                     “deploy_contract 10000 ^program 0 ^fr ^entered”
+                     else “call_contract 10000 ^program 0 ^(!imm) ^fr ^entered”
                    val result = keep “if
                      (lookup_account ^sender ^prior_world.accounts).balance < ^value then
                        ContractReverted [] ^prior_world else ^invocation”
