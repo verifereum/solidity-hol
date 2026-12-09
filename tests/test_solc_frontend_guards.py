@@ -7,10 +7,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from export_solc_artifacts import (
-    DEFAULT_PROFILE,
-    OPTIMIZED_PROFILE,
     OUTPUT_SELECTION,
-    PIN_FILE,
+    ProfileFamily,
     CompilationError,
     compile_standard_json,
     compiler_identity,
@@ -23,8 +21,10 @@ class SolcFrontendGuards(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.solc = Path(os.environ["SOLC"])
-        compiler_identity(cls.solc, read_json(DEFAULT_PROFILE)["compilerVersion"],
-                          PIN_FILE.read_text(encoding="ascii").strip())
+        profile = os.environ.get("SOLC_PROFILE")
+        family = ProfileFamily.select(Path(profile) if profile else None)
+        cls.profiles = (family.unoptimized, family.optimized)
+        compiler_identity(cls.solc, read_json(family.unoptimized)["compilerVersion"], family.pin)
 
     def compile(self, source, profile):
         return compile_standard_json(self.solc, {
@@ -34,7 +34,7 @@ class SolcFrontendGuards(unittest.TestCase):
         })
 
     def assert_rejected(self, source, *codes):
-        for profile in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
+        for profile in self.profiles:
             with self.subTest(profile=profile.name):
                 with self.assertRaises(CompilationError) as rejected:
                     self.compile(source, profile)
@@ -100,7 +100,7 @@ class SolcFrontendGuards(unittest.TestCase):
                 }
             }
         """
-        for profile in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
+        for profile in self.profiles:
             with self.subTest(profile=profile.name):
                 output = self.compile(source, profile)
                 contract, = output["sources"]["C.sol"]["ast"]["nodes"]

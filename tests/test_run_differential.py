@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -194,12 +195,20 @@ class CorpusTests(unittest.TestCase):
         checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
         self.assertEqual([check for check in checks if check["status"] != "pass"], [])
 
-    def test_candidate_corpus_matches_explicit_pin_and_sources(self) -> None:
+    def test_candidate_corpus_checks_through_cli(self) -> None:
         profile = ROOT / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
-        family = driver.exporter.ProfileFamily.select(profile)
-        candidate = driver.load_corpus(ROOT / "testdata/differential/profile-specific/solc09.json")
-        self.assertEqual([c for c in driver.check_artifacts(ROOT, candidate, family=family)
-                          if c["status"] != "pass"], [])
+        candidate = ROOT / "testdata/differential/profile-specific/solc09.json"
+        solc = os.environ.get("SOLC_090")
+        compiler = ["--solc", solc] if solc else []
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(driver.main([
+                "--no-hol", "--profile", str(profile), "--corpus", str(candidate),
+                "--report-dir", temporary, *compiler,
+            ]), 0)
+            report = json.loads((Path(temporary) / "report.json").read_text())
+            if solc:
+                self.assertEqual(sum(c["check"] == "artifact-reproducible"
+                                     for c in report["external_checks"]), 2)
 
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}

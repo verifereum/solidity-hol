@@ -19,6 +19,20 @@ import export_solc_artifacts as exporter  # noqa: E402
 
 
 class ExporterTests(unittest.TestCase):
+    def test_primary_profile_follows_pin_in_sha_layout(self) -> None:
+        candidate = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "SOLIDITY_PIN").write_text(candidate + "\n")
+            profiles = root / "profiles" / candidate
+            profiles.mkdir(parents=True)
+            family = exporter.ProfileFamily.select(root=root)
+            self.assertEqual(family.pin, candidate)
+            self.assertIsNone(family.opt_in_pin)
+            self.assertEqual(family.report_id, f"{candidate}/unoptimized")
+            self.assertEqual(family.unoptimized, profiles / "unoptimized.json")
+            self.assertEqual(family.optimized, profiles / "optimized.json")
+
     def test_links_distinct_libraries_before_recording_bytecode(self) -> None:
         output = {"sources": {
             source: {"ast": {"nodes": [{"nodeType": "ContractDefinition",

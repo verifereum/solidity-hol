@@ -52,6 +52,14 @@ SUITES = ["semanticTests", "syntaxTests", "smtCheckerTests"]
 HOL_SCRIPT = ROOT / "tools" / "semantic_tests_coverage.sml"
 REPORT_FORMAT = "solidity-hol-semantic-tests-coverage-v1"
 RESULT_PREFIX = "coverage-result: "
+PRIMARY_COVERAGE_REPORT = ROOT / "docs" / "semantic-tests-coverage"
+PRIMARY_EXPECTATIONS_REPORT = ROOT / "docs" / "semantic-expectations"
+
+
+def primary_report_destination(path: Path) -> bool:
+    return any(path.with_suffix(suffix).resolve() == snapshot.with_suffix(suffix).resolve()
+               for suffix in (".json", ".md")
+               for snapshot in (PRIMARY_COVERAGE_REPORT, PRIMARY_EXPECTATIONS_REPORT))
 
 SOURCE_MARKER = re.compile(r"^==== (Source|ExternalSource): (.*) ====\s*$")
 SETTING = re.compile(r"^//\s*([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*?)\s*$")
@@ -261,7 +269,7 @@ def skip_reason(test: SemanticTest, profile: dict[str, Any],
 # Compilation
 
 
-def compile_test(solc: Path, test: SemanticTest, profile_path: Path) -> dict[str, Any]:
+def compile_test(solc: Path, test: SemanticTest, profile_path: Path | None) -> dict[str, Any]:
     """Full compiler artifact; shared HOL preparation checks its provenance."""
     return exporter.build_artifact_from_sources(solc, test.sources, profile_path)
 
@@ -312,7 +320,7 @@ def run_fleet_shard(holbuild: str, work: Path,
         staged = work / f"{index}.json"
         shutil.copyfile(source, staged)
         staged_units.append((name, staged, unit_targets))
-    family = family or exporter.ProfileFamily.select(exporter.DEFAULT_PROFILE)
+    family = family or exporter.ProfileFamily.select()
     manifest.write_text(_manifest_header(family) + "".join(manifest_line(name, path.name, unit_targets)
                                 for name, path, unit_targets in staged_units),
                         encoding="utf-8")
@@ -650,7 +658,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("solidity", type=Path,
                         help="a checkout of argotorg/solidity at SOLIDITY_PIN")
     parser.add_argument("--solc", required=True, type=Path)
-    parser.add_argument("--profile", type=Path, default=exporter.DEFAULT_PROFILE)
+    parser.add_argument("--profile", type=Path)
     parser.add_argument("--holbuild", default="holbuild")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--suite", choices=SUITES, default="semanticTests")
@@ -658,19 +666,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                         help="report path without extension; .md and .json are written "
                         "(default for semanticTests: docs/semantic-tests-coverage)")
     args = parser.parse_args(argv)
-    snapshot = ROOT / "docs" / "semantic-tests-coverage"
     args.family = exporter.ProfileFamily.select(args.profile)
-    if args.profile.resolve() != args.family.unoptimized:
+    if args.profile is not None and args.profile.resolve() != args.family.unoptimized:
         parser.error("--profile must name an unoptimized profile")
-    if args.family.opt_in_pin and (args.output is None or any(
-        args.output.with_suffix(suffix).resolve() == snapshot.with_suffix(suffix)
-        for suffix in (".json", ".md")
-    )):
-        parser.error("an opt-in profile needs --output outside the default snapshot")
+    if args.family.opt_in_pin and (args.output is None or primary_report_destination(args.output)):
+        parser.error("an opt-in profile needs --output outside the primary report paths")
     if args.output is None:
         if args.suite != "semanticTests":
             parser.error(f"--suite {args.suite} needs --output")
-        args.output = snapshot
+        args.output = PRIMARY_COVERAGE_REPORT
     return args
 
 

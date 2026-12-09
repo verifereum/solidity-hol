@@ -438,6 +438,29 @@ fun read_candidate path = solidityPrepareLib.read_artifact_for_pin
 val () = rejects solidityPrepareLib.MalformedInput (fn () =>
   ignore (solidityPrepareLib.read_artifact {root = "..", path = candidate_fallback}));
 val () = rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_candidate fallback_path));
+val () = let
+  val root = "sha-profile-root"
+  val dir = "profiles/" ^ candidate_pin
+  fun open_dir path = OS.FileSys.mkDir (OS.Path.concat (root, path))
+  fun write path text =
+    let val out = TextIO.openOut (OS.Path.concat (root, path))
+    in TextIO.output (out, text) before TextIO.closeOut out end
+  fun stage name =
+    let val path = dir ^ "/" ^ name
+        val input = TextIO.openIn ("../" ^ path)
+    in write path (TextIO.inputAll input before TextIO.closeIn input) end
+  val () = OS.FileSys.mkDir root
+  val () = List.app open_dir ["profiles", dir]
+  val () = write "SOLIDITY_PIN" (candidate_pin ^ "\n")
+  val () = List.app stage ["unoptimized.json", "optimized.json"]
+  val () = ignore (solidityPrepareLib.read_artifact {root = root, path = candidate_fallback})
+  val () = rejects solidityPrepareLib.MalformedInput
+    (fn () => ignore (solidityPrepareLib.read_artifact {root = root, path = fallback_path}))
+  val () = List.app (OS.FileSys.remove o (fn path => OS.Path.concat (root, path)))
+    ["SOLIDITY_PIN", dir ^ "/unoptimized.json", dir ^ "/optimized.json"]
+  val () = List.app OS.FileSys.rmDir [OS.Path.concat (root, dir), root ^ "/profiles", root]
+in () end;
+
 val candidate_stream = TextIO.openIn candidate_fallback;
 val candidate_text = TextIO.inputAll candidate_stream before TextIO.closeIn candidate_stream;
 val (candidate_prefix, candidate_suffix) =

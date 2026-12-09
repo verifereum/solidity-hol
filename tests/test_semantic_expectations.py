@@ -1,15 +1,78 @@
 """Regression examples from upstream isoltest's expectation language."""
 
 from pathlib import Path
+import contextlib
+import io
 import json
+import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_semantic_expectations as runner
+import semantic_tests_coverage as census
 
 
 class ExpectationTests(unittest.TestCase):
+    def test_opt_in_reports_do_not_replace_primary_or_input_reports(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        profile = root / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+        base = ["source", "--solc", "solc", "--profile", str(profile)]
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
+            work = Path(temporary)
+            coverage_path = work / "input-census.json"
+            alias = work / "alias"
+            alias.symlink_to(root / "docs", target_is_directory=True)
+            replay_args = [*base, "--coverage", str(coverage_path), "--work-dir", temporary]
+            for output in (alias / "semantic-expectations", alias / "semantic-tests-coverage"):
+                with self.subTest(output=output):
+                    with self.assertRaises(SystemExit):
+                        census.parse_args([*base, "--output", str(output)])
+                    with self.assertRaises(SystemExit):
+                        runner.parse_args([*replay_args, "--output", str(output)])
+            with self.assertRaises(SystemExit):
+                runner.parse_args([*replay_args, "--output", str(coverage_path)])
+
+    def test_replay_requires_the_semantic_census(self) -> None:
+        family = runner.exporter.ProfileFamily.select(runner.exporter.DEFAULT_PROFILE)
+        with tempfile.TemporaryDirectory() as temporary:
+            coverage_path = Path(temporary) / "coverage.json"
+            coverage_path.write_text(json.dumps(dict(
+                solidity_pin=family.pin, profile=family.report_id, suite="syntaxTests", tests=[],
+            )))
+            with patch.object(runner.exporter, "compiler_identity"), \
+                 patch.object(type(family), "check_corpus_revision"):
+                with self.assertRaisesRegex(SystemExit, "semanticTests"):
+                    runner.admitted_tests(Path("upstream"), Path("solc"), coverage_path)
+
+    def test_existing_replay_is_not_compiled_into_on_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            (work / "manifest.json").write_text("{}")
+            retained = work / "artifact.json"
+            retained.write_text("original")
+            upstream = work / "upstream"
+            source = upstream / census.TESTS_DIR / "test.sol"
+            source.parent.mkdir(parents=True)
+            source.touch()
+            command = [str(upstream), "--solc", "solc", "--work-dir", temporary]
+
+            def compile_test(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: Path):
+                path = dest / retained.name
+                path.write_text("new")
+                artifact = dict(output=dict(contracts={"test.sol": {"C": {
+                    "evm": {"methodIdentifiers": {}},
+                }}}))
+                return dict(test=name, artifact=str(path), source="test.sol", contract="C"), artifact
+
+            with patch.object(runner, "admitted_tests", return_value=["test.sol"]), \
+                 patch.object(runner, "compile_admitted", side_effect=compile_test):
+                for flags in ([], ["--resume"]):
+                    with self.subTest(flags=flags), self.assertRaises(SystemExit):
+                        runner.main([*command, *flags])
+                    self.assertEqual(retained.read_text(), "original")
+
     def test_bytecode_replay_reports_its_own_mismatch_and_unavailable_sequence(self) -> None:
         calls = runner.parse_calls('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"})
         returned = {"returned": "0x"}

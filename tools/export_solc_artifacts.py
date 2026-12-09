@@ -32,15 +32,23 @@ class ProfileFamily:
     primary_pin_file: Path | None = None
 
     @classmethod
-    def select(cls, path: Path) -> ProfileFamily:
-        path = path.resolve()
-        if path in (DEFAULT_PROFILE, OPTIMIZED_PROFILE):
-            pin = PIN_FILE.read_text(encoding="ascii").strip()
+    def select(cls, path: Path | None = None, *, root: Path | None = None) -> ProfileFamily:
+        root = (root or ROOT).resolve()
+        profiles = root / "profiles"
+        legacy = profiles / DEFAULT_PROFILE.name
+        legacy_optimized = profiles / OPTIMIZED_PROFILE.name
+        if path is None or path.resolve() in (legacy, legacy_optimized):
+            pin_file = root / PIN_FILE.name
+            pin = pin_file.read_text(encoding="ascii").strip()
             if PIN_RE.fullmatch(pin) is None:
-                raise SystemExit(f"{PIN_FILE} must contain one lowercase 40-character SHA")
-            return cls(pin, DEFAULT_PROFILE, OPTIMIZED_PROFILE, PIN_FILE)
+                raise SystemExit(f"{pin_file} must contain one lowercase 40-character SHA")
+            directory = profiles / pin
+            if directory.is_dir():
+                return cls(pin, directory / "unoptimized.json", directory / "optimized.json", pin_file)
+            return cls(pin, legacy, legacy_optimized, pin_file)
+        path = path.resolve()
         directory = path.parent
-        if (directory.parent != ROOT / "profiles" or PIN_RE.fullmatch(directory.name) is None
+        if (directory.parent != profiles or PIN_RE.fullmatch(directory.name) is None
                 or path.name not in ("unoptimized.json", "optimized.json")):
             raise SystemExit(f"profile is not a configured compiler profile: {path}")
         return cls(directory.name, directory / "unoptimized.json", directory / "optimized.json")
@@ -51,15 +59,17 @@ class ProfileFamily:
 
     @property
     def report_id(self) -> str:
-        return self.unoptimized.stem if self.opt_in_pin is None else f"{self.pin}/unoptimized"
+        return (f"{self.pin}/unoptimized" if self.unoptimized.name == "unoptimized.json"
+                else self.unoptimized.stem)
 
     def stage(self, directory: Path) -> list[Path]:
         sources = [self.unoptimized, self.optimized]
         if self.primary_pin_file is not None:
             sources.insert(0, self.primary_pin_file)
+        root = self.primary_pin_file.parent if self.primary_pin_file else self.unoptimized.parents[2]
         targets = []
         for source in sources:
-            target = directory / source.relative_to(ROOT)
+            target = directory / source.relative_to(root)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
             targets.append(target)
@@ -221,12 +231,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path)
     parser.add_argument("--solc", required=True, type=Path)
-    parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
+    parser.add_argument("--profile", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
 
-def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path) -> dict[str, Any]:
+def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path | None) -> dict[str, Any]:
     sources: dict[str, str] = {}
     for path in source_paths:
         name = source_name(path)
@@ -237,12 +247,12 @@ def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path) -> 
 
 
 def build_artifact_from_sources(
-    solc: Path, sources: dict[str, str], profile_path: Path,
+    solc: Path, sources: dict[str, str], profile_path: Path | None,
     remappings: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Compile named sources with optional solc import remappings."""
     family = ProfileFamily.select(profile_path)
-    if profile_path.resolve() != family.unoptimized:
+    if profile_path is not None and profile_path.resolve() != family.unoptimized:
         raise SystemExit("source artifacts must start with the pinned unoptimized profile")
     profile = read_json(family.unoptimized)
     expected_version = profile.get("compilerVersion")

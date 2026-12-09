@@ -338,12 +338,10 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
     These checks do not admit an artifact: solidityPrepareLib enforces the full
     compiler/profile contract again when building the kernel-checked corpus.
     """
-    pin = family.pin if family else (
-        root / exporter.PIN_FILE.relative_to(exporter.ROOT)
-    ).read_text(encoding="ascii").strip()
-    unoptimized = family.unoptimized if family else exporter.DEFAULT_PROFILE
-    optimized_profile = family.optimized if family else exporter.OPTIMIZED_PROFILE
-    default_profile = exporter.read_json(root / unoptimized.relative_to(exporter.ROOT))
+    family = family or exporter.ProfileFamily.select(root=root)
+    pin = family.pin
+    optimized_profile = family.optimized
+    default_profile = exporter.read_json(family.unoptimized)
     checks: list[dict[str, str]] = []
     artifacts: dict[str, dict[str, Any] | None] = {}
     for suite in (c for s in corpus["suites"] for c in compiled_contracts(s)):
@@ -369,7 +367,7 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
             if artifact.get("profile") != default_profile:
                 try:
                     optimized = exporter.read_json(
-                        root / optimized_profile.relative_to(exporter.ROOT))
+                        optimized_profile)
                 except (OSError, json.JSONDecodeError):
                     optimized = None
                 if optimized is not None and artifact.get("profile") == optimized:
@@ -480,6 +478,7 @@ def check_staging(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict
 
 def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool, *,
                         family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
+    family = family or exporter.ProfileFamily.select(root=root)
     checks = []
     for path in sorted({c["artifact"] for s in corpus["suites"] for c in compiled_contracts(s)}):
         try:
@@ -495,7 +494,7 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             sources = {name: (root / name).read_text(encoding="utf-8")
                        for name in committed["input"]["sources"]}
             fresh = exporter.build_artifact_from_sources(
-                solc, sources, family.unoptimized if family else exporter.DEFAULT_PROFILE,
+                solc, sources, family.unoptimized,
                 remappings=remappings,
             )
         except (OSError, KeyError, json.JSONDecodeError, CorpusError, SystemExit) as error:
@@ -740,7 +739,9 @@ def build_report(root: Path, corpus_path: Path, corpus: dict[str, Any],
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--report-dir", type=Path, default=ROOT / "differential-report")
+    parser.add_argument("--report-dir", type=Path)
+    parser.add_argument("--corpus", type=Path, help="alternate corpus for external checks")
+    parser.add_argument("--profile", type=Path, help="unoptimized profile for --corpus")
     parser.add_argument("--solc", type=Path, help="pinned solc, to check that artifacts reproduce")
     parser.add_argument("--regenerate", action="store_true",
                         help="rewrite the artifacts with --solc instead of checking them")
@@ -761,6 +762,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("build_args", nargs="*",
                         help="extra holbuild build options, after --")
     args = parser.parse_args(argv)
+    if args.profile is not None and args.corpus is None:
+        parser.error("--profile needs an alternate --corpus")
+    if args.corpus is not None and (not args.no_hol or args.regenerate or args.write_theories
+                                    or args.report_dir is None):
+        parser.error("--corpus needs --no-hol and --report-dir, without artifact or theory rewrites")
     if args.regenerate and args.solc is None:
         parser.error("--regenerate needs --solc")
     if args.shard_count < 1:
@@ -772,8 +778,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parse_args(argv)
+    corpus_path = args.corpus or CORPUS
+    family = exporter.ProfileFamily.select(args.profile, root=root)
+    if args.profile is not None and args.profile.resolve() != family.unoptimized:
+        raise SystemExit("--profile must name an unoptimized profile")
     try:
-        corpus = load_corpus(root / CORPUS)
+        corpus = load_corpus(root / corpus_path)
     except CorpusError as error:
         print(f"invalid corpus: {error}", file=sys.stderr)
         return 1
@@ -787,9 +797,10 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         return 1
     checks: list[dict[str, str]] = []
     if args.solc is not None:
-        checks += reproduce_artifacts(root, corpus, args.solc, args.regenerate)
-    checks += check_artifacts(root, corpus)
-    checks.append(check_staging(root, CORPUS, corpus))
+        checks += reproduce_artifacts(root, corpus, args.solc, args.regenerate, family=family)
+    checks += check_artifacts(root, corpus, family=family)
+    if args.corpus is None:
+        checks.append(check_staging(root, CORPUS, corpus))
     hol = None
     if not args.no_hol:
         targets = {theories.theory_name(suite["name"], "source") + "Theory": suite["name"]
@@ -798,10 +809,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                             for suite in corpus["suites"]]
         hol = run_hol(root, args.holbuild, args.jobs, args.force, args.build_args,
                       suite_targets=targets, force_targets=bytecode_targets)
-    report_dir = args.report_dir.resolve()
+    primary_report = ROOT / "differential-report"
+    report_dir = (args.report_dir or primary_report).resolve()
+    if args.corpus is not None and report_dir == primary_report.resolve():
+        raise SystemExit("alternate corpus reports must not replace the primary report")
     if (report_dir / "failures").exists():
         shutil.rmtree(report_dir / "failures")
-    report = build_report(root, CORPUS, corpus, checks, hol, report_dir)
+    report = build_report(root, corpus_path, corpus, checks, hol, report_dir)
     exporter.write_json_atomic(report_dir / "report.json", report)
     (report_dir / "report.md").write_text(summarise(report), encoding="utf-8")
     proved = sum(1 for w in report["kernel_checked"] if "case" in w)

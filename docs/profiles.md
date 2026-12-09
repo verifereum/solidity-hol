@@ -56,7 +56,9 @@ python3 tools/run_semantic_expectations.py "$solidity_checkout" \
 
 Replay reports bytecode return or revert data and log comparisons separately
 from source agreement. Gas remains untested. The normal HOL preparation API
-still checks against `SOLIDITY_PIN`. Call
+still checks against `SOLIDITY_PIN`. If its SHA has its own profile directory,
+the reader uses that pair. Existing roots use the legacy profile filenames.
+Call
 `solidityPrepareLib.prepare_contract_artifact_for_pin` with the selected commit
 to prepare an opt-in artifact. The artifact cannot select its own profile.
 
@@ -65,6 +67,19 @@ exercise a library constant reference, an inherited modifier, the short
 calldata dispatch boundary, and a real unoptimized stack-depth failure followed
 by successful optimized execution. The importer follows declaration IDs and
 does not depend on the expression `isConstant` field removed in 0.9.0.
+
+Reproduce these two candidate artifacts without touching the 0.8.37 corpus:
+
+```sh
+python3 tools/run_differential.py --no-hol \
+  --corpus testdata/differential/profile-specific/solc09.json \
+  --profile profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json \
+  --solc /path/to/solc-0.9.0 --report-dir /path/to/candidate-report
+```
+
+See the [paired upstream qualification](solc-0.9.0-qualification.md) for
+both pins' census, producer checks and the remaining execution gaps.
+
 
 ## Stack-depth fallback
 

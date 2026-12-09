@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Callable
 
@@ -495,7 +496,7 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
         staged.append(staged_entry)
         supports.extend(files)
     manifest = batch / "batch.json"
-    family = family or exporter.ProfileFamily.select(exporter.DEFAULT_PROFILE)
+    family = family or exporter.ProfileFamily.select()
     _write_batch_manifest(manifest, script, staged, family.opt_in_pin)
     supports.append(manifest)
     supports.extend(family.stage(batch))
@@ -605,10 +606,12 @@ def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
                    family: exporter.ProfileFamily | None = None) -> list[str]:
     """The tests of a coverage report in the given categories, after checking
     that the compiler, the test corpus and the report match this checkout's pin."""
-    family = family or exporter.ProfileFamily.select(exporter.DEFAULT_PROFILE)
+    family = family or exporter.ProfileFamily.select()
     profile = exporter.read_json(family.unoptimized)
     exporter.compiler_identity(solc, profile["compilerVersion"], family.pin)
     report = exporter.read_json(coverage_path)
+    if report["suite"] != "semanticTests":
+        raise SystemExit("replay needs a semanticTests census")
     if report["solidity_pin"] != family.pin or report["profile"] != family.report_id:
         raise SystemExit("coverage report compiler pin/profile differs from this checkout")
     family.check_corpus_revision(solidity)
@@ -616,7 +619,7 @@ def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
 
 
 def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path, *,
-                     profile: Path = exporter.DEFAULT_PROFILE) -> tuple[dict[str, Any], dict[str, Any]]:
+                     profile: Path | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile a test into work: its entry (test, artifact, source, contract),
     the contract being the one isoltest deploys, as the coverage census
     judges it, and the artifact."""
@@ -634,7 +637,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("solidity", type=Path)
     parser.add_argument("--solc", type=Path, required=True)
-    parser.add_argument("--profile", type=Path, default=exporter.DEFAULT_PROFILE)
+    parser.add_argument("--profile", type=Path)
     parser.add_argument("--coverage", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--work-dir", type=Path, required=True, help="retain manifests, compiler artifacts and HOL log")
@@ -645,17 +648,16 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args(argv)
     family = exporter.ProfileFamily.select(args.profile)
-    if args.profile.resolve() != family.unoptimized:
+    if args.profile is not None and args.profile.resolve() != family.unoptimized:
         parser.error("--profile must name an unoptimized profile")
-    snapshot = ROOT / "docs/semantic-expectations"
-    if family.opt_in_pin and (args.coverage is None or args.output is None or any(
-        args.output.with_suffix(suffix).resolve() == snapshot.with_suffix(suffix)
-        for suffix in (".json", ".md")
-    )):
-        parser.error("an opt-in profile needs --coverage and --output outside the default snapshot")
+    if family.opt_in_pin and (args.coverage is None or args.output is None
+                              or coverage.primary_report_destination(args.output)):
+        parser.error("an opt-in profile needs --coverage and --output outside the primary report paths")
     args.family = family
-    args.coverage = args.coverage or ROOT / "docs/semantic-tests-coverage.json"
-    args.output = args.output or snapshot
+    args.coverage = args.coverage or coverage.PRIMARY_COVERAGE_REPORT.with_suffix(".json")
+    args.output = args.output or coverage.PRIMARY_EXPECTATIONS_REPORT
+    if args.coverage.resolve() in (args.output.with_suffix(suffix).resolve() for suffix in (".json", ".md")):
+        parser.error("replay output must not overwrite its input census")
     return args
 
 
@@ -664,42 +666,45 @@ def main(argv: list[str] | None = None) -> int:
     family = args.family
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
+    manifest = work / "manifest.json"
+    if not args.resume and manifest.exists():
+        raise SystemExit(f"work directory already contains a run: use --resume or a new directory: {work}")
+    previous = exporter.read_json(manifest) if args.resume else None
     tests_root = args.solidity / coverage.TESTS_DIR
     selected = [t for t in admitted_tests(args.solidity, args.solc, args.coverage, family=family)
                 if args.match in t]
 
     def compile_one(name: str) -> dict[str, Any]:
-        entry, artifact = compile_admitted(args.solc, tests_root, name, work, profile=family.unoptimized)
+        entry, artifact = compile_admitted(args.solc, tests_root, name, scratch, profile=family.unoptimized)
         methods = artifact["output"]["contracts"][entry["source"]][entry["contract"]]["evm"]["methodIdentifiers"]
         calls = parse_calls((tests_root / name).read_text(), methods)
         return {**entry, "calls": [c.manifest() for c in calls], "verify_bytecode": args.verify_bytecode}
 
-    with ThreadPoolExecutor(max_workers=args.j) as pool:
-        tests = list(pool.map(compile_one, selected))
-    manifest = work / "manifest.json"
     fingerprint = hashlib.sha256()
     for name in subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines():
         path = ROOT / name
         if path.suffix in (".sml", ".sig", ".py", ".toml") or name == "SOLIDITY_PIN":
             fingerprint.update(name.encode())
             fingerprint.update(path.read_bytes())
-    for test in tests:
-        fingerprint.update(Path(test["artifact"]).read_bytes())
-    inputs = {"source_hash": fingerprint.hexdigest(), "tests": tests}
-    if family.opt_in_pin:
+    with tempfile.TemporaryDirectory(dir=work) as temporary:
+        scratch = Path(temporary)
+        with ThreadPoolExecutor(max_workers=args.j) as pool:
+            tests = list(pool.map(compile_one, selected))
+        for test in tests:
+            artifact = Path(test["artifact"])
+            fingerprint.update(artifact.read_bytes())
+            test["artifact"] = str(work / artifact.name)
         fingerprint.update(family.pin.encode("ascii"))
         fingerprint.update(family.unoptimized.read_bytes())
         fingerprint.update(family.optimized.read_bytes())
-        inputs.update(source_hash=fingerprint.hexdigest(), compiler_pin=family.pin)
-    completed: set[str] = set()
-    if args.resume:
-        if exporter.read_json(manifest) != inputs:
+        inputs = dict(source_hash=fingerprint.hexdigest(), tests=tests, compiler_pin=family.pin)
+        if args.resume and previous != inputs:
             raise SystemExit("cannot resume: test inputs or runner/evaluator sources changed")
-        completed = completed_tests(work)
-    elif manifest.exists():
-        raise SystemExit(f"work directory already contains a run: use --resume or a new directory: {work}")
-    else:
-        exporter.write_json_atomic(manifest, inputs)
+        for artifact in scratch.iterdir():
+            artifact.replace(work / artifact.name)
+        if not args.resume:
+            exporter.write_json_atomic(manifest, inputs)
+    completed = completed_tests(work) if args.resume else set()
     run_batches(args.holbuild, work, [test for test in tests if test["test"] not in completed],
                 family=family)
     executed: dict[str, dict[int, dict[str, Any]]] = {}
@@ -730,15 +735,13 @@ def main(argv: list[str] | None = None) -> int:
                     call.update(bytecode_status="not-runnable", bytecode_reason=call["reason"])
         results.append({"test": test["test"], "status": test_status(calls), "calls": calls})
     result_report = {"format": "solidity-hol-semantic-expectations-v1", "solidity_pin": family.pin,
-                     "source_hash": inputs["source_hash"],
+                     "source_hash": inputs["source_hash"], "profile": family.report_id,
                      "core_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                      "untested_observations": dict(Counter(o["reason"] for t in results for c in t["calls"] for o in c["observations"])),
                      "test_counts": dict(Counter(t["status"] for t in results)),
                      "call_counts": dict(Counter(c["status"] for t in results for c in t["calls"]
                                                  if not (c["implicit"] and c["status"] == "agree"))),
                      "tests": results}
-    if family.opt_in_pin:
-        result_report["profile"] = family.report_id
     counts = ["test_counts", "call_counts"]
     if args.verify_bytecode:
         result_report["bytecode_call_counts"] = dict(Counter(
