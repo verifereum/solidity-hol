@@ -45,16 +45,20 @@ class ProfileFamily:
             if PIN_RE.fullmatch(pin) is None:
                 raise SystemExit(f"{pin_file} must contain one lowercase 40-character SHA")
             directory = profiles / pin
-            if directory.is_dir():
-                return cls(pin, directory / "unoptimized.json", directory / "optimized.json",
-                           pin_file, optimized_selected=path == legacy_optimized)
-            return cls(pin, legacy, legacy_optimized, pin_file, optimized_selected=path == legacy_optimized)
-        directory = path.parent
-        if (directory.parent != profiles or PIN_RE.fullmatch(directory.name) is None
-                or path.name not in ("unoptimized.json", "optimized.json")):
-            raise SystemExit(f"profile is not a configured compiler profile: {path}")
-        return cls(directory.name, directory / "unoptimized.json", directory / "optimized.json",
-                   optimized_selected=path.name == "optimized.json")
+            optimized_selected = path == legacy_optimized
+            if not directory.is_dir():
+                return cls(pin, legacy, legacy_optimized, pin_file,
+                           optimized_selected=optimized_selected)
+        else:
+            directory = path.parent
+            pin = directory.name
+            if (directory.parent != profiles or PIN_RE.fullmatch(pin) is None
+                    or path.name not in ("unoptimized.json", "optimized.json")):
+                raise SystemExit(f"profile is not a configured compiler profile: {path}")
+            pin_file = None
+            optimized_selected = path.name == "optimized.json"
+        return cls(pin, directory / "unoptimized.json", directory / "optimized.json",
+                   pin_file, optimized_selected=optimized_selected)
 
     @property
     def selected(self) -> Path:

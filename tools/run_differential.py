@@ -362,17 +362,18 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
                 None if recorded_pin == pin else f"records {recorded_pin}, expected pin {pin}",
             ))
             profile = default_profile
-            failure = artifact.get("unoptimizedFailure")
-            profile_matches = (artifact.get("profile") == default_profile
-                               and "unoptimizedFailure" not in artifact)
-            if artifact.get("profile") != default_profile:
+            recorded_profile = artifact.get("profile")
+            if recorded_profile == default_profile:
+                profile_matches = "unoptimizedFailure" not in artifact
+            else:
+                profile_matches = False
                 try:
-                    optimized = exporter.read_json(
-                        optimized_profile)
+                    optimized = exporter.read_json(optimized_profile)
                 except (OSError, json.JSONDecodeError):
                     optimized = None
-                if optimized is not None and artifact.get("profile") == optimized:
+                if optimized is not None and recorded_profile == optimized:
                     profile = optimized
+                    failure = artifact.get("unoptimizedFailure")
                     profile_matches = (isinstance(failure, dict)
                                        and failure.get("profile") == default_profile
                                        and exporter.stack_depth_errors(failure.get("errors")))
