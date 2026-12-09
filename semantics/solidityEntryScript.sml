@@ -286,7 +286,7 @@ End
 
 (* The band of a call of the deployed code: r bytes from 0x80. *)
 Definition runtime_band_def:
-  runtime_band r = <| base := 128; reserve := r; violated := F |>
+  runtime_band r : source_band = <| base := 128; reserve := r; violated := F |>
 End
 
 (* A call of the deployed contract, whose immutables have the values imm and
