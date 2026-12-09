@@ -2712,7 +2712,7 @@ Theorem word_value_abi_failure[local]:
 Proof
   simp[Once word_value_def] >> IF_CASES_TAC >> simp[] >>
   qabbrev_tac ‘kind = word_type env ty’ >>
-  Cases_on ‘ty’ >> simp[] >>
+  Cases_on ‘ty’ >> simp_tac std_ss [TypeBase.case_def_of (Type ‘:sol_type’)] >>
   FIRST [MATCH_ACCEPT_TAC scalar_word_value_abi_failure,
          rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> rw[] >> simp[]]
 QED
@@ -3086,8 +3086,8 @@ QED
 
 fun band_related_tac lemma (asms, goal) =
   let
-    val [entry, left, _] = snd (strip_comb goal)
-    val operation = mk_abs (entry, left)
+    val (with_entry, left) = dest_comb (rator goal)
+    val operation = mk_abs (rand with_entry, left)
   in
     match_mp_tac (BETA_RULE (ISPEC operation lemma)) (asms, goal)
   end
