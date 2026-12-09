@@ -1881,7 +1881,8 @@ Definition assembly_machine_def:
        immutables := FEMPTY; memory := st.memory; memory_size := st.memory_size;
        gas_limit := external_call_gas; gas_observations := []; scopes := [scope];
        transaction_parameters := st.frame.tx_params;
-       original := st.world.original; to_delete := st.world.to_delete |>
+       original := st.world.original; to_delete := st.world.to_delete;
+       band := no_yul_band |>
 End
 
 Definition assembly_world_def:

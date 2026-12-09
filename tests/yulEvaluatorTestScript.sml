@@ -31,7 +31,8 @@ Definition yul_test_machine_def:
        immutables := (FEMPTY : string |-> bytes32); memory := FEMPTY;
        memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_def:
@@ -53,7 +54,8 @@ Definition yul_frame_machine_def:
        immutables := (FEMPTY : string |-> bytes32) |+ ("3", 42w);
        memory := FEMPTY; memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_frame_def:
@@ -906,7 +908,8 @@ Definition yul_call_machine_def:
        immutables := (FEMPTY : string |-> bytes32); memory := FEMPTY;
        memory_size := 0; gas_limit := 100000; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_call_frame_def:
@@ -1554,6 +1557,57 @@ Theorem balance_and_datacopy_bad_arity_fails:
     EvalAbrupt (YulInvalid "bad builtin call") yul_frame_machine ∧
   eval_yul_builtin YDataCopy [0w; 1w] yul_frame_machine =
     EvalAbrupt (YulInvalid "bad builtin call") yul_frame_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* The band [0x80, 0xa0) with a three-byte stream: memoryguard adds the
+ * reserve, a write meeting the band sets violated, and a read takes the band's
+ * bytes from the stream, zero past its end, whatever the memory holds there.
+ *)
+Definition yul_band_machine_def:
+  yul_band_machine =
+    yul_test_machine with band :=
+      <| base := 0x80; reserve := 0x20; stream := [1w; 2w; 3w]; cursor := 0;
+         violated := F |>
+End
+
+val () = cv_auto_trans yul_band_machine_def;
+
+Theorem memoryguard_adds_the_reserve:
+  eval_yul_builtin YMemoryGuard [0x80w] yul_band_machine =
+    EvalValues [0xa0w] yul_band_machine ∧
+  eval_yul_builtin YMemoryGuard [0x80w] yul_test_machine =
+    EvalValues [0x80w] yul_test_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem a_write_meeting_the_band_sets_violated:
+  (case eval_yul_builtin YMStore [0x90w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band with violated := T
+   | _ => F) ∧
+  (case eval_yul_builtin YMStore8 [0x9fw; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band with violated := T
+   | _ => F) ∧
+  (case eval_yul_builtin YMStore [0x60w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F) ∧
+  (case eval_yul_builtin YMStore [0xa0w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F) ∧
+  (case eval_yul_builtin YCallDataCopy [0x80w; 0w; 0w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem a_read_takes_band_bytes_from_the_stream:
+  case eval_yul_builtin YReturn [0x7ew; 6w]
+         (yul_band_machine with memory := FEMPTY |+ (0x7f, 0xaaw) |+ (0x80, 0xbbw))
+  of
+    EvalAbrupt (YulReturn bs) m =>
+      bs = [0w; 0xaaw; 1w; 2w; 3w; 0w] ∧
+      m.band = yul_band_machine.band with cursor := 4
+  | _ => F
 Proof
   CONV_TAC cv_eval
 QED
