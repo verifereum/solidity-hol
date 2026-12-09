@@ -277,13 +277,42 @@ Proof
   rpt strip_tac >> irule (cj 1 materialize_storage_fuel_stable) >> simp[]
 QED
 
-Theorem copy_to_storage_fuel_stable[local]:
-  FST (copy_to_storage env n src v dst static st) ≠ INR FuelExhausted ∧ n ≤ m ⇒
-  copy_to_storage env m src v dst static st =
-  copy_to_storage env n src v dst static st
+Theorem storage_contains_fuel_stable[local]:
+  (∀env fuel accounts addr src ty slot vslot m.
+     storage_contains env fuel accounts addr src ty slot vslot ≠ INR FuelExhausted ∧
+     fuel ≤ m ⇒
+     storage_contains env m accounts addr src ty slot vslot =
+       storage_contains env fuel accounts addr src ty slot vslot) ∧
+  (∀env fuel accounts addr src element data slots vslot n m.
+     storage_contains_elements env fuel accounts addr src element data slots vslot n ≠
+       INR FuelExhausted ∧ fuel ≤ m ⇒
+     storage_contains_elements env m accounts addr src element data slots vslot n =
+       storage_contains_elements env fuel accounts addr src element data slots vslot n) ∧
+  (∀env fuel accounts addr src slot layout fields vslot m.
+     storage_contains_fields env fuel accounts addr src slot layout fields vslot ≠
+       INR FuelExhausted ∧ fuel ≤ m ⇒
+     storage_contains_fields env m accounts addr src slot layout fields vslot =
+       storage_contains_fields env fuel accounts addr src slot layout fields vslot)
 Proof
-  simp[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
-  rpt strip_tac >> irule (cj 1 store_storage_value_fuel_stable) >> simp[]
+  ho_match_mp_tac solidityABITheory.storage_contains_ind >> rpt strip_tac >>
+  qpat_x_assum ‘_ ≠ INR FuelExhausted’ mp_tac >>
+  once_rewrite_tac[solidityABITheory.storage_contains_def] >> simp[LET_THM] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[] >>
+  rpt strip_tac >> gvs[] >>
+  spose_not_then strip_assume_tac >> gvs[] >>
+  rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
+QED
+
+Theorem copy_to_storage_fuel_stable[local]:
+  FST (copy_to_storage env n guarded src v dst static st) ≠ INR FuelExhausted ∧ n ≤ m ⇒
+  copy_to_storage env m guarded src v dst static st =
+  copy_to_storage env n guarded src v dst static st
+Proof
+  strip_tac >>
+  drule_at_then Any assume_tac (cj 1 storage_contains_fuel_stable) >>
+  drule_at_then Any assume_tac (cj 1 materialize_storage_fuel_stable) >>
+  drule_at_then Any assume_tac (cj 1 store_storage_value_fuel_stable) >>
+  gvs[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
 
 val unfold_simple_stmt_tac = PURE_ONCE_REWRITE_TAC [simple_stmt_def];
@@ -306,18 +335,18 @@ Proof
       suffices_by simp[] >>
     irule copy_to_memory_fuel_stable >> simp[] >> rpt strip_tac >>
     gvs[abrupt_result_def])
-  >~ [‘CopyContentsStmt sty _ a b’] >-
+  >~ [‘CopyContentsStmt guarded sty _ a b’] >-
    (simp[simple_stmt_def] >> rpt strip_tac >>
     Cases_on ‘eval_atom st.scopes a’ >> gvs[] >>
     Cases_on ‘eval_atom st.scopes b’ >> gvs[] >>
     rename1 ‘eval_atom st.scopes b = SOME w’ >> Cases_on ‘w’ >> gvs[] >>
     Cases_on ‘sty’ >> gvs[] >> BasicProvers.TOP_CASE_TAC >> gvs[] >>
-    qmatch_goalsub_abbrev_tac ‘copy_to_storage env (m + _) cty src dst sc st’ >>
-    ‘copy_to_storage env (m + LENGTH env.type_declarations) cty src dst sc st =
-     copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’
+    qmatch_goalsub_abbrev_tac ‘copy_to_storage env (m + _) guarded cty src dst sc st’ >>
+    ‘copy_to_storage env (m + LENGTH env.type_declarations) guarded cty src dst sc st =
+     copy_to_storage env (n + LENGTH env.type_declarations) guarded cty src dst sc st’
       suffices_by simp[] >>
     irule copy_to_storage_fuel_stable >> simp[] >> strip_tac >>
-    Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) cty src dst sc st’ >>
+    Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) guarded cty src dst sc st’ >>
     gvs[abrupt_result_def]) >>
   unfold_simple_stmt_tac >>
   reduce_simple_stmt_cases_tac >>

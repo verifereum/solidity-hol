@@ -2274,7 +2274,7 @@ Definition run_aggregate_copy_def:
                   binding_value := ReferenceValue dst |>)] in
     let st = FOLDL (λs (a, w). memory_store a w s) st0 mem_writes in
     (simple_stmt 10 static_copy_env
-       (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+       (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
           (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
        st []).completion
 End
@@ -2332,7 +2332,7 @@ Definition oversized_copy_def:
         |+ (2, <| binding_type := SingleType (LocatedT StorageLoc ty);
                   binding_value := ReferenceValue (static_copy_dst 0w ty) |>)] in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+              (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (memory_store 0x200 (2 ** 64) st with memory_size := st.memory_size)
               [] in
@@ -2364,7 +2364,7 @@ Definition oversized_nested_copy_def:
     let seeded = memory_store 0x300 (2 ** 64) (memory_store 0x220 0x300
                    (memory_store 0x200 (2 ** 64) st)) in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+              (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (seeded with memory_size := st.memory_size) [] in
     (r.completion, r.state.memory_size)
@@ -2374,6 +2374,69 @@ val () = cv_auto_trans oversized_nested_copy_def;
 
 Theorem oversized_nested_copy_reaches_first_element:
   oversized_nested_copy = (PanicCompletion 65, 0x320)
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* A recursive struct Node { uint x; Node[] children; uint y; } at slot 0:
+ * copies whose data has no end run out of fuel. *)
+Definition recursive_copy_env_def:
+  recursive_copy_env = core_program_environment <|
+    unsupported_procedures := []; procedures := [];
+    struct_layouts := [<|
+      struct_id := AstId 601;
+      struct_fields := [
+        <| state_id := AstId 602; state_backend := PersistentStorage; state_type := u256;
+           state_slot := 0w; state_offset := 0 |>;
+        <| state_id := AstId 603; state_backend := PersistentStorage;
+           state_type := ArrayT (StructT (AstId 601)) NONE;
+           state_slot := 1w; state_offset := 0 |>;
+        <| state_id := AstId 604; state_backend := PersistentStorage; state_type := u256;
+           state_slot := 2w; state_offset := 0 |>
+      ];
+      struct_slots := 3 |>];
+    function_ids := []; creation_function_ids := [];
+    type_declarations := [
+      (AstId 601, StructDeclaration [(AstId 602, u256);
+                                     (AstId 603, ArrayT (StructT (AstId 601)) NONE);
+                                     (AstId 604, u256)])];
+    state_variables := []; immutables := [];
+    entry_procedure := AstId 0;
+    external_functions := []; receive_procedure := NONE;
+    fallback_procedure := NONE; creation_procedure := NONE |>
+End
+
+(* An assignment of the Node at src to the Node at dst over storage where
+ * slot 1, the root's children length, holds length. *)
+Definition recursive_copy_def:
+  recursive_copy length src dst =
+    let node = StructT (AstId 601);
+        st = initial_state with <|
+          world := initial_state.world with accounts :=
+            update_account 0w (empty_account_state with
+              storage := update_storage 1w (n2w length) empty_storage) empty_accounts;
+          scopes := [FEMPTY
+            |+ (1, <| binding_type := SingleType (LocatedT StorageLoc node);
+                      binding_value := ReferenceValue (static_copy_dst src node) |>)
+            |+ (2, <| binding_type := SingleType (LocatedT StorageLoc node);
+                      binding_value := ReferenceValue (static_copy_dst dst node) |>)] |> in
+    (simple_stmt 10 recursive_copy_env
+       (CopyContentsStmt T (LocatedT StorageLoc node) (LocatedT StorageLoc node)
+          (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
+       st []).completion
+End
+
+val () = cv_auto_trans recursive_copy_env_def;
+val () = cv_auto_trans recursive_copy_def;
+
+(* root.children[0] = root: the target is disjoint from the root, which
+ * holds it, so the direct copy reaches the target again at every level.
+ * A forged 2^255 children length wraps the root's data span to 2^255
+ * slots, so a source below the data is outside it and the walk visits
+ * every element. *)
+Theorem recursive_copy_without_end_exhausts_fuel:
+  recursive_copy 1 0w (mapping_slot [] 1w) = FuelExhausted ∧
+  recursive_copy (2 ** 255) (mapping_slot [] 1w - 1w) 0w = FuelExhausted
 Proof
   CONV_TAC cv_eval
 QED
@@ -2404,7 +2467,7 @@ Definition bad_tag_byte_copy_def:
         |+ (2, <| binding_type := SingleType (LocatedT StorageLoc BytesT);
                   binding_value := ReferenceValue (static_copy_dst 0w BytesT) |>)] |> in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc BytesT) (LocatedT StorageLoc BytesT)
+              (CopyContentsStmt T (LocatedT MemoryLoc BytesT) (LocatedT StorageLoc BytesT)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (memory_store 0x200 40 st with memory_size := st.memory_size) [] in
     (r.completion, r.state.memory_size)
