@@ -4822,43 +4822,64 @@ Proof
   simp[source_band_inputs_def] >> strip_tac >> simp[band_overlaps_def]
 QED
 
-Theorem call_create_body_band_results[local]:
-  source_band_inputs st1 st2 ⇒ source_band_results st1
-    (case run_create_call self salt (code ++ data) amount external_call_gas
-          st1.world.accounts st1.world.original st1.world.transient tx of
-       NONE => abrupt_result (InvalidCompletion "creation outside the model") entry1 gas
-     | SOME r =>
-         (λst. case r.create_address of
-           NONE => if catching then normal_result (define_binding x ty
-             (TupleValue [ScalarValue (BoolValue F); ScalarValue (AddressValue 0w);
-                          ScalarValue (BytesValue r.create_return)]) st) gas
-           else abrupt_result (RevertCompletion r.create_return) (forward_revert r.create_return st) gas
-         | SOME addr => normal_result (define_binding x ty
-             (if catching then TupleValue [ScalarValue (BoolValue T); ScalarValue (AddressValue addr);
-                 ScalarValue (BytesValue [])] else ScalarValue (AddressValue addr)) st) gas)
-           (st1 with <|return_data := SOME r.create_return;
-           world := st1.world with <|accounts := r.create_accounts;
-             transient := r.create_transient; logs := st1.world.logs ++ r.create_logs;
-             original := r.create_original; to_delete := st1.world.to_delete ++ r.create_to_delete |> |>))
-    (case run_create_call self salt (code ++ data) amount external_call_gas
-          st2.world.accounts st2.world.original st2.world.transient tx of
-       NONE => abrupt_result (InvalidCompletion "creation outside the model") entry2 gas
-     | SOME r =>
-         (λst. case r.create_address of
-           NONE => if catching then normal_result (define_binding x ty
-             (TupleValue [ScalarValue (BoolValue F); ScalarValue (AddressValue 0w);
-                          ScalarValue (BytesValue r.create_return)]) st) gas
-           else abrupt_result (RevertCompletion r.create_return) (forward_revert r.create_return st) gas
-         | SOME addr => normal_result (define_binding x ty
-             (if catching then TupleValue [ScalarValue (BoolValue T); ScalarValue (AddressValue addr);
-                 ScalarValue (BytesValue [])] else ScalarValue (AddressValue addr)) st) gas)
-           (st2 with <|return_data := SOME r.create_return;
-           world := st2.world with <|accounts := r.create_accounts;
-             transient := r.create_transient; logs := st2.world.logs ++ r.create_logs;
-             original := r.create_original; to_delete := st2.world.to_delete ++ r.create_to_delete |> |>))
+Theorem memory_write_frame[local,simp]:
+  (memory_write p bs st).frame = st.frame
 Proof
-  strip_tac >> simp[] >> band_results_related_pair_tac (Term ‘st2 : source_state’) >> simp[] >>
-  rpt gen_tac >> strip_tac >> band_fields_tac >>
-  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, supported_completion_def]) >>
-  match_mp_tac source_band_result_forward_revert >> simp[]
+  simp[memory_write_def, memory_touch_def]
+QED
+
+val create_size_failure_tac =
+  match_mp_tac source_band_results_abrupt >> simp[] >>
+  qpat_x_assum ‘memory_load 64 s1 = _’ (fn load_eq =>
+    qpat_x_assum ‘source_band_inputs s1 s2’
+      (mp_tac o REWRITE_RULE [load_eq, pairTheory.SND] o MATCH_MP free_pointer_load_flag)) >> simp[]
+
+Theorem source_band_inputs_world_return_data[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (st1 with <|world := w; return_data := d|>)
+                     (st2 with <|world := w; return_data := d|>)
+Proof
+  simp[source_band_inputs_def, source_agrees_outside_band_def,
+       source_state_component_equality] >> metis_tac[]
+QED
+
+val create_encode_tac =
+  band_encoded_result_tac >>
+  rpt gen_tac >> strip_tac >> rename1 ‘encoded_runtime_values _ _ _ _ = (res, out)’ >> Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
+  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL payload, out)’ >>
+      PairCases_on ‘payload’ >> gvs[] >>
+      rename1 ‘source_band_inputs out out2’ >>
+      band_results_related_pair_tac (Term ‘out2 : source_state’) >> simp[] >>
+      rpt gen_tac >> strip_tac >> band_fields_tac >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, supported_completion_def]) >>
+      match_mp_tac source_band_results_normal >> simp[]) >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure, out)’ >>
+  PairCases_on ‘failure’ >> gvs[] >>
+  drule encoded_runtime_values_abi_outcome >> simp[abi_completion_def] >>
+  Cases_on ‘abi_read_failure failure0’ >> simp[]
+
+Theorem call_create_band_results[local,simp]:
+  source_band_inputs st1 st2 ⇒ source_band_results st1
+    (call_create catching env x ty code params val_atom salt args st1 gas)
+    (call_create catching env x ty code params val_atom salt args st2 gas)
+Proof
+  strip_tac >> band_related_tac source_band_results_related >> simp[] >>
+  rpt gen_tac >> strip_tac >> simp[call_create_def, LET_THM] >> band_fields_tac >>
+  IF_CASES_TAC >> simp[supported_completion_def] >>
+  Cases_on ‘eval_atom s2.scopes val_atom’ >> simp[] >>
+  rename1 ‘eval_atom _ val_atom = SOME amount’ >> Cases_on ‘amount’ >> simp[] >>
+  rename1 ‘SOME (ScalarValue amount)’ >> Cases_on ‘amount’ >> simp[] >>
+  Cases_on ‘eval_atoms s2.scopes args’ >> simp[] >>
+  (Cases_on ‘salt’ >> simp[])
+  >| [ALL_TAC,
+     qmatch_goalsub_rename_tac ‘eval_atom _ salt_operand’ >>
+     Cases_on ‘eval_atom s2.scopes salt_operand’ >> simp[] >>
+     rename1 ‘eval_atom _ salt_operand = SOME sv’ >> Cases_on ‘sv’ >> simp[] >>
+     rename1 ‘eval_atom _ salt_operand = SOME (ScalarValue sval)’ >> Cases_on ‘sval’ >> simp[] >>
+     IF_CASES_TAC >> simp[]] >>
+  ho_match_mp_tac source_band_results_bind_effect >> simp[] >>
+  rpt gen_tac >> strip_tac >> rename1 ‘source_band_inputs input1 input2’ >>
+  (IF_CASES_TAC >> simp[])
+  >| [create_size_failure_tac, create_encode_tac,
+      create_size_failure_tac, create_encode_tac]
 QED
