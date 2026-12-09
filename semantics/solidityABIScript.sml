@@ -1323,6 +1323,8 @@ Definition decode_memory_value_def:
           if data + length > total then INR (RevertCompletion [])
           else if data + length > bound then
             INR (InvalidCompletion "unsupported: abi.decode reading at the free memory pointer")
+          else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
+            INR (InvalidCompletion "unsupported: reserved memory")
           else INL (ScalarValue (BytesValue (input_bytes bs data length)), free + size,
                     MAX reach1 (data + length))
     else case ty of
@@ -1409,6 +1411,8 @@ Definition copy_calldata_array_def:
       else if band_overlaps band.base band.reserve free size then
         INR (InvalidCompletion "unsupported: reserved memory")
       else if LENGTH cd < (data + length) MOD 2 ** 256 then INR (RevertCompletion [])
+      else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
+        INR (InvalidCompletion "unsupported: reserved memory")
       else INL (ScalarValue (BytesValue
              (TAKE length (DROP data cd ++ REPLICATE length 0w))))
     else case ty of

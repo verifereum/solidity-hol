@@ -245,7 +245,12 @@ Definition run_entry_frame_def:
         (case FST out of
            INL data =>
              if kind = CreationEntry then
-               (case memory_immutables env 128 env.immutables r.state of
+               (* The deployed code, of a length the source doesn't know, is
+                * copied to the free memory pointer. *)
+               if r.state.band.reserve ≠ 0 ∧
+                  FST (memory_load 64 r.state) < r.state.band.base + r.state.band.reserve
+               then ContractInvalid "unsupported: reserved memory"
+               else (case memory_immutables env 128 env.immutables r.state of
                   SOME values => ContractCreated values (settle_source_world w')
                 | NONE => ContractInvalid "unsupported: an immutable's word is not one its type holds")
              else ContractReturned data (settle_source_world w')

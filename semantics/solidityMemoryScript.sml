@@ -202,18 +202,6 @@ Definition word_value_def:
       | NONE => INR (InvalidCompletion "bad memory word type")
 End
 
-(* Run a post-read fail-closed check before surfacing any read failure, so a
- * fail-closed guard takes precedence over a panic or revert from reading inputs. *)
-Definition guard_result_def:
-  guard_result (check : 'b + source_completion) (r : 'a + source_completion) =
-    case check of
-      INR c => INR c
-    | INL x =>
-        case r of
-          INL v => INL (v, x)
-        | INR c => INR c
-End
-
 Definition read_result_def:
   read_result (r, st : source_state) =
     case r of
