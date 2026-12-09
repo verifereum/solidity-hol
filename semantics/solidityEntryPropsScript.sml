@@ -13,7 +13,7 @@ Theorem dispatch_accepted_transport:
   entry_context_ok e fr ∧
   lookup_procedure env e.external_procedure = SOME p ∧
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 (band.base + band.reserve) band = INL args ⇒
+    (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band = INL args ⇒
   dispatch env prog band fr = DispatchCall p args CallEntry
 Proof
   rw[dispatch_def] >> fs[]
@@ -26,7 +26,7 @@ Theorem selected_external_entry_transport:
   ∃entry. MEM entry prog.external_functions ∧
     lookup_procedure env entry.external_procedure = SOME p ∧
     decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-      (DROP 4 fr.call_data) 4 (band.base + band.reserve) band =
+      (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band =
       INL args ∧ kind = CallEntry
 Proof
   ‘∀entries sel e. lookup_external sel entries = SOME e ⇒ MEM e entries’ by
@@ -41,7 +41,7 @@ Theorem selected_external_arguments_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
   dispatch env prog band fr = DispatchCall p args kind ⇒
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 (band.base + band.reserve) band = INL args ∧ kind = CallEntry
+    (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band = INL args ∧ kind = CallEntry
 Proof
   metis_tac[selected_external_entry_transport]
 QED
@@ -196,7 +196,7 @@ QED
 (* The call prologue writes the free-memory pointer, at the heap start,
  * before argument materialization. From empty memory its size is 96 bytes. *)
 Theorem entry_memory_call:
-  96 ≤ st.band.base ⇒
+  96 ≤ (st : source_state).band.base ⇒
   entry_memory NONE st =
     INL (st with <|
       memory := yul_mem_write st.memory 64
