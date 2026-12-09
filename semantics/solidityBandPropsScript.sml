@@ -5124,3 +5124,292 @@ Proof
   ho_match_mp_tac source_band_results_bind_effect >> simp[] >>
   rpt gen_tac >> strip_tac >> typed_call_encode_tac
 QED
+
+Theorem event_part_band_trace[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1 (event_part env reach st1 ty v) (event_part env reach st2 ty v)
+Proof
+  strip_tac >> simp[event_part_def, LET_THM] >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac source_band_trace_case_bind >> simp[] >>
+  rpt gen_tac >> strip_tac >> rename1 ‘source_band_inputs r1 r2’ >>
+  ‘r1.band.violated ∨ r1.world = r2.world’ by
+    metis_tac[source_band_inputs_def, source_agrees_outside_band_fields] >>
+  rename1 ‘runtime_abi_value env reach st1 ty v = (result, k, r1)’ >>
+  (Cases_on ‘result’
+   >| [rename1 ‘(INL item, k, r1)’ >> PairCases_on ‘item’,
+       rename1 ‘(INR failure, k, r1)’ >> PairCases_on ‘failure’]) >>
+  gvs[LET_THM, pairTheory.UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, pairTheory.UNCURRY,
+        source_band_trace_def, source_band_effect_def, source_band_pair_def,
+        source_band_inputs_def])
+QED
+
+Definition event_parts_trace_def:
+  event_parts_trace (r, temps, reach, st) = ((r, temps), reach, st)
+End
+
+Theorem event_parts_trace_cases[local]:
+  (λ(r, temps, reach, st). f r temps reach st) l =
+  (λ(v, reach, st). f (FST v) (SND v) reach st) (event_parts_trace l)
+Proof
+  PairCases_on ‘l’ >> simp[event_parts_trace_def]
+QED
+
+Theorem event_parts_trace_step[local]:
+  (λ(r, temps, reach, st).
+      ((case r of INL topics => INL (word :: topics) | INR c => INR c), temp ++ temps),
+      reach, st) l =
+  (λ(v, reach, st).
+      ((case FST v of INL topics => INL (word :: topics) | INR c => INR c), temp ++ SND v),
+      reach, st) (event_parts_trace l)
+Proof
+  PairCases_on ‘l’ >> simp[event_parts_trace_def]
+QED
+
+Theorem event_parts_trace_cons[local]:
+  event_parts_trace
+    (case l of
+       (INL (word, temp), reach1, st1) =>
+         (λ(r, temps, reach2, st2).
+            ((case r of INL topics => INL (word :: topics) | INR c => INR c),
+             temp ++ temps, reach2, st2)) (event_parts env reach1 st1 args)
+     | (INR c, reach1, st1) => (INR c, [], reach1, st1)) =
+  (λ(v, reach1, st1).
+     case v of
+       INL (word, temp) =>
+         (λ(r, reach2, st2).
+            ((case FST r of INL topics => INL (word :: topics) | INR c => INR c),
+             temp ++ SND r), reach2, st2) (event_parts_trace (event_parts env reach1 st1 args))
+     | INR c => ((INR c, []), reach1, st1)) l
+Proof
+  PairCases_on ‘l’ >> Cases_on ‘l0’ >> simp[event_parts_trace_def]
+  >- (PairCases_on ‘x’ >> Cases_on ‘event_parts env l1 l2 args’ >> PairCases_on ‘r’ >>
+      simp[event_parts_trace_def]) >>
+  simp[]
+QED
+
+Theorem event_parts_band_trace[local,simp]:
+  ∀args reach st1 st2.
+    source_band_inputs st1 st2 ⇒
+    source_band_trace st1 (event_parts_trace (event_parts env reach st1 args))
+                          (event_parts_trace (event_parts env reach st2 args))
+Proof
+  Induct >> simp[event_parts_def, event_parts_trace_def] >>
+  gen_tac >> PairCases_on ‘h’ >> rpt gen_tac >> strip_tac >>
+  simp[event_parts_def, LET_THM] >>
+  PURE_REWRITE_TAC [event_parts_trace_cons] >>
+  ho_match_mp_tac source_band_trace_bind >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 ‘event_part _ _ _ _ _ = (result, k, r1)’ >>
+  Cases_on ‘result’ >> simp[] >>
+  rename1 ‘_ = (INL wt, k, r1)’ >> PairCases_on ‘wt’ >> simp[] >>
+  ho_match_mp_tac source_band_trace_map >> simp[]
+QED
+
+Theorem source_band_effect_entry[local]:
+  source_band_effect s l r ∧ ((entry : source_state).band.violated ⇒ s.band.violated) ⇒
+  source_band_effect entry l r
+Proof
+  simp[source_band_effect_def] >> metis_tac[]
+QED
+
+Theorem write_at_each_band_effect[local,simp]:
+  ∀temps st1 st2. source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (write_at_each temps st1) (write_at_each temps st2)
+Proof
+  Induct >> simp[write_at_each_def, LET_THM]
+  >- (rpt strip_tac >>
+      Cases_on ‘st1.band.violated’ >> gvs[source_band_inputs_def] >>
+      ‘FST (memory_load 64 st1) = FST (memory_load 64 st2)’ by
+        metis_tac[memory_load_free_pointer_agrees] >>
+      simp[source_band_effect_def, source_band_pair_def, source_band_inputs_def]) >>
+  rpt gen_tac >> strip_tac >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac
+    (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+      source_band_effect_bind) >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  ho_match_mp_tac
+    (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+      source_band_effect_map) >> simp[] >>
+  rename1 ‘source_band_inputs r1 r2’ >>
+  irule source_band_effect_entry >> qexists_tac ‘memory_write p h r1’ >> simp[]
+QED
+
+Theorem event_part_outcome[local]:
+  event_part env reach st ty v = (INR (c, ws), k, out) ⇒ abi_completion c
+Proof
+  simp[event_part_def, LET_THM] >>
+  Cases_on ‘runtime_abi_value env reach st ty v’ >>
+  rename1 ‘runtime_abi_value env reach st ty v = (res, tail)’ >>
+  PairCases_on ‘tail’ >> Cases_on ‘res’ >> simp[]
+  >- (PairCases_on ‘x’ >> simp[] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, pairTheory.UNCURRY]) >>
+      rpt strip_tac >> gvs[]) >>
+  PairCases_on ‘y’ >> simp[] >> BasicProvers.TOP_CASE_TAC >>
+  rw[] >> gvs[] >> drule runtime_abi_value_outcome >> simp[abi_outcome_def]
+QED
+
+Theorem event_parts_outcome[local]:
+  ∀args reach st c ws temps k out.
+    event_parts env reach st args = (INR (c, ws), temps, k, out) ⇒ abi_completion c
+Proof
+  Induct >> simp[event_parts_def] >> gen_tac >> PairCases_on ‘h’ >>
+  simp[event_parts_def, LET_THM] >>
+  rpt gen_tac >>
+  Cases_on ‘event_part env reach st h0 h1’ >>
+  rename1 ‘event_part env reach st h0 h1 = (res, tail)’ >>
+  PairCases_on ‘tail’ >> Cases_on ‘res’ >> simp[]
+  >- (PairCases_on ‘x’ >> Cases_on ‘event_parts env tail0 tail1 args’ >>
+      PairCases_on ‘r’ >> Cases_on ‘q’ >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+  gvs[] >> strip_tac >> gvs[] >> metis_tac[event_part_outcome]
+QED
+
+Definition event_log_trace_def:
+  event_log_trace env st logger topic0 args =
+    let indexed_args = MAP (λ(ty, indexed, v). (ty, v))
+      (FILTER (λ(ty, indexed, v). indexed) args) in
+    let data_args = FILTER (λ(ty, indexed, v). ¬indexed) args in
+    let tys = MAP FST data_args in
+    (λ(v, reach, st1).
+       case FST v of
+         INR c => ((INR c, SND v), reach, st1)
+       | INL topics =>
+           (λ(r, k, st2).
+              (((case r of
+                  INL (parts, spill) =>
+                    INL (<| logger := logger;
+                            topics := (case topic0 of SOME t => t :: topics | NONE => topics);
+                            data := encoded_abi_tuple parts |>,
+                         (case spill of SOME sp => sp | NONE => []))
+                | INR (c, done, q) => INR (c, tuple_partial_writes env tys done q)),
+                SND v), k, st2))
+             (runtime_abi_values env reach st1 tys (MAP (SND o SND) data_args)))
+      (event_parts_trace (event_parts env 0 st indexed_args))
+End
+
+Theorem event_log_band_trace[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1 (event_log_trace env st1 logger topic0 args)
+                        (event_log_trace env st2 logger topic0 args)
+Proof
+  strip_tac >> simp[event_log_trace_def, LET_THM] >>
+  ho_match_mp_tac source_band_trace_bind >> simp[] >>
+  rpt gen_tac >> strip_tac >> rename1 ‘event_parts_trace _ = (res, k, s1)’ >>
+  PairCases_on ‘res’ >> Cases_on ‘res0’ >> simp[] >>
+  ho_match_mp_tac source_band_trace_map >> simp[]
+QED
+
+Theorem event_log_trace_outcome[local]:
+  event_log_trace env st logger topic0 args = ((INR (c, ws), temps), k, out) ⇒
+  abi_completion c
+Proof
+  simp[event_log_trace_def, LET_THM] >>
+  qmatch_goalsub_rename_tac ‘event_parts_trace (event_parts env 0 st indexed_args)’ >>
+  Cases_on ‘event_parts env 0 st indexed_args’ >>
+  rename1 ‘event_parts env 0 st indexed_args = (res, tail)’ >>
+  PairCases_on ‘tail’ >> Cases_on ‘res’ >> simp[event_parts_trace_def]
+  >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, pairTheory.UNCURRY]) >>
+      ntac 1 strip_tac >> gvs[] >>
+      qpat_x_assum ‘FST (runtime_abi_values _ _ _ _ _) = _’
+        (fn th => assume_tac th >> Cases_on [ANTIQUOTE (rand (lhs (concl th)))]) >>
+      gvs[] >> drule runtime_abi_values_outcome >> simp[abi_outcome_def]) >>
+  strip_tac >> gvs[] >> metis_tac[event_parts_outcome]
+QED
+
+Theorem event_log_from_trace[local]:
+  event_log env st logger topic0 args =
+    (λ(v, k, out).
+      case event_state st (SND v) k out of
+        INR c => (INR (c, []), st)
+      | INL next =>
+          case FST v of
+            INL value => (INL value, next)
+          | INR (c, ws) =>
+              if abi_read_failure c then (INR (c, ws), next) else (INR (c, []), st))
+      (event_log_trace env st logger topic0 args)
+Proof
+  simp[event_log_def, event_log_trace_def, LET_THM] >>
+  qmatch_goalsub_rename_tac ‘event_parts_trace (event_parts env 0 st indexed_args)’ >>
+  Cases_on ‘event_parts env 0 st indexed_args’ >>
+  rename1 ‘event_parts env 0 st indexed_args = (res, tail)’ >>
+  PairCases_on ‘tail’ >> Cases_on ‘res’ >> simp[event_parts_trace_def]
+  >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, pairTheory.UNCURRY])) >>
+  PairCases_on ‘y’ >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+val event_log_dirty_tac =
+  ‘source_band_effect item (write_at_each preimages item) (write_at_each preimages item)’ by simp[] >>
+      Cases_on ‘write_at_each preimages item’ >>
+      gvs[source_band_effect_def, source_band_pair_def, source_band_inputs_def, abi_completion_def] >>
+      rename1 ‘write_at_each preimages item = (least, out)’ >>
+      Cases_on ‘least < ltail0’ >> gvs[supported_completion_def] >>
+      Cases_on ‘abi_read_failure y0’ >> simp[]
+
+val event_log_clean_tac =
+  gvs[source_band_trace_def, source_band_effect_def, source_band_pair_def] >>
+      ‘¬st1.band.violated’ by metis_tac[] >>
+      ‘FST (memory_load 64 st1) = FST (memory_load 64 st2)’ by
+        (fs[source_band_inputs_def] >> metis_tac[memory_load_free_pointer_agrees]) >>
+      gvs[] >>
+      ‘source_band_effect item (write_at_each preimages item)
+        (write_at_each preimages rtail1)’ by simp[] >>
+      Cases_on ‘write_at_each preimages item’ >>
+      Cases_on ‘write_at_each preimages rtail1’ >>
+      rename1 ‘write_at_each preimages item = (least, out)’ >>
+      Cases_on ‘least < ltail0’ >> gvs[supported_completion_def] >>
+      gvs[source_band_effect_def, source_band_pair_def] >>
+      (Cases_on ‘out.band.violated’ >> gvs[source_band_pair_def]) >>
+      gvs[abi_completion_def] >>
+      Cases_on ‘abi_read_failure y0’ >> simp[source_band_pair_def]
+
+Theorem event_log_band_encoded[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_encoded st1 (event_log env st1 logger topic0 args)
+                          (event_log env st2 logger topic0 args)
+Proof
+  strip_tac >>
+  ‘source_band_trace st1 (event_log_trace env st1 logger topic0 args)
+                         (event_log_trace env st2 logger topic0 args)’ by simp[] >>
+  Cases_on ‘event_log_trace env st1 logger topic0 args’ >>
+  Cases_on ‘event_log_trace env st2 logger topic0 args’ >>
+  rename1 ‘event_log_trace env st1 logger topic0 args = (left, ltail)’ >>
+  rename1 ‘event_log_trace env st2 logger topic0 args = (right, rtail)’ >>
+  PairCases_on ‘left’ >> PairCases_on ‘ltail’ >> PairCases_on ‘right’ >> PairCases_on ‘rtail’ >>
+  Cases_on ‘left0’ >|
+    [simp[],
+     PairCases_on ‘y’ >> drule event_log_trace_outcome >> strip_tac] >>
+  simp[event_log_from_trace, event_state_def, encoder_state_def, LET_THM] >>
+  IF_CASES_TAC >> simp[source_band_encoded_def, supported_completion_def] >>
+  qmatch_goalsub_rename_tac ‘write_at_each preimages (item : source_state)’ >>
+  (Cases_on ‘item.band.violated’)
+  >| [event_log_dirty_tac, event_log_clean_tac,
+      event_log_dirty_tac, event_log_clean_tac]
+QED
+
+Theorem emit_event_band_results[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_results st1 (emit_event env topic args st1 gas)
+                          (emit_event env topic args st2 gas)
+Proof
+  strip_tac >> band_related_tac source_band_results_related >> simp[] >>
+  rpt gen_tac >> strip_tac >> simp[emit_event_def, LET_THM] >> band_fields_tac >>
+  Cases_on ‘eval_event_args s2.scopes args’ >> simp[] >>
+  band_encoded_result_tac >>
+  rpt gen_tac >> strip_tac >>
+  rename1 ‘event_log _ _ _ _ _ = (res, out)’ >>
+  Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
+  >- (rename1 ‘event_log _ _ _ _ _ = (INL payload, out)’ >>
+      PairCases_on ‘payload’ >> gvs[LET_THM] >>
+      Cases_on ‘s2.frame.static_context’ >> simp[supported_completion_def] >>
+      rename1 ‘source_band_inputs out out2’ >>
+      Cases_on ‘out.band.violated’
+      >- simp[source_band_results_def, memory_load_def, memory_read_def] >>
+      ‘source_agrees_outside_band out out2 ∧ 96 ≤ out.band.base’ by fs[source_band_inputs_def] >>
+      drule_all memory_load_free_pointer_agrees >> strip_tac >>
+      band_fields_tac >> match_mp_tac source_band_results_normal >> simp[] >>
+      simp[memory_load_def, memory_read_def]) >>
+  match_mp_tac (SIMP_RULE (srw_ss()) []
+    (Q.INST [‘off’ |-> ‘0’] apply_writes_at_free_pointer_band_results)) >> simp[]
+QED
