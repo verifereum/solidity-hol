@@ -13,8 +13,8 @@ Theorem dispatch_accepted_transport:
   entry_context_ok e fr ∧
   lookup_procedure env e.external_procedure = SOME p ∧
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band = INL args ⇒
-  dispatch env prog band fr = DispatchCall p args CallEntry
+    (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb = INL args ⇒
+  dispatch env prog rb fr = DispatchCall p args CallEntry
 Proof
   rw[dispatch_def] >> fs[]
 QED
@@ -22,11 +22,11 @@ QED
 (* With no receive or fallback, every accepted dispatch is an external entry. *)
 Theorem selected_external_entry_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
-  dispatch env prog band fr = DispatchCall p args kind ⇒
+  dispatch env prog rb fr = DispatchCall p args kind ⇒
   ∃entry. MEM entry prog.external_functions ∧
     lookup_procedure env entry.external_procedure = SOME p ∧
     decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-      (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band =
+      (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb =
       INL args ∧ kind = CallEntry
 Proof
   ‘∀entries sel e. lookup_external sel entries = SOME e ⇒ MEM e entries’ by
@@ -39,9 +39,9 @@ QED
 
 Theorem selected_external_arguments_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
-  dispatch env prog band fr = DispatchCall p args kind ⇒
+  dispatch env prog rb fr = DispatchCall p args kind ⇒
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 ((band : source_band).base + band.reserve) band = INL args ∧ kind = CallEntry
+    (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb = INL args ∧ kind = CallEntry
 Proof
   metis_tac[selected_external_entry_transport]
 QED
@@ -97,7 +97,7 @@ Theorem call_entry_frame_return:
   entry_memory NONE
     <| world := w; frame := fr; immutables := imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := band |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 gas = r ∧
@@ -105,7 +105,7 @@ Theorem call_entry_frame_return:
   r.unused_gas_evidence = [] ∧
   entry_output env p CallEntry r.state vs = (INL data, st') ∧
   ¬st'.band.violated ⇒
-  run_entry_frame fuel env p args fr w imm band NONE CallEntry gas =
+  run_entry_frame fuel env p args fr w imm rb NONE CallEntry gas =
     (ContractReturned data (settle_source_world w'), memory_image st')
 Proof
   strip_tac >> simp[run_entry_frame_def]
@@ -117,14 +117,14 @@ Theorem run_entry_invoke_source:
   entry_memory NONE
     <| world := w; frame := fr; immutables := SOME imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := band |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 [] = r ∧
   r.unused_gas_evidence = [] ∧
   ¬r.state.band.violated ∧
   (∀vs. ¬(SND (entry_output env p CallEntry r.state vs)).band.violated) ⇒
-  run_entry fuel env p args fr w (SOME imm) band NONE CallEntry =
+  run_entry fuel env p args fr w (SOME imm) rb NONE CallEntry =
     (case finish_source_frame w r.state.world r.completion of
        FrameSuccess vs w' =>
          (case FST (entry_output env p CallEntry r.state vs) of
@@ -242,7 +242,7 @@ End
 
 Theorem decode_abi_argument_shape:
   abi_scalar_argument_type ty ∧
-  decode_abi_argument env ty bs len bound pos arg_base free band reach =
+  decode_abi_argument env ty bs len bound pos arg_base free rb reach =
     INL (v, next, reach') ⇒
   decoded_scalar_argument ty v
 Proof
@@ -257,7 +257,7 @@ QED
 Theorem decode_abi_arguments_shape:
   ∀tys args pos free reach reach'.
     EVERY abi_scalar_argument_type tys ∧
-    decode_abi_arguments env tys bs len bound pos arg_base free band reach =
+    decode_abi_arguments env tys bs len bound pos arg_base free rb reach =
       INL (args, reach') ⇒
     LIST_REL decoded_scalar_argument tys args
 Proof
@@ -269,7 +269,7 @@ QED
 
 Theorem decode_arguments_shape:
   EVERY abi_scalar_argument_type tys ∧
-  decode_arguments env tys bs arg_base free band = INL args ⇒
+  decode_arguments env tys bs arg_base free rb = INL args ⇒
   LIST_REL decoded_scalar_argument tys args
 Proof
   simp[decode_arguments_def, decode_input_def] >>
@@ -308,7 +308,7 @@ Triviality decode_elementary_word:
   is_elementary_type ty ∧ a = abi_type env 0 ty ∧
   abi_runtime_value ty (dec a word) = SOME (ScalarValue s) ∧
   valid_enc a word ∧ pos + 32 ≤ input_len ∧ input_bytes bs pos 32 = word ⇒
-  decode_abi_argument env ty bs input_len bound pos arg_base free band reach =
+  decode_abi_argument env ty bs input_len bound pos arg_base free rb reach =
     INL (ScalarValue s, free, MAX reach (pos + 32))
 Proof
   strip_tac >> Cases_on ‘ty’ >> fs[] >>
@@ -333,7 +333,7 @@ Triviality decode_elementary_arguments:
     ∃reach'.
       decode_abi_arguments env (MAP FST args)
         (prefix ++ FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix)
-        input_len bound (LENGTH prefix) arg_base free band reach =
+        input_len bound (LENGTH prefix) arg_base free rb reach =
       INL (MAP (λ(ty,a,s). ScalarValue s) args, reach')
 Proof
   Induct_on ‘args’ >>
@@ -348,7 +348,7 @@ Proof
     (fs[MULT_CLAUSES] >> decide_tac) >>
   ‘LENGTH prefix + 32 ≤ input_len’ by decide_tac >>
   ‘decode_abi_argument env h0 (prefix ++ (word ++ rest)) input_len bound
-      (LENGTH prefix) arg_base free band reach =
+      (LENGTH prefix) arg_base free rb reach =
     INL (ScalarValue h2, free, MAX reach (LENGTH prefix + 32))’ by
     (irule decode_elementary_word >> simp[APPEND_ASSOC, input_bytes_word]) >>
   simp[] >>
@@ -372,7 +372,7 @@ Theorem decode_arguments_elementary:
   EVERY (λ(ty, a, s). is_elementary_type ty ∧
     has_type (abi_type env 0 ty) a ∧ abi_runtime_value ty a = SOME (ScalarValue s)) args ⇒
   decode_arguments env (MAP FST args)
-    (FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix) arg_base free band =
+    (FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix) arg_base free rb =
   INL (MAP (λ(ty,a,s). ScalarValue s) args)
 Proof
   strip_tac >>
