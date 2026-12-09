@@ -2139,39 +2139,36 @@ Proof
 QED
 
 Theorem memory_bytes_to_fixed_band_value[local]:
-  source_band_inputs st1 st2 ⇒
+  source_band_inputs st1 st2 ∧
+  memory_load p st1 = (n1, left) ∧ memory_load p st2 = (n2, right) ∧
+  memory_load (p + 32) left = (w1, out1) ∧
+  memory_load (p + 32) right = (w2, out2) ⇒
   source_band_value st1
-    (let (n, s1) = memory_load p st1; (w, s2) = memory_load (p + 32) s1 in
-       INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n (num_to_bytes 32 w)))), s2))
-    (let (n, s1) = memory_load p st2; (w, s2) = memory_load (p + 32) s1 in
-       INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n (num_to_bytes 32 w)))), s2))
+    (INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n1 (num_to_bytes 32 w1)))), out1))
+    (INL (ScalarValue (BytesValue (take_pad_0 k (TAKE n2 (num_to_bytes 32 w2)))), out2))
 Proof
   strip_tac >>
-  ‘source_band_pair (memory_load p st1) (memory_load p st2)’ by simp[] >>
-  Cases_on ‘memory_load p st1’ >> Cases_on ‘memory_load p st2’ >>
-  gvs[LET_THM, source_band_pair_def, source_band_value_def] >>
-  rename1 ‘memory_load p st1 = (n, left)’ >>
-  rename1 ‘memory_load p st2 = (n2, right)’ >>
-  ‘source_band_pair (memory_load (p + 32) left) (memory_load (p + 32) right)’ by simp[] >>
-  Cases_on ‘memory_load (p + 32) left’ >> Cases_on ‘memory_load (p + 32) right’ >>
+  ‘source_band_pair (n1, left) (n2, right)’ by metis_tac[memory_load_band_pair] >>
+  ‘source_band_inputs left right’ by fs[source_band_pair_def] >>
+  ‘source_band_pair (w1, out1) (w2, out2)’ by metis_tac[memory_load_band_pair] >>
   gvs[source_band_pair_def, source_band_value_def, source_band_inputs_def] >>
   rpt strip_tac >> imp_res_tac memory_load_band_fields >> gvs[]
 QED
 
 Theorem memory_array_length_band_value[local]:
-  source_band_inputs st1 st2 ⇒
+  source_band_inputs st1 st2 ∧
+  memory_length ty p st1 = (n1, out1) ∧ memory_length ty p st2 = (n2, out2) ⇒
   source_band_value st1
-    (let (n, s) = memory_length ty p st1 in
-       if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), s)
-       else INR (InvalidCompletion "array length out of range"))
-    (let (n, s) = memory_length ty p st2 in
-       if n < 2 ** 256 then INL (ScalarValue (IntegerValue (&n)), s)
-       else INR (InvalidCompletion "array length out of range"))
+    (if n1 < 2 ** 256 then INL (ScalarValue (IntegerValue (&n1)), out1)
+     else INR (InvalidCompletion "array length out of range"))
+    (if n2 < 2 ** 256 then INL (ScalarValue (IntegerValue (&n2)), out2)
+     else INR (InvalidCompletion "array length out of range"))
 Proof
   strip_tac >>
   ‘source_band_value st1 (INL (memory_length ty p st1)) (INL (memory_length ty p st2))’ by
-    (Cases_on ‘ty’ >> simp[memory_length_def] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  Cases_on ‘memory_length ty p st1’ >> Cases_on ‘memory_length ty p st2’ >>
+    (qpat_x_assum ‘memory_length ty p st1 = _’ kall_tac >>
+     qpat_x_assum ‘memory_length ty p st2 = _’ kall_tac >>
+     Cases_on ‘ty’ >> simp[memory_length_def] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
   gvs[source_band_value_def] >>
   IF_CASES_TAC >> simp[supported_completion_def] >>
   rw[] >> gvs[]
@@ -2269,9 +2266,13 @@ Proof
      rename1 ‘eval_atom right.scopes a = SOME v’ >> Cases_on ‘v’ >> simp[] >>
      rename1 ‘ReferenceValue r’ >> Cases_on ‘r’ >> simp[]
      >~ [‘memory_length _ _ _’] >-
-       (COND_CASES_TAC >> simp[LET_THM, pairTheory.UNCURRY] >>
-        match_mp_tac
-          (SIMP_RULE (srw_ss()) [LET_THM, pairTheory.UNCURRY] memory_array_length_band_value) >> simp[])
+       (COND_CASES_TAC >> simp[] >>
+        qmatch_goalsub_rename_tac ‘memory_length ty p left’ >>
+        Cases_on ‘memory_length ty p left’ >> Cases_on ‘memory_length ty p right’ >>
+        simp[LET_THM, pairTheory.UNCURRY] >>
+        match_mp_tac (SIMP_RULE (srw_ss()) []
+          (Q.INST [‘st2’ |-> ‘right’, ‘ty’ |-> ‘ty’, ‘p’ |-> ‘p’]
+            memory_array_length_band_value)) >> simp[])
      >> IF_CASES_TAC >> simp[])
   >~ [‘eval_operation env left (CalldataSliceOperation _ _ end_atom)’] >-
     (Cases_on ‘end_atom’ >> simp[eval_operation_def, LET_THM] >>
@@ -2289,7 +2290,7 @@ Proof
      Cases_on ‘eval_atom right.scopes a’ >> simp[] >>
      rename1 ‘eval_atom right.scopes a = SOME v’ >>
      Cases_on ‘v’ >> simp[] >> rename1 ‘ReferenceValue r’ >> Cases_on ‘r’ >>
-     simp[memory_bytes_to_fixed_band_value]
+     simp[]
      >~ [‘storage_byte_length _ _ _’] >-
        (rename1 ‘StorageReference backend addr slot offset ty layout’ >>
         Cases_on ‘backend’ >> Cases_on ‘offset’ >> simp[]
@@ -2299,8 +2300,15 @@ Proof
         >> ho_match_mp_tac source_band_value_map >> simp[])
      >~ [‘memory_load p left’] >-
        (IF_CASES_TAC >> simp[] >>
+        Cases_on ‘memory_load p left’ >> Cases_on ‘memory_load p right’ >>
+        rename1 ‘memory_load p left = (n1, left_read)’ >>
+        rename1 ‘memory_load p right = (n2, right_read)’ >>
+        Cases_on ‘memory_load (p + 32) left_read’ >>
+        Cases_on ‘memory_load (p + 32) right_read’ >>
         simp[LET_THM, pairTheory.UNCURRY] >>
-        match_mp_tac (SIMP_RULE bool_ss [LET_THM, pairTheory.UNCURRY] memory_bytes_to_fixed_band_value) >> simp[])
+        match_mp_tac (Q.INST [‘st2’ |-> ‘right’, ‘p’ |-> ‘p’,
+          ‘left’ |-> ‘left_read’, ‘right’ |-> ‘right_read’] memory_bytes_to_fixed_band_value) >>
+        simp[])
      >> ho_match_mp_tac source_band_value_map >> simp[])
   >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])
 QED
@@ -3577,60 +3585,29 @@ Proof
   IF_CASES_TAC >> simp[source_band_effect_def, source_band_pair_def]
 QED
 
-Theorem materialized_byte_sequence_band_effect[local]:
-  source_band_inputs st1 st2 ⇒
-  source_band_effect st1
-    (materialized_pair
-      (case storage_byte_length accounts addr slot of
-         INR c => INR (c, st1)
-       | INL length =>
-           if 2 ** 64 ≤ length then
-             INR (InvalidCompletion
-               "unsupported: a stored sequence of 2^64 or more elements encoded to memory", st1)
-           else
-           (λ(p, st).
-             let out = memory_write (p + 32)
-                        (storage_byte_data accounts addr slot length)
-                        (scratch_write (long_bytes_scratch accounts addr slot)
-                          (memory_store p length st)) in
-             case finalize_allocation p (32 * ((length + 31) DIV 32) + 32) out of
-               INR c => INR (c, out)
-             | INL st' => INL (ReferenceValue (MemoryReference p ty), st')) (memory_load 64 st1)))
-    (materialized_pair
-      (case storage_byte_length accounts addr slot of
-         INR c => INR (c, st2)
-       | INL length =>
-           if 2 ** 64 ≤ length then
-             INR (InvalidCompletion
-               "unsupported: a stored sequence of 2^64 or more elements encoded to memory", st2)
-           else
-           (λ(p, st).
-             let out = memory_write (p + 32)
-                        (storage_byte_data accounts addr slot length)
-                        (scratch_write (long_bytes_scratch accounts addr slot)
-                          (memory_store p length st)) in
-             case finalize_allocation p (32 * ((length + 31) DIV 32) + 32) out of
-               INR c => INR (c, out)
-             | INL st' => INL (ReferenceValue (MemoryReference p ty), st')) (memory_load 64 st2)))
+Theorem source_band_effect_entry[local]:
+  source_band_effect s l r ∧ ((entry : source_state).band.violated ⇒ s.band.violated) ⇒
+  source_band_effect entry l r
 Proof
-  strip_tac >> Cases_on ‘storage_byte_length accounts addr slot’ >> simp[LET_THM] >>
-  IF_CASES_TAC >> simp[] >>
-  simp[materialized_pair_apply] >>
-  ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
-    source_band_effect_bind) >> simp[] >>
-  rpt strip_tac >>
-  qabbrev_tac ‘out1 = memory_write (p + 32) (storage_byte_data accounts addr slot x)
-    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p x st))’ >>
-  qabbrev_tac ‘out2 = memory_write (p + 32) (storage_byte_data accounts addr slot x)
-    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p x st'))’ >>
-  ‘source_band_inputs out1 out2’ by simp[Abbr ‘out1’, Abbr ‘out2’] >>
-  ‘source_band_effect out1
-    (materialized_pair (case finalize_allocation p (32 * ((x + 31) DIV 32) + 32) out1 of
+  simp[source_band_effect_def] >> metis_tac[]
+QED
+
+Theorem materialized_byte_sequence_band_effect[local]:
+  source_band_inputs st1 st2 ∧
+  out1 = memory_write (p + 32) (storage_byte_data accounts addr slot len)
+    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p len st1)) ∧
+  out2 = memory_write (p + 32) (storage_byte_data accounts addr slot len)
+    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p len st2)) ⇒
+  source_band_effect st1
+    (materialized_pair (case finalize_allocation p (32 * ((len + 31) DIV 32) + 32) out1 of
        INL st => INL (ReferenceValue (MemoryReference p ty), st) | INR c => INR (c, out1)))
-    (materialized_pair (case finalize_allocation p (32 * ((x + 31) DIV 32) + 32) out2 of
-       INL st => INL (ReferenceValue (MemoryReference p ty), st) | INR c => INR (c, out2)))’ by
-    (match_mp_tac materialized_finish_band_effect >> simp[]) >>
-  fs[source_band_effect_def, Abbr ‘out1’] >> metis_tac[]
+    (materialized_pair (case finalize_allocation p (32 * ((len + 31) DIV 32) + 32) out2 of
+       INL st => INL (ReferenceValue (MemoryReference p ty), st) | INR c => INR (c, out2)))
+Proof
+  strip_tac >>
+  ‘source_band_inputs out1 out2’ by simp[] >>
+  irule source_band_effect_entry >> qexists_tac ‘out1’ >>
+  simp[materialized_finish_band_effect]
 QED
 
 Theorem materialized_allocation_case[local]:
@@ -3701,8 +3678,15 @@ Proof
   CONV_TAC (RAND_CONV (RAND_CONV (ONCE_REWRITE_CONV [materialize_storage_def]))) >>
   simp[LET_THM]
   >- (IF_CASES_TAC >> simp[]
-      >- (match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] materialized_byte_sequence_band_effect) >>
-          simp[]) >>
+      >- (Cases_on ‘storage_byte_length accounts addr slot’ >> simp[] >>
+          IF_CASES_TAC >> simp[materialized_pair_apply] >>
+          ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+            source_band_effect_bind) >> simp[] >>
+          rpt strip_tac >>
+          rename1 ‘memory_load 64 st1 = (p, read_left)’ >>
+          rename1 ‘source_band_inputs read_left read_right’ >>
+          match_mp_tac (Q.INST [‘st2’ |-> ‘read_right’]
+            materialized_byte_sequence_band_effect) >> simp[]) >>
       Cases_on ‘ty’ >> simp[]
       >- (Cases_on ‘storage_array_data accounts addr slot (ArrayT s o')’ >> gvs[LET_THM] >>
           IF_CASES_TAC >> simp[] >>
@@ -5139,13 +5123,6 @@ Proof
   Cases_on ‘result’ >> simp[] >>
   rename1 ‘_ = (INL wt, k, r1)’ >> PairCases_on ‘wt’ >> simp[] >>
   ho_match_mp_tac source_band_trace_map >> simp[]
-QED
-
-Theorem source_band_effect_entry[local]:
-  source_band_effect s l r ∧ ((entry : source_state).band.violated ⇒ s.band.violated) ⇒
-  source_band_effect entry l r
-Proof
-  simp[source_band_effect_def] >> metis_tac[]
 QED
 
 Theorem write_at_each_band_effect[local,simp]:
