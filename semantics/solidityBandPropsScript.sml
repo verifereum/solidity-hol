@@ -1578,3 +1578,467 @@ Proof
   ho_match_mp_tac source_band_value_bind_fail >> simp[] >>
   rpt strip_tac >> ho_match_mp_tac source_band_value_map >> simp[]
 QED
+
+Theorem source_band_value_write[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (INL (v, memory_write p bs st1))
+                        (INL (v, memory_write p bs st2))
+Proof
+  simp[source_band_value_def, source_band_inputs_def] >>
+  metis_tac[memory_write_agrees_outside_band]
+QED
+
+Theorem scratch_write_band[local,simp]:
+  (scratch_write w st).band.base = st.band.base ∧
+  (scratch_write w st).band.reserve = st.band.reserve ∧
+  (scratch_write w st).band.violated =
+   (st.band.violated ∨ IS_SOME w ∧ band_overlaps st.band.base st.band.reserve 0 32)
+Proof
+  Cases_on ‘w’ >> simp[scratch_write_def, num_to_bytes_def]
+QED
+
+Theorem scratch_write_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒ source_band_inputs (scratch_write w st1) (scratch_write w st2)
+Proof
+  Cases_on ‘w’ >> simp[scratch_write_def]
+QED
+
+Theorem byte_contents_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (byte_contents st1 r) (byte_contents st2 r)
+Proof
+  strip_tac >> Cases_on ‘st1.band.violated’
+  >- (Cases_on ‘r’ >> simp[byte_contents_def] >>
+      rpt BasicProvers.TOP_CASE_TAC >>
+      gvs[source_band_value_def, memory_bytes_def, LET_THM, pairTheory.UNCURRY])
+  >> fs[source_band_inputs_def] >>
+  drule source_agrees_outside_band_fields >> strip_tac >>
+  Cases_on ‘r’ >> simp[byte_contents_def] >>
+  rpt BasicProvers.TOP_CASE_TAC >>
+  gvs[source_band_value_def, scratch_write_def, memory_write_agrees_outside_band,
+      memory_bytes_band_value, source_band_inputs_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[memory_write_agrees_outside_band]
+QED
+
+Theorem read_result_memory_array_element_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case memory_array_element ty p i st1 of INL (q, elt, s) => INL ((q, elt), s) | INR c => INR c)
+    (case memory_array_element ty p i st2 of INL (q, elt, s) => INL ((q, elt), s) | INR c => INR c)
+Proof
+  strip_tac >>
+  Cases_on ‘ty’ >> simp[memory_array_element_def] >>
+  rename1 ‘memory_length (ArrayT element len) p st1’ >>
+  Cases_on ‘len’ >> simp[memory_length_def, memory_data_def, LET_THM, pairTheory.UNCURRY]
+  >- (mp_tac (BETA_RULE (Q.ISPECL
+        [‘st1 : source_state’, ‘memory_load p st1’, ‘memory_load p st2’,
+         ‘λn. if i < 0 ∨ &n ≤ i then INR (PanicCompletion 50)
+              else INL (((p + 32 + 32 * Num i) MOD 2 ** 256), element : sol_type)’]
+        source_band_value_read)) >>
+      simp[LET_THM, pairTheory.UNCURRY] >> rw[] >> fs[]) >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Theorem source_band_value_then[local]:
+  ∀entry l r (next : 'a -> source_state -> 'b # source_state + source_completion).
+    source_band_value entry l r ∧
+    (∀v st1 st2. source_band_inputs st1 st2 ⇒
+       source_band_value st1 (next v st1) (next v st2)) ∧
+    (∀v st c. st.band.violated ∧ next v st = INR c ⇒ ¬supported_completion c) ⇒
+    source_band_value entry
+      (case l of INL (v, s) => next v s | INR c => INR c)
+      (case r of INL (v, s) => next v s | INR c => INR c)
+Proof
+  rpt strip_tac >> irule source_band_value_bind >> simp[] >> metis_tac[]
+QED
+
+Theorem read_result_memory_word_failure_band[local,simp]:
+  st.band.violated ∧ read_result (read_memory_word env ty p st) = INR c ⇒
+  ¬supported_completion c
+Proof
+  rw[read_result_def, read_memory_word_def, LET_THM, pairTheory.UNCURRY, AllCaseEqs(),
+     band_fail_supported] >>
+  gvs[band_fail_supported]
+QED
+
+Theorem memory_index_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case memory_array_element ty p i st1 of
+       INL (q, elt, s) => read_result (read_memory_word env elt q s) | INR c => INR c)
+    (case memory_array_element ty p i st2 of
+       INL (q, elt, s) => read_result (read_memory_word env elt q s) | INR c => INR c)
+Proof
+  strip_tac >>
+  qspecl_then
+    [‘st1’,
+     ‘case memory_array_element ty p i st1 of INL (q, elt, s) => INL ((q, elt), s) | INR c => INR c’,
+     ‘case memory_array_element ty p i st2 of INL (q, elt, s) => INL ((q, elt), s) | INR c => INR c’,
+     ‘λ(q, elt) s. read_result (read_memory_word env elt q s)’]
+    mp_tac (INST_TYPE [alpha |-> “:num # sol_type”, beta |-> “:runtime_value”] source_band_value_then) >>
+  simp[read_result_memory_array_element_band_value, pairTheory.FORALL_PROD, pairTheory.UNCURRY] >>
+  disch_then mp_tac >>
+  Cases_on ‘memory_array_element ty p i st1’ >>
+  Cases_on ‘memory_array_element ty p i st2’ >>
+  simp[] >> rpt BasicProvers.TOP_CASE_TAC >>
+  gvs[pairTheory.pair_CASE_UNCURRY, pairTheory.UNCURRY] >>
+  metis_tac[read_result_memory_word_failure_band]
+QED
+
+Theorem memory_byte_index_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case memory_byte_element p i st1 of
+       INL (q, s) => read_result (read_memory_word env (FixedBytesT 1) q s) | INR c => INR c)
+    (case memory_byte_element p i st2 of
+       INL (q, s) => read_result (read_memory_word env (FixedBytesT 1) q s) | INR c => INR c)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_then >> simp[] >> metis_tac[read_result_memory_word_failure_band]
+QED
+
+Theorem packed_call_data_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (packed_call_data st1 v) (packed_call_data st2 v)
+Proof
+  strip_tac >> simp[packed_call_data_def] >>
+  ho_match_mp_tac source_band_value_then >> simp[] >>
+  conj_tac
+  >- (Cases_on ‘v’ >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  simp[LET_THM, pairTheory.UNCURRY] >>
+  rw[source_band_value_def, source_band_inputs_def] >>
+  gvs[] >> drule_all memory_load_free_pointer_agrees >> strip_tac >>
+  drule source_agrees_outside_band_fields >> strip_tac >>
+  gvs[LET_THM, pairTheory.UNCURRY,
+      memory_write_agrees_outside_band, band_overlaps_def]
+QED
+
+Theorem source_agrees_return_data[local,simp]:
+  source_agrees_outside_band st1 st2 ⇒
+  source_agrees_outside_band (st1 with return_data := data) (st2 with return_data := data)
+Proof
+  simp[source_agrees_outside_band_def, source_state_component_equality] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem source_agrees_targets[local,simp]:
+  source_agrees_outside_band st1 st2 ⇒
+  source_agrees_outside_band (st1 with targets := targets) (st2 with targets := targets)
+Proof
+  simp[source_agrees_outside_band_def, source_state_component_equality] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem source_agrees_world[local,simp]:
+  source_agrees_outside_band st1 st2 ⇒
+  source_agrees_outside_band (st1 with world := world) (st2 with world := world)
+Proof
+  simp[source_agrees_outside_band_def, source_state_component_equality] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem memory_read_band[local,simp]:
+  (SND (memory_read p n st)).band = (memory_touch p n st).band
+Proof
+  simp[memory_read_def]
+QED
+
+Theorem ecrecover_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (eval_builtin st1 EcrecoverBuiltin
+      [ScalarValue (BytesValue hb); ScalarValue (IntegerValue vi);
+       ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)])
+    (eval_builtin st2 EcrecoverBuiltin
+      [ScalarValue (BytesValue hb); ScalarValue (IntegerValue vi);
+       ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)])
+Proof
+  strip_tac >>
+  simp[eval_builtin_def, LET_THM, pairTheory.UNCURRY, source_band_value_def] >>
+  Cases_on ‘st1.band.violated’
+  >- (rpt BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  fs[source_band_inputs_def] >> drule_all memory_load_free_pointer_agrees >>
+  strip_tac >> simp[] >>
+  qabbrev_tac ‘p = FST (memory_load 64 st2)’ >>
+  qabbrev_tac ‘bs = hb ++ num_to_bytes 32 (Num vi) ++ rb ++ sb’ >>
+  qabbrev_tac ‘s1 = memory_store 0 0 (memory_write p bs (SND (memory_load 64 st1)))’ >>
+  qabbrev_tac ‘s2 = memory_store 0 0 (memory_write p bs (SND (memory_load 64 st2)))’ >>
+  ‘source_agrees_outside_band s1 s2’ by
+    simp[Abbr ‘s1’, Abbr ‘s2’, memory_store_def, memory_write_agrees_outside_band] >>
+  rpt BasicProvers.TOP_CASE_TAC >> strip_tac >>
+  ‘¬(SND (memory_read p 128 s1)).band.violated’ by fs[] >>
+  drule_all memory_read_agrees_outside_band >> strip_tac >>
+  fs[] >> gvs[memory_store_def, memory_write_agrees_outside_band, Abbr ‘s1’, Abbr ‘s2’]
+QED
+
+Theorem ecrecover_bad_operands[local]:
+  (∀hb vi rb sb. vs ≠
+    [ScalarValue (BytesValue hb); ScalarValue (IntegerValue vi);
+     ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)]) ⇒
+  eval_builtin st EcrecoverBuiltin vs = INR (InvalidCompletion "bad builtin operands")
+Proof
+  Cases_on ‘vs’ >- simp[eval_builtin_def] >>
+  rename1 ‘eval_builtin st EcrecoverBuiltin (a :: rest)’ >>
+  Cases_on ‘rest’ >- simp[eval_builtin_def] >>
+  rename1 ‘eval_builtin st EcrecoverBuiltin (a :: b :: rest)’ >>
+  Cases_on ‘rest’ >- simp[eval_builtin_def] >>
+  rename1 ‘eval_builtin st EcrecoverBuiltin (a :: b :: c :: rest)’ >>
+  Cases_on ‘rest’ >- simp[eval_builtin_def] >>
+  rename1 ‘eval_builtin st EcrecoverBuiltin (a :: b :: c :: d :: rest)’ >>
+  Cases_on ‘rest’ >> simp[eval_builtin_def] >>
+  rpt strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+QED
+
+Theorem operand_cases_constant[local,simp]:
+  list_CASE xs x (λh t. x) = x ∧
+  runtime_value_CASE v (λs. x) (λr. x) (λvs. x) = x ∧
+  scalar_CASE z (λb. x) (λi. x) (λa. x) (λbs. x) (λf. x) (λa sel. x) = x
+Proof
+  Cases_on ‘xs’ >> Cases_on ‘v’ >> Cases_on ‘z’ >> simp[]
+QED
+
+Theorem eval_builtin_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1 (eval_builtin st1 op vs) (eval_builtin st2 op vs)
+Proof
+  strip_tac >> Cases_on ‘op’
+  >~ [‘eval_builtin st1 EcrecoverBuiltin vs’] >-
+    (Cases_on ‘∃hb vi rb sb. vs =
+        [ScalarValue (BytesValue hb); ScalarValue (IntegerValue vi);
+         ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)]’ >>
+     gvs[ecrecover_band_value, ecrecover_bad_operands]) >>
+  Cases_on ‘vs’ >> simp[eval_builtin_def] >>
+  Cases_on ‘t’ >> simp[]
+  >~ [‘byte_contents st1 _’] >-
+   (Cases_on ‘h’ >> simp[] >>
+    ho_match_mp_tac source_band_value_then >>
+    simp[supported_completion_def])
+  >~ [‘packed_call_data st1 _’] >-
+   (ho_match_mp_tac source_band_value_then >>
+    simp[supported_completion_def])
+  >~ [‘erc7201_preimage _’] >-
+   (Cases_on ‘h’ >> simp[] >>
+    ho_match_mp_tac source_band_value_then >>
+    simp[supported_completion_def])
+  >~ [‘packed_call_data st1 _’] >-
+   (ho_match_mp_tac source_band_value_then >> simp[] >> conj_tac
+    >- (rpt gen_tac >> strip_tac >>
+        rename1 ‘source_band_value left _ _’ >> Cases_on ‘(left : source_state).band.violated’
+        >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[source_band_value_def, supported_completion_def]) >>
+        fs[source_band_inputs_def] >> drule source_agrees_outside_band_fields >> strip_tac >>
+        gvs[] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+        simp[source_band_value_def, memory_write_agrees_outside_band])
+    >> rpt strip_tac >> gvs[AllCaseEqs(), supported_completion_def])
+  >> (Cases_on ‘st1.band.violated’
+      >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[source_band_value_def] >>
+          rename1 ‘allocate_byte_array n st1 = INL (p, out)’ >>
+          mp_tac (Q.INST [‘n’ |-> ‘n’, ‘st1’ |-> ‘st1’, ‘st2’ |-> ‘st1’]
+            allocate_byte_array_band_value) >>
+          asm_simp_tac bool_ss [source_inputs_same, source_band_value_def, sumTheory.sum_case_def,
+                                pairTheory.pair_case_def]) >>
+      fs[source_band_inputs_def] >> drule source_agrees_outside_band_fields >> strip_tac >>
+      ‘source_band_inputs st1 st2’ by
+        (simp[source_band_inputs_def] >> metis_tac[]) >>
+      gvs[] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+      >> gvs[source_band_value_def, memory_write_agrees_outside_band])
+QED
+
+Theorem decode_reads_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (decode_reads r reach st1) (decode_reads r reach st2)
+Proof
+  Cases_on ‘r’ >> simp[decode_reads_def]
+QED
+
+Theorem decode_reads_band_state[local,simp]:
+  (decode_reads r reach st).band.base = st.band.base ∧
+  (st.band.violated ⇒ (decode_reads r reach st).band.violated)
+Proof
+  Cases_on ‘r’ >> simp[decode_reads_def] >> metis_tac[]
+QED
+
+Theorem decode_reads_clear[local]:
+  ¬st.band.violated ∧ ¬decode_reads_band st.band r reach ∧
+  reach ≤ decode_bound r (FST (memory_load 64 st)) input_len ⇒
+  ¬(decode_reads r reach st).band.violated
+Proof
+  Cases_on ‘r’ >> simp[decode_reads_band_def, decode_reads_def, decode_bound_def] >>
+  rpt strip_tac >>
+  rename1 ‘p + 32’ >>
+  Cases_on ‘reach = 0’ >> fs[band_overlaps_def] >>
+  ‘p + 32 < 2 ** 256’ by
+    (mp_tac (Q.INST [‘p’ |-> ‘64’, ‘st’ |-> ‘st : source_state’] memory_load_word_bound) >>
+     simp[] >> decide_tac) >>
+  fs[LESS_MOD]
+QED
+
+Theorem decode_source_band[local]:
+  source_band_inputs st1 st2 ⇒
+  case decode_source st1 r of
+    INR c =>
+      supported_completion c ∧ ¬st1.band.violated ⇒ decode_source st2 r = INR c
+  | INL (bs, input_len, out1) =>
+      ¬out1.band.violated ⇒
+      ¬st1.band.violated ∧ 96 ≤ out1.band.base ∧
+      ∃bs2 out2.
+        decode_source st2 r = INL (bs2, input_len, out2) ∧ LENGTH bs2 = LENGTH bs ∧
+        source_agrees_outside_band out1 out2 ∧
+        ∀reach. reach ≤ decode_bound r (FST (memory_load 64 out1)) input_len ∧
+                ¬(decode_reads r reach out1).band.violated ⇒ TAKE reach bs = TAKE reach bs2
+Proof
+  strip_tac >> Cases_on ‘r’ >> simp[decode_source_def]
+  >~ [‘memory_load p st1’] >-
+   (rename1 ‘memory_load p st1’ >>
+    IF_CASES_TAC >> simp[LET_THM, pairTheory.UNCURRY] >>
+    mp_tac (Q.INST [‘p’ |-> ‘p’] memory_load_band_value) >>
+    Cases_on ‘memory_load p st1’ >>
+    asm_simp_tac bool_ss [source_band_value_def, sumTheory.sum_case_def, pairTheory.pair_case_def] >>
+    rpt strip_tac >> gvs[] >>
+    drule source_agrees_outside_band_fields >> strip_tac >>
+    simp[decode_bound_def] >> rpt strip_tac >> irule decode_memory_payload_agrees >>
+    simp[] >> qexists_tac ‘s’ >> simp[])
+  >> qmatch_goalsub_abbrev_tac ‘byte_contents st1 r0’ >>
+  ‘source_band_value st1 (byte_contents st1 r0) (byte_contents st2 r0)’ by simp[] >>
+  Cases_on ‘byte_contents st1 r0’ >> gvs[source_band_value_def] >>
+  Cases_on ‘x’ >> gvs[] >> rw[] >> gvs[]
+QED
+
+Theorem abi_materialize_result_band[local]:
+  source_band_inputs entry1 entry2 ∧ source_band_inputs st1 st2 ∧
+  (entry1.band.violated ⇒ st1.band.violated) ⇒
+  source_band_results entry1
+    (case materialize_arguments env tys vs st1 of
+       INL (values, s) => normal_result (define_binding x ty (pack_results values) s) gas
+     | INR c => abrupt_result c entry1 gas)
+    (case materialize_arguments env tys vs st2 of
+       INL (values, s) => normal_result (define_binding x ty (pack_results values) s) gas
+     | INR c => abrupt_result c entry2 gas)
+Proof
+  strip_tac >>
+  qpat_x_assum ‘source_band_inputs st1 st2’ (mp_tac o MATCH_MP
+    (Q.SPECL [‘tys’, ‘vs’, ‘st1’, ‘st2’] materialize_arguments_band_value)) >>
+  Cases_on ‘materialize_arguments env tys vs st1’ >> simp[source_band_value_def]
+  >- (Cases_on ‘x'’ >> simp[source_band_results_def, define_binding_def, supported_completion_def] >>
+      rw[] >> gvs[source_normal_results_agree, source_agrees_outside_band_def,
+                  source_state_component_equality]) >>
+  simp[source_band_results_def] >> rw[] >> gvs[] >>
+  drule abrupt_result_clear >> rfs[source_band_inputs_def, source_abrupt_results_agree] >> gvs[]
+QED
+
+Theorem decode_source_length[local]:
+  decode_source st r = INL (bs, input_len, out) ⇒ LENGTH bs ≤ input_len
+Proof
+  Cases_on ‘r’ >> simp[decode_source_def, LET_THM, pairTheory.UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[MIN_DEF]) >> rw[] >> simp[] >>
+  qpat_x_assum ‘(_,_) = memory_load _ _’ (assume_tac o SYM) >> simp[]
+QED
+
+Theorem source_band_unsupported_result[local,simp]:
+  ¬supported_completion c ⇒ source_band_results entry (abrupt_result c st gas) r
+Proof
+  simp[source_band_results_def]
+QED
+
+Theorem source_band_results_require[local]:
+  ∀entry l r gate.
+    (supported_completion l.completion ∧ ¬l.state.band.violated ⇒ gate) ∧
+    (gate ⇒ source_band_results entry l r) ⇒ source_band_results entry l r
+Proof
+  simp[source_band_results_def] >> metis_tac[]
+QED
+
+Theorem abi_materialize_clear[local]:
+  (case materialize_arguments env tys vs st of
+     INL (values, s) => normal_result (define_binding x ty (pack_results values) s) gas
+   | INR c => abrupt_result c entry gas) = res ∧
+  supported_completion res.completion ∧ ¬res.state.band.violated ⇒ ¬st.band.violated
+Proof
+  strip_tac >>
+  Cases_on ‘st.band.violated’ >> fs[] >>
+  ‘source_band_inputs st st’ by simp[] >>
+  qpat_x_assum ‘source_band_inputs st st’ (mp_tac o MATCH_MP
+    (Q.SPECL [‘tys’, ‘vs’, ‘st’, ‘st’] materialize_arguments_band_value)) >>
+  Cases_on ‘materialize_arguments env tys vs st’ >>
+  simp_tac bool_ss [source_band_value_def, sumTheory.sum_case_def] >>
+  rpt strip_tac >> gvs[define_binding_def] >>
+  gvs[source_band_value_def, define_binding_def] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[]
+QED
+
+Theorem abi_decode_stmt_band_results[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_results st1
+    (simple_stmt n env (DefineStmt x ty (AbiDecodeOperation tys atom)) st1 gas)
+    (simple_stmt n env (DefineStmt x ty (AbiDecodeOperation tys atom)) st2 gas)
+Proof
+  strip_tac >>
+  simp[simple_stmt_def, LET_THM] >>
+  Cases_on ‘eval_atom st1.scopes atom’ >> gvs[supported_completion_def] >>
+  rename1 ‘eval_atom st1.scopes atom = SOME value’ >>
+  Cases_on ‘value’ >> gvs[supported_completion_def] >>
+  rename1 ‘decode_source st1 r’ >>
+  drule decode_source_band >> disch_then (qspec_then ‘r’ mp_tac) >>
+  Cases_on ‘decode_source st1 r’ >> simp[]
+  >- (rename1 ‘decode_source st1 r = INL item’ >>
+      PairCases_on ‘item’ >> simp[] >> strip_tac >>
+      irule source_band_results_require >> qexists_tac ‘¬(item2 : source_state).band.violated’ >>
+      conj_tac
+      >~ [‘source_band_results st1 _ _’] >-
+        (strip_tac >> gvs[] >>
+         ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+         qpat_x_assum ‘source_agrees_outside_band st1 st2’
+           (fn th => assume_tac th >> strip_assume_tac (MATCH_MP source_agrees_outside_band_fields th)) >>
+         drule_all memory_load_free_pointer_agrees >> strip_tac >>
+         qpat_x_assum ‘source_agrees_outside_band item2 out2’
+           (fn th => assume_tac th >> strip_assume_tac (MATCH_MP source_agrees_outside_band_fields th)) >>
+         gvs[] >>
+         COND_CASES_TAC
+         >- simp[source_band_results_def, supported_completion_def] >>
+         simp[] >>
+         qabbrev_tac ‘free = FST (memory_load 64 out2)’ >>
+         qabbrev_tac ‘bound = decode_bound r free item1’ >>
+         Cases_on ‘decode_input env tys item0 item1 bound 0 free out2.band’ >> simp[]
+         >- (rename1 ‘decode_input _ _ _ _ _ _ _ _ = INL item’ >>
+             PairCases_on ‘item’ >> simp[] >>
+             rename1 ‘decode_input _ _ _ _ _ _ _ _ = INL (vs, reach)’ >>
+             Cases_on ‘bound < reach’ >> simp[supported_completion_def] >>
+             Cases_on ‘¬NULL tys ∧ decode_reads_free_pointer r reach’ >>
+             simp[supported_completion_def] >>
+             irule source_band_results_require >> qexists_tac ‘¬(decode_reads r reach item2).band.violated’ >>
+             conj_tac
+             >~ [‘source_band_results st1 _ _’] >-
+               (strip_tac >>
+                ‘TAKE reach item0 = TAKE reach bs2’ by fs[] >>
+                drule_all decode_input_prefix >> strip_tac >>
+                simp[] >> irule abi_materialize_result_band >>
+                simp[decode_reads_band_inputs, source_band_inputs_def])
+             >> strip_tac >> irule abi_materialize_clear >> metis_tac[])
+         >> Cases_on ‘LENGTH item0 < item1 ∨ bound < item1’ >> simp[supported_completion_def] >>
+         Cases_on ‘decode_reads_free_pointer r item1’ >> simp[supported_completion_def] >>
+         Cases_on ‘decode_reads_band out2.band r item1’ >> simp[supported_completion_def] >>
+         ‘¬(decode_reads r item1 item2).band.violated’ by
+           (irule decode_reads_clear >> fs[] >> qexists_tac ‘item1’ >> simp[Abbr ‘bound’]) >>
+         ‘TAKE item1 item0 = TAKE item1 bs2’ by fs[] >>
+         drule decode_source_length >> strip_tac >>
+         ‘item0 = bs2’ by metis_tac[listTheory.TAKE_LENGTH_TOO_LONG] >>
+         gvs[source_band_results_def])
+      >> rpt strip_tac >>
+      Cases_on ‘2 ** 255 ≤ item1’ >> gvs[supported_completion_def] >>
+      qabbrev_tac ‘free = FST (memory_load 64 item2)’ >>
+      qabbrev_tac ‘bound = decode_bound r free item1’ >>
+      Cases_on ‘decode_input env tys item0 item1 bound 0 free item2.band’ >> gvs[]
+      >- (rename1 ‘decode_input _ _ _ _ _ _ _ _ = INL item’ >>
+          PairCases_on ‘item’ >> gvs[] >>
+          rename1 ‘decode_input _ _ _ _ _ _ _ _ = INL (vs, reach)’ >>
+          Cases_on ‘bound < reach’ >> gvs[supported_completion_def] >>
+          Cases_on ‘¬NULL tys ∧ decode_reads_free_pointer r reach’ >>
+          gvs[supported_completion_def] >>
+          metis_tac[abi_materialize_clear, decode_reads_band_state])
+      >> Cases_on ‘LENGTH item0 < item1 ∨ bound < item1’ >> gvs[supported_completion_def] >>
+      Cases_on ‘decode_reads_free_pointer r item1’ >> gvs[supported_completion_def] >>
+      Cases_on ‘decode_reads_band item2.band r item1’ >> gvs[supported_completion_def] >>
+      metis_tac[abrupt_result_clear]) >>
+  simp[source_band_results_def] >> rpt strip_tac >> gvs[] >>
+  drule abrupt_result_clear >> rfs[source_band_inputs_def] >> gvs[] >>
+  drule source_agrees_outside_band_fields >> strip_tac >> gvs[]
+QED
