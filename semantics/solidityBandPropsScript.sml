@@ -2408,16 +2408,17 @@ Proof
 QED
 
 Theorem source_band_trace_map[local]:
-  ∀entry l r (f : 'a -> num -> source_state -> 'b) (g : 'a -> num -> num).
+  ∀entry l r (f g : 'a -> num -> source_state -> 'b).
     source_band_trace entry l r ∧
-    (∀v k s1 s2. source_agrees_outside_band s1 s2 ⇒ f v k s1 = f v k s2) ⇒
+    (∀v k s1 s2. ¬entry.band.violated ∧ source_agrees_outside_band s1 s2 ⇒
+       f v k s1 = g v k s2) ⇒
     source_band_trace entry
-      (case l of (v, k, s) => (f v k s, g v k, s))
-      (case r of (v, k, s) => (f v k s, g v k, s))
+      ((λ(v, k, st). (f v k st, k, st)) l)
+      ((λ(v, k, st). (g v k st, k, st)) r)
 Proof
   rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
   rw[source_band_trace_def, source_band_effect_def, source_band_pair_def, source_band_inputs_def] >>
-  gvs[]
+  gvs[] >> metis_tac[]
 QED
 
 Theorem memory_load_band_effect[local,simp]:
@@ -2504,4 +2505,537 @@ Proof
      PairCases_on ‘y’ >> simp[],
      ho_match_mp_tac source_band_trace_bind >> simp[],
      PairCases_on ‘y’ >> simp[]]
+QED
+
+Theorem source_band_trace_dirty[local,simp]:
+  st1.band.violated ⇒ source_band_trace entry (x, k, st1) r
+Proof
+  PairCases_on ‘r’ >> simp[source_band_trace_def, source_band_effect_def,
+    source_band_pair_def, source_band_inputs_def]
+QED
+
+Theorem source_band_trace_scratch[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1
+    (v, scratch_reach reach w, scratch_write w st1)
+    (v, scratch_reach reach w, scratch_write w st2)
+Proof
+  simp[source_band_trace_def, source_band_effect_def, source_band_pair_def]
+QED
+
+Theorem array_copy_value_band_trace[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1 (array_copy_value env reach st1 ty r)
+    (array_copy_value env reach st2 ty r)
+Proof
+  strip_tac >> Cases_on ‘st1.band.violated’
+  >- (Cases_on ‘r’ >> simp[array_copy_value_def, memory_value_band_trace] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> simp[LET_THM, source_band_inputs_def])) >>
+  ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+  drule source_agrees_outside_band_fields >>
+  strip_tac >> Cases_on ‘r’ >>
+  simp[array_copy_value_def, memory_value_band_trace] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[LET_THM, source_band_inputs_def])
+QED
+
+Theorem runtime_abi_value_band_trace[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1 (runtime_abi_value env reach st1 ty v)
+    (runtime_abi_value env reach st2 ty v)
+Proof
+  strip_tac >> simp[Once runtime_abi_value_def] >> simp[Once runtime_abi_value_def] >>
+  simp[LET_THM] >> qabbrev_tac ‘ty' = case ty of LocatedT _ t => t | t => t’ >>
+  Cases_on ‘v’ >> simp[]
+  >~ [‘array_copy_value’] >-
+    (Cases_on ‘r’ >> simp[]
+     >~ [‘storage_abi_value env’] >-
+       (Cases_on ‘s’ >> simp[] >> Cases_on ‘n’ >> simp[] >>
+        Cases_on ‘s0 = ty'’ >> simp[]
+        >~ [‘storage_abi_value env’] >-
+        (Cases_on ‘st1.band.violated’
+        >- (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+        ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+        drule source_agrees_outside_band_fields >> strip_tac >>
+        gvs[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+        simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+        ho_match_mp_tac source_band_trace_case_bind >>
+        simp[] >> rpt strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+     simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+     ho_match_mp_tac source_band_trace_case_bind >>
+     simp[] >> rpt strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem runtime_abi_values_band_trace[local,simp]:
+  ∀env reach st1 tys vs st2.
+    source_band_inputs st1 st2 ⇒
+    source_band_trace st1 (runtime_abi_values env reach st1 tys vs)
+      (runtime_abi_values env reach st2 tys vs)
+Proof
+  ho_match_mp_tac runtime_abi_values_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp[Once runtime_abi_values_def] >> simp[Once runtime_abi_values_def] >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac source_band_trace_case_bind >> simp[] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 ‘runtime_abi_value env reach st1 ty v = (result, _, _)’ >>
+  Cases_on ‘result’ >> gvs[]
+  >- (PairCases_on ‘x’ >> gvs[LET_THM] >>
+      ho_match_mp_tac source_band_trace_bind >> simp[] >>
+      rpt strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[LET_THM])) >>
+  PairCases_on ‘y’ >> simp[]
+QED
+
+Definition abi_completion_def:
+  abi_completion c ⇔ abi_read_failure c ∨ ¬supported_completion c
+End
+
+Theorem abi_completion_cases[local,simp]:
+  abi_completion (InvalidCompletion reason) ∧ abi_completion FuelExhausted ∧
+  abi_completion (PanicCompletion code) ∧ abi_completion (RevertCompletion data)
+Proof
+  simp[abi_completion_def, supported_completion_def, abi_read_failure_def]
+QED
+
+Definition abi_outcome_def:
+  abi_outcome r ⇔ case r of INL _ => T | INR (c, _) => abi_completion c
+End
+
+Definition abi_read_outcome_def:
+  abi_read_outcome r ⇔ case r of INL _ => T | INR c => abi_completion c
+End
+
+Theorem abi_outcome_cases[local,simp]:
+  abi_outcome (INL x) ∧ (abi_outcome (INR (c, q)) ⇔ abi_completion c) ∧
+  abi_read_outcome (INL x) ∧ (abi_read_outcome (INR c) ⇔ abi_completion c)
+Proof
+  simp[abi_outcome_def, abi_read_outcome_def]
+QED
+
+Theorem storage_byte_length_abi_outcome[local,simp]:
+  abi_read_outcome (storage_byte_length accounts addr slot)
+Proof
+  rw[solidityStorageTheory.storage_byte_length_def, LET_THM]
+QED
+
+Theorem storage_byte_length_abi_failure[local]:
+  storage_byte_length accounts addr slot = INR c ⇒ abi_completion c
+Proof
+  rw[solidityStorageTheory.storage_byte_length_def, LET_THM, AllCaseEqs()]
+QED
+
+Theorem storage_array_abi_outcome[local,simp]:
+  (∀env fuel accounts addr slot ty.
+     abi_read_outcome (storage_array_value env fuel accounts addr slot ty)) ∧
+  (∀env fuel accounts addr data element i n.
+     abi_read_outcome (storage_array_elements env fuel accounts addr data element i n)) ∧
+  (∀env fuel accounts addr slot layout fields.
+     abi_read_outcome (storage_struct_fields env fuel accounts addr slot layout fields))
+Proof
+  ho_match_mp_tac solidityStorageTheory.storage_array_value_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp[Once solidityStorageTheory.storage_array_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  fs[AllCaseEqs()]
+  >~ [‘storage_byte_length accounts addr slot = INR _’] >-
+    (drule storage_byte_length_abi_failure >> simp[]) >>
+  gvs[]
+QED
+
+Theorem storage_abi_value_outcome[local]:
+  (∀env fuel accounts addr slot ty r w.
+     storage_abi_value env fuel accounts addr slot ty = (r, w) ⇒ abi_outcome r) ∧
+  (∀env fuel accounts addr data element i n r w.
+     storage_abi_elements env fuel accounts addr data element i n = (r, w) ⇒ abi_outcome r) ∧
+  (∀env fuel accounts addr slot layout fields r w.
+     storage_abi_fields env fuel accounts addr slot layout fields = (r, w) ⇒ abi_outcome r)
+Proof
+  ho_match_mp_tac storage_abi_value_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum ‘_ = (_, _)’ mp_tac >> simp[Once storage_abi_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘storage_byte_length accounts addr slot = INR _’] >-
+    (drule storage_byte_length_abi_failure >> simp[]) >>
+  rpt (qpat_x_assum ‘_ = (r, w)’ (fn th =>
+    let val input = rand (lhs (concl th))
+    in assume_tac th >> Cases_on [ANTIQUOTE input] end) >>
+  gvs[] >> qpat_x_assum ‘_ = (r, w)’ mp_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[AllCaseEqs()] >> gvs[AllCaseEqs()])
+QED
+
+Theorem calldata_tail_abi_failure[local]:
+  calldata_tail cd origin ptr stride = INR c ⇒ abi_completion c
+Proof
+  rw[calldata_tail_def, LET_THM, AllCaseEqs()] >> simp[]
+QED
+
+Theorem calldata_part_abi_failure[local]:
+  calldata_part env cd ty origin ptr = INR c ⇒ abi_completion c
+Proof
+  simp[calldata_part_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()] >> metis_tac[calldata_tail_abi_failure]
+QED
+
+Theorem calldata_value_abi_outcome[local,simp]:
+  (∀env fuel cd ty data n. abi_outcome (calldata_value env fuel cd ty data n)) ∧
+  (∀env fuel cd ty data i n. abi_outcome (calldata_values env fuel cd ty data i n)) ∧
+  (∀env fuel cd tys origin head. abi_outcome (calldata_fields env fuel cd tys origin head)) ∧
+  (∀env fuel cd ty origin head. abi_outcome (calldata_part_value env fuel cd ty origin head))
+Proof
+  ho_match_mp_tac calldata_value_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp[Once calldata_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  fs[AllCaseEqs()] >> metis_tac[calldata_part_abi_failure]
+QED
+
+Theorem scalar_word_value_abi_failure[local]:
+  (case kind of
+     SOME BoolT => INL (ScalarValue (BoolValue (w ≠ 0)))
+   | SOME (FixedBytesT k) =>
+       (case stored_value (FixedBytesT k) (w DIV 2 ** (8 * (32 - k))) of
+          SOME s => INL (ScalarValue s)
+        | NONE => INR (InvalidCompletion "bad memory word type"))
+   | SOME u =>
+       (case storage_bytes u of
+          SOME bytes =>
+            (case stored_value u (w MOD 2 ** (8 * bytes)) of
+               SOME s => INL (ScalarValue s)
+             | NONE => INR (InvalidCompletion "bad memory word type"))
+        | NONE => INR (InvalidCompletion "bad memory word type"))
+   | NONE => INR (InvalidCompletion "bad memory word type")) = INR c ⇒
+  abi_completion c
+Proof
+  Cases_on ‘kind’ >> simp[] >> Cases_on ‘x’ >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> rw[] >> simp[]
+QED
+
+Theorem word_value_abi_failure[local]:
+  word_value env ty w = INR c ⇒ abi_completion c
+Proof
+  simp[Once word_value_def] >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac ‘kind = word_type env ty’ >>
+  Cases_on ‘ty’ >> simp[] >>
+  FIRST [MATCH_ACCEPT_TAC scalar_word_value_abi_failure,
+         rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> rw[] >> simp[]]
+QED
+
+Theorem read_memory_word_abi_failure[local]:
+  read_memory_word env ty p st = (INR c, st') ⇒ abi_completion c
+Proof
+  simp[read_memory_word_def, LET_THM, pairTheory.UNCURRY] >>
+  metis_tac[word_value_abi_failure]
+QED
+
+Theorem memory_value_abi_outcome[local]:
+  (∀env fuel ty v reach st r k out.
+     memory_value env fuel ty v reach st = (r, k, out) ⇒ abi_outcome r) ∧
+  (∀env fuel ty p n reach st r k out.
+     memory_elements env fuel ty p n reach st = (r, k, out) ⇒ abi_outcome r) ∧
+  (∀env fuel tys p reach st r k out.
+     memory_fields env fuel tys p reach st = (r, k, out) ⇒ abi_outcome r)
+Proof
+  ho_match_mp_tac memory_value_ind >> rpt conj_tac >>
+  rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum ‘_ = (_, _, _)’ mp_tac >> simp[Once memory_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘read_memory_word env _ _ _ = (INR _, _)’] >-
+    (drule read_memory_word_abi_failure >> simp[])
+  >~ [‘read_memory_word env _ _ _ = (INR _, _)’] >-
+    (drule read_memory_word_abi_failure >> simp[]) >>
+  rpt (qpat_x_assum ‘_ = (r, k, out)’ (fn th =>
+    let val input = rand (lhs (concl th))
+    in assume_tac th >> Cases_on [ANTIQUOTE input] end) >>
+  gvs[] >> qpat_x_assum ‘_ = (r, k, out)’ mp_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[AllCaseEqs()] >> gvs[AllCaseEqs()])
+QED
+
+Theorem array_copy_abi_outcome[local]:
+  array_copy_value env reach st ty ref = (r, k, out) ⇒ abi_outcome r
+Proof
+  Cases_on ‘ref’ >> simp[array_copy_value_def, memory_value_abi_outcome] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >> rw[] >> gvs[]
+  >~ [‘storage_array_value env (LENGTH env.type_declarations) out.world.accounts c c0 s0 = INR y’] >-
+    (mp_tac (Q.SPECL [‘env’, ‘LENGTH env.type_declarations’, ‘out.world.accounts’, ‘c’, ‘c0’, ‘s0’]
+       (CONJUNCT1 storage_array_abi_outcome)) >>
+     asm_simp_tac bool_ss [abi_outcome_cases]) >>
+  drule (CONJUNCT1 memory_value_abi_outcome) >> simp[]
+QED
+
+Theorem runtime_abi_value_outcome[local]:
+  runtime_abi_value env reach st ty v = (r, k, out) ⇒ abi_outcome r
+Proof
+  simp[runtime_abi_value_def, LET_THM] >>
+  qabbrev_tac ‘ty' = case ty of LocatedT _ t => t | t => t’ >>
+  Cases_on ‘v’ >> simp[]
+  >~ [‘array_copy_value’] >- (
+    Cases_on ‘r'’ >> simp[] >>
+    rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >> rw[] >> gvs[AllCaseEqs()]
+    >~ [‘storage_abi_value env’] >-
+      (drule (CONJUNCT1 storage_abi_value_outcome) >> simp[]) >>
+    PairCases_on ‘y’ >> drule array_copy_abi_outcome >> simp[]) >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >> rw[] >> simp[]
+QED
+
+Theorem runtime_abi_values_outcome[local]:
+  ∀env reach st tys vs r k out.
+    runtime_abi_values env reach st tys vs = (r, k, out) ⇒ abi_outcome r
+Proof
+  ho_match_mp_tac runtime_abi_values_ind >>
+  rpt conj_tac >> rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum ‘_ = (_, _, _)’ mp_tac >> simp[Once runtime_abi_values_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘runtime_abi_value env _ _ _ _ = (INR _, _, _)’] >-
+    (drule runtime_abi_value_outcome >> simp[]) >>
+  qpat_x_assum ‘_ = (r, k, out)’ (fn th =>
+    let val input = rand (lhs (concl th))
+    in assume_tac th >> Cases_on [ANTIQUOTE input] end) >>
+  gvs[] >> qpat_x_assum ‘_ = (r, k, out)’ mp_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[AllCaseEqs()] >> PairCases_on ‘r'’ >> gvs[AllCaseEqs()]
+QED
+
+Definition source_band_encoded_def:
+  source_band_encoded entry l r ⇔
+    (case FST l of INL _ => T | INR (c, _) => supported_completion c) ⇒
+    source_band_effect entry l r
+End
+
+Theorem source_band_pair_dirty[local,simp]:
+  st1.band.violated ⇒ source_band_pair (v, st1) r
+Proof
+  Cases_on ‘r’ >> simp[source_band_pair_def, source_band_inputs_def]
+QED
+
+Theorem source_band_encoded_dirty[local]:
+  (SND l).band.violated ⇒ source_band_encoded entry l r
+Proof
+  Cases_on ‘l’ >> Cases_on ‘r’ >>
+  simp[source_band_encoded_def, source_band_effect_def, source_band_pair_def,
+    source_band_inputs_def]
+QED
+
+Theorem encoded_runtime_values_band_encoded[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_encoded st1 (encoded_runtime_values env st1 tys vs)
+    (encoded_runtime_values env st2 tys vs)
+Proof
+  strip_tac >>
+  ‘source_band_trace st1 (runtime_abi_values env 0 st1 tys vs)
+      (runtime_abi_values env 0 st2 tys vs)’ by simp[] >>
+  Cases_on ‘runtime_abi_values env 0 st1 tys vs’ >> Cases_on ‘runtime_abi_values env 0 st2 tys vs’ >>
+  rename1 ‘runtime_abi_values env 0 st1 tys vs = (v, left)’ >>
+  rename1 ‘runtime_abi_values env 0 st2 tys vs = (v', right)’ >>
+  PairCases_on ‘left’ >> PairCases_on ‘right’ >>
+  ‘abi_outcome v’ by metis_tac[runtime_abi_values_outcome] >>
+  simp[encoded_runtime_values_def, LET_THM, encoder_state_def] >>
+  IF_CASES_TAC >> simp[source_band_encoded_def, supported_completion_def] >>
+  Cases_on ‘v’ >|
+    [PairCases_on ‘x’ >> simp[],
+     PairCases_on ‘y’ >> gvs[abi_completion_def] >>
+     Cases_on ‘abi_read_failure y0’ >> gvs[]] >>
+  Cases_on ‘(left1 : source_state).band.violated’ >>
+  gvs[source_band_effect_def, source_band_trace_def, source_band_inputs_def] >>
+  fs[source_band_pair_def, source_band_inputs_def] >>
+  ‘FST (memory_load 64 st1) = FST (memory_load 64 st2)’ by
+    metis_tac[memory_load_free_pointer_agrees] >>
+  gvs[source_band_pair_def, source_band_inputs_def]
+QED
+
+Theorem byte_contents_abi_failure[local]:
+  byte_contents st ref = INR c ⇒ abi_completion c
+Proof
+  Cases_on ‘ref’ >> simp[byte_contents_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> rw[] >> simp[] >>
+  fs[solidityStorageTheory.storage_byte_contents_def, LET_THM, AllCaseEqs()] >>
+  metis_tac[storage_byte_length_abi_failure]
+QED
+
+Theorem source_band_effect_map[local]:
+  ∀entry l r (f : 'a -> 'b).
+    source_band_effect entry l r ⇒
+    source_band_effect entry
+      (case l of (v, st) => (f v, st))
+      (case r of (v, st) => (f v, st))
+Proof
+  rpt gen_tac >> PairCases_on ‘l’ >> PairCases_on ‘r’ >>
+  simp[source_band_effect_def, source_band_pair_def] >> metis_tac[]
+QED
+
+Theorem byte_contents_pair_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (case byte_contents st1 ref of INL (bs, st) => (INL bs, st) | INR c => (INR c, st1))
+    (case byte_contents st2 ref of INL (bs, st) => (INL bs, st) | INR c => (INR c, st2))
+Proof
+  strip_tac >>
+  Cases_on ‘ref’ >> simp[byte_contents_def]
+  >~ [‘storage_byte_contents’] >- (
+    Cases_on ‘st1.band.violated’
+    >- (Cases_on ‘storage_byte_contents st1.world.accounts (StorageReference s c c0 n s0 l)’ >>
+        simp[source_band_effect_def]) >>
+    ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+    drule source_agrees_outside_band_fields >> strip_tac >> gvs[] >>
+    Cases_on ‘storage_byte_contents st2.world.accounts (StorageReference s c c0 n s0 l)’ >>
+    simp[source_band_effect_def, source_band_pair_def])
+  >~ [‘memory_bytes’] >-
+    (IF_CASES_TAC >> simp[] >>
+     ho_match_mp_tac source_band_effect_map >> simp[]) >>
+  Cases_on ‘st1.band.violated’
+  >- (IF_CASES_TAC >> simp[source_band_effect_def]) >>
+  ‘source_agrees_outside_band st1 st2’ by fs[source_band_inputs_def] >>
+  drule source_agrees_outside_band_fields >> strip_tac >> gvs[] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Theorem packed_reference_band_trace[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1
+    (case byte_contents st1 ref of
+       INL (bs, st) =>
+         (INL bs,
+          (case ref of
+             MemoryReference p _ =>
+               touched_reach (touched_reach reach p 32) (p + 32) (LENGTH bs)
+           | StorageReference _ addr slot _ _ _ =>
+               scratch_reach reach (long_bytes_scratch st1.world.accounts addr slot)
+           | _ => reach), st)
+     | INR c => (INR (c, []), reach, st1))
+    (case byte_contents st2 ref of
+       INL (bs, st) =>
+         (INL bs,
+          (case ref of
+             MemoryReference p _ =>
+               touched_reach (touched_reach reach p 32) (p + 32) (LENGTH bs)
+           | StorageReference _ addr slot _ _ _ =>
+               scratch_reach reach (long_bytes_scratch st2.world.accounts addr slot)
+           | _ => reach), st)
+     | INR c => (INR (c, []), reach, st2))
+Proof
+  strip_tac >>
+  drule byte_contents_pair_band_effect >> disch_then (qspec_then ‘ref’ mp_tac) >>
+  Cases_on ‘byte_contents st1 ref’ >> Cases_on ‘byte_contents st2 ref’ >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  simp[source_band_trace_def, source_band_effect_def, source_band_pair_def] >>
+  rpt strip_tac >> gvs[source_band_inputs_def] >>
+  qpat_x_assum ‘source_agrees_outside_band st1 st2’
+    (mp_tac o MATCH_MP source_agrees_outside_band_fields) >> simp[]
+QED
+
+Theorem packed_scalar_band_trace[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1
+    (case (abi_value ty v, storage_bytes ty) of
+       (SOME a, SOME width) =>
+         (INL (case a of BytesV _ => TAKE width (enc (abi_type env 0 ty) a)
+                       | _ => DROP (32 - width) (enc (abi_type env 0 ty) a)), reach, st1)
+     | _ => (INR (InvalidCompletion "bad packed value", []), reach, st1))
+    (case (abi_value ty v, storage_bytes ty) of
+       (SOME a, SOME width) =>
+         (INL (case a of BytesV _ => TAKE width (enc (abi_type env 0 ty) a)
+                       | _ => DROP (32 - width) (enc (abi_type env 0 ty) a)), reach, st2)
+     | _ => (INR (InvalidCompletion "bad packed value", []), reach, st2))
+Proof
+  strip_tac >> Cases_on ‘abi_value ty v’ >> Cases_on ‘storage_bytes ty’ >> simp[]
+QED
+
+Theorem packed_value_band_trace[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_trace st1 (packed_value env reach st1 ty v) (packed_value env reach st2 ty v)
+Proof
+  strip_tac >> Cases_on ‘ty’ >> simp[packed_value_def, LET_THM] >>
+  FIRST [match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] packed_scalar_band_trace) >> simp[],
+         ALL_TAC] >>
+  Cases_on ‘s’ >> simp[]
+  >~ [‘runtime_abi_value’] >- (
+    IF_CASES_TAC >> simp[] >>
+    simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+    ho_match_mp_tac source_band_trace_case_bind >> simp[] >>
+    rpt strip_tac >>
+    rename1 ‘runtime_abi_value env reach st1 _ v = (result, _, _)’ >>
+    Cases_on ‘result’ >> simp[]
+    >- (PairCases_on ‘x’ >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+    PairCases_on ‘y’ >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  Cases_on ‘v’ >> simp[packed_reference_band_trace] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem packed_values_band_trace[local,simp]:
+  ∀env reach st1 tys vs st2.
+    source_band_inputs st1 st2 ⇒
+    source_band_trace st1 (packed_values env reach st1 tys vs)
+      (packed_values env reach st2 tys vs)
+Proof
+  ho_match_mp_tac packed_values_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp[Once packed_values_def] >> simp[Once packed_values_def] >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac source_band_trace_case_bind >> simp[] >>
+  rpt strip_tac >> gvs[] >>
+  rename1 ‘packed_value env reach st1 ty v = (result, _, _)’ >>
+  Cases_on ‘result’ >> gvs[] >>
+  ho_match_mp_tac source_band_trace_map >> simp[] >>
+  rw[] >>
+  ‘source_agrees_outside_band st1' st1''’ by fs[source_band_inputs_def] >>
+  qpat_x_assum ‘source_agrees_outside_band st1' st1''’
+    (mp_tac o MATCH_MP source_agrees_outside_band_fields) >> simp[]
+QED
+
+Theorem packed_value_outcome[local]:
+  packed_value env reach st ty v = (r, k, out) ⇒ abi_outcome r
+Proof
+  Cases_on ‘ty’ >> simp[packed_value_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘runtime_abi_value env _ _ _ _ = (INR _, _, _)’] >-
+    (drule runtime_abi_value_outcome >> simp[]) >>
+  drule byte_contents_abi_failure >> simp[]
+QED
+
+Theorem packed_values_outcome[local]:
+  ∀env reach st tys vs r k out.
+    packed_values env reach st tys vs = (r, k, out) ⇒ abi_outcome r
+Proof
+  ho_match_mp_tac packed_values_ind >>
+  rpt conj_tac >> rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum ‘_ = (_, _, _)’ mp_tac >> simp[Once packed_values_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘packed_value env _ _ _ _ = (INR _, _, _)’] >-
+    (PairCases_on ‘y’ >> drule packed_value_outcome >> simp[]) >>
+  qpat_x_assum ‘_ = (r, k, out)’ (fn th =>
+    let val input = rand (lhs (concl th))
+    in assume_tac th >> Cases_on [ANTIQUOTE input] end) >>
+  gvs[] >> qpat_x_assum ‘_ = (r, k, out)’ mp_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[AllCaseEqs()] >> PairCases_on ‘r'’ >> gvs[AllCaseEqs()]
+QED
+
+Theorem packed_encoding_band_encoded[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_encoded st1 (packed_encoding env st1 tys vs)
+    (packed_encoding env st2 tys vs)
+Proof
+  strip_tac >>
+  ‘source_band_trace st1 (packed_values env 0 st1 tys vs)
+      (packed_values env 0 st2 tys vs)’ by simp[] >>
+  Cases_on ‘packed_values env 0 st1 tys vs’ >> Cases_on ‘packed_values env 0 st2 tys vs’ >>
+  rename1 ‘packed_values env 0 st1 tys vs = (v, left)’ >>
+  rename1 ‘packed_values env 0 st2 tys vs = (v', right)’ >>
+  PairCases_on ‘left’ >> PairCases_on ‘right’ >>
+  ‘abi_outcome v’ by metis_tac[packed_values_outcome] >>
+  simp[packed_encoding_def, LET_THM, encoder_state_def] >>
+  IF_CASES_TAC >> simp[source_band_encoded_def, supported_completion_def] >>
+  Cases_on ‘v’ >|
+    [simp[],
+     PairCases_on ‘y’ >> gvs[abi_completion_def] >>
+     Cases_on ‘abi_read_failure y0’ >> gvs[]] >>
+  Cases_on ‘(left1 : source_state).band.violated’ >>
+  gvs[source_band_effect_def, source_band_trace_def, source_band_inputs_def] >>
+  fs[source_band_pair_def, source_band_inputs_def] >>
+  ‘FST (memory_load 64 st1) = FST (memory_load 64 st2)’ by
+    metis_tac[memory_load_free_pointer_agrees] >>
+  gvs[source_band_pair_def, source_band_inputs_def]
 QED
