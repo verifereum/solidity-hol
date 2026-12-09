@@ -4883,3 +4883,244 @@ Proof
   >| [create_size_failure_tac, create_encode_tac,
       create_size_failure_tac, create_encode_tac]
 QED
+
+Theorem write_call_data_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (write_call_data p selector bs st1)
+                     (write_call_data p selector bs st2)
+Proof
+  simp[write_call_data_def] >> strip_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem write_call_data_fields[local,simp]:
+  (write_call_data p selector bs st).world = st.world ∧
+  (write_call_data p selector bs st).frame = st.frame ∧
+  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated)
+Proof
+  simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem write_call_data_band[local,simp]:
+  (write_call_data p selector bs st).band.base = st.band.base ∧
+  (write_call_data p selector bs st).band.reserve = st.band.reserve
+Proof
+  simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem call_output_band_fields[local,simp]:
+  (call_output p len bs st).band.base = st.band.base ∧
+  (call_output p len bs st).band.reserve = st.band.reserve ∧
+  (call_output p len bs st).world = st.world ∧
+  (st.band.violated ⇒ (call_output p len bs st).band.violated)
+Proof
+  simp[call_output_def, SimpLHS] >> simp[memory_touch_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem call_output_band_inputs[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (call_output p len bs st1) (call_output p len bs st2)
+Proof
+  simp[call_output_def]
+QED
+
+Theorem call_output_clear[local]:
+  ¬(call_output p out bs st).band.violated ∧ len ≤ out ⇒
+  ¬band_overlaps st.band.base st.band.reserve (p MOD 2 ** 256) len
+Proof
+  simp[call_output_def, band_overlaps_def] >> decide_tac
+QED
+
+Theorem call_materialize_clear[local]:
+  (case materialize_arguments env tys vs st of
+     INL (values, s) => normal_result (define_binding x ty (f values) s) gas
+   | INR c => abrupt_result c entry gas) = res ∧
+  supported_completion res.completion ∧ ¬res.state.band.violated ⇒ ¬st.band.violated
+Proof
+  strip_tac >>
+  Cases_on ‘st.band.violated’ >> fs[] >>
+  ‘source_band_inputs st st’ by simp[] >>
+  qpat_x_assum ‘source_band_inputs st st’ (mp_tac o MATCH_MP
+    (Q.SPECL [‘tys’, ‘vs’, ‘st’, ‘st’] materialize_arguments_band_value)) >>
+  Cases_on ‘materialize_arguments env tys vs st’ >>
+  simp_tac bool_ss [source_band_value_def, sumTheory.sum_case_def] >>
+  rpt strip_tac >> gvs[define_binding_def] >>
+  gvs[source_band_value_def, define_binding_def] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[]
+QED
+
+Theorem source_band_call_decode[local]:
+  source_band_inputs st1 st2 ∧
+  (¬st1.band.violated ⇒
+    ¬band_overlaps st1.band.base st1.band.reserve (p MOD 2 ** 256) len) ⇒
+  source_band_results st1
+    (case decode_arguments env words (FST (memory_read p len st1)) 0
+            (FST (memory_load 64 st1)) st1.band of
+       INL rvs =>
+         (case materialize_arguments env rets rvs st1 of
+            INL (vs, out) => normal_result (define_binding x ty (f vs) out) gas
+          | INR c => abrupt_result c st1 gas)
+     | INR c => abrupt_result c st1 gas)
+    (case decode_arguments env words (FST (memory_read p len st2)) 0
+            (FST (memory_load 64 st2)) st2.band of
+       INL rvs =>
+         (case materialize_arguments env rets rvs st2 of
+            INL (vs, out) => normal_result (define_binding x ty (f vs) out) gas
+          | INR c => abrupt_result c st2 gas)
+     | INR c => abrupt_result c st2 gas)
+Proof
+  strip_tac >>
+  irule source_band_results_require >> qexists_tac ‘¬(st1 : source_state).band.violated’ >>
+  conj_tac
+  >~ [‘supported_completion _ ∧ _ ⇒ _’]
+  >- (Cases_on ‘decode_arguments env words (FST (memory_read p len st1)) 0
+                      (FST (memory_load 64 st1)) st1.band’ >> simp[]
+      >- (strip_tac >> irule call_materialize_clear >>
+      qexistsl_tac [‘st1’, ‘env’, ‘f’, ‘gas’,
+        ‘case materialize_arguments env rets x' st1 of
+            INL (vs,out) => normal_result (define_binding x ty (f vs) out) gas
+          | INR c => abrupt_result c st1 gas’, ‘ty’, ‘rets’, ‘x'’, ‘x’] >> fs[]) >>
+      metis_tac[abrupt_result_clear]) >>
+  strip_tac >>
+  ‘source_agrees_outside_band st1 st2 ∧ 96 ≤ st1.band.base’ by fs[source_band_inputs_def] >>
+  ‘FST (memory_read p len st2) = FST (memory_read p len st1)’ by
+    (sym_tac >>
+    (irule (CONJUNCT1 (UNDISCH memory_read_agrees_outside_band) |> DISCH_ALL) >>
+     simp[memory_read_def])) >>
+  ‘FST (memory_load 64 st2) = FST (memory_load 64 st1)’ by
+    (sym_tac >> drule_all memory_load_free_pointer_agrees >> simp[]) >>
+  ‘st2.band = st1.band’ by metis_tac[source_agrees_outside_band_fields] >>
+  simp[] >>
+  qmatch_goalsub_rename_tac ‘decode_arguments env words bytes 0 fp b’ >>
+  Cases_on ‘decode_arguments env words bytes 0 fp b’ >> simp[] >>
+  ho_match_mp_tac source_band_results_map_value >> simp[materialize_arguments_band_value]
+QED
+
+Theorem call_return_band_results[local]:
+  source_band_inputs st1 st2 ∧
+  (¬st1.band.violated ⇒
+    ¬band_overlaps st1.band.base st1.band.reserve (p MOD 2 ** 256) n) ⇒
+  source_band_results st1
+    (case finalize_allocation p n st1 of
+       INR c => abrupt_result c st1 gas
+     | INL s' =>
+       case decode_arguments env words (FST (memory_read p n s')) 0
+                   (FST (memory_load 64 s')) s'.band of
+         INL rvs =>
+           (case materialize_arguments env rets rvs s' of
+              INL (vs, out) => normal_result (define_binding x ty (f vs) out) gas
+            | INR c => abrupt_result c s' gas)
+       | INR c => abrupt_result c s' gas)
+    (case finalize_allocation p n st2 of
+       INR c => abrupt_result c st2 gas
+     | INL s' =>
+       case decode_arguments env words (FST (memory_read p n s')) 0
+                   (FST (memory_load 64 s')) s'.band of
+         INL rvs =>
+           (case materialize_arguments env rets rvs s' of
+              INL (vs, out) => normal_result (define_binding x ty (f vs) out) gas
+            | INR c => abrupt_result c s' gas)
+       | INR c => abrupt_result c s' gas)
+Proof
+  strip_tac >>
+  simp[LET_THM, finalize_allocation_def] >> IF_CASES_TAC >> simp[] >>
+  qmatch_goalsub_rename_tac ‘memory_read p n (memory_store 64 fp st1)’ >>
+  irule source_band_results_entry >> qexists_tac ‘memory_store 64 fp st1’ >> simp[] >>
+  match_mp_tac (SIMP_RULE bool_ss [memory_store_band]
+    (Q.INST [‘st1’ |-> ‘memory_store 64 fp st1’, ‘st2’ |-> ‘memory_store 64 fp st2’] source_band_call_decode)) >> simp[] >>
+  ‘p < 2 ** 256’ by (simp[] >> decide_tac) >>
+  gvs[arithmeticTheory.LESS_MOD]
+QED
+
+fun abbrev_call_states_tac (asms, goal) =
+  let
+    val [_, left, right] = snd (strip_comb goal)
+    fun current_state result =
+      List.last (snd (strip_comb (hd (snd (strip_comb result)))))
+  in
+    (qabbrev_tac ‘mid1 = ^(current_state left)’ >>
+     qabbrev_tac ‘mid2 = ^(current_state right)’) (asms, goal)
+  end
+
+val call_return_normalized = (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, pairTheory.ELIM_UNCURRY, combinTheory.C_DEF, ETA_THM, listTheory.APPEND]
+      (Q.INST [‘f’ |-> ‘λvs. if catching then
+        TupleValue (ScalarValue (BoolValue T) :: (vs ++ [ScalarValue (BytesValue [])]))
+        else pack_results vs’] call_return_band_results))
+val call_inputs_tac =
+  rpt (FIRST (map match_mp_tac
+    [memory_write_band_inputs, source_band_inputs_world, call_output_band_inputs,
+     source_band_inputs_return_data, write_call_data_band_inputs, source_band_inputs_binding])) >>
+  FIRST_ASSUM ACCEPT_TAC
+
+fun typed_call_allocated_tac (asms, goal) =
+  if is_imp goal then
+    simp[Abbr ‘mid1’] (asms, goal)
+  else
+    (match_mp_tac call_return_normalized >>
+     simp[Abbr ‘mid1’, Abbr ‘mid2’] >>
+     REPEAT CONJ_TAC >>
+     FIRST [call_inputs_tac,
+       strip_tac >>
+       drule (REWRITE_RULE [GSYM AND_IMP_INTRO] (GEN_ALL call_output_clear)) >>
+       simp[]]) (asms, goal)
+
+val typed_call_allocate_tac =
+  abbrev_call_states_tac >>
+  irule source_band_results_entry >> qexists_tac ‘mid1’ >> conj_tac >>
+  typed_call_allocated_tac
+
+val typed_call_success_tac =
+  Cases_on ‘EXISTS is_dynamic
+    (abi_types env (LENGTH env.type_declarations) (MAP external_abi_type rets))’ >>
+  simp[] >> typed_call_allocate_tac
+
+val typed_call_body_tac =
+  rename1 ‘_ = SOME r’ >>
+  Cases_on ‘r.call_success’ >> gvs[LET_THM]
+  >- typed_call_success_tac >>
+  (Cases_on ‘catching’ >> simp[])
+  >| [Cases_on ‘default_call_results env rets’ >> simp[supported_completion_def] >>
+      match_mp_tac source_band_results_normal >> simp[] >> call_inputs_tac,
+      match_mp_tac source_band_result_forward_revert >> simp[]]
+
+val typed_call_encode_tac =
+  band_encoded_result_tac >>
+  rpt gen_tac >> strip_tac >> rename1 ‘encoded_runtime_values _ _ _ _ = (res, out)’ >>
+  Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
+  >| [rename1 ‘encoded_runtime_values _ _ _ _ = (INL payload, out)’ >>
+      PairCases_on ‘payload’ >> gvs[LET_THM] >>
+      Cases_on ‘kind = ExternalDelegateCall’ >> gvs[] >>
+      (IF_CASES_TAC >> simp[supported_completion_def]) >>
+      rename1 ‘source_band_inputs out out2’ >>
+      band_results_related_pair_tac (Term ‘out2 : source_state’) >> simp[] >>
+      rpt gen_tac >> strip_tac >> band_fields_tac >>
+      BasicProvers.TOP_CASE_TAC >> gvs[supported_completion_def, LET_THM] >>
+      typed_call_body_tac,
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure, out)’ >>
+  PairCases_on ‘failure’ >> gvs[] >>
+  drule encoded_runtime_values_abi_outcome >> simp[abi_completion_def] >>
+  Cases_on ‘abi_read_failure failure0’ >> simp[]]
+
+Theorem call_external_mode_band_results[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_results st1
+    (call_external_mode catching env x ty kind sel params rets target value g args st1 gas)
+    (call_external_mode catching env x ty kind sel params rets target value g args st2 gas)
+Proof
+  strip_tac >> band_related_tac source_band_results_related >> simp[] >>
+  rpt gen_tac >> strip_tac >> simp[call_external_mode_def, LET_THM] >> band_fields_tac >>
+  Cases_on ‘eval_atom s2.scopes sel’ >> simp[] >>
+  rename1 ‘eval_atom _ sel = SOME selector’ >> Cases_on ‘selector’ >> simp[] >>
+  rename1 ‘SOME (ScalarValue selector)’ >> Cases_on ‘selector’ >> simp[] >>
+  Cases_on ‘eval_atom s2.scopes target’ >> simp[] >>
+  rename1 ‘eval_atom _ target = SOME callee’ >> Cases_on ‘callee’ >> simp[] >>
+  rename1 ‘SOME (ScalarValue callee)’ >> Cases_on ‘callee’ >> simp[] >>
+  Cases_on ‘eval_atom s2.scopes value’ >> simp[] >>
+  rename1 ‘eval_atom _ value = SOME amount’ >> Cases_on ‘amount’ >> simp[] >>
+  rename1 ‘SOME (ScalarValue amount)’ >> Cases_on ‘amount’ >> simp[] >>
+  Cases_on ‘callee_gas s2.scopes g’ >> simp[] >>
+  Cases_on ‘eval_atoms s2.scopes args’ >> simp[] >>
+  IF_CASES_TAC >> simp[supported_completion_def] >>
+  IF_CASES_TAC >> simp[] >>
+  ho_match_mp_tac source_band_results_bind_effect >> simp[] >>
+  rpt gen_tac >> strip_tac >> typed_call_encode_tac
+QED
