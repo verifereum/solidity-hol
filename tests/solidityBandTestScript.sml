@@ -235,12 +235,12 @@ QED
  * creation code copies the deployed code, into the band when r = 0x20. *)
 Definition deploy_code_band_def:
   deploy_code_band r =
-    let code = [ymstore (ylit 0x40w) (ylit 0x80w)] in
-    run_entry 20 (asm_env code)
-      (asm_proc code with <| return_bindings := [];
-                             body := [AssemblyStmt code []] |>)
-      [ScalarValue (IntegerValue 7)]
-      initial_state.frame initial_state.world NONE (runtime_band r) NONE CreationEntry
+    deploy_contract 50
+      (band_program with procedures :=
+         MAP (λp. if p.procedure_id = AstId 610 then
+                    p with body := [AssemblyStmt [ymstore (ylit 0x40w) (ylit 0x80w)] []]
+                  else p) band_program.procedures)
+      r (initial_state.frame with call_data := num_to_bytes 32 7) initial_state.world
 End
 
 val () = cv_auto_trans deploy_code_band_def;
