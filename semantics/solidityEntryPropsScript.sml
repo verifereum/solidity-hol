@@ -123,8 +123,9 @@ Theorem run_entry_invoke_source:
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 [] = r ∧
   r.unused_gas_evidence = [] ∧
-  ¬r.state.band.violated ∧
-  (∀vs. ¬(SND (entry_output env p CallEntry r.state vs)).band.violated) ⇒
+  (r.completion ≠ FuelExhausted ⇒ ¬r.state.band.violated) ∧
+  (∀vs w'. finish_source_frame w r.state.world r.completion = FrameSuccess vs w' ⇒
+           ¬(SND (entry_output env p CallEntry r.state vs)).band.violated) ⇒
   run_entry fuel env p args fr w (SOME imm) rb NONE CallEntry =
     (case finish_source_frame w r.state.world r.completion of
        FrameSuccess vs w' =>
