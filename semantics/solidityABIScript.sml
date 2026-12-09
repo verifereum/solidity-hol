@@ -1335,16 +1335,19 @@ Definition decode_memory_value_def:
              if pos + head_lengths (abi_types env (LENGTH env.type_declarations) tys) 0 >
                 total
              then INR (RevertCompletion [])
-             else if 2 ** 64 ≤ free + 32 * LENGTH tys then INR (PanicCompletion 65)
-             else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
-             else if band_overlaps band.base band.reserve free (32 * LENGTH tys) then
-               INR (InvalidCompletion "unsupported: reserved memory")
-             else if fuel = 0 then INR (InvalidCompletion "struct nesting")
              else
-               (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
-                       (free + 32 * LENGTH tys) band reach of
-                  INL (vs, next, reach1) => INL (TupleValue vs, next, reach1)
-                | INR c => INR c)
+               let size = 32 * LENGTH tys in
+               let next_free = free + size in
+               if 2 ** 64 ≤ next_free then INR (PanicCompletion 65)
+               else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
+               else if band_overlaps band.base band.reserve free size then
+                 INR (InvalidCompletion "unsupported: reserved memory")
+               else if fuel = 0 then INR (InvalidCompletion "struct nesting")
+               else
+                 (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
+                         next_free band reach of
+                    INL (vs, next, reach1) => INL (TupleValue vs, next, reach1)
+                  | INR c => INR c)
          | NONE => INR (InvalidCompletion "unknown struct"))
     | _ =>
       let a = abi_type env 0 ty in

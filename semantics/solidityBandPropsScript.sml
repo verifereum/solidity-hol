@@ -4837,14 +4837,6 @@ Proof
       create_size_failure_tac, create_encode_tac]
 QED
 
-Theorem write_call_data_band_inputs[local,simp]:
-  source_band_inputs st1 st2 ⇒
-  source_band_inputs (write_call_data p selector bs st1)
-                     (write_call_data p selector bs st2)
-Proof
-  simp[write_call_data_def] >> strip_tac >> IF_CASES_TAC >> simp[]
-QED
-
 Theorem write_call_data_fields[local,simp]:
   (write_call_data p selector bs st).world = st.world ∧
   (write_call_data p selector bs st).frame = st.frame ∧

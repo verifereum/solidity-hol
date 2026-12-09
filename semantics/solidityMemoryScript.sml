@@ -25,9 +25,10 @@ Libs
 
 Definition memory_touch_def:
   memory_touch a n (st : source_state) =
+    let offset = a MOD 2 ** 256 in
     st with <|
-      memory_size := touched_size st.memory_size (a MOD 2 ** 256) n;
-      band := if band_overlaps st.band.base st.band.reserve (a MOD 2 ** 256) n
+      memory_size := touched_size st.memory_size offset n;
+      band := if band_overlaps st.band.base st.band.reserve offset n
               then st.band with violated := T else st.band |>
 End
 
