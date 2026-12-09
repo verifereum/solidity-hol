@@ -3503,3 +3503,268 @@ Proof
       Cases_on ‘src’ >> gvs[]) >>
   rpt strip_tac >> Cases_on ‘v1’ >> gvs[]
 QED
+
+Theorem copy_to_storage_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (copy_to_storage env fuel ty v ref static st1)
+    (copy_to_storage env fuel ty v ref static st2)
+Proof
+  strip_tac >> Cases_on ‘ref’ >> simp[copy_to_storage_def] >>
+  Cases_on ‘s’ >> simp[] >> Cases_on ‘n’ >> simp[] >>
+  IF_CASES_TAC >> simp[store_storage_value_band_effect]
+QED
+
+Definition materialized_pair_def:
+  materialized_pair r =
+    case r of INL (v, st : source_state) => (INL v, st) | INR (c, st) => (INR c, st)
+End
+
+Definition materialized_state_def:
+  materialized_state r =
+    case r of INL (st : source_state) => (INL (), st) | INR (c, st) => (INR c, st)
+End
+
+Theorem materialized_cases[local,simp]:
+  materialized_pair (INL (v, st)) = (INL v, st) ∧
+  materialized_pair (INR (c, st)) = (INR c, st) ∧
+  materialized_state (INL st) = (INL (), st) ∧
+  materialized_state (INR (c, st)) = (INR c, st)
+Proof
+  simp[materialized_pair_def, materialized_state_def]
+QED
+
+Theorem materialized_state_map[local]:
+  materialized_pair
+    (case r of INL st => INL (v, st) | INR p => INR p) =
+  (λ(res, st). ((case res of INL _ => INL v | INR c => INR c), st))
+    (materialized_state r)
+Proof
+  Cases_on ‘r’ >> simp[] >> PairCases_on ‘y’ >> simp[]
+QED
+
+Theorem materialized_pair_bind[local]:
+  ∀entry l r (next : 'a -> source_state -> ('b + 'c) # source_state).
+    source_band_effect entry (materialized_pair l) (materialized_pair r) ∧
+    (∀v st1 st2. l = INL (v, st1) ∧ source_band_inputs st1 st2 ⇒
+       source_band_effect st1 (next v st1) (next v st2)) ⇒
+    source_band_effect entry
+      (case l of INL (v, st) => next v st | INR (c, st) => (INR c, st))
+      (case r of INL (v, st) => next v st | INR (c, st) => (INR c, st))
+Proof
+  rpt gen_tac >>
+  ‘∀v st1 st2. materialized_pair l = (v, st1) ∧ source_band_inputs st1 st2 ∧
+      (∀x s1 s2. l = INL (x, s1) ∧ source_band_inputs s1 s2 ⇒
+         source_band_effect s1 (next x s1) (next x s2)) ⇒
+      source_band_effect st1
+        (case v of INL x => next x st1 | INR c => (INR c, st1))
+        (case v of INL x => next x st2 | INR c => (INR c, st2))’ by
+    (Cases_on ‘l’ >| [PairCases_on ‘x’, PairCases_on ‘y’] >> gvs[]) >>
+  strip_tac >>
+  ‘source_band_effect entry
+     (case materialized_pair l of (v, s) => case v of INL x => next x s | INR c => (INR c, s))
+     (case materialized_pair r of (v, s) => case v of INL x => next x s | INR c => (INR c, s))’ by
+    (ho_match_mp_tac source_band_effect_bind >> simp[]) >>
+  Cases_on ‘l’ >| [PairCases_on ‘x’, PairCases_on ‘y’] >>
+  Cases_on ‘r’ >| [PairCases_on ‘x’, PairCases_on ‘y’, PairCases_on ‘x’, PairCases_on ‘y’] >> gvs[]
+QED
+
+Theorem allocate_memory_pair_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (case allocate_memory n st1 of INL (p, st) => (INL p, st) | INR c => (INR c, st1))
+    (case allocate_memory n st2 of INL (p, st) => (INL p, st) | INR c => (INR c, st2))
+Proof
+  strip_tac >> band_related_tac source_band_effect_related >> simp[] >>
+  rpt strip_tac >>
+  simp[allocate_memory_def, finalize_allocation_def, LET_THM, pairTheory.UNCURRY] >>
+  Cases_on ‘(s1 : source_state).band.violated’
+  >- (IF_CASES_TAC >> simp[source_band_effect_def]) >>
+  fs[source_band_inputs_def] >> drule_all memory_load_free_pointer_agrees >> strip_tac >>
+  gvs[] >> IF_CASES_TAC >> simp[source_band_effect_def, source_band_pair_def, source_band_inputs_def] >>
+  fs[memory_store_def, memory_write_agrees_outside_band]
+QED
+
+Theorem materialized_pair_case[local]:
+  materialized_state (case res of INL (v, st) => next v st | INR p => INR p) =
+  (case res of INL (v, st) => materialized_state (next v st) | INR (c, st) => (INR c, st))
+Proof
+  Cases_on ‘res’ >| [PairCases_on ‘x’, PairCases_on ‘y’] >> simp[]
+QED
+
+Theorem materialized_pair_apply[local]:
+  materialized_pair ((λ(v, st). next v st) lhs) =
+    (λ(v, st). materialized_pair (next v st)) lhs
+Proof
+  PairCases_on ‘lhs’ >> simp[]
+QED
+
+Theorem materialized_finish_band_effect[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (materialized_pair (case finalize_allocation p bytes st1 of
+       INL st => INL (v, st) | INR c => INR (c, st1)))
+    (materialized_pair (case finalize_allocation p bytes st2 of
+       INL st => INL (v, st) | INR c => INR (c, st2)))
+Proof
+  simp[finalize_allocation_def, LET_THM] >> strip_tac >>
+  IF_CASES_TAC >> simp[source_band_effect_def, source_band_pair_def]
+QED
+
+Theorem materialized_byte_sequence_band_effect[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (materialized_pair
+      (case storage_byte_length accounts addr slot of
+         INR c => INR (c, st1)
+       | INL length =>
+           if 2 ** 64 ≤ length then
+             INR (InvalidCompletion
+               "unsupported: a stored sequence of 2^64 or more elements encoded to memory", st1)
+           else
+           (λ(p, st).
+             let out = memory_write (p + 32)
+                        (storage_byte_data accounts addr slot length)
+                        (scratch_write (long_bytes_scratch accounts addr slot)
+                          (memory_store p length st)) in
+             case finalize_allocation p (32 * ((length + 31) DIV 32) + 32) out of
+               INR c => INR (c, out)
+             | INL st' => INL (ReferenceValue (MemoryReference p ty), st')) (memory_load 64 st1)))
+    (materialized_pair
+      (case storage_byte_length accounts addr slot of
+         INR c => INR (c, st2)
+       | INL length =>
+           if 2 ** 64 ≤ length then
+             INR (InvalidCompletion
+               "unsupported: a stored sequence of 2^64 or more elements encoded to memory", st2)
+           else
+           (λ(p, st).
+             let out = memory_write (p + 32)
+                        (storage_byte_data accounts addr slot length)
+                        (scratch_write (long_bytes_scratch accounts addr slot)
+                          (memory_store p length st)) in
+             case finalize_allocation p (32 * ((length + 31) DIV 32) + 32) out of
+               INR c => INR (c, out)
+             | INL st' => INL (ReferenceValue (MemoryReference p ty), st')) (memory_load 64 st2)))
+Proof
+  strip_tac >> Cases_on ‘storage_byte_length accounts addr slot’ >> simp[LET_THM] >>
+  IF_CASES_TAC >> simp[] >>
+  simp[materialized_pair_apply] >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+    source_band_effect_bind) >> simp[] >>
+  rpt strip_tac >>
+  qabbrev_tac ‘out1 = memory_write (p + 32) (storage_byte_data accounts addr slot x)
+    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p x st))’ >>
+  qabbrev_tac ‘out2 = memory_write (p + 32) (storage_byte_data accounts addr slot x)
+    (scratch_write (long_bytes_scratch accounts addr slot) (memory_store p x st'))’ >>
+  ‘source_band_inputs out1 out2’ by simp[Abbr ‘out1’, Abbr ‘out2’] >>
+  ‘source_band_effect out1
+    (materialized_pair (case finalize_allocation p (32 * ((x + 31) DIV 32) + 32) out1 of
+       INL st => INL (ReferenceValue (MemoryReference p ty), st) | INR c => INR (c, out1)))
+    (materialized_pair (case finalize_allocation p (32 * ((x + 31) DIV 32) + 32) out2 of
+       INL st => INL (ReferenceValue (MemoryReference p ty), st) | INR c => INR (c, out2)))’ by
+    (match_mp_tac materialized_finish_band_effect >> simp[]) >>
+  fs[source_band_effect_def, Abbr ‘out1’] >> metis_tac[]
+QED
+
+Theorem materialized_allocation_case[local]:
+  materialized_pair (case alloc of INL (p, st) => next p st | INR c => INR (c, entry)) =
+    (case alloc of INL (p, st) => materialized_pair (next p st) | INR c => (INR c, entry))
+Proof
+  Cases_on ‘alloc’ >> simp[] >> PairCases_on ‘x’ >> simp[]
+QED
+
+Theorem materialized_load_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (case memory_load 64 st1 of (p, st) => (INL p, st))
+    (case memory_load 64 st2 of (p, st) => (INL p, st))
+Proof
+  strip_tac >> ho_match_mp_tac source_band_effect_map >> simp[]
+QED
+
+Theorem materialized_state_case[local]:
+  materialized_pair (case r of INL st => next st | INR p => INR p) =
+  (λ(res, st). case res of INL _ => materialized_pair (next st) | INR c => (INR c, st))
+    (materialized_state r)
+Proof
+  Cases_on ‘r’ >> simp[] >> PairCases_on ‘y’ >> simp[]
+QED
+
+Theorem source_band_effect_memory_store_entry[local]:
+  source_band_effect (scratch_write w (memory_store p value st)) l r ⇒
+  source_band_effect st l r
+Proof
+  simp[source_band_effect_def, memory_touch_def] >> IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem source_band_effect_store_entry[local]:
+  source_band_effect (memory_store p value st) l r ⇒ source_band_effect st l r
+Proof
+  simp[source_band_effect_def, memory_touch_def] >> IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+val materialize_storage_step_tac =
+  simp[materialized_pair_case] >>
+      ho_match_mp_tac materialized_pair_bind >> simp[] >>
+      conj_tac
+      >- (IF_CASES_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+      rpt strip_tac >> simp[write_memory_word_def] >>
+      rename1 ‘memory_word env elem val_to_write’ >>
+      Cases_on ‘memory_word env elem val_to_write’ >> gvs[write_memory_word_def] >>
+      rename1 ‘memory_word _ _ _ = SOME word’ >>
+      match_mp_tac (Q.INST [‘p’ |-> ‘q : num’, ‘value’ |-> ‘word : num’]
+        source_band_effect_store_entry) >> simp[]
+
+Theorem materialize_storage_band_effect[local]:
+  (∀env fuel accounts addr slot ty st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_effect st1
+       (materialized_pair (materialize_storage env fuel accounts addr slot ty st1))
+       (materialized_pair (materialize_storage env fuel accounts addr slot ty st2))) ∧
+  (∀env fuel accounts addr data element i n q st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_effect st1
+       (materialized_state (materialize_storage_elements env fuel accounts addr data element i n q st1))
+       (materialized_state (materialize_storage_elements env fuel accounts addr data element i n q st2))) ∧
+  (∀env fuel accounts addr slot layout fields q st1 st2. source_band_inputs st1 st2 ⇒
+     source_band_effect st1
+       (materialized_state (materialize_storage_fields env fuel accounts addr slot layout fields q st1))
+       (materialized_state (materialize_storage_fields env fuel accounts addr slot layout fields q st2)))
+Proof
+  ho_match_mp_tac materialize_storage_ind >> rpt conj_tac >> rpt strip_tac >>
+  CONV_TAC (RATOR_CONV (RAND_CONV (RAND_CONV (ONCE_REWRITE_CONV [materialize_storage_def])))) >>
+  CONV_TAC (RAND_CONV (RAND_CONV (ONCE_REWRITE_CONV [materialize_storage_def]))) >>
+  simp[LET_THM]
+  >- (IF_CASES_TAC >> simp[]
+      >- (match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM] materialized_byte_sequence_band_effect) >>
+          simp[]) >>
+      Cases_on ‘ty’ >> simp[]
+      >- (Cases_on ‘storage_array_data accounts addr slot (ArrayT s o')’ >> gvs[LET_THM] >>
+          IF_CASES_TAC >> simp[] >>
+          simp[materialized_allocation_case] >>
+          ho_match_mp_tac source_band_effect_bind_value >> simp[] >>
+          conj_tac
+          >- (IF_CASES_TAC >> simp[materialized_load_band_effect]) >>
+          rpt strip_tac >> gvs[materialized_state_case] >>
+          ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+            source_band_effect_bind) >> simp[] >>
+          conj_tac
+          >- (IF_CASES_TAC >> gvs[] >>
+              match_mp_tac (Q.INST [‘w’ |-> ‘SOME (slot : bytes32)’, ‘p’ |-> ‘p : num’,
+                ‘value’ |-> ‘q : num’] source_band_effect_memory_store_entry) >> simp[]) >>
+          rpt strip_tac >> Cases_on ‘res’ >> simp[materialized_finish_band_effect] >>
+          IF_CASES_TAC >> simp[materialized_finish_band_effect]) >>
+      rename1 ‘lookup_struct env struct_id’ >>
+      Cases_on ‘lookup_struct env struct_id’ >> simp[] >>
+      Cases_on ‘lookup_struct_layout env struct_id’ >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
+      simp[materialized_allocation_case] >>
+      ho_match_mp_tac source_band_effect_bind_value >> simp[] >>
+      rpt strip_tac >> gvs[materialized_state_map] >>
+      ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+        source_band_effect_map) >> simp[])
+  >- (IF_CASES_TAC >> simp[] >>
+      Cases_on ‘storage_element_location env data element i’ >> simp[] >>
+      rename1 ‘storage_element_location _ _ _ _ = SOME loc’ >> PairCases_on ‘loc’ >> gvs[] >>
+      materialize_storage_step_tac) >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  materialize_storage_step_tac
+QED
