@@ -14,6 +14,15 @@ import run_semantic_expectations as runner
 import semantic_tests_coverage as census
 
 
+def compile_fixture(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: Path):
+    path = dest / "retained.json"
+    path.write_text("new")
+    artifact = dict(output=dict(contracts={"test.sol": {"C": {
+        "evm": {"methodIdentifiers": {"f()": "12345678"}},
+    }}}))
+    return dict(test=name, artifact=str(path), source="test.sol", contract="C"), artifact
+
+
 class ExpectationTests(unittest.TestCase):
     def test_opt_in_reports_do_not_replace_primary_or_input_reports(self) -> None:
         root = Path(__file__).resolve().parents[1]
@@ -64,20 +73,44 @@ class ExpectationTests(unittest.TestCase):
             source.touch()
             command = [str(upstream), "--solc", "solc", "--work-dir", temporary]
 
-            def compile_test(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: Path):
-                path = dest / retained.name
-                path.write_text("new")
-                artifact = dict(output=dict(contracts={"test.sol": {"C": {
-                    "evm": {"methodIdentifiers": {}},
-                }}}))
-                return dict(test=name, artifact=str(path), source="test.sol", contract="C"), artifact
-
             with patch.object(runner, "admitted_tests", return_value=["test.sol"]), \
-                 patch.object(runner, "compile_admitted", side_effect=compile_test):
+                 patch.object(runner, "compile_admitted", side_effect=compile_fixture):
                 for flags in ([], ["--resume"]):
                     with self.subTest(flags=flags), self.assertRaises(SystemExit):
                         runner.main([*command, *flags])
                     self.assertEqual(retained.read_text(), "original")
+
+    def test_implicit_deploy_counts_are_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            work = Path(temporary)
+            source = work / census.TESTS_DIR / "test.sol"
+            source.parent.mkdir(parents=True)
+            source.write_text("// ----\n// f() ->\n")
+            returned = dict(returned="0x")
+            executed = dict(test=source.name, status="executed", actual=returned,
+                            logs=[], expected_logs=[], bytecode=returned, bytecode_logs=[])
+            with patch.object(runner, "admitted_tests", return_value=[source.name]), \
+                 patch.object(runner, "compile_admitted", side_effect=compile_fixture), \
+                 patch.object(runner, "run_batches"):
+                for source_status in ("executed", "not-runnable"):
+                    with self.subTest(source_status=source_status):
+                        replay = work / source_status
+                        batch = replay / "batch-000"
+                        batch.mkdir(parents=True)
+                        rows = [dict(executed, index=-1, status=source_status), dict(executed, index=0),
+                                dict(test=source.name, kind="complete")]
+                        (batch / "results.jsonl").write_text("".join(
+                            runner.PREFIX + json.dumps(row) + "\n" for row in rows))
+                        output = replay / "report"
+                        self.assertEqual(runner.main([
+                            str(work), "--solc", "solc", "--work-dir", str(replay),
+                            "--output", str(output), "--verify-bytecode",
+                        ]), 0)
+                        report = json.loads(output.with_suffix(".json").read_text())
+                        self.assertEqual(report["bytecode_call_counts"], dict(agree=1))
+                        self.assertEqual(
+                            report["test_counts"], dict(agree=1) if source_status == "executed"
+                            else {"not-runnable": 1})
 
     def test_bytecode_replay_reports_its_own_mismatch_and_unavailable_sequence(self) -> None:
         calls = runner.parse_calls('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"})

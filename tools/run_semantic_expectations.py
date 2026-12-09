@@ -740,18 +740,18 @@ def main(argv: list[str] | None = None) -> int:
                      "core_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                      "untested_observations": dict(Counter(o["reason"] for t in results for c in t["calls"] for o in c["observations"])),
                      "test_counts": dict(Counter(t["status"] for t in results)),
-                     "call_counts": dict(Counter(c["status"] for t in results for c in t["calls"]
-                                                 if not (c["implicit"] and c["status"] == "agree"))),
                      "tests": results}
-    counts = ["test_counts", "call_counts"]
+    legs = [("status", "call_counts")]
     if args.verify_bytecode:
-        result_report["bytecode_call_counts"] = dict(Counter(
-            c["bytecode_status"] for t in results for c in t["calls"]
-        ))
-        counts.append("bytecode_call_counts")
+        legs.append(("bytecode_status", "bytecode_call_counts"))
+    counts = dict(test_counts=result_report["test_counts"])
+    for verdict, key in legs:
+        counts[key] = dict(Counter(c[verdict] for t in results for c in t["calls"]
+                                   if not (c["implicit"] and c[verdict] == "agree")))
+    result_report.update(counts)
     exporter.write_json_atomic(args.output.with_suffix(".json"), result_report)
     args.output.with_suffix(".md").write_text(markdown(result_report))
-    print(json.dumps({k: result_report[k] for k in counts}))
+    print(json.dumps(counts))
     return 0
 
 

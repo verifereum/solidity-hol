@@ -576,6 +576,8 @@ class DriverTests(unittest.TestCase):
                  "theorem": "a_f_returns", "outcome": RETURNED},
             ], 0))
             self.assertEqual(status, 0)
+            self.assertEqual(report["solidity_pin"], (fake.root / "SOLIDITY_PIN").read_text().strip())
+            self.assertEqual(report["profile"], "solc-0.8.37-via-ir-osaka")
             self.assertNotIn("--force=theory", report["hol"]["command"])
             self.assertEqual(report["failures"], [])
             self.assertIn({"theorem": "a_f_returns", "suite": "a", "case": "f_returns",

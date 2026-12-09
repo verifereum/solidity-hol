@@ -9,13 +9,14 @@ The opt-in pair uses
 ## What changed
 
 The pinned compiler sources give the same syntactic inventories: 58 Solidity
-node kinds, 19 Yul node kinds and 107 kind-valued field entries. All five
+node kinds, 19 Yul node kinds and 107 kind-valued field entries. The five
 producer-guard tests pass with each binary at both optimizer settings. The
 importer uses declaration IDs for constants and admits a missing
 `baseModifiers`. It does not read the removed expression `isConstant` field.
 
-The dispatch witness changes from `iszero(lt(calldatasize(), 4))` to
-`gt(calldatasize(), 3)`; both reject the three-byte call. Both compilers emit
+The unoptimized IR test checks the dispatch predicate changes from
+`iszero(lt(calldatasize(), 4))` to `gt(calldatasize(), 3)`. The separate
+end-to-end witness checks that both reject the three-byte call. Both compilers emit
 a 128-byte `memoryguard` base for these witnesses. The candidate's
 constant/modifier case and optimized stack-depth fallback also agree with
 bytecode. This does not establish a general memory layout across versions.
@@ -71,10 +72,23 @@ result in the checked-in 0.8.37 source replay. Of those, 1,091 agree and 63
 are not runnable at both pins. None changes category.
 
 Full bytecode execution is **not** qualified by these results. The initial
-unbounded run completed 32 of 1,570 old-pin tests and 16 of 1,636
-candidate tests before progress stopped in long-running batches. Pending
-tests are not evidence of agreement or disagreement. The opt-in profile
-does not replace 0.8.37.
+unbounded sweep at core revision `689fba80ad525b605e293f242b63405d2104eb7d`
+completed the first 32 of 1,570 old-pin tests and 16 of 1,636 candidate
+tests before progress stopped in long-running batches. Among the 1,460
+admitted same-input, same-expectation pairs, the recorded bytecode
+transitions are:
+
+| 0.8.37 | 0.9.0 | Tests |
+| --- | --- | ---: |
+| Agree | Agree | 15 |
+| Agree | Pending | 8 |
+| Pending | Pending | 1,437 |
+
+No pair at this checkpoint has a bytecode disagreement or a not-runnable
+bytecode verdict. The historical runner did not continue bytecode replay
+after a source-only stop. The current runner does, but that does not
+change the status of the unexecuted cases. The opt-in profile does not
+replace 0.8.37.
 
 ## Reproduce
 
@@ -89,6 +103,7 @@ python3 tools/solc_ast_kinds.py --solc "$new" --profile "$candidate" --output "$
 diff -u <(jq -S 'del(.solc)' "$out/old-kinds.json") <(jq -S 'del(.solc)' "$out/new-kinds.json")
 SOLC="$solc_old" python3 -m unittest discover -s tests -p test_solc_frontend_guards.py
 SOLC="$solc_new" SOLC_PROFILE="$candidate" python3 -m unittest discover -s tests -p test_solc_frontend_guards.py
+python3 tests/check_semantic_replay.py
 python3 tools/semantic_tests_coverage.py "$old" --solc "$solc_old" --output "$out/old-census"
 python3 tools/semantic_tests_coverage.py "$new" --solc "$solc_new" --profile "$candidate" --output "$out/new-census"
 python3 tools/run_semantic_expectations.py "$old" --solc "$solc_old" \
@@ -117,9 +132,10 @@ For the independent bytecode sweep, add `--verify-bytecode` to the full commands
 and use `$out/old-evm-work` and `$out/new-evm-work` as separate work directories.
 Keep the source and bytecode classifications separate. The following
 comparison reads completed batches from either a finished or interrupted
-run. It uses the checked-in 0.8.37 source report and limits the candidate
-source records to the first 1,248 manifest entries to recover the
-reported checkpoint. Remove that limit to include later entries.
+run. It uses the checked-in 0.8.37 source report and limits each sweep
+to the reported checkpoint in manifest order: 1,248 candidate source tests
+and 32 and 16 bytecode tests at the two respective pins. Remove the limits
+to include later entries. A new sweep may make progress at a different rate.
 
 ```sh
 PYTHONPATH=tools python3 - "$old" "$new" "$out" <<'PY'
@@ -167,7 +183,8 @@ def replay(work, *, bytecode=False, limit=None):
 old_snapshot = json.loads(Path("docs/semantic-expectations.json").read_text())
 src_a = {r["test"]: r["status"] for r in old_snapshot["tests"]}
 src_b = replay(out / "new-work", limit=1248)
-evm_a, evm_b = (replay(out / f"{pin}-evm-work", bytecode=True) for pin in ("old", "new"))
+evm_a, evm_b = (replay(out / f"{pin}-evm-work", bytecode=True, limit=limit)
+                for pin, limit in (("old", 32), ("new", 16)))
 same, different, same_expectations = set(), set(), set()
 identical_blocks = 0
 for name in a.keys() & b.keys():

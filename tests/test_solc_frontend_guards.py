@@ -24,13 +24,15 @@ class SolcFrontendGuards(unittest.TestCase):
         profile = os.environ.get("SOLC_PROFILE")
         family = ProfileFamily.select(Path(profile) if profile else None)
         cls.profiles = (family.unoptimized, family.optimized)
-        compiler_identity(cls.solc, read_json(family.unoptimized)["compilerVersion"], family.pin)
+        cls.version = read_json(family.unoptimized)["compilerVersion"]
+        compiler_identity(cls.solc, cls.version, family.pin)
 
-    def compile(self, source, profile):
+    def compile(self, source: str, profile: Path, *,
+                selection: dict[str, dict[str, list[str]]] = OUTPUT_SELECTION):
         return compile_standard_json(self.solc, {
             "language": "Solidity",
             "sources": {"C.sol": {"content": source}},
-            "settings": {**read_json(profile)["settings"], "outputSelection": OUTPUT_SELECTION},
+            "settings": {**read_json(profile)["settings"], "outputSelection": selection},
         })
 
     def assert_rejected(self, source, *codes):
@@ -133,6 +135,18 @@ class SolcFrontendGuards(unittest.TestCase):
                              "assembly { let v := x.unknown } } }", "8198")
         self.assert_rejected("contract C { function g() internal {} function g(uint) internal {}"
                              "function f() external { assembly { let v := g } } }", "4718")
+
+    def test_short_calldata_dispatch_predicate(self) -> None:
+        predicates = {"0.8.37": "iszero(lt(calldatasize(), 4))",
+                      "0.9.0": "gt(calldatasize(), 3)"}
+        version = self.version.split("+")[0]
+        if version not in predicates:
+            self.skipTest("dispatch witness compares 0.8.37 and 0.9.0")
+        source = (ROOT / "testdata/differential/profile-specific/solc09_declarations.sol").read_text()
+        output = self.compile(source, self.profiles[0], selection={"*": {"Probe": ["ir"]}})
+        predicate = f"if {predicates[version]} {{"
+        ir = output["contracts"]["C.sol"]["Probe"]["ir"]
+        self.assertTrue(predicate in " ".join(ir.split()), f"expected {predicate}")
 
 
 def yul_identifiers(node):
