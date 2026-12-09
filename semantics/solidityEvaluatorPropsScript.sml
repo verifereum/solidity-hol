@@ -296,7 +296,8 @@ Theorem storage_contains_fuel_stable[local]:
 Proof
   ho_match_mp_tac solidityABITheory.storage_contains_ind >> rpt strip_tac >>
   qpat_x_assum ‘_ ≠ INR FuelExhausted’ mp_tac >>
-  once_rewrite_tac[solidityABITheory.storage_contains_def] >> simp[LET_THM] >>
+  once_rewrite_tac[solidityABITheory.storage_contains_def] >>
+  simp[LET_THM, pairTheory.UNCURRY] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   rpt strip_tac >> gvs[] >>
   spose_not_then strip_assume_tac >> gvs[] >>
@@ -312,7 +313,7 @@ Proof
   drule_at_then Any assume_tac (cj 1 storage_contains_fuel_stable) >>
   drule_at_then Any assume_tac (cj 1 materialize_storage_fuel_stable) >>
   drule_at_then Any assume_tac (cj 1 store_storage_value_fuel_stable) >>
-  gvs[solidityABITheory.copy_to_storage_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
+  gvs[solidityABITheory.copy_to_storage_def, pairTheory.UNCURRY] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
 QED
 
 val unfold_simple_stmt_tac = PURE_ONCE_REWRITE_TAC [simple_stmt_def];
