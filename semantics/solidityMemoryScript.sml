@@ -20,11 +20,24 @@ Libs
   cv_transLib wordsLib intLib
 
 (* Byte access. An address is a word: the compiled code computes addresses
- * with word arithmetic, so one past 2^256 wraps. *)
+ * with word arithmetic, so one past 2^256 wraps. An access meeting the
+ * reserved band flags it. *)
 
 Definition memory_touch_def:
   memory_touch a n (st : source_state) =
-    st with memory_size := touched_size st.memory_size (a MOD 2 ** 256) n
+    let offset = a MOD 2 ** 256 in
+    st with <|
+      memory_size := touched_size st.memory_size offset n;
+      band := if band_overlaps st.band.base st.band.reserve offset n
+              then st.band with violated := T else st.band |>
+End
+
+(* A failure that drops the state it reached: unsupported when that state
+ * met the reserved band. *)
+Definition band_fail_def:
+  band_fail (st : source_state) c =
+    if st.band.violated then InvalidCompletion "unsupported: reserved memory"
+    else c
 End
 
 Definition memory_read_def:
@@ -190,20 +203,11 @@ Definition word_value_def:
       | NONE => INR (InvalidCompletion "bad memory word type")
 End
 
-(* Run a post-read fail-closed check before surfacing any read failure, so a
- * fail-closed guard takes precedence over a panic or revert from reading inputs. *)
-Definition guard_result_def:
-  guard_result (check : 'b + source_completion) (r : 'a + source_completion) =
-    case check of
-      INR c => INR c
-    | INL x =>
-        case r of
-          INL v => INL (v, x)
-        | INR c => INR c
-End
-
 Definition read_result_def:
-  read_result (r, st : source_state) = guard_result (INL st) r
+  read_result (r, st : source_state) =
+    case r of
+      INL v => INL (v, st)
+    | INR c => INR (band_fail st c)
 End
 
 (* The value of type ty in the word at a, and the state after loading it
@@ -244,9 +248,11 @@ End
 Definition memory_array_element_def:
   memory_array_element ty p (i : int) st =
     case ty of
-      ArrayT element _ =>
+      ArrayT element length =>
         let (n, st1) = memory_length ty p st in
-        if i < 0 ∨ &n ≤ i then INR (PanicCompletion 50)
+        if i < 0 ∨ &n ≤ i then
+          INR (if length = NONE then band_fail st1 (PanicCompletion 50)
+               else PanicCompletion 50)
         else INL ((memory_data ty p + 32 * Num i) MOD 2 ** 256, element, st1)
     | _ => INR (InvalidCompletion "bad memory array reference")
 End
@@ -255,7 +261,7 @@ End
 Definition memory_byte_element_def:
   memory_byte_element p (i : int) st =
     let (n, st1) = memory_load p st in
-    if i < 0 ∨ &n ≤ i then INR (PanicCompletion 50)
+    if i < 0 ∨ &n ≤ i then INR (band_fail st1 (PanicCompletion 50))
     else INL ((p + 32 + Num i) MOD 2 ** 256, st1)
 End
 
@@ -323,13 +329,13 @@ Definition zero_value_def:
       (case zero_value env fuel element st of
          INL (w, st1) =>
            zero_elements env fuel element (p + 32) (k - 1) (memory_store p w st1)
-       | INR c => INR c)
+       | INR c => INR (band_fail st c))
     else INL (memory_write p (REPLICATE (32 * k) 0w) st)) ∧
   (zero_words env fuel [] p st = INL st) ∧
   (zero_words env fuel (ty :: tys) p st =
     case zero_value env fuel ty st of
       INL (w, st1) => zero_words env fuel tys (p + 32) (memory_store p w st1)
-    | INR c => INR c)
+    | INR c => INR (band_fail st c))
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
     INL (env, fuel, ty, st) => (fuel, sol_type_size ty, 0n)
@@ -476,6 +482,15 @@ Definition decode_reads_free_pointer_def:
     | _ => F
 End
 
+(* Whether a decoder's reads of r, up to reach bytes after its length word,
+ * meet the reserved band. *)
+Definition decode_reads_band_def:
+  decode_reads_band (band : source_band) r (reach : num) =
+    case r of
+      MemoryReference p _ => band_overlaps band.base band.reserve (p + 32) reach
+    | _ => F
+End
+
 (* A byte sequence copied into storage at slot, as the compiled copy
  * (copy_byte_array_to_storage) touches memory: the new length, Panic(0x41) at
  * 2^64 or more, the old length (Panic(0x22) on a bad length tag), the data
@@ -575,6 +590,7 @@ Definition convert_byte_reference_def:
 End
 
 val () = cv_auto_trans memory_touch_def;
+val () = cv_auto_trans band_fail_def;
 val () = cv_auto_trans memory_read_def;
 val () = cv_auto_trans memory_write_def;
 val () = cv_auto_trans memory_load_def;
@@ -629,6 +645,7 @@ val () = cv_auto_trans decode_source_def;
 val () = cv_auto_trans decode_reads_def;
 val () = cv_auto_trans decode_bound_def;
 val () = cv_auto_trans decode_reads_free_pointer_def;
+val () = cv_auto_trans decode_reads_band_def;
 val () = cv_auto_trans copy_bytes_to_storage_def;
 val () = cv_auto_trans copy_byte_contents_def;
 val () = cv_auto_trans convert_byte_reference_def;

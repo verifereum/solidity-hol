@@ -26,7 +26,7 @@ Definition initial_state_def:
     scopes := [];
     memory := FEMPTY |+ (0x5F, 0x80w); memory_size := 96;
     immutables := SOME FEMPTY;
-    targets := FEMPTY; return_data := SOME []
+    targets := FEMPTY; return_data := SOME []; band := no_source_band
   |>
 End
 
@@ -569,7 +569,7 @@ End
 Definition run_halt_def:
   run_halt kind =
     run_entry 20 (asm_env []) halt_proc [] initial_state.frame
-      initial_state.world (SOME FEMPTY) 0 NONE kind
+      initial_state.world (SOME FEMPTY) (runtime_band 0) NONE kind
 End
 
 val () = cv_auto_trans asm_env_def;
@@ -1241,7 +1241,7 @@ QED
 Definition creation_halt_def:
   creation_halt code =
     case run_entry 20 (asm_env code) (asm_proc code) [ScalarValue (IntegerValue 7)]
-           initial_state.frame initial_state.world (SOME FEMPTY) 0 NONE
+           initial_state.frame initial_state.world (SOME FEMPTY) (runtime_band 0) NONE
            CreationEntry of
       ContractReturned data _ => INL data
     | ContractAborted w => if w = initial_state.world then INR "aborted"
@@ -2150,7 +2150,7 @@ val () = cv_auto_trans abort_code_def;
 
 Theorem invalid_restores_complete_world:
   run_entry 20 (asm_env abort_code) (asm_proc abort_code)
-    [ScalarValue (IntegerValue 7)] initial_state.frame initial_state.world (SOME FEMPTY) 0 NONE CallEntry =
+    [ScalarValue (IntegerValue 7)] initial_state.frame initial_state.world (SOME FEMPTY) (runtime_band 0) NONE CallEntry =
     ContractAborted initial_state.world
 Proof
   CONV_TAC cv_eval
@@ -2158,7 +2158,7 @@ QED
 
 Theorem unused_observation_fails_on_halt:
   run_entry_with_gas 20 (asm_env []) halt_proc [] initial_state.frame
-    initial_state.world (SOME FEMPTY) 0 NONE CallEntry [GasLeftObservation 1] =
+    initial_state.world (SOME FEMPTY) (runtime_band 0) NONE CallEntry [GasLeftObservation 1] =
     ContractInvalid "unconsumed gas observation"
 Proof
   CONV_TAC cv_eval
@@ -2804,14 +2804,14 @@ End
 val () = cv_auto_trans bad_param_program_def;
 
 Theorem entry_decode_invalid_completion_propagates:
-  dispatch (core_program_environment bad_param_program) bad_param_program
+  dispatch (core_program_environment bad_param_program) bad_param_program (runtime_band 0)
     (initial_state.frame with call_data := [0x01w; 0x02w; 0x03w; 0x04w] ++ REPLICATE 32 0w) =
     DispatchInvalid "unknown struct" ∧
-  call_contract 10 bad_param_program FEMPTY
+  call_contract 10 bad_param_program 0 FEMPTY
     (initial_state.frame with call_data := [0x01w; 0x02w; 0x03w; 0x04w] ++ REPLICATE 32 0w)
     initial_state.world =
     ContractInvalid "unknown struct" ∧
-  deploy_contract 10 bad_param_program
+  deploy_contract 10 bad_param_program 0
     (initial_state.frame with call_data := REPLICATE 32 0w)
     initial_state.world =
     ContractInvalid "unknown struct"
