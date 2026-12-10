@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Named arguments: evaluated in the call's order, then passed in the order
 // of the parameters, for internal, bound library, super and external calls,

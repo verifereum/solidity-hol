@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // sha256 calls the precompile at address 2; blockhash reads one of the 256
 // blocks before the current one, and is 0 for any other.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // An ERC20-shaped token: balances and allowances keyed by msg.sender, with
 // Transfer and Approval events.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // A fallback taking the whole calldata and returning raw bytes: its result
 // is the return data itself, not an ABI encoding.

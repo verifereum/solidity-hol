@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Parentheses around the operand of .selector change nothing: a declaration
 // gives its selector and evaluates its receiver when the compiler does, a

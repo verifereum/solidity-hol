@@ -17,7 +17,7 @@ same compiler executable:
 
 ```sh
 python3 tools/run_semantic_expectations.py ../solidity-tests \
-  --solc /path/to/solc-0.8.37 \
+  --solc /path/to/solc-0.8.39 \
   --work-dir /path/to/sweep-work -j4
 ```
 
@@ -107,7 +107,7 @@ bytecode evidence, rather than an ordinary revert.
 ## Format reference
 
 The parser and host behavior are taken from Solidity at `SOLIDITY_PIN`:
-[the expectation parser](https://github.com/argotorg/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/test/libsolidity/util/TestFileParser.cpp),
-[byte encoding](https://github.com/argotorg/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/test/libsolidity/util/BytesUtils.cpp),
-[semantic test execution](https://github.com/argotorg/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/test/libsolidity/SemanticTest.cpp),
-and [the execution host](https://github.com/argotorg/solidity/blob/f401782df49be312ea4ef52a2d467cf5183b5906/test/EVMHost.cpp).
+[the expectation parser](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/util/TestFileParser.cpp),
+[byte encoding](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/util/BytesUtils.cpp),
+[semantic test execution](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/SemanticTest.cpp),
+and [the execution host](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/EVMHost.cpp).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // block.prevrandao and block.difficulty, which the compiler reads with the
 // same PREVRANDAO instruction, and address.code, the account's code copied

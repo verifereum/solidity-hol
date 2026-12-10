@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // The creation code's internal dispatch holds only the functions creation
 // code names as values: here increment (in the constructor), viaHelper (in a

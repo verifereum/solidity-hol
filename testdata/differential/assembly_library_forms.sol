@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IFormsPeer {
     function data(uint256 n) external pure returns (uint256, uint256, uint256);

@@ -137,14 +137,9 @@ class SolcFrontendGuards(unittest.TestCase):
                              "function f() external { assembly { let v := g } } }", "4718")
 
     def test_short_calldata_dispatch_predicate(self) -> None:
-        predicates = {"0.8.37": "iszero(lt(calldatasize(), 4))",
-                      "0.9.0": "gt(calldatasize(), 3)"}
-        version = self.version.split("+")[0]
-        if version not in predicates:
-            self.skipTest("dispatch witness compares 0.8.37 and 0.9.0")
         source = (ROOT / "testdata/differential/profile-specific/solc09_declarations.sol").read_text()
         output = self.compile(source, self.profiles[0], selection={"*": {"Probe": ["ir"]}})
-        predicate = f"if {predicates[version]} {{"
+        predicate = "if gt(calldatasize(), 3) {"
         ir = output["contracts"]["C.sol"]["Probe"]["ir"]
         self.assertTrue(predicate in " ".join(ir.split()), f"expected {predicate}")
 

@@ -31,7 +31,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/storage.sol", "../SOLIDITY_PIN",
   "../testdata/differential/expected/gas_invalid.json",
   "../testdata/differential/gas_invalid.sol",
-  "../profiles/solc-0.8.37-via-ir-osaka.json"]
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"]
 
 (* Solc rejects msize when the Yul optimizer is enabled. *)
 val () = solidityDifferentialLib.run_corpus

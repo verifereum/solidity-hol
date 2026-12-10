@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/namespaced_storage.sol": {
-        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\nabstract contract NamespacedStorageBase {\n    struct Counter {\n        uint64 value;\n        bool entered;\n    }\n\n    struct Permissions {\n        mapping(address => bool) allowed;\n    }\n\n    uint256 private constant COUNTER_SLOT = 0x1000;\n    uint256 private constant PERMISSIONS_SLOT = 0x2000;\n\n    function counter() internal pure returns (Counter storage item) {\n        assembly { item.slot := COUNTER_SLOT }\n    }\n\n    function permissions() internal pure returns (Permissions storage item) {\n        assembly { item.slot := PERMISSIONS_SLOT }\n    }\n\n    function write(Counter storage item, uint64 value, bool entered) internal {\n        item.value = value;\n        item.entered = entered;\n    }\n}\n\ncontract NamespacedStorage is NamespacedStorageBase {\n    function set(uint64 value, bool entered) public returns (uint64, bool) {\n        Counter storage item = counter();\n        write(item, value, entered);\n        return (item.value, item.entered);\n    }\n\n    function read() public view returns (uint64, bool) {\n        return (counter().value, counter().entered);\n    }\n\n    function grant(address who, bool allowed) public returns (bool, uint64) {\n        Permissions storage item = permissions();\n        item.allowed[who] = allowed;\n        return (permissions().allowed[who], counter().value);\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity ^0.8.37;\n\nabstract contract NamespacedStorageBase {\n    struct Counter {\n        uint64 value;\n        bool entered;\n    }\n\n    struct Permissions {\n        mapping(address => bool) allowed;\n    }\n\n    uint256 private constant COUNTER_SLOT = 0x1000;\n    uint256 private constant PERMISSIONS_SLOT = 0x2000;\n\n    function counter() internal pure returns (Counter storage item) {\n        assembly { item.slot := COUNTER_SLOT }\n    }\n\n    function permissions() internal pure returns (Permissions storage item) {\n        assembly { item.slot := PERMISSIONS_SLOT }\n    }\n\n    function write(Counter storage item, uint64 value, bool entered) internal {\n        item.value = value;\n        item.entered = entered;\n    }\n}\n\ncontract NamespacedStorage is NamespacedStorageBase {\n    function set(uint64 value, bool entered) public returns (uint64, bool) {\n        Counter storage item = counter();\n        write(item, value, entered);\n        return (item.value, item.entered);\n    }\n\n    function read() public view returns (uint64, bool) {\n        return (counter().value, counter().entered);\n    }\n\n    function grant(address who, bool allowed) public returns (bool, uint64) {\n        Permissions storage item = permissions();\n        item.allowed[who] = allowed;\n        return (permissions().allowed[who], counter().value);\n    }\n}\n"
       }
     }
   },
@@ -127,11 +127,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601c57600e6020565b61052861002b823961052890f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b61025f565b61001d5f3561004c565b80630fdec35b1461004757806357de26a41461004257637fd101020361000e57610228565b610168565b610122565b60e01c90565b60405190565b5f80fd5b5f80fd5b67ffffffffffffffff1690565b61007681610060565b0361007d57565b5f80fd5b9050359061008e8261006d565b565b151590565b61009e81610090565b036100a557565b5f80fd5b905035906100b682610095565b565b91906040838203126100e057806100d46100dd925f8601610081565b936020016100a9565b90565b61005c565b6100ee90610060565b9052565b6100fb90610090565b9052565b91602061012092949361011960408201965f8301906100e5565b01906100f2565b565b346101545761013b6101353660046100b8565b906102cb565b90610150610147610052565b928392836100ff565b0390f35b610058565b5f91031261016357565b61005c565b3461019957610178366004610159565b61018061030f565b9061019561018c610052565b928392836100ff565b0390f35b610058565b60018060a01b031690565b6101b29061019e565b90565b6101be816101a9565b036101c557565b5f80fd5b905035906101d6826101b5565b565b919060408382031261020057806101f46101fd925f86016101c9565b936020016100a9565b90565b61005c565b91602061022692949361021f60408201965f8301906100f2565b01906100e5565b565b3461025a5761024161023b3660046101d8565b90610401565b9061025661024d610052565b92839283610205565b0390f35b610058565b5f80fd5b5f90565b5f90565b5f1c90565b67ffffffffffffffff1690565b61028961028e9161026b565b610270565b90565b61029b905461027d565b90565b60401c90565b60ff1690565b6102b66102bb9161029e565b6102a4565b90565b6102c890546102aa565b90565b6102f6909291926102da610263565b506102e3610267565b506102ec610461565b9384919091610507565b61030c5f610305818501610291565b93016102be565b90565b610317610263565b50610320610267565b506103335f61032d610461565b01610291565b906103465f610340610461565b016102be565b90565b90565b61036061035b6103659261019e565b610349565b61019e565b90565b6103719061034c565b90565b61037d90610368565b90565b9061038a90610374565b5f5260205260405f2090565b5f1b90565b906103a760ff91610396565b9181191691161790565b6103ba90610090565b90565b90565b906103d56103d06103dc926103b1565b6103bd565b825461039b565b9055565b6103ec6103f19161026b565b6102a4565b90565b6103fe90546103e0565b90565b6104469061043761044b93610414610267565b5061041d610263565b506104325f61042a610522565b018490610380565b6103c0565b5f610440610522565b01610380565b6103f4565b9061045e5f610458610461565b01610291565b90565b61100090565b9061047a67ffffffffffffffff91610396565b9181191691161790565b61049861049361049d92610060565b610349565b610060565b90565b90565b906104b86104b36104bf92610484565b6104a0565b8254610467565b9055565b60401b90565b906104dd68ff0000000000000000916104c3565b9181191691161790565b906104fc6104f7610503926103b1565b6103bd565b82546104c9565b9055565b90610520926105195f928385016104a3565b91016104e7565b565b6120009056"
+              "object": "608060405234601c57600e6020565b61052761002b823961052790f35b6026565b60405190565b5f80fdfe608060405260033611610012575b61025e565b61001c5f3561004b565b80630fdec35b1461004657806357de26a41461004157637fd101020361000d57610227565b610167565b610121565b60e01c90565b60405190565b5f80fd5b5f80fd5b67ffffffffffffffff1690565b6100758161005f565b0361007c57565b5f80fd5b9050359061008d8261006c565b565b151590565b61009d8161008f565b036100a457565b5f80fd5b905035906100b582610094565b565b91906040838203126100df57806100d36100dc925f8601610080565b936020016100a8565b90565b61005b565b6100ed9061005f565b9052565b6100fa9061008f565b9052565b91602061011f92949361011860408201965f8301906100e4565b01906100f1565b565b346101535761013a6101343660046100b7565b906102ca565b9061014f610146610051565b928392836100fe565b0390f35b610057565b5f91031261016257565b61005b565b3461019857610177366004610158565b61017f61030e565b9061019461018b610051565b928392836100fe565b0390f35b610057565b60018060a01b031690565b6101b19061019d565b90565b6101bd816101a8565b036101c457565b5f80fd5b905035906101d5826101b4565b565b91906040838203126101ff57806101f36101fc925f86016101c8565b936020016100a8565b90565b61005b565b91602061022592949361021e60408201965f8301906100f1565b01906100e4565b565b346102595761024061023a3660046101d7565b90610400565b9061025561024c610051565b92839283610204565b0390f35b610057565b5f80fd5b5f90565b5f90565b5f1c90565b67ffffffffffffffff1690565b61028861028d9161026a565b61026f565b90565b61029a905461027c565b90565b60401c90565b60ff1690565b6102b56102ba9161029d565b6102a3565b90565b6102c790546102a9565b90565b6102f5909291926102d9610262565b506102e2610266565b506102eb610460565b9384919091610506565b61030b5f610304818501610290565b93016102bd565b90565b610316610262565b5061031f610266565b506103325f61032c610460565b01610290565b906103455f61033f610460565b016102bd565b90565b90565b61035f61035a6103649261019d565b610348565b61019d565b90565b6103709061034b565b90565b61037c90610367565b90565b9061038990610373565b5f5260205260405f2090565b5f1b90565b906103a660ff91610395565b9181191691161790565b6103b99061008f565b90565b90565b906103d46103cf6103db926103b0565b6103bc565b825461039a565b9055565b6103eb6103f09161026a565b6102a3565b90565b6103fd90546103df565b90565b6104459061043661044a93610413610266565b5061041c610262565b506104315f610429610521565b01849061037f565b6103bf565b5f61043f610521565b0161037f565b6103f3565b9061045d5f610457610460565b01610290565b90565b61100090565b9061047967ffffffffffffffff91610395565b9181191691161790565b61049761049261049c9261005f565b610348565b61005f565b90565b90565b906104b76104b26104be92610483565b61049f565b8254610466565b9055565b60401b90565b906104dc68ff0000000000000000916104c2565b9181191691161790565b906104fb6104f6610502926103b0565b6103bc565b82546104c8565b9055565b9061051f926105185f928385016104a2565b91016104e6565b565b6120009056"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040526004361015610013575b61025f565b61001d5f3561004c565b80630fdec35b1461004757806357de26a41461004257637fd101020361000e57610228565b610168565b610122565b60e01c90565b60405190565b5f80fd5b5f80fd5b67ffffffffffffffff1690565b61007681610060565b0361007d57565b5f80fd5b9050359061008e8261006d565b565b151590565b61009e81610090565b036100a557565b5f80fd5b905035906100b682610095565b565b91906040838203126100e057806100d46100dd925f8601610081565b936020016100a9565b90565b61005c565b6100ee90610060565b9052565b6100fb90610090565b9052565b91602061012092949361011960408201965f8301906100e5565b01906100f2565b565b346101545761013b6101353660046100b8565b906102cb565b90610150610147610052565b928392836100ff565b0390f35b610058565b5f91031261016357565b61005c565b3461019957610178366004610159565b61018061030f565b9061019561018c610052565b928392836100ff565b0390f35b610058565b60018060a01b031690565b6101b29061019e565b90565b6101be816101a9565b036101c557565b5f80fd5b905035906101d6826101b5565b565b919060408382031261020057806101f46101fd925f86016101c9565b936020016100a9565b90565b61005c565b91602061022692949361021f60408201965f8301906100f2565b01906100e5565b565b3461025a5761024161023b3660046101d8565b90610401565b9061025661024d610052565b92839283610205565b0390f35b610058565b5f80fd5b5f90565b5f90565b5f1c90565b67ffffffffffffffff1690565b61028961028e9161026b565b610270565b90565b61029b905461027d565b90565b60401c90565b60ff1690565b6102b66102bb9161029e565b6102a4565b90565b6102c890546102aa565b90565b6102f6909291926102da610263565b506102e3610267565b506102ec610461565b9384919091610507565b61030c5f610305818501610291565b93016102be565b90565b610317610263565b50610320610267565b506103335f61032d610461565b01610291565b906103465f610340610461565b016102be565b90565b90565b61036061035b6103659261019e565b610349565b61019e565b90565b6103719061034c565b90565b61037d90610368565b90565b9061038a90610374565b5f5260205260405f2090565b5f1b90565b906103a760ff91610396565b9181191691161790565b6103ba90610090565b90565b90565b906103d56103d06103dc926103b1565b6103bd565b825461039b565b9055565b6103ec6103f19161026b565b6102a4565b90565b6103fe90546103e0565b90565b6104469061043761044b93610414610267565b5061041d610263565b506104325f61042a610522565b018490610380565b6103c0565b5f610440610522565b01610380565b6103f4565b9061045e5f610458610461565b01610291565b90565b61100090565b9061047a67ffffffffffffffff91610396565b9181191691161790565b61049861049361049d92610060565b610349565b610060565b90565b90565b906104b86104b36104bf92610484565b6104a0565b8254610467565b9055565b60401b90565b906104dd68ff0000000000000000916104c3565b9181191691161790565b906104fc6104f7610503926103b1565b6103bd565b82546104c9565b9055565b90610520926105195f928385016104a3565b91016104e7565b565b6120009056"
+              "object": "608060405260033611610012575b61025e565b61001c5f3561004b565b80630fdec35b1461004657806357de26a41461004157637fd101020361000d57610227565b610167565b610121565b60e01c90565b60405190565b5f80fd5b5f80fd5b67ffffffffffffffff1690565b6100758161005f565b0361007c57565b5f80fd5b9050359061008d8261006c565b565b151590565b61009d8161008f565b036100a457565b5f80fd5b905035906100b582610094565b565b91906040838203126100df57806100d36100dc925f8601610080565b936020016100a8565b90565b61005b565b6100ed9061005f565b9052565b6100fa9061008f565b9052565b91602061011f92949361011860408201965f8301906100e4565b01906100f1565b565b346101535761013a6101343660046100b7565b906102ca565b9061014f610146610051565b928392836100fe565b0390f35b610057565b5f91031261016257565b61005b565b3461019857610177366004610158565b61017f61030e565b9061019461018b610051565b928392836100fe565b0390f35b610057565b60018060a01b031690565b6101b19061019d565b90565b6101bd816101a8565b036101c457565b5f80fd5b905035906101d5826101b4565b565b91906040838203126101ff57806101f36101fc925f86016101c8565b936020016100a8565b90565b61005b565b91602061022592949361021e60408201965f8301906100f1565b01906100e4565b565b346102595761024061023a3660046101d7565b90610400565b9061025561024c610051565b92839283610204565b0390f35b610057565b5f80fd5b5f90565b5f90565b5f1c90565b67ffffffffffffffff1690565b61028861028d9161026a565b61026f565b90565b61029a905461027c565b90565b60401c90565b60ff1690565b6102b56102ba9161029d565b6102a3565b90565b6102c790546102a9565b90565b6102f5909291926102d9610262565b506102e2610266565b506102eb610460565b9384919091610506565b61030b5f610304818501610290565b93016102bd565b90565b610316610262565b5061031f610266565b506103325f61032c610460565b01610290565b906103455f61033f610460565b016102bd565b90565b90565b61035f61035a6103649261019d565b610348565b61019d565b90565b6103709061034b565b90565b61037c90610367565b90565b9061038990610373565b5f5260205260405f2090565b5f1b90565b906103a660ff91610395565b9181191691161790565b6103b99061008f565b90565b90565b906103d46103cf6103db926103b0565b6103bc565b825461039a565b9055565b6103eb6103f09161026a565b6102a3565b90565b6103fd90546103df565b90565b6104459061043661044a93610413610266565b5061041c610262565b506104315f610429610521565b01849061037f565b6103bf565b5f61043f610521565b0161037f565b6103f3565b9061045d5f610457610460565b01610290565b90565b61100090565b9061047967ffffffffffffffff91610395565b9181191691161790565b61049761049261049c9261005f565b610348565b61005f565b90565b90565b906104b76104b26104be92610483565b61049f565b8254610466565b9055565b60401b90565b906104dc68ff0000000000000000916104c2565b9181191691161790565b906104fb6104f6610502926103b0565b6103bc565b82546104c8565b9055565b9061051f926105185f928385016104a2565b91016104e6565b565b6120009056"
             },
             "methodIdentifiers": {
               "grant(address,bool)": "7fd10102",
@@ -191,11 +191,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "36:23:0"
+              "src": "36:24:0"
             },
             {
               "abstract": true,
@@ -209,7 +210,7 @@
                 57
               ],
               "name": "NamespacedStorageBase",
-              "nameLocation": "79:21:0",
+              "nameLocation": "80:21:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -221,10 +222,10 @@
                       "id": 3,
                       "mutability": "mutable",
                       "name": "value",
-                      "nameLocation": "139:5:0",
+                      "nameLocation": "140:5:0",
                       "nodeType": "VariableDeclaration",
                       "scope": 6,
-                      "src": "132:12:0",
+                      "src": "133:12:0",
                       "stateVariable": false,
                       "storageLocation": "default",
                       "typeDescriptions": {
@@ -235,7 +236,7 @@
                         "id": 2,
                         "name": "uint64",
                         "nodeType": "ElementaryTypeName",
-                        "src": "132:6:0",
+                        "src": "133:6:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_uint64",
                           "typeString": "uint64"
@@ -248,10 +249,10 @@
                       "id": 5,
                       "mutability": "mutable",
                       "name": "entered",
-                      "nameLocation": "159:7:0",
+                      "nameLocation": "160:7:0",
                       "nodeType": "VariableDeclaration",
                       "scope": 6,
-                      "src": "154:12:0",
+                      "src": "155:12:0",
                       "stateVariable": false,
                       "storageLocation": "default",
                       "typeDescriptions": {
@@ -262,7 +263,7 @@
                         "id": 4,
                         "name": "bool",
                         "nodeType": "ElementaryTypeName",
-                        "src": "154:4:0",
+                        "src": "155:4:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_bool",
                           "typeString": "bool"
@@ -272,10 +273,10 @@
                     }
                   ],
                   "name": "Counter",
-                  "nameLocation": "114:7:0",
+                  "nameLocation": "115:7:0",
                   "nodeType": "StructDefinition",
                   "scope": 57,
-                  "src": "107:66:0",
+                  "src": "108:66:0",
                   "visibility": "public"
                 },
                 {
@@ -287,10 +288,10 @@
                       "id": 10,
                       "mutability": "mutable",
                       "name": "allowed",
-                      "nameLocation": "233:7:0",
+                      "nameLocation": "234:7:0",
                       "nodeType": "VariableDeclaration",
                       "scope": 11,
-                      "src": "208:32:0",
+                      "src": "209:32:0",
                       "stateVariable": false,
                       "storageLocation": "default",
                       "typeDescriptions": {
@@ -305,14 +306,14 @@
                           "id": 7,
                           "name": "address",
                           "nodeType": "ElementaryTypeName",
-                          "src": "216:7:0",
+                          "src": "217:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_address",
                             "typeString": "address"
                           }
                         },
                         "nodeType": "Mapping",
-                        "src": "208:24:0",
+                        "src": "209:24:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_mapping$_t_address_$_t_bool_$",
                           "typeString": "mapping(address => bool)"
@@ -323,7 +324,7 @@
                           "id": 8,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "227:4:0",
+                          "src": "228:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -334,10 +335,10 @@
                     }
                   ],
                   "name": "Permissions",
-                  "nameLocation": "186:11:0",
+                  "nameLocation": "187:11:0",
                   "nodeType": "StructDefinition",
                   "scope": 57,
-                  "src": "179:68:0",
+                  "src": "180:68:0",
                   "visibility": "public"
                 },
                 {
@@ -345,10 +346,10 @@
                   "id": 14,
                   "mutability": "constant",
                   "name": "COUNTER_SLOT",
-                  "nameLocation": "278:12:0",
+                  "nameLocation": "279:12:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 57,
-                  "src": "253:46:0",
+                  "src": "254:46:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -359,7 +360,7 @@
                     "id": 12,
                     "name": "uint256",
                     "nodeType": "ElementaryTypeName",
-                    "src": "253:7:0",
+                    "src": "254:7:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_uint256",
                       "typeString": "uint256"
@@ -374,7 +375,7 @@
                     "kind": "number",
                     "lValueRequested": false,
                     "nodeType": "Literal",
-                    "src": "293:6:0",
+                    "src": "294:6:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_rational_4096_by_1",
                       "typeString": "int_const 4096"
@@ -388,10 +389,10 @@
                   "id": 17,
                   "mutability": "constant",
                   "name": "PERMISSIONS_SLOT",
-                  "nameLocation": "330:16:0",
+                  "nameLocation": "331:16:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 57,
-                  "src": "305:50:0",
+                  "src": "306:50:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -402,7 +403,7 @@
                     "id": 15,
                     "name": "uint256",
                     "nodeType": "ElementaryTypeName",
-                    "src": "305:7:0",
+                    "src": "306:7:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_uint256",
                       "typeString": "uint256"
@@ -417,7 +418,7 @@
                     "kind": "number",
                     "lValueRequested": false,
                     "nodeType": "Literal",
-                    "src": "349:6:0",
+                    "src": "350:6:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_rational_8192_by_1",
                       "typeString": "int_const 8192"
@@ -430,30 +431,30 @@
                   "body": {
                     "id": 24,
                     "nodeType": "Block",
-                    "src": "426:54:0",
+                    "src": "427:54:0",
                     "statements": [
                       {
                         "AST": {
-                          "nativeSrc": "445:29:0",
+                          "nativeSrc": "446:29:0",
                           "nodeType": "YulBlock",
-                          "src": "445:29:0",
+                          "src": "446:29:0",
                           "statements": [
                             {
-                              "nativeSrc": "447:25:0",
+                              "nativeSrc": "448:25:0",
                               "nodeType": "YulAssignment",
-                              "src": "447:25:0",
+                              "src": "448:25:0",
                               "value": {
                                 "name": "COUNTER_SLOT",
-                                "nativeSrc": "460:12:0",
+                                "nativeSrc": "461:12:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "460:12:0"
+                                "src": "461:12:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "item.slot",
-                                  "nativeSrc": "447:9:0",
+                                  "nativeSrc": "448:9:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "447:9:0"
+                                  "src": "448:9:0"
                                 }
                               ]
                             }
@@ -465,21 +466,21 @@
                             "declaration": 14,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "460:12:0",
+                            "src": "461:12:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 21,
                             "isOffset": false,
                             "isSlot": true,
-                            "src": "447:9:0",
+                            "src": "448:9:0",
                             "suffix": "slot",
                             "valueSize": 1
                           }
                         ],
                         "id": 23,
                         "nodeType": "InlineAssembly",
-                        "src": "436:38:0"
+                        "src": "437:38:0"
                       }
                     ]
                   },
@@ -488,13 +489,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "counter",
-                  "nameLocation": "371:7:0",
+                  "nameLocation": "372:7:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 18,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "378:2:0"
+                    "src": "379:2:0"
                   },
                   "returnParameters": {
                     "id": 22,
@@ -505,10 +506,10 @@
                         "id": 21,
                         "mutability": "mutable",
                         "name": "item",
-                        "nameLocation": "420:4:0",
+                        "nameLocation": "421:4:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 25,
-                        "src": "404:20:0",
+                        "src": "405:20:0",
                         "stateVariable": false,
                         "storageLocation": "storage",
                         "typeDescriptions": {
@@ -522,14 +523,14 @@
                             "id": 19,
                             "name": "Counter",
                             "nameLocations": [
-                              "404:7:0"
+                              "405:7:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 6,
-                            "src": "404:7:0"
+                            "src": "405:7:0"
                           },
                           "referencedDeclaration": 6,
-                          "src": "404:7:0",
+                          "src": "405:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                             "typeString": "struct NamespacedStorageBase.Counter"
@@ -538,10 +539,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "403:22:0"
+                    "src": "404:22:0"
                   },
                   "scope": 57,
-                  "src": "362:118:0",
+                  "src": "363:118:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
@@ -550,30 +551,30 @@
                   "body": {
                     "id": 32,
                     "nodeType": "Block",
-                    "src": "558:58:0",
+                    "src": "559:58:0",
                     "statements": [
                       {
                         "AST": {
-                          "nativeSrc": "577:33:0",
+                          "nativeSrc": "578:33:0",
                           "nodeType": "YulBlock",
-                          "src": "577:33:0",
+                          "src": "578:33:0",
                           "statements": [
                             {
-                              "nativeSrc": "579:29:0",
+                              "nativeSrc": "580:29:0",
                               "nodeType": "YulAssignment",
-                              "src": "579:29:0",
+                              "src": "580:29:0",
                               "value": {
                                 "name": "PERMISSIONS_SLOT",
-                                "nativeSrc": "592:16:0",
+                                "nativeSrc": "593:16:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "592:16:0"
+                                "src": "593:16:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "item.slot",
-                                  "nativeSrc": "579:9:0",
+                                  "nativeSrc": "580:9:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "579:9:0"
+                                  "src": "580:9:0"
                                 }
                               ]
                             }
@@ -585,21 +586,21 @@
                             "declaration": 17,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "592:16:0",
+                            "src": "593:16:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 29,
                             "isOffset": false,
                             "isSlot": true,
-                            "src": "579:9:0",
+                            "src": "580:9:0",
                             "suffix": "slot",
                             "valueSize": 1
                           }
                         ],
                         "id": 31,
                         "nodeType": "InlineAssembly",
-                        "src": "568:42:0"
+                        "src": "569:42:0"
                       }
                     ]
                   },
@@ -608,13 +609,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "permissions",
-                  "nameLocation": "495:11:0",
+                  "nameLocation": "496:11:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 26,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "506:2:0"
+                    "src": "507:2:0"
                   },
                   "returnParameters": {
                     "id": 30,
@@ -625,10 +626,10 @@
                         "id": 29,
                         "mutability": "mutable",
                         "name": "item",
-                        "nameLocation": "552:4:0",
+                        "nameLocation": "553:4:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 33,
-                        "src": "532:24:0",
+                        "src": "533:24:0",
                         "stateVariable": false,
                         "storageLocation": "storage",
                         "typeDescriptions": {
@@ -642,14 +643,14 @@
                             "id": 27,
                             "name": "Permissions",
                             "nameLocations": [
-                              "532:11:0"
+                              "533:11:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 11,
-                            "src": "532:11:0"
+                            "src": "533:11:0"
                           },
                           "referencedDeclaration": 11,
-                          "src": "532:11:0",
+                          "src": "533:11:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_struct$_Permissions_$11_storage_ptr",
                             "typeString": "struct NamespacedStorageBase.Permissions"
@@ -658,10 +659,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "531:26:0"
+                    "src": "532:26:0"
                   },
                   "scope": 57,
-                  "src": "486:130:0",
+                  "src": "487:130:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
@@ -670,7 +671,7 @@
                   "body": {
                     "id": 55,
                     "nodeType": "Block",
-                    "src": "696:67:0",
+                    "src": "697:67:0",
                     "statements": [
                       {
                         "expression": {
@@ -686,7 +687,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 36,
-                              "src": "706:4:0",
+                              "src": "707:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                 "typeString": "struct NamespacedStorageBase.Counter storage pointer"
@@ -697,11 +698,11 @@
                             "isLValue": true,
                             "isPure": false,
                             "lValueRequested": true,
-                            "memberLocation": "711:5:0",
+                            "memberLocation": "712:5:0",
                             "memberName": "value",
                             "nodeType": "MemberAccess",
                             "referencedDeclaration": 3,
-                            "src": "706:10:0",
+                            "src": "707:10:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint64",
                               "typeString": "uint64"
@@ -715,13 +716,13 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 38,
-                            "src": "719:5:0",
+                            "src": "720:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint64",
                               "typeString": "uint64"
                             }
                           },
-                          "src": "706:18:0",
+                          "src": "707:18:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -729,7 +730,7 @@
                         },
                         "id": 48,
                         "nodeType": "ExpressionStatement",
-                        "src": "706:18:0"
+                        "src": "707:18:0"
                       },
                       {
                         "expression": {
@@ -745,7 +746,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 36,
-                              "src": "734:4:0",
+                              "src": "735:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                 "typeString": "struct NamespacedStorageBase.Counter storage pointer"
@@ -756,11 +757,11 @@
                             "isLValue": true,
                             "isPure": false,
                             "lValueRequested": true,
-                            "memberLocation": "739:7:0",
+                            "memberLocation": "740:7:0",
                             "memberName": "entered",
                             "nodeType": "MemberAccess",
                             "referencedDeclaration": 5,
-                            "src": "734:12:0",
+                            "src": "735:12:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
@@ -774,13 +775,13 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 40,
-                            "src": "749:7:0",
+                            "src": "750:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
                             }
                           },
-                          "src": "734:22:0",
+                          "src": "735:22:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -788,7 +789,7 @@
                         },
                         "id": 54,
                         "nodeType": "ExpressionStatement",
-                        "src": "734:22:0"
+                        "src": "735:22:0"
                       }
                     ]
                   },
@@ -797,7 +798,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "write",
-                  "nameLocation": "631:5:0",
+                  "nameLocation": "632:5:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 41,
@@ -808,10 +809,10 @@
                         "id": 36,
                         "mutability": "mutable",
                         "name": "item",
-                        "nameLocation": "653:4:0",
+                        "nameLocation": "654:4:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 56,
-                        "src": "637:20:0",
+                        "src": "638:20:0",
                         "stateVariable": false,
                         "storageLocation": "storage",
                         "typeDescriptions": {
@@ -825,14 +826,14 @@
                             "id": 34,
                             "name": "Counter",
                             "nameLocations": [
-                              "637:7:0"
+                              "638:7:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 6,
-                            "src": "637:7:0"
+                            "src": "638:7:0"
                           },
                           "referencedDeclaration": 6,
-                          "src": "637:7:0",
+                          "src": "638:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                             "typeString": "struct NamespacedStorageBase.Counter"
@@ -845,10 +846,10 @@
                         "id": 38,
                         "mutability": "mutable",
                         "name": "value",
-                        "nameLocation": "666:5:0",
+                        "nameLocation": "667:5:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 56,
-                        "src": "659:12:0",
+                        "src": "660:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -859,7 +860,7 @@
                           "id": 37,
                           "name": "uint64",
                           "nodeType": "ElementaryTypeName",
-                          "src": "659:6:0",
+                          "src": "660:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -872,10 +873,10 @@
                         "id": 40,
                         "mutability": "mutable",
                         "name": "entered",
-                        "nameLocation": "678:7:0",
+                        "nameLocation": "679:7:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 56,
-                        "src": "673:12:0",
+                        "src": "674:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -886,7 +887,7 @@
                           "id": 39,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "673:4:0",
+                          "src": "674:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -895,23 +896,23 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "636:50:0"
+                    "src": "637:50:0"
                   },
                   "returnParameters": {
                     "id": 42,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "696:0:0"
+                    "src": "697:0:0"
                   },
                   "scope": 57,
-                  "src": "622:141:0",
+                  "src": "623:141:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "internal"
                 }
               ],
               "scope": 143,
-              "src": "61:704:0",
+              "src": "62:704:0",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -923,15 +924,15 @@
                     "id": 58,
                     "name": "NamespacedStorageBase",
                     "nameLocations": [
-                      "797:21:0"
+                      "798:21:0"
                     ],
                     "nodeType": "IdentifierPath",
                     "referencedDeclaration": 57,
-                    "src": "797:21:0"
+                    "src": "798:21:0"
                   },
                   "id": 59,
                   "nodeType": "InheritanceSpecifier",
-                  "src": "797:21:0"
+                  "src": "798:21:0"
                 }
               ],
               "canonicalName": "NamespacedStorage",
@@ -944,14 +945,14 @@
                 57
               ],
               "name": "NamespacedStorage",
-              "nameLocation": "776:17:0",
+              "nameLocation": "777:17:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
                   "body": {
                     "id": 88,
                     "nodeType": "Block",
-                    "src": "896:129:0",
+                    "src": "897:129:0",
                     "statements": [
                       {
                         "assignments": [
@@ -963,10 +964,10 @@
                             "id": 72,
                             "mutability": "mutable",
                             "name": "item",
-                            "nameLocation": "922:4:0",
+                            "nameLocation": "923:4:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 88,
-                            "src": "906:20:0",
+                            "src": "907:20:0",
                             "stateVariable": false,
                             "storageLocation": "storage",
                             "typeDescriptions": {
@@ -980,14 +981,14 @@
                                 "id": 70,
                                 "name": "Counter",
                                 "nameLocations": [
-                                  "906:7:0"
+                                  "907:7:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 6,
-                                "src": "906:7:0"
+                                "src": "907:7:0"
                               },
                               "referencedDeclaration": 6,
-                              "src": "906:7:0",
+                              "src": "907:7:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                 "typeString": "struct NamespacedStorageBase.Counter"
@@ -1006,7 +1007,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 25,
-                            "src": "929:7:0",
+                            "src": "930:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Counter_$6_storage_ptr_$",
                               "typeString": "function () pure returns (struct NamespacedStorageBase.Counter storage pointer)"
@@ -1021,7 +1022,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "929:9:0",
+                          "src": "930:9:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
@@ -1029,7 +1030,7 @@
                           }
                         },
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "906:32:0"
+                        "src": "907:32:0"
                       },
                       {
                         "expression": {
@@ -1040,7 +1041,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 72,
-                              "src": "954:4:0",
+                              "src": "955:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                 "typeString": "struct NamespacedStorageBase.Counter storage pointer"
@@ -1052,7 +1053,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 61,
-                              "src": "960:5:0",
+                              "src": "961:5:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint64",
                                 "typeString": "uint64"
@@ -1064,7 +1065,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 63,
-                              "src": "967:7:0",
+                              "src": "968:7:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -1091,7 +1092,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 56,
-                            "src": "948:5:0",
+                            "src": "949:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_internal_nonpayable$_t_struct$_Counter_$6_storage_ptr_$_t_uint64_$_t_bool_$returns$__$",
                               "typeString": "function (struct NamespacedStorageBase.Counter storage pointer,uint64,bool)"
@@ -1106,7 +1107,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "948:27:0",
+                          "src": "949:27:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$__$",
@@ -1115,7 +1116,7 @@
                         },
                         "id": 81,
                         "nodeType": "ExpressionStatement",
-                        "src": "948:27:0"
+                        "src": "949:27:0"
                       },
                       {
                         "expression": {
@@ -1127,7 +1128,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 72,
-                                "src": "993:4:0",
+                                "src": "994:4:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                   "typeString": "struct NamespacedStorageBase.Counter storage pointer"
@@ -1138,11 +1139,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "998:5:0",
+                              "memberLocation": "999:5:0",
                               "memberName": "value",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 3,
-                              "src": "993:10:0",
+                              "src": "994:10:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint64",
                                 "typeString": "uint64"
@@ -1155,7 +1156,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 72,
-                                "src": "1005:4:0",
+                                "src": "1006:4:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
                                   "typeString": "struct NamespacedStorageBase.Counter storage pointer"
@@ -1166,11 +1167,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "1010:7:0",
+                              "memberLocation": "1011:7:0",
                               "memberName": "entered",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 5,
-                              "src": "1005:12:0",
+                              "src": "1006:12:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -1184,7 +1185,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "992:26:0",
+                          "src": "993:26:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint64_$_t_bool_$",
                             "typeString": "tuple(uint64,bool)"
@@ -1193,7 +1194,7 @@
                         "functionReturnParameters": 69,
                         "id": 87,
                         "nodeType": "Return",
-                        "src": "985:33:0"
+                        "src": "986:33:0"
                       }
                     ]
                   },
@@ -1203,7 +1204,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "set",
-                  "nameLocation": "834:3:0",
+                  "nameLocation": "835:3:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 64,
@@ -1214,10 +1215,10 @@
                         "id": 61,
                         "mutability": "mutable",
                         "name": "value",
-                        "nameLocation": "845:5:0",
+                        "nameLocation": "846:5:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 89,
-                        "src": "838:12:0",
+                        "src": "839:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1228,7 +1229,7 @@
                           "id": 60,
                           "name": "uint64",
                           "nodeType": "ElementaryTypeName",
-                          "src": "838:6:0",
+                          "src": "839:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -1241,10 +1242,10 @@
                         "id": 63,
                         "mutability": "mutable",
                         "name": "entered",
-                        "nameLocation": "857:7:0",
+                        "nameLocation": "858:7:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 89,
-                        "src": "852:12:0",
+                        "src": "853:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1255,7 +1256,7 @@
                           "id": 62,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "852:4:0",
+                          "src": "853:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1264,7 +1265,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "837:28:0"
+                    "src": "838:28:0"
                   },
                   "returnParameters": {
                     "id": 69,
@@ -1278,7 +1279,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 89,
-                        "src": "882:6:0",
+                        "src": "883:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1289,7 +1290,7 @@
                           "id": 65,
                           "name": "uint64",
                           "nodeType": "ElementaryTypeName",
-                          "src": "882:6:0",
+                          "src": "883:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -1305,7 +1306,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 89,
-                        "src": "890:4:0",
+                        "src": "891:4:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1316,7 +1317,7 @@
                           "id": 67,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "890:4:0",
+                          "src": "891:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1325,10 +1326,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "881:14:0"
+                    "src": "882:14:0"
                   },
                   "scope": 142,
-                  "src": "825:200:0",
+                  "src": "826:200:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "public"
@@ -1337,7 +1338,7 @@
                   "body": {
                     "id": 104,
                     "nodeType": "Block",
-                    "src": "1082:60:0",
+                    "src": "1083:60:0",
                     "statements": [
                       {
                         "expression": {
@@ -1352,7 +1353,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 25,
-                                  "src": "1100:7:0",
+                                  "src": "1101:7:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Counter_$6_storage_ptr_$",
                                     "typeString": "function () pure returns (struct NamespacedStorageBase.Counter storage pointer)"
@@ -1367,7 +1368,7 @@
                                 "nameLocations": [],
                                 "names": [],
                                 "nodeType": "FunctionCall",
-                                "src": "1100:9:0",
+                                "src": "1101:9:0",
                                 "tryCall": false,
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
@@ -1379,11 +1380,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "1110:5:0",
+                              "memberLocation": "1111:5:0",
                               "memberName": "value",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 3,
-                              "src": "1100:15:0",
+                              "src": "1101:15:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint64",
                                 "typeString": "uint64"
@@ -1399,7 +1400,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 25,
-                                  "src": "1117:7:0",
+                                  "src": "1118:7:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Counter_$6_storage_ptr_$",
                                     "typeString": "function () pure returns (struct NamespacedStorageBase.Counter storage pointer)"
@@ -1414,7 +1415,7 @@
                                 "nameLocations": [],
                                 "names": [],
                                 "nodeType": "FunctionCall",
-                                "src": "1117:9:0",
+                                "src": "1118:9:0",
                                 "tryCall": false,
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
@@ -1426,11 +1427,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "1127:7:0",
+                              "memberLocation": "1128:7:0",
                               "memberName": "entered",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 5,
-                              "src": "1117:17:0",
+                              "src": "1118:17:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -1444,7 +1445,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1099:36:0",
+                          "src": "1100:36:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint64_$_t_bool_$",
                             "typeString": "tuple(uint64,bool)"
@@ -1453,7 +1454,7 @@
                         "functionReturnParameters": 95,
                         "id": 103,
                         "nodeType": "Return",
-                        "src": "1092:43:0"
+                        "src": "1093:43:0"
                       }
                     ]
                   },
@@ -1463,13 +1464,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "read",
-                  "nameLocation": "1040:4:0",
+                  "nameLocation": "1041:4:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 90,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1044:2:0"
+                    "src": "1045:2:0"
                   },
                   "returnParameters": {
                     "id": 95,
@@ -1483,7 +1484,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 105,
-                        "src": "1068:6:0",
+                        "src": "1069:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1494,7 +1495,7 @@
                           "id": 91,
                           "name": "uint64",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1068:6:0",
+                          "src": "1069:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -1510,7 +1511,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 105,
-                        "src": "1076:4:0",
+                        "src": "1077:4:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1521,7 +1522,7 @@
                           "id": 93,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1076:4:0",
+                          "src": "1077:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1530,10 +1531,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1067:14:0"
+                    "src": "1068:14:0"
                   },
                   "scope": 142,
-                  "src": "1031:111:0",
+                  "src": "1032:111:0",
                   "stateMutability": "view",
                   "virtual": false,
                   "visibility": "public"
@@ -1542,7 +1543,7 @@
                   "body": {
                     "id": 140,
                     "nodeType": "Block",
-                    "src": "1220:156:0",
+                    "src": "1221:156:0",
                     "statements": [
                       {
                         "assignments": [
@@ -1554,10 +1555,10 @@
                             "id": 118,
                             "mutability": "mutable",
                             "name": "item",
-                            "nameLocation": "1250:4:0",
+                            "nameLocation": "1251:4:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 140,
-                            "src": "1230:24:0",
+                            "src": "1231:24:0",
                             "stateVariable": false,
                             "storageLocation": "storage",
                             "typeDescriptions": {
@@ -1571,14 +1572,14 @@
                                 "id": 116,
                                 "name": "Permissions",
                                 "nameLocations": [
-                                  "1230:11:0"
+                                  "1231:11:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 11,
-                                "src": "1230:11:0"
+                                "src": "1231:11:0"
                               },
                               "referencedDeclaration": 11,
-                              "src": "1230:11:0",
+                              "src": "1231:11:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_struct$_Permissions_$11_storage_ptr",
                                 "typeString": "struct NamespacedStorageBase.Permissions"
@@ -1597,7 +1598,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 33,
-                            "src": "1257:11:0",
+                            "src": "1258:11:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Permissions_$11_storage_ptr_$",
                               "typeString": "function () pure returns (struct NamespacedStorageBase.Permissions storage pointer)"
@@ -1612,7 +1613,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "1257:13:0",
+                          "src": "1258:13:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_struct$_Permissions_$11_storage_ptr",
@@ -1620,7 +1621,7 @@
                           }
                         },
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "1230:40:0"
+                        "src": "1231:40:0"
                       },
                       {
                         "expression": {
@@ -1637,7 +1638,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 118,
-                                "src": "1280:4:0",
+                                "src": "1281:4:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Permissions_$11_storage_ptr",
                                   "typeString": "struct NamespacedStorageBase.Permissions storage pointer"
@@ -1648,11 +1649,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "1285:7:0",
+                              "memberLocation": "1286:7:0",
                               "memberName": "allowed",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 10,
-                              "src": "1280:12:0",
+                              "src": "1281:12:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_mapping$_t_address_$_t_bool_$",
                                 "typeString": "mapping(address => bool)"
@@ -1665,7 +1666,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 107,
-                              "src": "1293:3:0",
+                              "src": "1294:3:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_address",
                                 "typeString": "address"
@@ -1676,7 +1677,7 @@
                             "isPure": false,
                             "lValueRequested": true,
                             "nodeType": "IndexAccess",
-                            "src": "1280:17:0",
+                            "src": "1281:17:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
@@ -1690,13 +1691,13 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 109,
-                            "src": "1300:7:0",
+                            "src": "1301:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
                             }
                           },
-                          "src": "1280:27:0",
+                          "src": "1281:27:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1704,7 +1705,7 @@
                         },
                         "id": 129,
                         "nodeType": "ExpressionStatement",
-                        "src": "1280:27:0"
+                        "src": "1281:27:0"
                       },
                       {
                         "expression": {
@@ -1720,7 +1721,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": 33,
-                                    "src": "1325:11:0",
+                                    "src": "1326:11:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Permissions_$11_storage_ptr_$",
                                       "typeString": "function () pure returns (struct NamespacedStorageBase.Permissions storage pointer)"
@@ -1735,7 +1736,7 @@
                                   "nameLocations": [],
                                   "names": [],
                                   "nodeType": "FunctionCall",
-                                  "src": "1325:13:0",
+                                  "src": "1326:13:0",
                                   "tryCall": false,
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_struct$_Permissions_$11_storage_ptr",
@@ -1747,11 +1748,11 @@
                                 "isLValue": true,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "1339:7:0",
+                                "memberLocation": "1340:7:0",
                                 "memberName": "allowed",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 10,
-                                "src": "1325:21:0",
+                                "src": "1326:21:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_mapping$_t_address_$_t_bool_$",
                                   "typeString": "mapping(address => bool)"
@@ -1764,7 +1765,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 107,
-                                "src": "1347:3:0",
+                                "src": "1348:3:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_address",
                                   "typeString": "address"
@@ -1775,7 +1776,7 @@
                               "isPure": false,
                               "lValueRequested": false,
                               "nodeType": "IndexAccess",
-                              "src": "1325:26:0",
+                              "src": "1326:26:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -1791,7 +1792,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 25,
-                                  "src": "1353:7:0",
+                                  "src": "1354:7:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_function_internal_pure$__$returns$_t_struct$_Counter_$6_storage_ptr_$",
                                     "typeString": "function () pure returns (struct NamespacedStorageBase.Counter storage pointer)"
@@ -1806,7 +1807,7 @@
                                 "nameLocations": [],
                                 "names": [],
                                 "nodeType": "FunctionCall",
-                                "src": "1353:9:0",
+                                "src": "1354:9:0",
                                 "tryCall": false,
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_struct$_Counter_$6_storage_ptr",
@@ -1818,11 +1819,11 @@
                               "isLValue": true,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "1363:5:0",
+                              "memberLocation": "1364:5:0",
                               "memberName": "value",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 3,
-                              "src": "1353:15:0",
+                              "src": "1354:15:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint64",
                                 "typeString": "uint64"
@@ -1836,7 +1837,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1324:45:0",
+                          "src": "1325:45:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_bool_$_t_uint64_$",
                             "typeString": "tuple(bool,uint64)"
@@ -1845,7 +1846,7 @@
                         "functionReturnParameters": 115,
                         "id": 139,
                         "nodeType": "Return",
-                        "src": "1317:52:0"
+                        "src": "1318:52:0"
                       }
                     ]
                   },
@@ -1855,7 +1856,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "grant",
-                  "nameLocation": "1157:5:0",
+                  "nameLocation": "1158:5:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 110,
@@ -1866,10 +1867,10 @@
                         "id": 107,
                         "mutability": "mutable",
                         "name": "who",
-                        "nameLocation": "1171:3:0",
+                        "nameLocation": "1172:3:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 141,
-                        "src": "1163:11:0",
+                        "src": "1164:11:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1880,7 +1881,7 @@
                           "id": 106,
                           "name": "address",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1163:7:0",
+                          "src": "1164:7:0",
                           "stateMutability": "nonpayable",
                           "typeDescriptions": {
                             "typeIdentifier": "t_address",
@@ -1894,10 +1895,10 @@
                         "id": 109,
                         "mutability": "mutable",
                         "name": "allowed",
-                        "nameLocation": "1181:7:0",
+                        "nameLocation": "1182:7:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 141,
-                        "src": "1176:12:0",
+                        "src": "1177:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1908,7 +1909,7 @@
                           "id": 108,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1176:4:0",
+                          "src": "1177:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1917,7 +1918,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1162:27:0"
+                    "src": "1163:27:0"
                   },
                   "returnParameters": {
                     "id": 115,
@@ -1931,7 +1932,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 141,
-                        "src": "1206:4:0",
+                        "src": "1207:4:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1942,7 +1943,7 @@
                           "id": 111,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1206:4:0",
+                          "src": "1207:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1958,7 +1959,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 141,
-                        "src": "1212:6:0",
+                        "src": "1213:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1969,7 +1970,7 @@
                           "id": 113,
                           "name": "uint64",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1212:6:0",
+                          "src": "1213:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint64",
                             "typeString": "uint64"
@@ -1978,29 +1979,29 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1205:14:0"
+                    "src": "1206:14:0"
                   },
                   "scope": 142,
-                  "src": "1148:228:0",
+                  "src": "1149:228:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "public"
                 }
               ],
               "scope": 143,
-              "src": "767:611:0",
+              "src": "768:611:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "36:1343:0"
+          "src": "36:1344:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

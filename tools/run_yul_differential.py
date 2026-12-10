@@ -28,7 +28,7 @@ The whole run is hundreds of cases times three stages, far too long for CI, so t
 a documented tool. Its report (docs/yul-differential.md and .json by default)
 is committed. Run it with the pinned compiler:
 
-    python3 tools/run_yul_differential.py --solc ~/.local/opt/solc-0.8.37/solc
+    python3 tools/run_yul_differential.py --solc /path/to/solc
 """
 
 from __future__ import annotations
@@ -56,7 +56,6 @@ def display_path(path: Path) -> str:
 YUL_ROOT = Path("testdata/yul/generated")
 RESULT_PREFIX = "yul-differential-result: "
 REPORT_FORMAT = "solidity-hol-yul-differential-report-v1"
-OPTIMIZED_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka-optimized.json"
 
 # The stages of the run, and the artifact each is imported from. The
 # optimizer-off artifact holds both of the stages the compiler defines; the
@@ -65,8 +64,7 @@ IR = "ir"
 IR_OPTIMIZED = "ir-optimized"
 OPTIMIZED = "optimized"
 STAGES = (IR, IR_OPTIMIZED, OPTIMIZED)
-ARTIFACT_STAGES = (("ir", yul_exporter.DEFAULT_PROFILE),
-                   ("optimized", OPTIMIZED_PROFILE))
+ARTIFACT_STAGES = (IR, OPTIMIZED)
 
 AGREEMENT = "agree"
 ADMISSION_FAILURES = ("import-rejected", "import-malformed", "error")
@@ -85,6 +83,7 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
     compile is the same program the corpus's bytecode comes from."""
     checks: list[dict[str, str]] = []
     written: list[str] = []
+    family = exporter.ProfileFamily.select()
     for suite in corpus["suites"]:
         source = suite["source"]
         try:
@@ -97,7 +96,8 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
         sources = {name: (root / name).read_text(encoding="utf-8") for name in names}
         libraries = (corpus_artifact.get("input", {}).get("settings", {}).get("libraries")
                      if corpus_artifact else None)
-        for tag, profile in ARTIFACT_STAGES:
+        for tag in ARTIFACT_STAGES:
+            profile = family.optimized if tag == OPTIMIZED else family.unoptimized
             path = YUL_ROOT / f"{suite['name']}.{tag}.json"
             written.append(path.as_posix())
             try:

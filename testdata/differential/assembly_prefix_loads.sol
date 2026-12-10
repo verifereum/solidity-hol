@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Sub-word big-endian loads as Solady writes them: shr(k, mload(p)) and
 // byte(0, mload(p)) keep only the leading bytes of the word read, so the

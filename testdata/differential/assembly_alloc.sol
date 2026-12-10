@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inline assembly that allocates memory objects from the free memory pointer
 // and leaves memory locals at them: OpenZeppelin's _asSingletonArrays, Uniswap

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 import {Level as Tier, Holder as H, Modes as Lib, topLevel} from "./enum_imports_defs.sol";
 import "./enum_imports_defs.sol" as M;

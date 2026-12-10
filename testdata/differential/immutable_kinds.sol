@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Immutables of enum and internal function type, assigned in the
 // constructor. The function immutable is called during creation; the enum

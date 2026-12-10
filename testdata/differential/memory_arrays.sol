@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 contract MemoryArrays {
     function dynamicWriteRead(uint256 n, uint256 i, uint256 v) external pure returns (uint256, uint256) {

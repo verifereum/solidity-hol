@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inline assembly over value-type locals and state variable locations: reads
 // and writes of locals (cleaned on the way back), slot and offset, storage,

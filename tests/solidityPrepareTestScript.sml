@@ -9,7 +9,7 @@ Libs
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../SOLIDITY_PIN", "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/frontend/expected/pure_core.json",
   "../testdata/frontend/expected/interface_only.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
@@ -20,7 +20,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
-  "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json",
   "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1",
   "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
   "../testdata/frontend/expected/stack_depth.json",
@@ -468,7 +468,7 @@ val (candidate_prefix, candidate_suffix) =
 val () = if Substring.isEmpty candidate_suffix then raise Fail "no candidate fallback" else ();
 val () = with_artifact_text
   (Substring.string candidate_prefix ^
-   replace_text "0.9.0" "0.8.37" (Substring.string candidate_suffix))
+   replace_text "0.9.0" "0.8.39" (Substring.string candidate_suffix))
   (fn path => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_candidate path)));
 
 (* A factory with a realistically sized child initcode must pass the same

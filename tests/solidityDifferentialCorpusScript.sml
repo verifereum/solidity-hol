@@ -147,6 +147,7 @@ Ancestors
   solidityDifferentialCorpus_read_failure_guards
   solidityDifferentialCorpus_receive
   solidityDifferentialCorpus_recursive_memory_structs
+  solidityDifferentialCorpus_recursive_storage_copies
   solidityDifferentialCorpus_recursive_storage_delete
   solidityDifferentialCorpus_reference_forms
   solidityDifferentialCorpus_revert_arguments
