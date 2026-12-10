@@ -3479,16 +3479,6 @@ Proof
   rpt strip_tac >> Cases_on ‘v1’ >> gvs[]
 QED
 
-Theorem copy_to_storage_band_effect[local,simp]:
-  source_band_inputs st1 st2 ⇒
-  source_band_effect st1 (copy_to_storage env fuel ty v ref static st1)
-    (copy_to_storage env fuel ty v ref static st2)
-Proof
-  strip_tac >> Cases_on ‘ref’ >> simp[copy_to_storage_def] >>
-  Cases_on ‘s’ >> simp[] >> Cases_on ‘n’ >> simp[] >>
-  IF_CASES_TAC >> simp[store_storage_value_band_effect]
-QED
-
 Definition materialized_pair_def:
   materialized_pair r =
     case r of INL (v, st : source_state) => (INL v, st) | INR (c, st) => (INR c, st)
@@ -3718,6 +3708,67 @@ Proof
       materialize_storage_step_tac) >>
   BasicProvers.TOP_CASE_TAC >> simp[] >>
   materialize_storage_step_tac
+QED
+
+Theorem store_storage_restore_pointer_band_effect[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (case store_storage_value env fuel addr slot layout src ty v st1 of
+       (INL _, st) => (INL (), memory_store 64 p st) | res => res)
+    (case store_storage_value env fuel addr slot layout src ty v st2 of
+       (INL _, st) => (INL (), memory_store 64 p st) | res => res)
+Proof
+  strip_tac >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY,
+    combinTheory.C_DEF, ETA_THM] source_band_effect_bind) >>
+  simp[store_storage_value_band_effect] >>
+  rpt strip_tac >> rename1 ‘store_storage_value _ _ _ _ _ _ _ _ _ = (result, _)’ >>
+  Cases_on ‘result’ >>
+  simp[source_band_effect_def, source_band_pair_def, memory_touch_def] >>
+  IF_CASES_TAC >> simp[]
+QED
+
+Theorem copy_storage_snapshot_band_effect[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1
+    (case memory_load 64 st1 of (p, st) =>
+       case materialize_storage env fuel st.world.accounts addr slot src st of
+         INR (c, out) => (INR c, out)
+       | INL (tmp, out) =>
+           case store_storage_value env fuel addr dst layout src ty tmp out of
+             (INL _, done_st) => (INL (), memory_store 64 p done_st) | res => res)
+    (case memory_load 64 st2 of (p, st) =>
+       case materialize_storage env fuel st.world.accounts addr slot src st of
+         INR (c, out) => (INR c, out)
+       | INL (tmp, out) =>
+           case store_storage_value env fuel addr dst layout src ty tmp out of
+             (INL _, done_st) => (INL (), memory_store 64 p done_st) | res => res)
+Proof
+  strip_tac >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY,
+    combinTheory.C_DEF, ETA_THM] source_band_effect_bind_agree) >> simp[] >>
+  rpt strip_tac >> drule source_agrees_outside_band_fields >> strip_tac >> gvs[] >>
+  ho_match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY,
+    combinTheory.C_DEF, ETA_THM] materialized_pair_bind) >>
+  simp[materialize_storage_band_effect,
+    SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM]
+      store_storage_restore_pointer_band_effect]
+QED
+
+Theorem copy_to_storage_band_effect[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (copy_to_storage env fuel guarded ty v ref static st1)
+    (copy_to_storage env fuel guarded ty v ref static st2)
+Proof
+  strip_tac >> band_related_tac source_band_effect_related >> simp[] >>
+  rpt strip_tac >> drule source_agrees_outside_band_fields >> strip_tac >>
+  Cases_on ‘ref’ >> simp[copy_to_storage_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[store_storage_value_band_effect]) >>
+  simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
+  match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY,
+    combinTheory.C_DEF, ETA_THM] copy_storage_snapshot_band_effect) >> simp[]
 QED
 
 Theorem source_band_results_related[local]:
