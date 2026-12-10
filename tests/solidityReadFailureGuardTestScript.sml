@@ -50,7 +50,7 @@ Definition source_failure_reason_def:
                     c.case_peer_code c.case_peer_storage c.case_libraries in
         let w = differential_world (transfer_value c.case_sender a c.case_value pre)
                   with original := pre in
-        (case FST (call_contract_frame fuel prog
+        (case FST (call_contract_frame fuel prog 0
                      (FEMPTY |++ MAP (λ(x, s, _). (x, s)) imm) fr w
                      (MAP GasLeftObservation c.case_gas)) of
            ContractInvalid reason => SOME reason

@@ -258,7 +258,7 @@ val () = cv_auto_trans partial_program_def;
 
 Definition partial_call_def:
   partial_call data =
-    call_contract 1000 partial_program FEMPTY
+    call_contract 1000 partial_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
@@ -352,7 +352,7 @@ QED
 (* The constructor's assembly stop ends the creation with no data, so the
  * contract deploys empty code. *)
 Theorem partial_creation_deploys_halt:
-  ∃w. deploy_contract 1000 partial_program (differential_frame (n2w 0x1212) 0 [])
+  ∃w. deploy_contract 1000 partial_program 0 (differential_frame (n2w 0x1212) 0 [])
         (differential_world empty_accounts) = ContractReturned [] w
 Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[]
@@ -384,7 +384,7 @@ val () = cv_auto_trans fallback_params_program_def;
 
 Definition fallback_params_call_def:
   fallback_params_call data =
-    call_contract 1000 fallback_params_program FEMPTY
+    call_contract 1000 fallback_params_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
@@ -445,7 +445,7 @@ End
 val () = cv_auto_trans creation_argument_program_def;
 
 Theorem creation_argument_value_runs:
-  ∃w. call_contract 1000 creation_argument_program FEMPTY
+  ∃w. call_contract 1000 creation_argument_program 0 FEMPTY
         (differential_frame (n2w 0x1212) 0
           ^(listSyntax.mk_list (selector "3fa4f245", “:word8”)))
         (differential_world empty_accounts) =
@@ -457,7 +457,7 @@ QED
 (* With every creation procedure supported, a deployment without encoded
  * constructor arguments reverts in their decoding, as solc's does. *)
 Theorem creation_argument_empty_deploy_reverts:
-  ∃w. deploy_contract 1000 creation_argument_program
+  ∃w. deploy_contract 1000 creation_argument_program 0
         (differential_frame (n2w 0x1212) 0 [])
         (differential_world empty_accounts) = ContractReverted [] w
 Proof
@@ -496,7 +496,7 @@ val () = cv_auto_trans limits_program_def;
 
 Definition limits_call_def:
   limits_call data =
-    call_contract 1000 limits_program FEMPTY
+    call_contract 1000 limits_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
