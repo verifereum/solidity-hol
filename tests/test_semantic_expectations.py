@@ -50,7 +50,7 @@ class ExpectationTests(unittest.TestCase):
                 runner.parse_args([*replay_args, "--output", str(cross_suffix)])
 
     def test_replay_requires_the_semantic_census(self) -> None:
-        family = runner.exporter.ProfileFamily.select(runner.exporter.DEFAULT_PROFILE)
+        family = runner.exporter.ProfileFamily.select()
         with tempfile.TemporaryDirectory() as temporary:
             coverage_path = Path(temporary) / "coverage.json"
             coverage_path.write_text(json.dumps(dict(

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IReceiver {
     function receiveToken(uint256 mode) external returns (bytes4);

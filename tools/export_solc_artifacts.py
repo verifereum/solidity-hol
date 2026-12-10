@@ -17,8 +17,6 @@ import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka.json"
-OPTIMIZED_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka-optimized.json"
 PIN_FILE = ROOT / "SOLIDITY_PIN"
 VERSION_RE = re.compile(r"Version:\s*(\d+\.\d+\.\d+)\+commit\.([0-9a-fA-F]+)")
 PIN_RE = re.compile(r"[0-9a-f]{40}")
@@ -36,20 +34,15 @@ class ProfileFamily:
     def select(cls, path: Path | None = None, *, root: Path | None = None) -> ProfileFamily:
         root = (root or ROOT).resolve()
         profiles = root / "profiles"
-        legacy = profiles / DEFAULT_PROFILE.name
-        legacy_optimized = profiles / OPTIMIZED_PROFILE.name
-        path = path.resolve() if path is not None else None
-        if path is None or path in (legacy, legacy_optimized):
+        if path is None:
             pin_file = root / PIN_FILE.name
             pin = pin_file.read_text(encoding="ascii").strip()
             if PIN_RE.fullmatch(pin) is None:
                 raise SystemExit(f"{pin_file} must contain one lowercase 40-character SHA")
             directory = profiles / pin
-            optimized_selected = path == legacy_optimized
-            if not directory.is_dir():
-                return cls(pin, legacy, legacy_optimized, pin_file,
-                           optimized_selected=optimized_selected)
+            optimized_selected = False
         else:
+            path = path.resolve()
             directory = path.parent
             pin = directory.name
             if (directory.parent != profiles or PIN_RE.fullmatch(pin) is None
@@ -78,8 +71,7 @@ class ProfileFamily:
 
     @property
     def report_id(self) -> str:
-        return (f"{self.pin}/unoptimized" if self.unoptimized.name == "unoptimized.json"
-                else self.unoptimized.stem)
+        return f"{self.pin}/unoptimized"
 
     def stage(self, directory: Path) -> list[Path]:
         sources = [self.unoptimized, self.optimized]

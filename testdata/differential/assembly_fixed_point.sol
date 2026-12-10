@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 type Unsigned is ufixed64x10;
 type Signed is fixed64x10;

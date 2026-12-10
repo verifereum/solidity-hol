@@ -265,7 +265,7 @@ wrapper per suite under ignored `tests/yul-generated/`, with exact artifact
 dependencies. The runtime-only Yul run is separate from PR CI. It writes the report, which is committed:
 
 ```sh
-python3 tools/run_yul_differential.py --solc ~/.local/opt/solc-0.8.37/solc -j8
+python3 tools/run_yul_differential.py --solc ~/.local/opt/solc-0.8.39/solc -j8
 ```
 
 `docs/yul-differential.md` is the last run's result: the stages admitted, the

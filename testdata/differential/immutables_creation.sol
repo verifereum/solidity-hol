@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Immutables during creation: read in a base constructor's argument before
 // the derived contract's initializer assigns it, in a constructor modifier

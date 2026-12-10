@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Copies between storage and memory whose memory operand overlaps the
 // scratch word [0, 32) or the free memory pointer at 0x40: the compiled

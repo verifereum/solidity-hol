@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Immutables: assigned in constructors and inline initializers, read
 // before and after assignment during creation, and read at runtime from

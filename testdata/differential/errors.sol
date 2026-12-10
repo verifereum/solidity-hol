@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Custom errors: declared at file level and in an interface base, both in an
 // imported file, and in the contract, named bare or qualified by the

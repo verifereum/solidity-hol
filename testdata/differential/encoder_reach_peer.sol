@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // The encoder reach suite's peer: it takes a byte sequence and returns its
 // length.

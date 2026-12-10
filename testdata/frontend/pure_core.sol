@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Pure-subset constructs for the importer and elaborator: locals, internal
 // calls, multiple returns, tuples, conversions, every loop form, and probes of

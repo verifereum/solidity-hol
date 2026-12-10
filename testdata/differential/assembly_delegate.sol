@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IDelegatePeer {
     function add(uint256 amount) external returns (uint256);

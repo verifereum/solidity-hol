@@ -9,7 +9,7 @@ Libs solidityBytecodeLib cv_transLib
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN",
-  "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/differential/read_failure_guards.sol",
   "../testdata/differential/expected/read_failure_guards.json",
   "../testdata/differential/fail_closed/read_failure_guards.json"

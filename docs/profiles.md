@@ -6,13 +6,13 @@ choices needed to reproduce compiled executions. The source artifact exporter us
 restricted optimized fallback. Each artifact records the profile that produced
 its output, so optimization never silently changes existing fixtures.
 
-## Initial profile
+## Default profile
 
-The initial profile is `solc-0.8.37-via-ir-osaka`:
+The default profile is the unoptimized profile selected by [`SOLIDITY_PIN`](../SOLIDITY_PIN).
 
 | Component | Selection |
 | --- | --- |
-| Solidity | `f401782df49be312ea4ef52a2d467cf5183b5906` (`v0.8.37`) |
+| Solidity | `ce47f2c8e97779e7df8b844648d3c14f6e4af292` (`v0.8.39`) |
 | pipeline | via IR |
 | optimizer | disabled, with `runs = 200` recorded explicitly |
 | EVM revision | Osaka |
@@ -21,13 +21,13 @@ The initial profile is `solc-0.8.37-via-ir-osaka`:
 | Verifereum | `1b6508cefacfd54f78437fb72d7962503ddbe96c` |
 
 The machine-readable settings are in
-[`profiles/solc-0.8.37-via-ir-osaka.json`](../profiles/solc-0.8.37-via-ir-osaka.json).
+[`profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json`](../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json).
 The Solidity commit is independently pinned in [`SOLIDITY_PIN`](../SOLIDITY_PIN).
 Disabling the optimizer does not disable mandatory lowering or all compiler
 transformations.
 
 Via IR is the forward-looking primary pipeline. The legacy code generator is
-outside the initial supported profile and may be added later as a separate
+outside the supported profile and may be added later as a separate
 compatibility profile. It does not define the canonical Solidity-HOL semantics.
 
 ## Opt-in 0.9.0 profile
@@ -37,7 +37,7 @@ has a separate pair at
 [`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/).
 It keeps via IR, Osaka and the same optimizer policy. An opt-in pair is keyed by
 the full compiler commit and contains `unoptimized.json` and `optimized.json`.
-The primary pin and existing fixture inputs stay on 0.8.37. Some of those
+The primary pin and existing fixture inputs stay on 0.8.39. Some of those
 inputs use version pragmas or syntax that 0.9.0 rejects.
 
 Pass the unoptimized profile explicitly to export a source artifact or run the
@@ -56,9 +56,7 @@ python3 tools/run_semantic_expectations.py "$solidity_checkout" \
 
 Replay reports bytecode return or revert data and log comparisons separately
 from source agreement. Gas remains untested. The normal HOL preparation API
-still checks against `SOLIDITY_PIN`. If its SHA has its own profile directory,
-the reader uses that pair. Existing roots use the legacy profile filenames.
-Call
+reads the pair under `profiles/<SOLIDITY_PIN>/`. Call
 `solidityPrepareLib.prepare_contract_artifact_for_pin` with the selected commit
 to prepare an opt-in artifact. The artifact cannot select its own profile.
 
@@ -68,7 +66,7 @@ calldata dispatch boundary, and a real unoptimized stack-depth failure followed
 by successful optimized execution. The importer follows declaration IDs and
 does not depend on the expression `isConstant` field removed in 0.9.0.
 
-Reproduce these two candidate artifacts without touching the 0.8.37 corpus:
+Reproduce these two candidate artifacts without touching the 0.8.39 corpus:
 
 ```sh
 python3 tools/run_differential.py --no-hol \
@@ -86,7 +84,7 @@ both pins' census, producer checks and the remaining execution gaps.
 Some contracts cannot generate bytecode with the unoptimized via-IR pipeline:
 solc reports `YulException` or `CompilerError` with `stack too deep` or
 `too deep in the stack`. The source artifact exporter retries those inputs with
-[`profiles/solc-0.8.37-via-ir-osaka-optimized.json`](../profiles/solc-0.8.37-via-ir-osaka-optimized.json).
+[`profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json`](../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json).
 This profile differs only in `optimizer.enabled = true`; it keeps `runs = 200`.
 The retry uses the same source names, contents, output selection and import
 remappings. Every error must be a stack-depth error; other failures are returned
@@ -110,7 +108,7 @@ explicit profiles for comparisons of optimizer stages.
 
 ## Evaluation order
 
-Solidity 0.8.37 does not specify a general expression evaluation order. Its IR
+Solidity 0.8.39 does not specify a general expression evaluation order. Its IR
 pipeline tries to preserve left-to-right source order but does not guarantee it.
 The canonical semantics may choose a deterministic order, while profile-specific
 elaboration must encode the actual schedule of each construct rather than assume

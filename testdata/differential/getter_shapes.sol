@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Getters whose types the compiler derives from user-defined value types,
 // contract types, external function types and structs declared in a library,

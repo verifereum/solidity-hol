@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // SELFDESTRUCT under EIP-6780, reached by delegatecalling the peer's
 // selfdestructing fallback: a contract destroyed in the transaction that

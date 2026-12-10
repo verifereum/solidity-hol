@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 contract RecursiveMemoryStructs {
     struct S { S[] x; uint256 v; }

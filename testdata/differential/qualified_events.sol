@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 import {FreeEvent, IQualifiedEvents, QualifiedLogs} from "./qualified_event_defs.sol";
 import * as Names from "./qualified_event_defs.sol";

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Modifier arguments that write: the compiler's modifier frame keeps the
 // return values from before its arguments, and its placeholder passes on

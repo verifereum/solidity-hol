@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // A token-like peer for the assembly call suite: transfer returns true or
 // false, reverts with a reason or 4 bytes, returns no data (as USDT's does)

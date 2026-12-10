@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/calldata_bytes.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\ncontract CalldataBytes {\n    uint256 private size;\n\n    constructor(uint256 x) {\n        size = msg.data.length + x;\n        if (x == 0) size = uint8(msg.data[0]);\n    }\n\n    fallback() external {\n        assert(msg.data.length == 0);\n    }\n\n    function dataLength() external pure returns (uint256) {\n        return (msg.data).length;\n    }\n\n    function byteAt(uint256 i) external pure returns (bytes1) {\n        return (msg.data)[i];\n    }\n\n    function checkLength(uint256 expected) external pure {\n        assert(msg.data.length == expected);\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\ncontract CalldataBytes {\n    uint256 private size;\n\n    constructor(uint256 x) {\n        size = msg.data.length + x;\n        if (x == 0) size = uint8(msg.data[0]);\n    }\n\n    fallback() external {\n        assert(msg.data.length == 0);\n    }\n\n    function dataLength() external pure returns (uint256) {\n        return (msg.data).length;\n    }\n\n    function byteAt(uint256 i) external pure returns (bytes1) {\n        return (msg.data)[i];\n    }\n\n    function checkLength(uint256 expected) external pure {\n        assert(msg.data.length == expected);\n    }\n}\n"
       }
     }
   },
@@ -111,11 +111,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "60806040523461002f576100196100146100e0565b610244565b610021610034565b6102b36102b882396102b390f35b61003a565b60405190565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906100669061003e565b810190811060018060401b0382111761007e57604052565b610048565b9061009661008f610034565b928361005c565b565b5f80fd5b90565b6100a88161009c565b036100af57565b5f80fd5b905051906100c08261009f565b565b906020828203126100db576100d8915f016100b3565b90565b610098565b6100fe61056b803803806100f381610083565b9283398101906100c2565b90565b5090565b634e487b7160e01b5f52601160045260245ffd5b61012861012e9193929361009c565b9261009c565b820180921161013957565b610105565b5f1b90565b9061014f5f199161013e565b9181191691161790565b90565b61017061016b6101759261009c565b610159565b61009c565b90565b90565b9061019061018b6101979261015c565b610178565b8254610143565b9055565b90565b6101b26101ad6101b79261019b565b610159565b61009c565b90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101de576001020190565b6101ba565b60ff60f81b1690565b60f81c90565b60ff1690565b61020c610207610211926101f2565b610159565b6101f2565b90565b610220610225916101ec565b6101f8565b90565b61023c610237610241926101f2565b610159565b61009c565b90565b61026261025c6102555f3690610101565b8390610119565b5f61017b565b61027461026e5f61019e565b9161009c565b1461027c575b565b6102b26102ac6102a76102a261029c5f366102965f61019e565b916101ce565b356101e3565b610214565b610228565b5f61017b565b61027a56fe60806040526004361015610022575b3461001d5761001b61028b565b005b610067565b61002c5f3561005b565b806323eb4c8f14610056578063710422c6146100515763a651f4e90361000e5761017e565b610144565b6100a3565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007957565b61006b565b90565b61008a9061007e565b9052565b91906100a1905f60208501940190610081565b565b346100d3576100b336600461006f565b6100cf6100be6101b9565b6100c6610061565b9182918261008e565b0390f35b610067565b6100e18161007e565b036100e857565b5f80fd5b905035906100f9826100d8565b565b9060208282031261011457610111915f016100ec565b90565b61006b565b60ff60f81b1690565b61012b90610119565b9052565b9190610142905f60208501940190610122565b565b346101745761017061015f61015a3660046100fb565b6101fd565b610167610061565b9182918261012f565b0390f35b610067565b5f0190565b346101ac576101966101913660046100fb565b610240565b61019e610061565b806101a881610179565b0390f35b610067565b5f90565b5090565b6101c16101b1565b506101cd5f36906101b5565b90565b5f90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101f8576001020190565b6101d4565b61021761021d9161020c6101d0565b505f903690916101e8565b35610119565b90565b634e487b7160e01b5f52600160045260245ffd5b1561023b57565b610220565b6102679061026161025b6102555f36906101b5565b9261007e565b9161007e565b14610234565b565b90565b90565b61028361027e61028892610269565b61026c565b61007e565b90565b6102b16102995f36906101b5565b6102ab6102a55f61026f565b9161007e565b14610234565b56"
+              "object": "60806040523461002f576100196100146100e0565b610244565b610021610034565b6102b26102b882396102b290f35b61003a565b60405190565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906100669061003e565b810190811060018060401b0382111761007e57604052565b610048565b9061009661008f610034565b928361005c565b565b5f80fd5b90565b6100a88161009c565b036100af57565b5f80fd5b905051906100c08261009f565b565b906020828203126100db576100d8915f016100b3565b90565b610098565b6100fe61056a803803806100f381610083565b9283398101906100c2565b90565b5090565b634e487b7160e01b5f52601160045260245ffd5b61012861012e9193929361009c565b9261009c565b820180921161013957565b610105565b5f1b90565b9061014f5f199161013e565b9181191691161790565b90565b61017061016b6101759261009c565b610159565b61009c565b90565b90565b9061019061018b6101979261015c565b610178565b8254610143565b9055565b90565b6101b26101ad6101b79261019b565b610159565b61009c565b90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101de576001020190565b6101ba565b60ff60f81b1690565b60f81c90565b60ff1690565b61020c610207610211926101f2565b610159565b6101f2565b90565b610220610225916101ec565b6101f8565b90565b61023c610237610241926101f2565b610159565b61009c565b90565b61026261025c6102555f3690610101565b8390610119565b5f61017b565b61027461026e5f61019e565b9161009c565b1461027c575b565b6102b26102ac6102a76102a261029c5f366102965f61019e565b916101ce565b356101e3565b610214565b610228565b5f61017b565b61027a56fe608060405260033611610021575b3461001c5761001a61028a565b005b610066565b61002b5f3561005a565b806323eb4c8f14610055578063710422c6146100505763a651f4e90361000d5761017d565b610143565b6100a2565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007857565b61006a565b90565b6100899061007d565b9052565b91906100a0905f60208501940190610080565b565b346100d2576100b236600461006e565b6100ce6100bd6101b8565b6100c5610060565b9182918261008d565b0390f35b610066565b6100e08161007d565b036100e757565b5f80fd5b905035906100f8826100d7565b565b9060208282031261011357610110915f016100eb565b90565b61006a565b60ff60f81b1690565b61012a90610118565b9052565b9190610141905f60208501940190610121565b565b346101735761016f61015e6101593660046100fa565b6101fc565b610166610060565b9182918261012e565b0390f35b610066565b5f0190565b346101ab576101956101903660046100fa565b61023f565b61019d610060565b806101a781610178565b0390f35b610066565b5f90565b5090565b6101c06101b0565b506101cc5f36906101b4565b90565b5f90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101f7576001020190565b6101d3565b61021661021c9161020b6101cf565b505f903690916101e7565b35610118565b90565b634e487b7160e01b5f52600160045260245ffd5b1561023a57565b61021f565b6102669061026061025a6102545f36906101b4565b9261007d565b9161007d565b14610233565b565b90565b90565b61028261027d61028792610268565b61026b565b61007d565b90565b6102b06102985f36906101b4565b6102aa6102a45f61026e565b9161007d565b14610233565b56"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040526004361015610022575b3461001d5761001b61028b565b005b610067565b61002c5f3561005b565b806323eb4c8f14610056578063710422c6146100515763a651f4e90361000e5761017e565b610144565b6100a3565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007957565b61006b565b90565b61008a9061007e565b9052565b91906100a1905f60208501940190610081565b565b346100d3576100b336600461006f565b6100cf6100be6101b9565b6100c6610061565b9182918261008e565b0390f35b610067565b6100e18161007e565b036100e857565b5f80fd5b905035906100f9826100d8565b565b9060208282031261011457610111915f016100ec565b90565b61006b565b60ff60f81b1690565b61012b90610119565b9052565b9190610142905f60208501940190610122565b565b346101745761017061015f61015a3660046100fb565b6101fd565b610167610061565b9182918261012f565b0390f35b610067565b5f0190565b346101ac576101966101913660046100fb565b610240565b61019e610061565b806101a881610179565b0390f35b610067565b5f90565b5090565b6101c16101b1565b506101cd5f36906101b5565b90565b5f90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101f8576001020190565b6101d4565b61021761021d9161020c6101d0565b505f903690916101e8565b35610119565b90565b634e487b7160e01b5f52600160045260245ffd5b1561023b57565b610220565b6102679061026161025b6102555f36906101b5565b9261007e565b9161007e565b14610234565b565b90565b90565b61028361027e61028892610269565b61026c565b61007e565b90565b6102b16102995f36906101b5565b6102ab6102a55f61026f565b9161007e565b14610234565b56"
+              "object": "608060405260033611610021575b3461001c5761001a61028a565b005b610066565b61002b5f3561005a565b806323eb4c8f14610055578063710422c6146100505763a651f4e90361000d5761017d565b610143565b6100a2565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007857565b61006a565b90565b6100899061007d565b9052565b91906100a0905f60208501940190610080565b565b346100d2576100b236600461006e565b6100ce6100bd6101b8565b6100c5610060565b9182918261008d565b0390f35b610066565b6100e08161007d565b036100e757565b5f80fd5b905035906100f8826100d7565b565b9060208282031261011357610110915f016100eb565b90565b61006a565b60ff60f81b1690565b61012a90610118565b9052565b9190610141905f60208501940190610121565b565b346101735761016f61015e6101593660046100fa565b6101fc565b610166610060565b9182918261012e565b0390f35b610066565b5f0190565b346101ab576101956101903660046100fa565b61023f565b61019d610060565b806101a781610178565b0390f35b610066565b5f90565b5090565b6101c06101b0565b506101cc5f36906101b4565b90565b5f90565b634e487b7160e01b5f52603260045260245ffd5b91908110156101f7576001020190565b6101d3565b61021661021c9161020b6101cf565b505f903690916101e7565b35610118565b90565b634e487b7160e01b5f52600160045260245ffd5b1561023a57565b61021f565b6102669061026061025a6102545f36906101b4565b9261007d565b9161007d565b14610233565b565b90565b90565b61028261027d61028792610268565b61026b565b61007d565b90565b6102b06102985f36906101b4565b6102aa6102a45f61026e565b9161007d565b14610233565b56"
             },
             "methodIdentifiers": {
               "byteAt(uint256)": "710422c6",
@@ -166,11 +166,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:0"
+              "src": "32:24:0"
             },
             {
               "abstract": false,
@@ -184,7 +185,7 @@
                 83
               ],
               "name": "CalldataBytes",
-              "nameLocation": "66:13:0",
+              "nameLocation": "67:13:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -192,10 +193,10 @@
                   "id": 3,
                   "mutability": "mutable",
                   "name": "size",
-                  "nameLocation": "102:4:0",
+                  "nameLocation": "103:4:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 83,
-                  "src": "86:20:0",
+                  "src": "87:20:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -206,7 +207,7 @@
                     "id": 2,
                     "name": "uint256",
                     "nodeType": "ElementaryTypeName",
-                    "src": "86:7:0",
+                    "src": "87:7:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_uint256",
                       "typeString": "uint256"
@@ -218,7 +219,7 @@
                   "body": {
                     "id": 30,
                     "nodeType": "Block",
-                    "src": "136:90:0",
+                    "src": "137:90:0",
                     "statements": [
                       {
                         "expression": {
@@ -233,7 +234,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 3,
-                            "src": "146:4:0",
+                            "src": "147:4:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -259,7 +260,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": -15,
-                                  "src": "153:3:0",
+                                  "src": "154:3:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_magic_message",
                                     "typeString": "msg"
@@ -270,10 +271,10 @@
                                 "isLValue": false,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "157:4:0",
+                                "memberLocation": "158:4:0",
                                 "memberName": "data",
                                 "nodeType": "MemberAccess",
-                                "src": "153:8:0",
+                                "src": "154:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_bytes_calldata_ptr",
                                   "typeString": "bytes calldata"
@@ -284,10 +285,10 @@
                               "isLValue": false,
                               "isPure": false,
                               "lValueRequested": false,
-                              "memberLocation": "162:6:0",
+                              "memberLocation": "163:6:0",
                               "memberName": "length",
                               "nodeType": "MemberAccess",
-                              "src": "153:15:0",
+                              "src": "154:15:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint256",
                                 "typeString": "uint256"
@@ -301,19 +302,19 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 5,
-                              "src": "171:1:0",
+                              "src": "172:1:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint256",
                                 "typeString": "uint256"
                               }
                             },
-                            "src": "153:19:0",
+                            "src": "154:19:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
                             }
                           },
-                          "src": "146:26:0",
+                          "src": "147:26:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -321,7 +322,7 @@
                         },
                         "id": 15,
                         "nodeType": "ExpressionStatement",
-                        "src": "146:26:0"
+                        "src": "147:26:0"
                       },
                       {
                         "condition": {
@@ -340,7 +341,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 5,
-                            "src": "186:1:0",
+                            "src": "187:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -357,14 +358,14 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "191:1:0",
+                            "src": "192:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_0_by_1",
                               "typeString": "int_const 0"
                             },
                             "value": "0"
                           },
-                          "src": "186:6:0",
+                          "src": "187:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -372,7 +373,7 @@
                         },
                         "id": 29,
                         "nodeType": "IfStatement",
-                        "src": "182:37:0",
+                        "src": "183:37:0",
                         "trueBody": {
                           "expression": {
                             "id": 27,
@@ -386,7 +387,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 3,
-                              "src": "194:4:0",
+                              "src": "195:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint256",
                                 "typeString": "uint256"
@@ -404,7 +405,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -15,
-                                      "src": "207:3:0",
+                                      "src": "208:3:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_magic_message",
                                         "typeString": "msg"
@@ -415,10 +416,10 @@
                                     "isLValue": false,
                                     "isPure": false,
                                     "lValueRequested": false,
-                                    "memberLocation": "211:4:0",
+                                    "memberLocation": "212:4:0",
                                     "memberName": "data",
                                     "nodeType": "MemberAccess",
-                                    "src": "207:8:0",
+                                    "src": "208:8:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_bytes_calldata_ptr",
                                       "typeString": "bytes calldata"
@@ -434,7 +435,7 @@
                                     "kind": "number",
                                     "lValueRequested": false,
                                     "nodeType": "Literal",
-                                    "src": "216:1:0",
+                                    "src": "217:1:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_rational_0_by_1",
                                       "typeString": "int_const 0"
@@ -446,7 +447,7 @@
                                   "isPure": false,
                                   "lValueRequested": false,
                                   "nodeType": "IndexAccess",
-                                  "src": "207:11:0",
+                                  "src": "208:11:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_bytes1",
                                     "typeString": "bytes1"
@@ -466,7 +467,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "201:5:0",
+                                "src": "202:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -475,7 +476,7 @@
                                   "id": 20,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "201:5:0",
+                                  "src": "202:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -488,14 +489,14 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "201:18:0",
+                              "src": "202:18:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
                                 "typeString": "uint8"
                               }
                             },
-                            "src": "194:25:0",
+                            "src": "195:25:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -503,7 +504,7 @@
                           },
                           "id": 28,
                           "nodeType": "ExpressionStatement",
-                          "src": "194:25:0"
+                          "src": "195:25:0"
                         }
                       }
                     ]
@@ -524,10 +525,10 @@
                         "id": 5,
                         "mutability": "mutable",
                         "name": "x",
-                        "nameLocation": "133:1:0",
+                        "nameLocation": "134:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 31,
-                        "src": "125:9:0",
+                        "src": "126:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -538,7 +539,7 @@
                           "id": 4,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "125:7:0",
+                          "src": "126:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -547,16 +548,16 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "124:11:0"
+                    "src": "125:11:0"
                   },
                   "returnParameters": {
                     "id": 7,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "136:0:0"
+                    "src": "137:0:0"
                   },
                   "scope": 83,
-                  "src": "113:113:0",
+                  "src": "114:113:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "public"
@@ -565,7 +566,7 @@
                   "body": {
                     "id": 42,
                     "nodeType": "Block",
-                    "src": "252:45:0",
+                    "src": "253:45:0",
                     "statements": [
                       {
                         "expression": {
@@ -588,7 +589,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": -15,
-                                    "src": "269:3:0",
+                                    "src": "270:3:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_message",
                                       "typeString": "msg"
@@ -599,10 +600,10 @@
                                   "isLValue": false,
                                   "isPure": false,
                                   "lValueRequested": false,
-                                  "memberLocation": "273:4:0",
+                                  "memberLocation": "274:4:0",
                                   "memberName": "data",
                                   "nodeType": "MemberAccess",
-                                  "src": "269:8:0",
+                                  "src": "270:8:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_bytes_calldata_ptr",
                                     "typeString": "bytes calldata"
@@ -613,10 +614,10 @@
                                 "isLValue": false,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "278:6:0",
+                                "memberLocation": "279:6:0",
                                 "memberName": "length",
                                 "nodeType": "MemberAccess",
-                                "src": "269:15:0",
+                                "src": "270:15:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_uint256",
                                   "typeString": "uint256"
@@ -633,14 +634,14 @@
                                 "kind": "number",
                                 "lValueRequested": false,
                                 "nodeType": "Literal",
-                                "src": "288:1:0",
+                                "src": "289:1:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_rational_0_by_1",
                                   "typeString": "int_const 0"
                                 },
                                 "value": "0"
                               },
-                              "src": "269:20:0",
+                              "src": "270:20:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -659,7 +660,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": -3,
-                            "src": "262:6:0",
+                            "src": "263:6:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_assert_pure$_t_bool_$returns$__$",
                               "typeString": "function (bool) pure"
@@ -674,7 +675,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "262:28:0",
+                          "src": "263:28:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$__$",
@@ -683,7 +684,7 @@
                         },
                         "id": 41,
                         "nodeType": "ExpressionStatement",
-                        "src": "262:28:0"
+                        "src": "263:28:0"
                       }
                     ]
                   },
@@ -698,16 +699,16 @@
                     "id": 32,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "240:2:0"
+                    "src": "241:2:0"
                   },
                   "returnParameters": {
                     "id": 33,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "252:0:0"
+                    "src": "253:0:0"
                   },
                   "scope": 83,
-                  "src": "232:65:0",
+                  "src": "233:65:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "external"
@@ -716,7 +717,7 @@
                   "body": {
                     "id": 53,
                     "nodeType": "Block",
-                    "src": "357:41:0",
+                    "src": "358:41:0",
                     "statements": [
                       {
                         "expression": {
@@ -729,7 +730,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": -15,
-                                  "src": "375:3:0",
+                                  "src": "376:3:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_magic_message",
                                     "typeString": "msg"
@@ -740,10 +741,10 @@
                                 "isLValue": false,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "379:4:0",
+                                "memberLocation": "380:4:0",
                                 "memberName": "data",
                                 "nodeType": "MemberAccess",
-                                "src": "375:8:0",
+                                "src": "376:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_bytes_calldata_ptr",
                                   "typeString": "bytes calldata"
@@ -757,7 +758,7 @@
                             "isPure": false,
                             "lValueRequested": false,
                             "nodeType": "TupleExpression",
-                            "src": "374:10:0",
+                            "src": "375:10:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bytes_calldata_ptr",
                               "typeString": "bytes calldata"
@@ -768,10 +769,10 @@
                           "isLValue": false,
                           "isPure": false,
                           "lValueRequested": false,
-                          "memberLocation": "385:6:0",
+                          "memberLocation": "386:6:0",
                           "memberName": "length",
                           "nodeType": "MemberAccess",
-                          "src": "374:17:0",
+                          "src": "375:17:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -780,7 +781,7 @@
                         "functionReturnParameters": 47,
                         "id": 52,
                         "nodeType": "Return",
-                        "src": "367:24:0"
+                        "src": "368:24:0"
                       }
                     ]
                   },
@@ -790,13 +791,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "dataLength",
-                  "nameLocation": "312:10:0",
+                  "nameLocation": "313:10:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 44,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "322:2:0"
+                    "src": "323:2:0"
                   },
                   "returnParameters": {
                     "id": 47,
@@ -810,7 +811,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 54,
-                        "src": "348:7:0",
+                        "src": "349:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -821,7 +822,7 @@
                           "id": 45,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "348:7:0",
+                          "src": "349:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -830,10 +831,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "347:9:0"
+                    "src": "348:9:0"
                   },
                   "scope": 83,
-                  "src": "303:95:0",
+                  "src": "304:95:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -842,7 +843,7 @@
                   "body": {
                     "id": 67,
                     "nodeType": "Block",
-                    "src": "462:37:0",
+                    "src": "463:37:0",
                     "statements": [
                       {
                         "expression": {
@@ -855,7 +856,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": -15,
-                                  "src": "480:3:0",
+                                  "src": "481:3:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_magic_message",
                                     "typeString": "msg"
@@ -866,10 +867,10 @@
                                 "isLValue": false,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "484:4:0",
+                                "memberLocation": "485:4:0",
                                 "memberName": "data",
                                 "nodeType": "MemberAccess",
-                                "src": "480:8:0",
+                                "src": "481:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_bytes_calldata_ptr",
                                   "typeString": "bytes calldata"
@@ -883,7 +884,7 @@
                             "isPure": false,
                             "lValueRequested": false,
                             "nodeType": "TupleExpression",
-                            "src": "479:10:0",
+                            "src": "480:10:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bytes_calldata_ptr",
                               "typeString": "bytes calldata"
@@ -896,7 +897,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 56,
-                            "src": "490:1:0",
+                            "src": "491:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -907,7 +908,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "IndexAccess",
-                          "src": "479:13:0",
+                          "src": "480:13:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bytes1",
                             "typeString": "bytes1"
@@ -916,7 +917,7 @@
                         "functionReturnParameters": 60,
                         "id": 66,
                         "nodeType": "Return",
-                        "src": "472:20:0"
+                        "src": "473:20:0"
                       }
                     ]
                   },
@@ -926,7 +927,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "byteAt",
-                  "nameLocation": "413:6:0",
+                  "nameLocation": "414:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 57,
@@ -937,10 +938,10 @@
                         "id": 56,
                         "mutability": "mutable",
                         "name": "i",
-                        "nameLocation": "428:1:0",
+                        "nameLocation": "429:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 68,
-                        "src": "420:9:0",
+                        "src": "421:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -951,7 +952,7 @@
                           "id": 55,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "420:7:0",
+                          "src": "421:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -960,7 +961,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "419:11:0"
+                    "src": "420:11:0"
                   },
                   "returnParameters": {
                     "id": 60,
@@ -974,7 +975,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 68,
-                        "src": "454:6:0",
+                        "src": "455:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -985,7 +986,7 @@
                           "id": 58,
                           "name": "bytes1",
                           "nodeType": "ElementaryTypeName",
-                          "src": "454:6:0",
+                          "src": "455:6:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bytes1",
                             "typeString": "bytes1"
@@ -994,10 +995,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "453:8:0"
+                    "src": "454:8:0"
                   },
                   "scope": 83,
-                  "src": "404:95:0",
+                  "src": "405:95:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -1006,7 +1007,7 @@
                   "body": {
                     "id": 81,
                     "nodeType": "Block",
-                    "src": "558:52:0",
+                    "src": "559:52:0",
                     "statements": [
                       {
                         "expression": {
@@ -1029,7 +1030,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": -15,
-                                    "src": "575:3:0",
+                                    "src": "576:3:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_message",
                                       "typeString": "msg"
@@ -1040,10 +1041,10 @@
                                   "isLValue": false,
                                   "isPure": false,
                                   "lValueRequested": false,
-                                  "memberLocation": "579:4:0",
+                                  "memberLocation": "580:4:0",
                                   "memberName": "data",
                                   "nodeType": "MemberAccess",
-                                  "src": "575:8:0",
+                                  "src": "576:8:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_bytes_calldata_ptr",
                                     "typeString": "bytes calldata"
@@ -1054,10 +1055,10 @@
                                 "isLValue": false,
                                 "isPure": false,
                                 "lValueRequested": false,
-                                "memberLocation": "584:6:0",
+                                "memberLocation": "585:6:0",
                                 "memberName": "length",
                                 "nodeType": "MemberAccess",
-                                "src": "575:15:0",
+                                "src": "576:15:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_uint256",
                                   "typeString": "uint256"
@@ -1071,13 +1072,13 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 70,
-                                "src": "594:8:0",
+                                "src": "595:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_uint256",
                                   "typeString": "uint256"
                                 }
                               },
-                              "src": "575:27:0",
+                              "src": "576:27:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -1096,7 +1097,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": -3,
-                            "src": "568:6:0",
+                            "src": "569:6:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_assert_pure$_t_bool_$returns$__$",
                               "typeString": "function (bool) pure"
@@ -1111,7 +1112,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "568:35:0",
+                          "src": "569:35:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$__$",
@@ -1120,7 +1121,7 @@
                         },
                         "id": 80,
                         "nodeType": "ExpressionStatement",
-                        "src": "568:35:0"
+                        "src": "569:35:0"
                       }
                     ]
                   },
@@ -1130,7 +1131,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "checkLength",
-                  "nameLocation": "514:11:0",
+                  "nameLocation": "515:11:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 71,
@@ -1141,10 +1142,10 @@
                         "id": 70,
                         "mutability": "mutable",
                         "name": "expected",
-                        "nameLocation": "534:8:0",
+                        "nameLocation": "535:8:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 82,
-                        "src": "526:16:0",
+                        "src": "527:16:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1155,7 +1156,7 @@
                           "id": 69,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "526:7:0",
+                          "src": "527:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -1164,35 +1165,35 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "525:18:0"
+                    "src": "526:18:0"
                   },
                   "returnParameters": {
                     "id": 72,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "558:0:0"
+                    "src": "559:0:0"
                   },
                   "scope": 83,
-                  "src": "505:105:0",
+                  "src": "506:105:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 84,
-              "src": "57:555:0",
+              "src": "58:555:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:581:0"
+          "src": "32:582:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

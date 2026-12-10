@@ -3,7 +3,7 @@
 optimized.
 
 Compiles every fixture under `testdata/` with the pinned compiler and the
-`solc-0.8.37-via-ir-osaka` profile, asks for the `ir` and `irOptimized`
+`SOLIDITY_PIN` profile, asks for the `ir` and `irOptimized`
 artifacts, parses each with the small Yul parser below, and enumerates
 
   * the Yul node kinds that occur,
@@ -46,8 +46,7 @@ from typing import Any, Iterator
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from export_solc_artifacts import (  # noqa: E402
-    DEFAULT_PROFILE,
-    PIN_FILE,
+    ProfileFamily,
     ROOT,
     compile_standard_json,
     compiler_identity,
@@ -742,21 +741,19 @@ def fixtures_for_stage(
     ]
 
 
-def build_artifact(solc: Path, profile_path: Path) -> dict[str, Any]:
-    pin = PIN_FILE.read_text(encoding="ascii").strip()
-    if re.fullmatch(r"[0-9a-f]{40}", pin) is None:
-        raise SystemExit(f"{PIN_FILE} must contain one lowercase 40-character SHA")
-    profile = read_json(profile_path)
+def build_artifact(solc: Path, profile_path: Path | None) -> dict[str, Any]:
+    family = ProfileFamily.select(profile_path)
+    profile = read_json(family.selected)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
     if not isinstance(expected_version, str) or not isinstance(settings, dict):
         raise SystemExit("profile must contain compilerVersion and a settings object")
-    identity = compiler_identity(solc, expected_version, pin)
+    identity = compiler_identity(solc, expected_version, family.pin)
 
     fixtures = []
     for path in fixture_sources():
         compiled = {
-            enabled: compile_fixture(solc, path, profile_path, enabled)
+            enabled: compile_fixture(solc, path, family.selected, enabled)
             for enabled in (False, True)
         }
         contracts = []
@@ -779,7 +776,7 @@ def build_artifact(solc: Path, profile_path: Path) -> dict[str, Any]:
         )
     return {
         "format": "solidity-hol-yul-reconnaissance-v2",
-        "compiler": {"pin": pin, "reportedVersion": identity},
+        "compiler": {"pin": family.pin, "reportedVersion": identity},
         "profile": profile,
         "outputSelection": OUTPUT_SELECTION,
         "stages": [
@@ -873,7 +870,7 @@ def render_markdown(artifact: dict[str, Any]) -> str:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--solc", required=True, type=Path)
-    parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE)
+    parser.add_argument("--profile", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--report", type=Path)
     return parser.parse_args()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inline assembly over memory arrays of value types, which a block reads as
 // their addresses: OpenZeppelin's unchecked element read, Morpho's in-place

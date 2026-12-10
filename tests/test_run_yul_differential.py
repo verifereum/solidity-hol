@@ -44,6 +44,7 @@ class FakeRoot:
     def __init__(self, directory: Path, deployed: str = DEPLOYED,
                  ) -> None:
         self.root = directory
+        core.exporter.ProfileFamily.select().stage(directory)
         data = corpus()
         suite = data.pop("suites")[0]
         data["suite_directory"] = "suites"
@@ -53,7 +54,7 @@ class FakeRoot:
         pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(CORPUS_ARTIFACT, json.dumps({
             "format": core.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.37+commit.{pin[:8]}"},
+            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.39+commit.{pin[:8]}"},
             "input": {"sources": {SOURCE: {"content": "contract A {}\n"}}},
             "output": {"contracts": {SOURCE: {CONTRACT: {
                 "evm": {"deployedBytecode": {"object": DEPLOYED}}}}}},
@@ -76,7 +77,7 @@ class FakeRoot:
             import json
             import sys
             if "--version" in sys.argv:
-                print("Version: 0.8.37+commit.{pin[:8]}.Linux.g++")
+                print("Version: 0.8.39+commit.{pin[:8]}.Linux.g++")
             else:
                 json.load(sys.stdin)
                 json.dump({output!r}, sys.stdout)
@@ -385,7 +386,7 @@ class CommittedTests(unittest.TestCase):
     def test_generated_suite_theories_stage_every_artifact(self) -> None:
         loaded = core.load_corpus(ROOT / core.CORPUS)
         written = [f"{driver.YUL_ROOT.as_posix()}/{suite['name']}.{tag}.json"
-                   for suite in loaded["suites"] for tag, _ in driver.ARTIFACT_STAGES]
+                   for suite in loaded["suites"] for tag in driver.ARTIFACT_STAGES]
         expected = core.theories.wrappers(ROOT, core.CORPUS, loaded, yul=True)
         missing = [path for path in written
                    if all(core.unstaged_files(text, {"../../" + path})

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 contract ShadowedBuiltins {
     function require(bool x) internal pure returns (uint256) { if (x) return 1; return 2; }

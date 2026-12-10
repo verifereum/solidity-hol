@@ -10,7 +10,7 @@ It is generated with:
 
 ```sh
 tools/export_solc_artifacts.py \
-  --solc /path/to/solc-0.8.37 \
+  --solc /path/to/solc-0.8.39 \
   --output testdata/frontend/expected/reconnaissance.json \
   testdata/frontend/types.sol \
   testdata/frontend/evaluation_order.sol \

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Structs and arrays of them across every ABI boundary: calldata parameters
 // and their fields, memory and storage values, returns, external calls (caught

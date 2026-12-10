@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface ICatchPeer {
     function run(bytes memory data, uint256 mode) external returns (uint256);

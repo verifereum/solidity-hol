@@ -105,8 +105,8 @@ class FleetExpectationTests(unittest.TestCase):
         supports = {Path(action[i + 1]).relative_to(script.parent).as_posix()
                     for i, arg in enumerate(action) if arg == "--support"}
         self.assertEqual(supports, {"batch.json", "0.json", "1.json", "SOLIDITY_PIN",
-                                    "profiles/solc-0.8.37-via-ir-osaka.json",
-                                    "profiles/solc-0.8.37-via-ir-osaka-optimized.json"})
+                                    "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
+                                    "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json"})
         staged = json.loads((script.parent / "batch.json").read_text())["tests"]
         for i, test in enumerate(staged):
             self.assertEqual(test["artifact"], f"{i}.json")

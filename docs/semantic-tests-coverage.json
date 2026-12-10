@@ -1,6 +1,6 @@
 {
   "counts": {
-    "admitted": 1570,
+    "admitted": 1640,
     "compile-failure": 0,
     "elaboration-rejected": 0,
     "import-rejected": 0,
@@ -13,12 +13,12 @@
   "features": [],
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
-    "total": 4023,
+    "total": 4111,
     "unsupported": 0
   },
   "greedy_order": [],
-  "profile": "solc-0.8.37-via-ir-osaka",
-  "solidity_pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
+  "profile": "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized",
+  "solidity_pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
   "suite": "semanticTests",
   "tests": [
     {
@@ -6516,6 +6516,16 @@
       "category": "admitted",
       "creation": [],
       "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "fallback/short_data_reverts_without_fallback.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
       "functions": 2,
       "reason": null,
       "test": "freeFunctions/easy.sol",
@@ -11356,6 +11366,36 @@
       "category": "admitted",
       "creation": [],
       "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "optimizer/reassigned_reference_memory_alias.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "optimizer/reassigned_reference_memory_alias_from_storage_minimal.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "optimizer/reassigned_reference_storage_alias.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
       "functions": 2,
       "reason": null,
       "test": "optimizer/shift_bytes.sol",
@@ -13246,6 +13286,566 @@
       "category": "admitted",
       "creation": [],
       "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_between_disjoint_roots.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_disjoint_at_storage_end.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 7,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_disjoint_copy_memory_growth.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_in_non_recursive_wrapper.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_memory_source_contains_target.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_memory_to_memory.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_memory_to_storage.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_memory_to_storage_nested.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_memory_to_storage_shared_subtree.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_length_mul_overflow_reverts.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_member_offset_wraps.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_mutual_recursion_static_pair.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_partial_assignment.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_push_self_element.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_push_self_parent.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_array_to_array_via_storage_pointer.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_cycle_through_fixed_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_deep.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_in_tuple.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_initializer.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_mutual_recursion.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_via_arithmetic_index.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_via_conditional_index.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_via_function_call_index.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_via_literal_index_mismatch.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 2,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_source_contains_target_via_storage_pointer.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_element.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_member_first.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_member_last_deep.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_member_last_wide.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_member_middle.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_to_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_array_to_array_deep.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_at_storage_end.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_cycle_through_fixed_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_deep.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_in_non_recursive_wrapper.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_in_tuple.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_multi_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_mutual_recursion.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_nested.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_nonempty_source_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_scalar_between_arrays.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_third_child.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_via_storage_pointer.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_with_bytes_member.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_with_dynamic_array_member.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_target_contains_source_with_fixed_array_member.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_overlap_wrapping_span.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_self_copy.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_source_contains_target_at_storage_end.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_static_to_dynamic_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_static_to_static_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_through_noncyclic_member.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_with_unrelated_recursive_member.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_wrapping_span_static_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
       "functions": 5,
       "reason": null,
       "test": "structs/copy_struct_array_from_storage.sol",
@@ -14339,6 +14939,106 @@
       "functions": 1,
       "reason": null,
       "test": "types/tuple_assign_multi_slot_grow.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_bytes_string_literal.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_calldata_reference.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_last_component.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_memory_reference.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_middle_component.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_omitted_variable.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_rotate_up.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_triple_nested.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_two_components.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "types/tuple_assign_multi_slot_grow_two_slots.sol",
       "unsupported": []
     },
     {

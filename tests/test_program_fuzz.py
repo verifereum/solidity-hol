@@ -77,7 +77,7 @@ class GeneratorTests(unittest.TestCase):
         for seed in SEEDS:
             exporter.build_artifact_from_sources(
                 Path(os.environ["SOLC"]), {"gen.sol": generator.generate(seed)},
-                exporter.DEFAULT_PROFILE)
+                None)
 
 
 def hol_result(status: str, **fields: Any) -> dict[str, Any]:

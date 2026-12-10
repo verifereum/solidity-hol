@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Value-type state variables: packed slots, signed and fixed-bytes values,
 // writes seen across internal calls, and reverts discarding writes; writes

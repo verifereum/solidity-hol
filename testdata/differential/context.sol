@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Dispatch (payable, nonpayable, receive, fallback) and the call context.
 contract Context {

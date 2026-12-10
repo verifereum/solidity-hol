@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/assembly_fixed_point.sol": {
-        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\ntype Unsigned is ufixed64x10;\ntype Signed is fixed64x10;\n\ncontract AssemblyFixedPoint {\n    function roundTrip(uint256 u, uint256 s) external pure returns (uint256 unsignedWord, uint256 signedWord) {\n        Unsigned a;\n        Signed b;\n        assembly {\n            a := u\n            b := s\n        }\n        Unsigned copiedA = a;\n        Signed copiedB = b;\n        assembly {\n            unsignedWord := copiedA\n            signedWord := copiedB\n        }\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity ^0.8.37;\n\ntype Unsigned is ufixed64x10;\ntype Signed is fixed64x10;\n\ncontract AssemblyFixedPoint {\n    function roundTrip(uint256 u, uint256 s) external pure returns (uint256 unsignedWord, uint256 signedWord) {\n        Unsigned a;\n        Signed b;\n        assembly {\n            a := u\n            b := s\n        }\n        Unsigned copiedA = a;\n        Signed copiedB = b;\n        assembly {\n            unsignedWord := copiedA\n            signedWord := copiedB\n        }\n    }\n}\n"
       }
     }
   },
@@ -80,11 +80,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601c57600e6020565b61013561002b823961013590f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b6100fa565b61001d5f3561002c565b6326b7881c0361000e576100c3565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b919060408382031261008e578061008261008b925f8601610057565b93602001610057565b90565b61003c565b61009c90610040565b9052565b9160206100c19294936100ba60408201965f830190610093565b0190610093565b565b346100f5576100dc6100d6366004610066565b9061010a565b906100f16100e8610032565b928392836100a0565b0390f35b610038565b5f80fd5b5f90565b5f90565b5f90565b9190916101156100fe565b5061011e6100fe565b50610127610102565b50610130610106565b50919056"
+              "object": "608060405234601c57600e6020565b61013461002b823961013490f35b6026565b60405190565b5f80fdfe608060405260033611610012575b6100f9565b61001c5f3561002b565b6326b7881c0361000d576100c2565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004b8161003f565b0361005257565b5f80fd5b9050359061006382610042565b565b919060408382031261008d578061008161008a925f8601610056565b93602001610056565b90565b61003b565b61009b9061003f565b9052565b9160206100c09294936100b960408201965f830190610092565b0190610092565b565b346100f4576100db6100d5366004610065565b90610109565b906100f06100e7610031565b9283928361009f565b0390f35b610037565b5f80fd5b5f90565b5f90565b5f90565b9190916101146100fd565b5061011d6100fd565b50610126610101565b5061012f610105565b50919056"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040526004361015610013575b6100fa565b61001d5f3561002c565b6326b7881c0361000e576100c3565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004c81610040565b0361005357565b5f80fd5b9050359061006482610043565b565b919060408382031261008e578061008261008b925f8601610057565b93602001610057565b90565b61003c565b61009c90610040565b9052565b9160206100c19294936100ba60408201965f830190610093565b0190610093565b565b346100f5576100dc6100d6366004610066565b9061010a565b906100f16100e8610032565b928392836100a0565b0390f35b610038565b5f80fd5b5f90565b5f90565b5f90565b9190916101156100fe565b5061011e6100fe565b50610127610102565b50610130610106565b50919056"
+              "object": "608060405260033611610012575b6100f9565b61001c5f3561002b565b6326b7881c0361000d576100c2565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61004b8161003f565b0361005257565b5f80fd5b9050359061006382610042565b565b919060408382031261008d578061008161008a925f8601610056565b93602001610056565b90565b61003b565b61009b9061003f565b9052565b9160206100c09294936100b960408201965f830190610092565b0190610092565b565b346100f4576100db6100d5366004610065565b90610109565b906100f06100e7610031565b9283928361009f565b0390f35b610037565b5f80fd5b5f90565b5f90565b5f90565b9190916101146100fd565b5061011d6100fd565b50610126610101565b5061012f610105565b50919056"
             },
             "methodIdentifiers": {
               "roundTrip(uint256,uint256)": "26b7881c"
@@ -124,24 +124,25 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "36:23:0"
+              "src": "36:24:0"
             },
             {
               "canonicalName": "Unsigned",
               "id": 3,
               "name": "Unsigned",
-              "nameLocation": "66:8:0",
+              "nameLocation": "67:8:0",
               "nodeType": "UserDefinedValueTypeDefinition",
-              "src": "61:29:0",
+              "src": "62:29:0",
               "underlyingType": {
                 "id": 2,
                 "name": "ufixed64x10",
                 "nodeType": "ElementaryTypeName",
-                "src": "78:11:0",
+                "src": "79:11:0",
                 "typeDescriptions": {
                   "typeIdentifier": "t_ufixed64x10",
                   "typeString": "ufixed64x10"
@@ -152,14 +153,14 @@
               "canonicalName": "Signed",
               "id": 5,
               "name": "Signed",
-              "nameLocation": "96:6:0",
+              "nameLocation": "97:6:0",
               "nodeType": "UserDefinedValueTypeDefinition",
-              "src": "91:26:0",
+              "src": "92:26:0",
               "underlyingType": {
                 "id": 4,
                 "name": "fixed64x10",
                 "nodeType": "ElementaryTypeName",
-                "src": "106:10:0",
+                "src": "107:10:0",
                 "typeDescriptions": {
                   "typeIdentifier": "t_fixed64x10",
                   "typeString": "fixed64x10"
@@ -178,14 +179,14 @@
                 38
               ],
               "name": "AssemblyFixedPoint",
-              "nameLocation": "128:18:0",
+              "nameLocation": "129:18:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
                   "body": {
                     "id": 36,
                     "nodeType": "Block",
-                    "src": "259:269:0",
+                    "src": "260:269:0",
                     "statements": [
                       {
                         "assignments": [
@@ -197,10 +198,10 @@
                             "id": 18,
                             "mutability": "mutable",
                             "name": "a",
-                            "nameLocation": "278:1:0",
+                            "nameLocation": "279:1:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 36,
-                            "src": "269:10:0",
+                            "src": "270:10:0",
                             "stateVariable": false,
                             "storageLocation": "default",
                             "typeDescriptions": {
@@ -214,14 +215,14 @@
                                 "id": 16,
                                 "name": "Unsigned",
                                 "nameLocations": [
-                                  "269:8:0"
+                                  "270:8:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 3,
-                                "src": "269:8:0"
+                                "src": "270:8:0"
                               },
                               "referencedDeclaration": 3,
-                              "src": "269:8:0",
+                              "src": "270:8:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_userDefinedValueType$_Unsigned_$3",
                                 "typeString": "Unsigned"
@@ -232,7 +233,7 @@
                         ],
                         "id": 19,
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "269:10:0"
+                        "src": "270:10:0"
                       },
                       {
                         "assignments": [
@@ -244,10 +245,10 @@
                             "id": 22,
                             "mutability": "mutable",
                             "name": "b",
-                            "nameLocation": "296:1:0",
+                            "nameLocation": "297:1:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 36,
-                            "src": "289:8:0",
+                            "src": "290:8:0",
                             "stateVariable": false,
                             "storageLocation": "default",
                             "typeDescriptions": {
@@ -261,14 +262,14 @@
                                 "id": 20,
                                 "name": "Signed",
                                 "nameLocations": [
-                                  "289:6:0"
+                                  "290:6:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 5,
-                                "src": "289:6:0"
+                                "src": "290:6:0"
                               },
                               "referencedDeclaration": 5,
-                              "src": "289:6:0",
+                              "src": "290:6:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_userDefinedValueType$_Signed_$5",
                                 "typeString": "Signed"
@@ -279,49 +280,49 @@
                         ],
                         "id": 23,
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "289:8:0"
+                        "src": "290:8:0"
                       },
                       {
                         "AST": {
-                          "nativeSrc": "316:49:0",
+                          "nativeSrc": "317:49:0",
                           "nodeType": "YulBlock",
-                          "src": "316:49:0",
+                          "src": "317:49:0",
                           "statements": [
                             {
-                              "nativeSrc": "330:6:0",
+                              "nativeSrc": "331:6:0",
                               "nodeType": "YulAssignment",
-                              "src": "330:6:0",
+                              "src": "331:6:0",
                               "value": {
                                 "name": "u",
-                                "nativeSrc": "335:1:0",
+                                "nativeSrc": "336:1:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "335:1:0"
+                                "src": "336:1:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "a",
-                                  "nativeSrc": "330:1:0",
+                                  "nativeSrc": "331:1:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "330:1:0"
+                                  "src": "331:1:0"
                                 }
                               ]
                             },
                             {
-                              "nativeSrc": "349:6:0",
+                              "nativeSrc": "350:6:0",
                               "nodeType": "YulAssignment",
-                              "src": "349:6:0",
+                              "src": "350:6:0",
                               "value": {
                                 "name": "s",
-                                "nativeSrc": "354:1:0",
+                                "nativeSrc": "355:1:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "354:1:0"
+                                "src": "355:1:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "b",
-                                  "nativeSrc": "349:1:0",
+                                  "nativeSrc": "350:1:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "349:1:0"
+                                  "src": "350:1:0"
                                 }
                               ]
                             }
@@ -333,34 +334,34 @@
                             "declaration": 18,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "330:1:0",
+                            "src": "331:1:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 22,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "349:1:0",
+                            "src": "350:1:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 9,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "354:1:0",
+                            "src": "355:1:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 7,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "335:1:0",
+                            "src": "336:1:0",
                             "valueSize": 1
                           }
                         ],
                         "id": 24,
                         "nodeType": "InlineAssembly",
-                        "src": "307:58:0"
+                        "src": "308:58:0"
                       },
                       {
                         "assignments": [
@@ -372,10 +373,10 @@
                             "id": 27,
                             "mutability": "mutable",
                             "name": "copiedA",
-                            "nameLocation": "383:7:0",
+                            "nameLocation": "384:7:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 36,
-                            "src": "374:16:0",
+                            "src": "375:16:0",
                             "stateVariable": false,
                             "storageLocation": "default",
                             "typeDescriptions": {
@@ -389,14 +390,14 @@
                                 "id": 25,
                                 "name": "Unsigned",
                                 "nameLocations": [
-                                  "374:8:0"
+                                  "375:8:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 3,
-                                "src": "374:8:0"
+                                "src": "375:8:0"
                               },
                               "referencedDeclaration": 3,
-                              "src": "374:8:0",
+                              "src": "375:8:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_userDefinedValueType$_Unsigned_$3",
                                 "typeString": "Unsigned"
@@ -412,14 +413,14 @@
                           "nodeType": "Identifier",
                           "overloadedDeclarations": [],
                           "referencedDeclaration": 18,
-                          "src": "393:1:0",
+                          "src": "394:1:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_userDefinedValueType$_Unsigned_$3",
                             "typeString": "Unsigned"
                           }
                         },
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "374:20:0"
+                        "src": "375:20:0"
                       },
                       {
                         "assignments": [
@@ -431,10 +432,10 @@
                             "id": 32,
                             "mutability": "mutable",
                             "name": "copiedB",
-                            "nameLocation": "411:7:0",
+                            "nameLocation": "412:7:0",
                             "nodeType": "VariableDeclaration",
                             "scope": 36,
-                            "src": "404:14:0",
+                            "src": "405:14:0",
                             "stateVariable": false,
                             "storageLocation": "default",
                             "typeDescriptions": {
@@ -448,14 +449,14 @@
                                 "id": 30,
                                 "name": "Signed",
                                 "nameLocations": [
-                                  "404:6:0"
+                                  "405:6:0"
                                 ],
                                 "nodeType": "IdentifierPath",
                                 "referencedDeclaration": 5,
-                                "src": "404:6:0"
+                                "src": "405:6:0"
                               },
                               "referencedDeclaration": 5,
-                              "src": "404:6:0",
+                              "src": "405:6:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_userDefinedValueType$_Signed_$5",
                                 "typeString": "Signed"
@@ -471,56 +472,56 @@
                           "nodeType": "Identifier",
                           "overloadedDeclarations": [],
                           "referencedDeclaration": 22,
-                          "src": "421:1:0",
+                          "src": "422:1:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_userDefinedValueType$_Signed_$5",
                             "typeString": "Signed"
                           }
                         },
                         "nodeType": "VariableDeclarationStatement",
-                        "src": "404:18:0"
+                        "src": "405:18:0"
                       },
                       {
                         "AST": {
-                          "nativeSrc": "441:81:0",
+                          "nativeSrc": "442:81:0",
                           "nodeType": "YulBlock",
-                          "src": "441:81:0",
+                          "src": "442:81:0",
                           "statements": [
                             {
-                              "nativeSrc": "455:23:0",
+                              "nativeSrc": "456:23:0",
                               "nodeType": "YulAssignment",
-                              "src": "455:23:0",
+                              "src": "456:23:0",
                               "value": {
                                 "name": "copiedA",
-                                "nativeSrc": "471:7:0",
+                                "nativeSrc": "472:7:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "471:7:0"
+                                "src": "472:7:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "unsignedWord",
-                                  "nativeSrc": "455:12:0",
+                                  "nativeSrc": "456:12:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "455:12:0"
+                                  "src": "456:12:0"
                                 }
                               ]
                             },
                             {
-                              "nativeSrc": "491:21:0",
+                              "nativeSrc": "492:21:0",
                               "nodeType": "YulAssignment",
-                              "src": "491:21:0",
+                              "src": "492:21:0",
                               "value": {
                                 "name": "copiedB",
-                                "nativeSrc": "505:7:0",
+                                "nativeSrc": "506:7:0",
                                 "nodeType": "YulIdentifier",
-                                "src": "505:7:0"
+                                "src": "506:7:0"
                               },
                               "variableNames": [
                                 {
                                   "name": "signedWord",
-                                  "nativeSrc": "491:10:0",
+                                  "nativeSrc": "492:10:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "491:10:0"
+                                  "src": "492:10:0"
                                 }
                               ]
                             }
@@ -532,34 +533,34 @@
                             "declaration": 27,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "471:7:0",
+                            "src": "472:7:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 32,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "505:7:0",
+                            "src": "506:7:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 14,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "491:10:0",
+                            "src": "492:10:0",
                             "valueSize": 1
                           },
                           {
                             "declaration": 12,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "455:12:0",
+                            "src": "456:12:0",
                             "valueSize": 1
                           }
                         ],
                         "id": 35,
                         "nodeType": "InlineAssembly",
-                        "src": "432:90:0"
+                        "src": "433:90:0"
                       }
                     ]
                   },
@@ -569,7 +570,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "roundTrip",
-                  "nameLocation": "162:9:0",
+                  "nameLocation": "163:9:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 10,
@@ -580,10 +581,10 @@
                         "id": 7,
                         "mutability": "mutable",
                         "name": "u",
-                        "nameLocation": "180:1:0",
+                        "nameLocation": "181:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 37,
-                        "src": "172:9:0",
+                        "src": "173:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -594,7 +595,7 @@
                           "id": 6,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "172:7:0",
+                          "src": "173:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -607,10 +608,10 @@
                         "id": 9,
                         "mutability": "mutable",
                         "name": "s",
-                        "nameLocation": "191:1:0",
+                        "nameLocation": "192:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 37,
-                        "src": "183:9:0",
+                        "src": "184:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -621,7 +622,7 @@
                           "id": 8,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "183:7:0",
+                          "src": "184:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -630,7 +631,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "171:22:0"
+                    "src": "172:22:0"
                   },
                   "returnParameters": {
                     "id": 15,
@@ -641,10 +642,10 @@
                         "id": 12,
                         "mutability": "mutable",
                         "name": "unsignedWord",
-                        "nameLocation": "225:12:0",
+                        "nameLocation": "226:12:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 37,
-                        "src": "217:20:0",
+                        "src": "218:20:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -655,7 +656,7 @@
                           "id": 11,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "217:7:0",
+                          "src": "218:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -668,10 +669,10 @@
                         "id": 14,
                         "mutability": "mutable",
                         "name": "signedWord",
-                        "nameLocation": "247:10:0",
+                        "nameLocation": "248:10:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 37,
-                        "src": "239:18:0",
+                        "src": "240:18:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -682,7 +683,7 @@
                           "id": 13,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "239:7:0",
+                          "src": "240:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -691,29 +692,29 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "216:42:0"
+                    "src": "217:42:0"
                   },
                   "scope": 38,
-                  "src": "153:375:0",
+                  "src": "154:375:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 39,
-              "src": "119:411:0",
+              "src": "120:411:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "36:495:0"
+          "src": "36:496:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

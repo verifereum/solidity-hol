@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,13 +39,13 @@
     },
     "sources": {
       "testdata/differential/enum_imports.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\nimport {Level as Tier, Holder as H, Modes as Lib, topLevel} from \"./enum_imports_defs.sol\";\nimport \"./enum_imports_defs.sol\" as M;\nimport * as S from \"./enum_imports_defs.sol\";\nimport \"./enum_imports_module.sol\" as Outer;\n\nabstract contract EnumImportsBase {\n    enum Grade { P, Q, R, T }\n}\n\n// Enum members and type(E).min/max of enums declared in another file, named\n// through an import alias, a module alias, a star import, a nested module\n// alias, a contract or library qualifier, or inherited from a base.\ncontract EnumImports is EnumImportsBase {\n    Tier constant DEFAULT = M.Level.Mid;\n    Tier immutable top = type(Tier).max;\n\n    modifier notLow(Tier t) {\n        require(t != Tier.Low);\n        _;\n    }\n\n    constructor() notLow(M.Level.High) {}\n\n    function aliased() external pure returns (uint8, uint8, uint8) {\n        return (uint8(Tier.Mid), uint8(type(Tier).min), uint8(type(Tier).max));\n    }\n\n    function module() external pure returns (uint8, uint8) {\n        return (uint8(M.Level.High), uint8(type(M.Level).max));\n    }\n\n    function star() external pure returns (uint8, uint8) {\n        return (uint8(S.Level.Mid), uint8(type(S.Level).min));\n    }\n\n    function nested() external pure returns (uint8, uint8) {\n        return (uint8(Outer.Defs.Level.Mid), uint8(type(Outer.Defs.Level).max));\n    }\n\n    function qualified() external pure returns (uint8, uint8, uint8) {\n        return (uint8(H.Kind.Y), uint8(type(M.Holder.Kind).max), uint8(Lib.Mode.On));\n    }\n\n    function inherited() external pure returns (uint8, uint8, uint8) {\n        return (uint8(Grade.T), uint8(EnumImportsBase.Grade.R), uint8(type(Grade).max));\n    }\n\n    function viaLibrary(Tier t) external pure returns (uint8) {\n        return Lib.pick(t);\n    }\n\n    function viaFree() external pure returns (uint8) {\n        return uint8(topLevel());\n    }\n\n    function stored() external view returns (uint8, uint8) {\n        return (uint8(DEFAULT), uint8(top));\n    }\n\n    function same(Tier t) external pure returns (bool) {\n        return t == M.Level.Mid && S.Level.Mid == Outer.Defs.Level.Mid;\n    }\n\n    function guarded(Tier t) external pure notLow(t) returns (uint8) {\n        return uint8(t);\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\nimport {Level as Tier, Holder as H, Modes as Lib, topLevel} from \"./enum_imports_defs.sol\";\nimport \"./enum_imports_defs.sol\" as M;\nimport * as S from \"./enum_imports_defs.sol\";\nimport \"./enum_imports_module.sol\" as Outer;\n\nabstract contract EnumImportsBase {\n    enum Grade { P, Q, R, T }\n}\n\n// Enum members and type(E).min/max of enums declared in another file, named\n// through an import alias, a module alias, a star import, a nested module\n// alias, a contract or library qualifier, or inherited from a base.\ncontract EnumImports is EnumImportsBase {\n    Tier constant DEFAULT = M.Level.Mid;\n    Tier immutable top = type(Tier).max;\n\n    modifier notLow(Tier t) {\n        require(t != Tier.Low);\n        _;\n    }\n\n    constructor() notLow(M.Level.High) {}\n\n    function aliased() external pure returns (uint8, uint8, uint8) {\n        return (uint8(Tier.Mid), uint8(type(Tier).min), uint8(type(Tier).max));\n    }\n\n    function module() external pure returns (uint8, uint8) {\n        return (uint8(M.Level.High), uint8(type(M.Level).max));\n    }\n\n    function star() external pure returns (uint8, uint8) {\n        return (uint8(S.Level.Mid), uint8(type(S.Level).min));\n    }\n\n    function nested() external pure returns (uint8, uint8) {\n        return (uint8(Outer.Defs.Level.Mid), uint8(type(Outer.Defs.Level).max));\n    }\n\n    function qualified() external pure returns (uint8, uint8, uint8) {\n        return (uint8(H.Kind.Y), uint8(type(M.Holder.Kind).max), uint8(Lib.Mode.On));\n    }\n\n    function inherited() external pure returns (uint8, uint8, uint8) {\n        return (uint8(Grade.T), uint8(EnumImportsBase.Grade.R), uint8(type(Grade).max));\n    }\n\n    function viaLibrary(Tier t) external pure returns (uint8) {\n        return Lib.pick(t);\n    }\n\n    function viaFree() external pure returns (uint8) {\n        return uint8(topLevel());\n    }\n\n    function stored() external view returns (uint8, uint8) {\n        return (uint8(DEFAULT), uint8(top));\n    }\n\n    function same(Tier t) external pure returns (bool) {\n        return t == M.Level.Mid && S.Level.Mid == Outer.Defs.Level.Mid;\n    }\n\n    function guarded(Tier t) external pure notLow(t) returns (uint8) {\n        return uint8(t);\n    }\n}\n"
       },
       "testdata/differential/enum_imports_defs.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\n// Enums enum_imports.sol takes from another file: one at file scope, one in a\n// contract and one in a library, with a library function and a free function\n// that use them.\n\nenum Level { Low, Mid, High }\n\nabstract contract Holder {\n    enum Kind { X, Y }\n}\n\nlibrary Modes {\n    enum Mode { Off, On }\n\n    function pick(Level l) internal pure returns (uint8) {\n        return l == Level.High ? uint8(type(Level).max) : uint8(Mode.On);\n    }\n}\n\nfunction topLevel() pure returns (Level) {\n    return type(Level).max;\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\n// Enums enum_imports.sol takes from another file: one at file scope, one in a\n// contract and one in a library, with a library function and a free function\n// that use them.\n\nenum Level { Low, Mid, High }\n\nabstract contract Holder {\n    enum Kind { X, Y }\n}\n\nlibrary Modes {\n    enum Mode { Off, On }\n\n    function pick(Level l) internal pure returns (uint8) {\n        return l == Level.High ? uint8(type(Level).max) : uint8(Mode.On);\n    }\n}\n\nfunction topLevel() pure returns (Level) {\n    return type(Level).max;\n}\n"
       },
       "testdata/differential/enum_imports_module.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\n// A module alias that enum_imports.sol reaches through another alias.\nimport \"./enum_imports_defs.sol\" as Defs;\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\n// A module alias that enum_imports.sol reaches through another alias.\nimport \"./enum_imports_defs.sol\" as Defs;\n"
       }
     }
   },
@@ -273,18 +273,18 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "60a060405234602b57600e6088565b6014602f565b61078a610096823960805181610683015261078a90f35b6035565b60405190565b5f80fd5b634e487b7160e01b5f52602160045260245ffd5b60031115605657565b6039565b90606282604d565b565b15606a57565b5f80fd5b608660026080607b5f605a565b91605a565b14156064565b565b60026080526093606e565b56fe60806040526004361015610013575b610422565b61001d5f356100cc565b8063176161c1146100c75780631d15e393146100c257806320793edc146100bd578063241f044e146100b85780632c6dbb1c146100b35780634ce2d543146100ae57806354637298146100a9578063941d1654146100a4578063b86d52981461009f578063e582dd311461009a5763f25be4f20361000e576103ea565b6103b4565b61037e565b610349565b610314565b6102de565b6102a8565b610250565b610206565b61016c565b610134565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ea57565b6100dc565b60ff1690565b6100fe906100ef565b9052565b60409061012b610132949695939661012160608401985f8501906100f5565b60208301906100f5565b01906100f5565b565b34610167576101443660046100e0565b61016361014f610465565b61015a9391936100d2565b93849384610102565b0390f35b6100d8565b3461019f5761017c3660046100e0565b61019b6101876104cc565b6101929391936100d2565b93849384610102565b0390f35b6100d8565b600311156101ae57565b5f80fd5b905035906101bf826101a4565b565b906020828203126101da576101d7915f016101b2565b90565b6100dc565b151590565b6101ed906101df565b9052565b9190610204905f602085019401906101e4565b565b346102365761023261022161021c3660046101c1565b61050f565b6102296100d2565b918291826101f1565b0390f35b6100d8565b919061024e905f602085019401906100f5565b565b346102805761027c61026b6102663660046101c1565b610551565b6102736100d2565b9182918261023b565b0390f35b6100d8565b9160206102a692949361029f60408201965f8301906100f5565b01906100f5565b565b346102d9576102b83660046100e0565b6102c0610566565b906102d56102cc6100d2565b92839283610285565b0390f35b6100d8565b3461030f576102ee3660046100e0565b6102f661058f565b9061030b6103026100d2565b92839283610285565b0390f35b6100d8565b346103445761034061032f61032a3660046101c1565b6105fc565b6103376100d2565b9182918261023b565b0390f35b6100d8565b34610379576103593660046100e0565b610375610364610610565b61036c6100d2565b9182918261023b565b0390f35b6100d8565b346103af5761038e3660046100e0565b61039661062c565b906103ab6103a26100d2565b92839283610285565b0390f35b6100d8565b346103e5576103c43660046100e0565b6103cc61065b565b906103e16103d86100d2565b92839283610285565b0390f35b6100d8565b3461041d576103fa3660046100e0565b6104196104056106f8565b6104109391936100d2565b93849384610102565b0390f35b6100d8565b5f80fd5b5f90565b634e487b7160e01b5f52602160045260245ffd5b6004111561044857565b61042a565b906104578261043e565b565b6104629061044d565b90565b61046d610426565b50610476610426565b5061047f610426565b5061048a6003610459565b6104946002610459565b9161049f6003610459565b91929190565b600311156104af57565b61042a565b906104be826104a5565b565b6104c9906104b4565b90565b6104d4610426565b506104dd610426565b506104e6610426565b506104f160016104c0565b6104fa5f6104c0565b9161050560026104c0565b91929190565b5f90565b61051761050b565b5061052b61052560016104b4565b916104b4565b1480610535575b90565b50600161054b61054560016104b4565b916104b4565b14610532565b6105639061055d610426565b50610738565b90565b61056e610426565b50610577610426565b5061058260016104c0565b9061058c5f6104c0565b90565b610597610426565b506105a0610426565b506105ab60016104c0565b906105b660026104c0565b90565b156105c057565b5f80fd5b906105eb916105e6826105df6105d95f6104b4565b916104b4565b14156105b9565b6105ee565b90565b906105f991506104c0565b90565b61060d90610608610426565b6105c4565b90565b610618610426565b5061062961062461077c565b6104c0565b90565b610634610426565b5061063d610426565b5061064860026104c0565b9061065360026104c0565b90565b600190565b610663610426565b5061066c610426565b5061067d610678610656565b6104c0565b906106a77f00000000000000000000000000000000000000000000000000000000000000006104c0565b90565b600211156106b457565b61042a565b906106c3826106aa565b565b6106ce906106b9565b90565b600211156106db57565b61042a565b906106ea826106d1565b565b6106f5906106e0565b90565b610700610426565b50610709610426565b50610712610426565b5061071d60016106c5565b61072760016106c5565b9161073260016106ec565b91929190565b610740610426565b5061075461074e60026104b4565b916104b4565b145f146107695761076560026104c0565b5b90565b61077360016106ec565b610766565b5f90565b610784610778565b5060029056"
+              "object": "60a060405234602b57600e6088565b6014602f565b610789610096823960805181610682015261078990f35b6035565b60405190565b5f80fd5b634e487b7160e01b5f52602160045260245ffd5b60031115605657565b6039565b90606282604d565b565b15606a57565b5f80fd5b608660026080607b5f605a565b91605a565b14156064565b565b60026080526093606e565b56fe608060405260033611610012575b610421565b61001c5f356100cb565b8063176161c1146100c65780631d15e393146100c157806320793edc146100bc578063241f044e146100b75780632c6dbb1c146100b25780634ce2d543146100ad57806354637298146100a8578063941d1654146100a3578063b86d52981461009e578063e582dd31146100995763f25be4f20361000d576103e9565b6103b3565b61037d565b610348565b610313565b6102dd565b6102a7565b61024f565b610205565b61016b565b610133565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100e957565b6100db565b60ff1690565b6100fd906100ee565b9052565b60409061012a610131949695939661012060608401985f8501906100f4565b60208301906100f4565b01906100f4565b565b34610166576101433660046100df565b61016261014e610464565b6101599391936100d1565b93849384610101565b0390f35b6100d7565b3461019e5761017b3660046100df565b61019a6101866104cb565b6101919391936100d1565b93849384610101565b0390f35b6100d7565b600311156101ad57565b5f80fd5b905035906101be826101a3565b565b906020828203126101d9576101d6915f016101b1565b90565b6100db565b151590565b6101ec906101de565b9052565b9190610203905f602085019401906101e3565b565b346102355761023161022061021b3660046101c0565b61050e565b6102286100d1565b918291826101f0565b0390f35b6100d7565b919061024d905f602085019401906100f4565b565b3461027f5761027b61026a6102653660046101c0565b610550565b6102726100d1565b9182918261023a565b0390f35b6100d7565b9160206102a592949361029e60408201965f8301906100f4565b01906100f4565b565b346102d8576102b73660046100df565b6102bf610565565b906102d46102cb6100d1565b92839283610284565b0390f35b6100d7565b3461030e576102ed3660046100df565b6102f561058e565b9061030a6103016100d1565b92839283610284565b0390f35b6100d7565b346103435761033f61032e6103293660046101c0565b6105fb565b6103366100d1565b9182918261023a565b0390f35b6100d7565b34610378576103583660046100df565b61037461036361060f565b61036b6100d1565b9182918261023a565b0390f35b6100d7565b346103ae5761038d3660046100df565b61039561062b565b906103aa6103a16100d1565b92839283610284565b0390f35b6100d7565b346103e4576103c33660046100df565b6103cb61065a565b906103e06103d76100d1565b92839283610284565b0390f35b6100d7565b3461041c576103f93660046100df565b6104186104046106f7565b61040f9391936100d1565b93849384610101565b0390f35b6100d7565b5f80fd5b5f90565b634e487b7160e01b5f52602160045260245ffd5b6004111561044757565b610429565b906104568261043d565b565b6104619061044c565b90565b61046c610425565b50610475610425565b5061047e610425565b506104896003610458565b6104936002610458565b9161049e6003610458565b91929190565b600311156104ae57565b610429565b906104bd826104a4565b565b6104c8906104b3565b90565b6104d3610425565b506104dc610425565b506104e5610425565b506104f060016104bf565b6104f95f6104bf565b9161050460026104bf565b91929190565b5f90565b61051661050a565b5061052a61052460016104b3565b916104b3565b1480610534575b90565b50600161054a61054460016104b3565b916104b3565b14610531565b6105629061055c610425565b50610737565b90565b61056d610425565b50610576610425565b5061058160016104bf565b9061058b5f6104bf565b90565b610596610425565b5061059f610425565b506105aa60016104bf565b906105b560026104bf565b90565b156105bf57565b5f80fd5b906105ea916105e5826105de6105d85f6104b3565b916104b3565b14156105b8565b6105ed565b90565b906105f891506104bf565b90565b61060c90610607610425565b6105c3565b90565b610617610425565b5061062861062361077b565b6104bf565b90565b610633610425565b5061063c610425565b5061064760026104bf565b9061065260026104bf565b90565b600190565b610662610425565b5061066b610425565b5061067c610677610655565b6104bf565b906106a67f00000000000000000000000000000000000000000000000000000000000000006104bf565b90565b600211156106b357565b610429565b906106c2826106a9565b565b6106cd906106b8565b90565b600211156106da57565b610429565b906106e9826106d0565b565b6106f4906106df565b90565b6106ff610425565b50610708610425565b50610711610425565b5061071c60016106c4565b61072660016106c4565b9161073160016106eb565b91929190565b61073f610425565b5061075361074d60026104b3565b916104b3565b145f146107685761076460026104bf565b5b90565b61077260016106eb565b610765565b5f90565b610783610777565b5060029056"
             },
             "deployedBytecode": {
               "immutableReferences": {
                 "30": [
                   {
                     "length": 32,
-                    "start": 1667
+                    "start": 1666
                   }
                 ]
               },
-              "object": "60806040526004361015610013575b610422565b61001d5f356100cc565b8063176161c1146100c75780631d15e393146100c257806320793edc146100bd578063241f044e146100b85780632c6dbb1c146100b35780634ce2d543146100ae57806354637298146100a9578063941d1654146100a4578063b86d52981461009f578063e582dd311461009a5763f25be4f20361000e576103ea565b6103b4565b61037e565b610349565b610314565b6102de565b6102a8565b610250565b610206565b61016c565b610134565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100ea57565b6100dc565b60ff1690565b6100fe906100ef565b9052565b60409061012b610132949695939661012160608401985f8501906100f5565b60208301906100f5565b01906100f5565b565b34610167576101443660046100e0565b61016361014f610465565b61015a9391936100d2565b93849384610102565b0390f35b6100d8565b3461019f5761017c3660046100e0565b61019b6101876104cc565b6101929391936100d2565b93849384610102565b0390f35b6100d8565b600311156101ae57565b5f80fd5b905035906101bf826101a4565b565b906020828203126101da576101d7915f016101b2565b90565b6100dc565b151590565b6101ed906101df565b9052565b9190610204905f602085019401906101e4565b565b346102365761023261022161021c3660046101c1565b61050f565b6102296100d2565b918291826101f1565b0390f35b6100d8565b919061024e905f602085019401906100f5565b565b346102805761027c61026b6102663660046101c1565b610551565b6102736100d2565b9182918261023b565b0390f35b6100d8565b9160206102a692949361029f60408201965f8301906100f5565b01906100f5565b565b346102d9576102b83660046100e0565b6102c0610566565b906102d56102cc6100d2565b92839283610285565b0390f35b6100d8565b3461030f576102ee3660046100e0565b6102f661058f565b9061030b6103026100d2565b92839283610285565b0390f35b6100d8565b346103445761034061032f61032a3660046101c1565b6105fc565b6103376100d2565b9182918261023b565b0390f35b6100d8565b34610379576103593660046100e0565b610375610364610610565b61036c6100d2565b9182918261023b565b0390f35b6100d8565b346103af5761038e3660046100e0565b61039661062c565b906103ab6103a26100d2565b92839283610285565b0390f35b6100d8565b346103e5576103c43660046100e0565b6103cc61065b565b906103e16103d86100d2565b92839283610285565b0390f35b6100d8565b3461041d576103fa3660046100e0565b6104196104056106f8565b6104109391936100d2565b93849384610102565b0390f35b6100d8565b5f80fd5b5f90565b634e487b7160e01b5f52602160045260245ffd5b6004111561044857565b61042a565b906104578261043e565b565b6104629061044d565b90565b61046d610426565b50610476610426565b5061047f610426565b5061048a6003610459565b6104946002610459565b9161049f6003610459565b91929190565b600311156104af57565b61042a565b906104be826104a5565b565b6104c9906104b4565b90565b6104d4610426565b506104dd610426565b506104e6610426565b506104f160016104c0565b6104fa5f6104c0565b9161050560026104c0565b91929190565b5f90565b61051761050b565b5061052b61052560016104b4565b916104b4565b1480610535575b90565b50600161054b61054560016104b4565b916104b4565b14610532565b6105639061055d610426565b50610738565b90565b61056e610426565b50610577610426565b5061058260016104c0565b9061058c5f6104c0565b90565b610597610426565b506105a0610426565b506105ab60016104c0565b906105b660026104c0565b90565b156105c057565b5f80fd5b906105eb916105e6826105df6105d95f6104b4565b916104b4565b14156105b9565b6105ee565b90565b906105f991506104c0565b90565b61060d90610608610426565b6105c4565b90565b610618610426565b5061062961062461077c565b6104c0565b90565b610634610426565b5061063d610426565b5061064860026104c0565b9061065360026104c0565b90565b600190565b610663610426565b5061066c610426565b5061067d610678610656565b6104c0565b906106a77f00000000000000000000000000000000000000000000000000000000000000006104c0565b90565b600211156106b457565b61042a565b906106c3826106aa565b565b6106ce906106b9565b90565b600211156106db57565b61042a565b906106ea826106d1565b565b6106f5906106e0565b90565b610700610426565b50610709610426565b50610712610426565b5061071d60016106c5565b61072760016106c5565b9161073260016106ec565b91929190565b610740610426565b5061075461074e60026104b4565b916104b4565b145f146107695761076560026104c0565b5b90565b61077360016106ec565b610766565b5f90565b610784610778565b5060029056"
+              "object": "608060405260033611610012575b610421565b61001c5f356100cb565b8063176161c1146100c65780631d15e393146100c157806320793edc146100bc578063241f044e146100b75780632c6dbb1c146100b25780634ce2d543146100ad57806354637298146100a8578063941d1654146100a3578063b86d52981461009e578063e582dd31146100995763f25be4f20361000d576103e9565b6103b3565b61037d565b610348565b610313565b6102dd565b6102a7565b61024f565b610205565b61016b565b610133565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f9103126100e957565b6100db565b60ff1690565b6100fd906100ee565b9052565b60409061012a610131949695939661012060608401985f8501906100f4565b60208301906100f4565b01906100f4565b565b34610166576101433660046100df565b61016261014e610464565b6101599391936100d1565b93849384610101565b0390f35b6100d7565b3461019e5761017b3660046100df565b61019a6101866104cb565b6101919391936100d1565b93849384610101565b0390f35b6100d7565b600311156101ad57565b5f80fd5b905035906101be826101a3565b565b906020828203126101d9576101d6915f016101b1565b90565b6100db565b151590565b6101ec906101de565b9052565b9190610203905f602085019401906101e3565b565b346102355761023161022061021b3660046101c0565b61050e565b6102286100d1565b918291826101f0565b0390f35b6100d7565b919061024d905f602085019401906100f4565b565b3461027f5761027b61026a6102653660046101c0565b610550565b6102726100d1565b9182918261023a565b0390f35b6100d7565b9160206102a592949361029e60408201965f8301906100f4565b01906100f4565b565b346102d8576102b73660046100df565b6102bf610565565b906102d46102cb6100d1565b92839283610284565b0390f35b6100d7565b3461030e576102ed3660046100df565b6102f561058e565b9061030a6103016100d1565b92839283610284565b0390f35b6100d7565b346103435761033f61032e6103293660046101c0565b6105fb565b6103366100d1565b9182918261023a565b0390f35b6100d7565b34610378576103583660046100df565b61037461036361060f565b61036b6100d1565b9182918261023a565b0390f35b6100d7565b346103ae5761038d3660046100df565b61039561062b565b906103aa6103a16100d1565b92839283610284565b0390f35b6100d7565b346103e4576103c33660046100df565b6103cb61065a565b906103e06103d76100d1565b92839283610284565b0390f35b6100d7565b3461041c576103f93660046100df565b6104186104046106f7565b61040f9391936100d1565b93849384610101565b0390f35b6100d7565b5f80fd5b5f90565b634e487b7160e01b5f52602160045260245ffd5b6004111561044757565b610429565b906104568261043d565b565b6104619061044c565b90565b61046c610425565b50610475610425565b5061047e610425565b506104896003610458565b6104936002610458565b9161049e6003610458565b91929190565b600311156104ae57565b610429565b906104bd826104a4565b565b6104c8906104b3565b90565b6104d3610425565b506104dc610425565b506104e5610425565b506104f060016104bf565b6104f95f6104bf565b9161050460026104bf565b91929190565b5f90565b61051661050a565b5061052a61052460016104b3565b916104b3565b1480610534575b90565b50600161054a61054460016104b3565b916104b3565b14610531565b6105629061055c610425565b50610737565b90565b61056d610425565b50610576610425565b5061058160016104bf565b9061058b5f6104bf565b90565b610596610425565b5061059f610425565b506105aa60016104bf565b906105b560026104bf565b90565b156105bf57565b5f80fd5b906105ea916105e5826105de6105d85f6104b3565b916104b3565b14156105b8565b6105ed565b90565b906105f891506104bf565b90565b61060c90610607610425565b6105c3565b90565b610617610425565b5061062861062361077b565b6104bf565b90565b610633610425565b5061063c610425565b5061064760026104bf565b9061065260026104bf565b90565b600190565b610662610425565b5061066b610425565b5061067c610677610655565b6104bf565b906106a67f00000000000000000000000000000000000000000000000000000000000000006104bf565b90565b600211156106b357565b610429565b906106c2826106a9565b565b6106cd906106b8565b90565b600211156106da57565b610429565b906106e9826106d0565b565b6106f4906106df565b90565b6106ff610425565b50610708610425565b50610711610425565b5061071c60016106c4565b61072660016106c4565b9161073160016106eb565b91929190565b61073f610425565b5061075361074d60026104b3565b916104b3565b145f146107685761076460026104bf565b5b90565b61077260016106eb565b610765565b5f90565b610783610777565b5060029056"
             },
             "methodIdentifiers": {
               "aliased()": "1d15e393",
@@ -417,11 +417,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:0"
+              "src": "32:24:0"
             },
             {
               "absolutePath": "testdata/differential/enum_imports_defs.sol",
@@ -431,7 +432,7 @@
               "nodeType": "ImportDirective",
               "scope": 308,
               "sourceUnit": 361,
-              "src": "57:91:0",
+              "src": "58:91:0",
               "symbolAliases": [
                 {
                   "foreign": {
@@ -440,7 +441,7 @@
                     "nodeType": "Identifier",
                     "overloadedDeclarations": [],
                     "referencedDeclaration": 313,
-                    "src": "65:5:0",
+                    "src": "66:5:0",
                     "typeDescriptions": {}
                   },
                   "local": "Tier",
@@ -453,7 +454,7 @@
                     "nodeType": "Identifier",
                     "overloadedDeclarations": [],
                     "referencedDeclaration": 317,
-                    "src": "80:6:0",
+                    "src": "81:6:0",
                     "typeDescriptions": {}
                   },
                   "local": "H",
@@ -466,7 +467,7 @@
                     "nodeType": "Identifier",
                     "overloadedDeclarations": [],
                     "referencedDeclaration": 348,
-                    "src": "93:5:0",
+                    "src": "94:5:0",
                     "typeDescriptions": {}
                   },
                   "local": "Lib",
@@ -479,7 +480,7 @@
                     "nodeType": "Identifier",
                     "overloadedDeclarations": [],
                     "referencedDeclaration": 360,
-                    "src": "107:8:0",
+                    "src": "108:8:0",
                     "typeDescriptions": {}
                   },
                   "nameLocation": "-1:-1:-1"
@@ -491,11 +492,11 @@
               "absolutePath": "testdata/differential/enum_imports_defs.sol",
               "file": "./enum_imports_defs.sol",
               "id": 7,
-              "nameLocation": "185:1:0",
+              "nameLocation": "186:1:0",
               "nodeType": "ImportDirective",
               "scope": 308,
               "sourceUnit": 361,
-              "src": "149:38:0",
+              "src": "150:38:0",
               "symbolAliases": [],
               "unitAlias": "M"
             },
@@ -503,11 +504,11 @@
               "absolutePath": "testdata/differential/enum_imports_defs.sol",
               "file": "./enum_imports_defs.sol",
               "id": 8,
-              "nameLocation": "200:1:0",
+              "nameLocation": "201:1:0",
               "nodeType": "ImportDirective",
               "scope": 308,
               "sourceUnit": 361,
-              "src": "188:45:0",
+              "src": "189:45:0",
               "symbolAliases": [],
               "unitAlias": "S"
             },
@@ -515,11 +516,11 @@
               "absolutePath": "testdata/differential/enum_imports_module.sol",
               "file": "./enum_imports_module.sol",
               "id": 9,
-              "nameLocation": "272:5:0",
+              "nameLocation": "273:5:0",
               "nodeType": "ImportDirective",
               "scope": 308,
               "sourceUnit": 364,
-              "src": "234:44:0",
+              "src": "235:44:0",
               "symbolAliases": [],
               "unitAlias": "Outer"
             },
@@ -535,7 +536,7 @@
                 15
               ],
               "name": "EnumImportsBase",
-              "nameLocation": "298:15:0",
+              "nameLocation": "299:15:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -545,40 +546,40 @@
                     {
                       "id": 10,
                       "name": "P",
-                      "nameLocation": "333:1:0",
+                      "nameLocation": "334:1:0",
                       "nodeType": "EnumValue",
-                      "src": "333:1:0"
+                      "src": "334:1:0"
                     },
                     {
                       "id": 11,
                       "name": "Q",
-                      "nameLocation": "336:1:0",
+                      "nameLocation": "337:1:0",
                       "nodeType": "EnumValue",
-                      "src": "336:1:0"
+                      "src": "337:1:0"
                     },
                     {
                       "id": 12,
                       "name": "R",
-                      "nameLocation": "339:1:0",
+                      "nameLocation": "340:1:0",
                       "nodeType": "EnumValue",
-                      "src": "339:1:0"
+                      "src": "340:1:0"
                     },
                     {
                       "id": 13,
                       "name": "T",
-                      "nameLocation": "342:1:0",
+                      "nameLocation": "343:1:0",
                       "nodeType": "EnumValue",
-                      "src": "342:1:0"
+                      "src": "343:1:0"
                     }
                   ],
                   "name": "Grade",
-                  "nameLocation": "325:5:0",
+                  "nameLocation": "326:5:0",
                   "nodeType": "EnumDefinition",
-                  "src": "320:25:0"
+                  "src": "321:25:0"
                 }
               ],
               "scope": 308,
-              "src": "280:67:0",
+              "src": "281:67:0",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -590,15 +591,15 @@
                     "id": 16,
                     "name": "EnumImportsBase",
                     "nameLocations": [
-                      "594:15:0"
+                      "595:15:0"
                     ],
                     "nodeType": "IdentifierPath",
                     "referencedDeclaration": 15,
-                    "src": "594:15:0"
+                    "src": "595:15:0"
                   },
                   "id": 17,
                   "nodeType": "InheritanceSpecifier",
-                  "src": "594:15:0"
+                  "src": "595:15:0"
                 }
               ],
               "canonicalName": "EnumImports",
@@ -611,7 +612,7 @@
                 15
               ],
               "name": "EnumImports",
-              "nameLocation": "579:11:0",
+              "nameLocation": "580:11:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -619,10 +620,10 @@
                   "id": 23,
                   "mutability": "constant",
                   "name": "DEFAULT",
-                  "nameLocation": "630:7:0",
+                  "nameLocation": "631:7:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 307,
-                  "src": "616:35:0",
+                  "src": "617:35:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -636,14 +637,14 @@
                       "id": 18,
                       "name": "Tier",
                       "nameLocations": [
-                        "616:4:0"
+                        "617:4:0"
                       ],
                       "nodeType": "IdentifierPath",
                       "referencedDeclaration": 313,
-                      "src": "616:4:0"
+                      "src": "617:4:0"
                     },
                     "referencedDeclaration": 313,
-                    "src": "616:4:0",
+                    "src": "617:4:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_enum$_Level_$313",
                       "typeString": "enum Level"
@@ -657,7 +658,7 @@
                         "nodeType": "Identifier",
                         "overloadedDeclarations": [],
                         "referencedDeclaration": 7,
-                        "src": "640:1:0",
+                        "src": "641:1:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_module_361",
                           "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -668,11 +669,11 @@
                       "isLValue": false,
                       "isPure": true,
                       "lValueRequested": false,
-                      "memberLocation": "642:5:0",
+                      "memberLocation": "643:5:0",
                       "memberName": "Level",
                       "nodeType": "MemberAccess",
                       "referencedDeclaration": 313,
-                      "src": "640:7:0",
+                      "src": "641:7:0",
                       "typeDescriptions": {
                         "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                         "typeString": "type(enum Level)"
@@ -683,11 +684,11 @@
                     "isLValue": false,
                     "isPure": true,
                     "lValueRequested": false,
-                    "memberLocation": "648:3:0",
+                    "memberLocation": "649:3:0",
                     "memberName": "Mid",
                     "nodeType": "MemberAccess",
                     "referencedDeclaration": 311,
-                    "src": "640:11:0",
+                    "src": "641:11:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_enum$_Level_$313",
                       "typeString": "enum Level"
@@ -700,10 +701,10 @@
                   "id": 30,
                   "mutability": "immutable",
                   "name": "top",
-                  "nameLocation": "672:3:0",
+                  "nameLocation": "673:3:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 307,
-                  "src": "657:35:0",
+                  "src": "658:35:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -717,14 +718,14 @@
                       "id": 24,
                       "name": "Tier",
                       "nameLocations": [
-                        "657:4:0"
+                        "658:4:0"
                       ],
                       "nodeType": "IdentifierPath",
                       "referencedDeclaration": 313,
-                      "src": "657:4:0"
+                      "src": "658:4:0"
                     },
                     "referencedDeclaration": 313,
-                    "src": "657:4:0",
+                    "src": "658:4:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_enum$_Level_$313",
                       "typeString": "enum Level"
@@ -739,7 +740,7 @@
                           "nodeType": "Identifier",
                           "overloadedDeclarations": [],
                           "referencedDeclaration": 313,
-                          "src": "683:4:0",
+                          "src": "684:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                             "typeString": "type(enum Level)"
@@ -758,7 +759,7 @@
                         "nodeType": "Identifier",
                         "overloadedDeclarations": [],
                         "referencedDeclaration": -27,
-                        "src": "678:4:0",
+                        "src": "679:4:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                           "typeString": "function () pure"
@@ -773,7 +774,7 @@
                       "nameLocations": [],
                       "names": [],
                       "nodeType": "FunctionCall",
-                      "src": "678:10:0",
+                      "src": "679:10:0",
                       "tryCall": false,
                       "typeDescriptions": {
                         "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -785,10 +786,10 @@
                     "isLValue": false,
                     "isPure": true,
                     "lValueRequested": false,
-                    "memberLocation": "689:3:0",
+                    "memberLocation": "690:3:0",
                     "memberName": "max",
                     "nodeType": "MemberAccess",
-                    "src": "678:14:0",
+                    "src": "679:14:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_enum$_Level_$313",
                       "typeString": "enum Level"
@@ -800,7 +801,7 @@
                   "body": {
                     "id": 43,
                     "nodeType": "Block",
-                    "src": "723:50:0",
+                    "src": "724:50:0",
                     "statements": [
                       {
                         "expression": {
@@ -821,7 +822,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 33,
-                                "src": "741:1:0",
+                                "src": "742:1:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Level_$313",
                                   "typeString": "enum Level"
@@ -836,7 +837,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 313,
-                                  "src": "746:4:0",
+                                  "src": "747:4:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                     "typeString": "type(enum Level)"
@@ -847,17 +848,17 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "751:3:0",
+                                "memberLocation": "752:3:0",
                                 "memberName": "Low",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 310,
-                                "src": "746:8:0",
+                                "src": "747:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Level_$313",
                                   "typeString": "enum Level"
                                 }
                               },
-                              "src": "741:13:0",
+                              "src": "742:13:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -880,7 +881,7 @@
                               -18
                             ],
                             "referencedDeclaration": -18,
-                            "src": "733:7:0",
+                            "src": "734:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_require_pure$_t_bool_$returns$__$",
                               "typeString": "function (bool) pure"
@@ -895,7 +896,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "733:22:0",
+                          "src": "734:22:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$__$",
@@ -904,18 +905,18 @@
                         },
                         "id": 41,
                         "nodeType": "ExpressionStatement",
-                        "src": "733:22:0"
+                        "src": "734:22:0"
                       },
                       {
                         "id": 42,
                         "nodeType": "PlaceholderStatement",
-                        "src": "765:1:0"
+                        "src": "766:1:0"
                       }
                     ]
                   },
                   "id": 44,
                   "name": "notLow",
-                  "nameLocation": "708:6:0",
+                  "nameLocation": "709:6:0",
                   "nodeType": "ModifierDefinition",
                   "parameters": {
                     "id": 34,
@@ -926,10 +927,10 @@
                         "id": 33,
                         "mutability": "mutable",
                         "name": "t",
-                        "nameLocation": "720:1:0",
+                        "nameLocation": "721:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 44,
-                        "src": "715:6:0",
+                        "src": "716:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -943,14 +944,14 @@
                             "id": 31,
                             "name": "Tier",
                             "nameLocations": [
-                              "715:4:0"
+                              "716:4:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 313,
-                            "src": "715:4:0"
+                            "src": "716:4:0"
                           },
                           "referencedDeclaration": 313,
-                          "src": "715:4:0",
+                          "src": "716:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -959,9 +960,9 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "714:8:0"
+                    "src": "715:8:0"
                   },
-                  "src": "699:74:0",
+                  "src": "700:74:0",
                   "virtual": false,
                   "visibility": "internal"
                 },
@@ -969,7 +970,7 @@
                   "body": {
                     "id": 52,
                     "nodeType": "Block",
-                    "src": "814:2:0",
+                    "src": "815:2:0",
                     "statements": []
                   },
                   "id": 53,
@@ -986,7 +987,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 7,
-                              "src": "800:1:0",
+                              "src": "801:1:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_module_361",
                                 "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -997,11 +998,11 @@
                             "isLValue": false,
                             "isPure": true,
                             "lValueRequested": false,
-                            "memberLocation": "802:5:0",
+                            "memberLocation": "803:5:0",
                             "memberName": "Level",
                             "nodeType": "MemberAccess",
                             "referencedDeclaration": 313,
-                            "src": "800:7:0",
+                            "src": "801:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                               "typeString": "type(enum Level)"
@@ -1012,11 +1013,11 @@
                           "isLValue": false,
                           "isPure": true,
                           "lValueRequested": false,
-                          "memberLocation": "808:4:0",
+                          "memberLocation": "809:4:0",
                           "memberName": "High",
                           "nodeType": "MemberAccess",
                           "referencedDeclaration": 312,
-                          "src": "800:12:0",
+                          "src": "801:12:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -1029,14 +1030,14 @@
                         "id": 46,
                         "name": "notLow",
                         "nameLocations": [
-                          "793:6:0"
+                          "794:6:0"
                         ],
                         "nodeType": "IdentifierPath",
                         "referencedDeclaration": 44,
-                        "src": "793:6:0"
+                        "src": "794:6:0"
                       },
                       "nodeType": "ModifierInvocation",
-                      "src": "793:20:0"
+                      "src": "794:20:0"
                     }
                   ],
                   "name": "",
@@ -1046,16 +1047,16 @@
                     "id": 45,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "790:2:0"
+                    "src": "791:2:0"
                   },
                   "returnParameters": {
                     "id": 51,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "814:0:0"
+                    "src": "815:0:0"
                   },
                   "scope": 307,
-                  "src": "779:37:0",
+                  "src": "780:37:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "public"
@@ -1064,7 +1065,7 @@
                   "body": {
                     "id": 83,
                     "nodeType": "Block",
-                    "src": "885:87:0",
+                    "src": "886:87:0",
                     "statements": [
                       {
                         "expression": {
@@ -1078,7 +1079,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": 313,
-                                    "src": "909:4:0",
+                                    "src": "910:4:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                       "typeString": "type(enum Level)"
@@ -1089,11 +1090,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "914:3:0",
+                                  "memberLocation": "915:3:0",
                                   "memberName": "Mid",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 311,
-                                  "src": "909:8:0",
+                                  "src": "910:8:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1113,7 +1114,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "903:5:0",
+                                "src": "904:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1122,7 +1123,7 @@
                                   "id": 62,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "903:5:0",
+                                  "src": "904:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1135,7 +1136,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "903:15:0",
+                              "src": "904:15:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1153,7 +1154,7 @@
                                         "nodeType": "Identifier",
                                         "overloadedDeclarations": [],
                                         "referencedDeclaration": 313,
-                                        "src": "931:4:0",
+                                        "src": "932:4:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                           "typeString": "type(enum Level)"
@@ -1172,7 +1173,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "926:4:0",
+                                      "src": "927:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -1187,7 +1188,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "926:10:0",
+                                    "src": "927:10:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -1199,10 +1200,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "937:3:0",
+                                  "memberLocation": "938:3:0",
                                   "memberName": "min",
                                   "nodeType": "MemberAccess",
-                                  "src": "926:14:0",
+                                  "src": "927:14:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1222,7 +1223,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "920:5:0",
+                                "src": "921:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1231,7 +1232,7 @@
                                   "id": 67,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "920:5:0",
+                                  "src": "921:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1244,7 +1245,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "920:21:0",
+                              "src": "921:21:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1262,7 +1263,7 @@
                                         "nodeType": "Identifier",
                                         "overloadedDeclarations": [],
                                         "referencedDeclaration": 313,
-                                        "src": "954:4:0",
+                                        "src": "955:4:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                           "typeString": "type(enum Level)"
@@ -1281,7 +1282,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "949:4:0",
+                                      "src": "950:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -1296,7 +1297,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "949:10:0",
+                                    "src": "950:10:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -1308,10 +1309,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "960:3:0",
+                                  "memberLocation": "961:3:0",
                                   "memberName": "max",
                                   "nodeType": "MemberAccess",
-                                  "src": "949:14:0",
+                                  "src": "950:14:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1331,7 +1332,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "943:5:0",
+                                "src": "944:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1340,7 +1341,7 @@
                                   "id": 74,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "943:5:0",
+                                  "src": "944:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1353,7 +1354,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "943:21:0",
+                              "src": "944:21:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1368,7 +1369,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "902:63:0",
+                          "src": "903:63:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8,uint8)"
@@ -1377,7 +1378,7 @@
                         "functionReturnParameters": 61,
                         "id": 82,
                         "nodeType": "Return",
-                        "src": "895:70:0"
+                        "src": "896:70:0"
                       }
                     ]
                   },
@@ -1387,13 +1388,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "aliased",
-                  "nameLocation": "831:7:0",
+                  "nameLocation": "832:7:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 54,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "838:2:0"
+                    "src": "839:2:0"
                   },
                   "returnParameters": {
                     "id": 61,
@@ -1407,7 +1408,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 84,
-                        "src": "864:5:0",
+                        "src": "865:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1418,7 +1419,7 @@
                           "id": 55,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "864:5:0",
+                          "src": "865:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1434,7 +1435,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 84,
-                        "src": "871:5:0",
+                        "src": "872:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1445,7 +1446,7 @@
                           "id": 57,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "871:5:0",
+                          "src": "872:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1461,7 +1462,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 84,
-                        "src": "878:5:0",
+                        "src": "879:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1472,7 +1473,7 @@
                           "id": 59,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "878:5:0",
+                          "src": "879:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1481,10 +1482,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "863:21:0"
+                    "src": "864:21:0"
                   },
                   "scope": 307,
-                  "src": "822:150:0",
+                  "src": "823:150:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -1493,7 +1494,7 @@
                   "body": {
                     "id": 107,
                     "nodeType": "Block",
-                    "src": "1033:71:0",
+                    "src": "1034:71:0",
                     "statements": [
                       {
                         "expression": {
@@ -1508,7 +1509,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 7,
-                                      "src": "1057:1:0",
+                                      "src": "1058:1:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_module_361",
                                         "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -1519,11 +1520,11 @@
                                     "isLValue": false,
                                     "isPure": true,
                                     "lValueRequested": false,
-                                    "memberLocation": "1059:5:0",
+                                    "memberLocation": "1060:5:0",
                                     "memberName": "Level",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 313,
-                                    "src": "1057:7:0",
+                                    "src": "1058:7:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                       "typeString": "type(enum Level)"
@@ -1534,11 +1535,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1065:4:0",
+                                  "memberLocation": "1066:4:0",
                                   "memberName": "High",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 312,
-                                  "src": "1057:12:0",
+                                  "src": "1058:12:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1558,7 +1559,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1051:5:0",
+                                "src": "1052:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1567,7 +1568,7 @@
                                   "id": 91,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1051:5:0",
+                                  "src": "1052:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1580,7 +1581,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1051:19:0",
+                              "src": "1052:19:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1599,7 +1600,7 @@
                                           "nodeType": "Identifier",
                                           "overloadedDeclarations": [],
                                           "referencedDeclaration": 7,
-                                          "src": "1083:1:0",
+                                          "src": "1084:1:0",
                                           "typeDescriptions": {
                                             "typeIdentifier": "t_module_361",
                                             "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -1610,11 +1611,11 @@
                                         "isLValue": false,
                                         "isPure": true,
                                         "lValueRequested": false,
-                                        "memberLocation": "1085:5:0",
+                                        "memberLocation": "1086:5:0",
                                         "memberName": "Level",
                                         "nodeType": "MemberAccess",
                                         "referencedDeclaration": 313,
-                                        "src": "1083:7:0",
+                                        "src": "1084:7:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                           "typeString": "type(enum Level)"
@@ -1633,7 +1634,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "1078:4:0",
+                                      "src": "1079:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -1648,7 +1649,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "1078:13:0",
+                                    "src": "1079:13:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -1660,10 +1661,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1092:3:0",
+                                  "memberLocation": "1093:3:0",
                                   "memberName": "max",
                                   "nodeType": "MemberAccess",
-                                  "src": "1078:17:0",
+                                  "src": "1079:17:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1683,7 +1684,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1072:5:0",
+                                "src": "1073:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1692,7 +1693,7 @@
                                   "id": 97,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1072:5:0",
+                                  "src": "1073:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1705,7 +1706,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1072:24:0",
+                              "src": "1073:24:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1720,7 +1721,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1050:47:0",
+                          "src": "1051:47:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8)"
@@ -1729,7 +1730,7 @@
                         "functionReturnParameters": 90,
                         "id": 106,
                         "nodeType": "Return",
-                        "src": "1043:54:0"
+                        "src": "1044:54:0"
                       }
                     ]
                   },
@@ -1739,13 +1740,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "module",
-                  "nameLocation": "987:6:0",
+                  "nameLocation": "988:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 85,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "993:2:0"
+                    "src": "994:2:0"
                   },
                   "returnParameters": {
                     "id": 90,
@@ -1759,7 +1760,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 108,
-                        "src": "1019:5:0",
+                        "src": "1020:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1770,7 +1771,7 @@
                           "id": 86,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1019:5:0",
+                          "src": "1020:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1786,7 +1787,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 108,
-                        "src": "1026:5:0",
+                        "src": "1027:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1797,7 +1798,7 @@
                           "id": 88,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1026:5:0",
+                          "src": "1027:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1806,10 +1807,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1018:14:0"
+                    "src": "1019:14:0"
                   },
                   "scope": 307,
-                  "src": "978:126:0",
+                  "src": "979:126:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -1818,7 +1819,7 @@
                   "body": {
                     "id": 131,
                     "nodeType": "Block",
-                    "src": "1163:70:0",
+                    "src": "1164:70:0",
                     "statements": [
                       {
                         "expression": {
@@ -1833,7 +1834,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 8,
-                                      "src": "1187:1:0",
+                                      "src": "1188:1:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_module_361",
                                         "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -1844,11 +1845,11 @@
                                     "isLValue": false,
                                     "isPure": true,
                                     "lValueRequested": false,
-                                    "memberLocation": "1189:5:0",
+                                    "memberLocation": "1190:5:0",
                                     "memberName": "Level",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 313,
-                                    "src": "1187:7:0",
+                                    "src": "1188:7:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                       "typeString": "type(enum Level)"
@@ -1859,11 +1860,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1195:3:0",
+                                  "memberLocation": "1196:3:0",
                                   "memberName": "Mid",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 311,
-                                  "src": "1187:11:0",
+                                  "src": "1188:11:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -1883,7 +1884,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1181:5:0",
+                                "src": "1182:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -1892,7 +1893,7 @@
                                   "id": 115,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1181:5:0",
+                                  "src": "1182:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -1905,7 +1906,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1181:18:0",
+                              "src": "1182:18:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -1924,7 +1925,7 @@
                                           "nodeType": "Identifier",
                                           "overloadedDeclarations": [],
                                           "referencedDeclaration": 8,
-                                          "src": "1212:1:0",
+                                          "src": "1213:1:0",
                                           "typeDescriptions": {
                                             "typeIdentifier": "t_module_361",
                                             "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -1935,11 +1936,11 @@
                                         "isLValue": false,
                                         "isPure": true,
                                         "lValueRequested": false,
-                                        "memberLocation": "1214:5:0",
+                                        "memberLocation": "1215:5:0",
                                         "memberName": "Level",
                                         "nodeType": "MemberAccess",
                                         "referencedDeclaration": 313,
-                                        "src": "1212:7:0",
+                                        "src": "1213:7:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                           "typeString": "type(enum Level)"
@@ -1958,7 +1959,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "1207:4:0",
+                                      "src": "1208:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -1973,7 +1974,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "1207:13:0",
+                                    "src": "1208:13:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -1985,10 +1986,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1221:3:0",
+                                  "memberLocation": "1222:3:0",
                                   "memberName": "min",
                                   "nodeType": "MemberAccess",
-                                  "src": "1207:17:0",
+                                  "src": "1208:17:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -2008,7 +2009,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1201:5:0",
+                                "src": "1202:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2017,7 +2018,7 @@
                                   "id": 121,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1201:5:0",
+                                  "src": "1202:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2030,7 +2031,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1201:24:0",
+                              "src": "1202:24:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2045,7 +2046,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1180:46:0",
+                          "src": "1181:46:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8)"
@@ -2054,7 +2055,7 @@
                         "functionReturnParameters": 114,
                         "id": 130,
                         "nodeType": "Return",
-                        "src": "1173:53:0"
+                        "src": "1174:53:0"
                       }
                     ]
                   },
@@ -2064,13 +2065,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "star",
-                  "nameLocation": "1119:4:0",
+                  "nameLocation": "1120:4:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 109,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1123:2:0"
+                    "src": "1124:2:0"
                   },
                   "returnParameters": {
                     "id": 114,
@@ -2084,7 +2085,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 132,
-                        "src": "1149:5:0",
+                        "src": "1150:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2095,7 +2096,7 @@
                           "id": 110,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1149:5:0",
+                          "src": "1150:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2111,7 +2112,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 132,
-                        "src": "1156:5:0",
+                        "src": "1157:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2122,7 +2123,7 @@
                           "id": 112,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1156:5:0",
+                          "src": "1157:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2131,10 +2132,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1148:14:0"
+                    "src": "1149:14:0"
                   },
                   "scope": 307,
-                  "src": "1110:123:0",
+                  "src": "1111:123:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -2143,7 +2144,7 @@
                   "body": {
                     "id": 157,
                     "nodeType": "Block",
-                    "src": "1294:88:0",
+                    "src": "1295:88:0",
                     "statements": [
                       {
                         "expression": {
@@ -2159,7 +2160,7 @@
                                         "nodeType": "Identifier",
                                         "overloadedDeclarations": [],
                                         "referencedDeclaration": 9,
-                                        "src": "1318:5:0",
+                                        "src": "1319:5:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_module_364",
                                           "typeString": "module \"testdata/differential/enum_imports_module.sol\""
@@ -2170,11 +2171,11 @@
                                       "isLValue": false,
                                       "isPure": true,
                                       "lValueRequested": false,
-                                      "memberLocation": "1324:4:0",
+                                      "memberLocation": "1325:4:0",
                                       "memberName": "Defs",
                                       "nodeType": "MemberAccess",
                                       "referencedDeclaration": 363,
-                                      "src": "1318:10:0",
+                                      "src": "1319:10:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_module_361",
                                         "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -2185,11 +2186,11 @@
                                     "isLValue": false,
                                     "isPure": true,
                                     "lValueRequested": false,
-                                    "memberLocation": "1329:5:0",
+                                    "memberLocation": "1330:5:0",
                                     "memberName": "Level",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 313,
-                                    "src": "1318:16:0",
+                                    "src": "1319:16:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                       "typeString": "type(enum Level)"
@@ -2200,11 +2201,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1335:3:0",
+                                  "memberLocation": "1336:3:0",
                                   "memberName": "Mid",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 311,
-                                  "src": "1318:20:0",
+                                  "src": "1319:20:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -2224,7 +2225,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1312:5:0",
+                                "src": "1313:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2233,7 +2234,7 @@
                                   "id": 139,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1312:5:0",
+                                  "src": "1313:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2246,7 +2247,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1312:27:0",
+                              "src": "1313:27:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2266,7 +2267,7 @@
                                             "nodeType": "Identifier",
                                             "overloadedDeclarations": [],
                                             "referencedDeclaration": 9,
-                                            "src": "1352:5:0",
+                                            "src": "1353:5:0",
                                             "typeDescriptions": {
                                               "typeIdentifier": "t_module_364",
                                               "typeString": "module \"testdata/differential/enum_imports_module.sol\""
@@ -2277,11 +2278,11 @@
                                           "isLValue": false,
                                           "isPure": true,
                                           "lValueRequested": false,
-                                          "memberLocation": "1358:4:0",
+                                          "memberLocation": "1359:4:0",
                                           "memberName": "Defs",
                                           "nodeType": "MemberAccess",
                                           "referencedDeclaration": 363,
-                                          "src": "1352:10:0",
+                                          "src": "1353:10:0",
                                           "typeDescriptions": {
                                             "typeIdentifier": "t_module_361",
                                             "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -2292,11 +2293,11 @@
                                         "isLValue": false,
                                         "isPure": true,
                                         "lValueRequested": false,
-                                        "memberLocation": "1363:5:0",
+                                        "memberLocation": "1364:5:0",
                                         "memberName": "Level",
                                         "nodeType": "MemberAccess",
                                         "referencedDeclaration": 313,
-                                        "src": "1352:16:0",
+                                        "src": "1353:16:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                           "typeString": "type(enum Level)"
@@ -2315,7 +2316,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "1347:4:0",
+                                      "src": "1348:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -2330,7 +2331,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "1347:22:0",
+                                    "src": "1348:22:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -2342,10 +2343,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1370:3:0",
+                                  "memberLocation": "1371:3:0",
                                   "memberName": "max",
                                   "nodeType": "MemberAccess",
-                                  "src": "1347:26:0",
+                                  "src": "1348:26:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -2365,7 +2366,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1341:5:0",
+                                "src": "1342:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2374,7 +2375,7 @@
                                   "id": 146,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1341:5:0",
+                                  "src": "1342:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2387,7 +2388,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1341:33:0",
+                              "src": "1342:33:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2402,7 +2403,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1311:64:0",
+                          "src": "1312:64:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8)"
@@ -2411,7 +2412,7 @@
                         "functionReturnParameters": 138,
                         "id": 156,
                         "nodeType": "Return",
-                        "src": "1304:71:0"
+                        "src": "1305:71:0"
                       }
                     ]
                   },
@@ -2421,13 +2422,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "nested",
-                  "nameLocation": "1248:6:0",
+                  "nameLocation": "1249:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 133,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1254:2:0"
+                    "src": "1255:2:0"
                   },
                   "returnParameters": {
                     "id": 138,
@@ -2441,7 +2442,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 158,
-                        "src": "1280:5:0",
+                        "src": "1281:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2452,7 +2453,7 @@
                           "id": 134,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1280:5:0",
+                          "src": "1281:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2468,7 +2469,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 158,
-                        "src": "1287:5:0",
+                        "src": "1288:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2479,7 +2480,7 @@
                           "id": 136,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1287:5:0",
+                          "src": "1288:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2488,10 +2489,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1279:14:0"
+                    "src": "1280:14:0"
                   },
                   "scope": 307,
-                  "src": "1239:143:0",
+                  "src": "1240:143:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -2500,7 +2501,7 @@
                   "body": {
                     "id": 190,
                     "nodeType": "Block",
-                    "src": "1453:93:0",
+                    "src": "1454:93:0",
                     "statements": [
                       {
                         "expression": {
@@ -2515,7 +2516,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 317,
-                                      "src": "1477:1:0",
+                                      "src": "1478:1:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_type$_t_contract$_Holder_$317_$",
                                         "typeString": "type(contract Holder)"
@@ -2526,11 +2527,11 @@
                                     "isLValue": false,
                                     "isPure": false,
                                     "lValueRequested": false,
-                                    "memberLocation": "1479:4:0",
+                                    "memberLocation": "1480:4:0",
                                     "memberName": "Kind",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 316,
-                                    "src": "1477:6:0",
+                                    "src": "1478:6:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Kind_$316_$",
                                       "typeString": "type(enum Holder.Kind)"
@@ -2541,11 +2542,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1484:1:0",
+                                  "memberLocation": "1485:1:0",
                                   "memberName": "Y",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 315,
-                                  "src": "1477:8:0",
+                                  "src": "1478:8:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Kind_$316",
                                     "typeString": "enum Holder.Kind"
@@ -2565,7 +2566,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1471:5:0",
+                                "src": "1472:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2574,7 +2575,7 @@
                                   "id": 167,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1471:5:0",
+                                  "src": "1472:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2587,7 +2588,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1471:15:0",
+                              "src": "1472:15:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2607,7 +2608,7 @@
                                             "nodeType": "Identifier",
                                             "overloadedDeclarations": [],
                                             "referencedDeclaration": 7,
-                                            "src": "1499:1:0",
+                                            "src": "1500:1:0",
                                             "typeDescriptions": {
                                               "typeIdentifier": "t_module_361",
                                               "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -2618,11 +2619,11 @@
                                           "isLValue": false,
                                           "isPure": true,
                                           "lValueRequested": false,
-                                          "memberLocation": "1501:6:0",
+                                          "memberLocation": "1502:6:0",
                                           "memberName": "Holder",
                                           "nodeType": "MemberAccess",
                                           "referencedDeclaration": 317,
-                                          "src": "1499:8:0",
+                                          "src": "1500:8:0",
                                           "typeDescriptions": {
                                             "typeIdentifier": "t_type$_t_contract$_Holder_$317_$",
                                             "typeString": "type(contract Holder)"
@@ -2633,11 +2634,11 @@
                                         "isLValue": false,
                                         "isPure": false,
                                         "lValueRequested": false,
-                                        "memberLocation": "1508:4:0",
+                                        "memberLocation": "1509:4:0",
                                         "memberName": "Kind",
                                         "nodeType": "MemberAccess",
                                         "referencedDeclaration": 316,
-                                        "src": "1499:13:0",
+                                        "src": "1500:13:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Kind_$316_$",
                                           "typeString": "type(enum Holder.Kind)"
@@ -2656,7 +2657,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "1494:4:0",
+                                      "src": "1495:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -2671,7 +2672,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "1494:19:0",
+                                    "src": "1495:19:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Kind_$316",
@@ -2683,10 +2684,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1514:3:0",
+                                  "memberLocation": "1515:3:0",
                                   "memberName": "max",
                                   "nodeType": "MemberAccess",
-                                  "src": "1494:23:0",
+                                  "src": "1495:23:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Kind_$316",
                                     "typeString": "enum Holder.Kind"
@@ -2706,7 +2707,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1488:5:0",
+                                "src": "1489:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2715,7 +2716,7 @@
                                   "id": 173,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1488:5:0",
+                                  "src": "1489:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2728,7 +2729,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1488:30:0",
+                              "src": "1489:30:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2745,7 +2746,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 348,
-                                      "src": "1526:3:0",
+                                      "src": "1527:3:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_type$_t_contract$_Modes_$348_$",
                                         "typeString": "type(library Modes)"
@@ -2756,11 +2757,11 @@
                                     "isLValue": false,
                                     "isPure": false,
                                     "lValueRequested": false,
-                                    "memberLocation": "1530:4:0",
+                                    "memberLocation": "1531:4:0",
                                     "memberName": "Mode",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 320,
-                                    "src": "1526:8:0",
+                                    "src": "1527:8:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Mode_$320_$",
                                       "typeString": "type(enum Modes.Mode)"
@@ -2771,11 +2772,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1535:2:0",
+                                  "memberLocation": "1536:2:0",
                                   "memberName": "On",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 319,
-                                  "src": "1526:11:0",
+                                  "src": "1527:11:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Mode_$320",
                                     "typeString": "enum Modes.Mode"
@@ -2795,7 +2796,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1520:5:0",
+                                "src": "1521:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -2804,7 +2805,7 @@
                                   "id": 182,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1520:5:0",
+                                  "src": "1521:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -2817,7 +2818,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1520:18:0",
+                              "src": "1521:18:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -2832,7 +2833,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1470:69:0",
+                          "src": "1471:69:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8,uint8)"
@@ -2841,7 +2842,7 @@
                         "functionReturnParameters": 166,
                         "id": 189,
                         "nodeType": "Return",
-                        "src": "1463:76:0"
+                        "src": "1464:76:0"
                       }
                     ]
                   },
@@ -2851,13 +2852,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "qualified",
-                  "nameLocation": "1397:9:0",
+                  "nameLocation": "1398:9:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 159,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1406:2:0"
+                    "src": "1407:2:0"
                   },
                   "returnParameters": {
                     "id": 166,
@@ -2871,7 +2872,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 191,
-                        "src": "1432:5:0",
+                        "src": "1433:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2882,7 +2883,7 @@
                           "id": 160,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1432:5:0",
+                          "src": "1433:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2898,7 +2899,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 191,
-                        "src": "1439:5:0",
+                        "src": "1440:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2909,7 +2910,7 @@
                           "id": 162,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1439:5:0",
+                          "src": "1440:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2925,7 +2926,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 191,
-                        "src": "1446:5:0",
+                        "src": "1447:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -2936,7 +2937,7 @@
                           "id": 164,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1446:5:0",
+                          "src": "1447:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -2945,10 +2946,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1431:21:0"
+                    "src": "1432:21:0"
                   },
                   "scope": 307,
-                  "src": "1388:158:0",
+                  "src": "1389:158:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -2957,7 +2958,7 @@
                   "body": {
                     "id": 220,
                     "nodeType": "Block",
-                    "src": "1617:96:0",
+                    "src": "1618:96:0",
                     "statements": [
                       {
                         "expression": {
@@ -2971,7 +2972,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": 14,
-                                    "src": "1641:5:0",
+                                    "src": "1642:5:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Grade_$14_$",
                                       "typeString": "type(enum EnumImportsBase.Grade)"
@@ -2982,11 +2983,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1647:1:0",
+                                  "memberLocation": "1648:1:0",
                                   "memberName": "T",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 13,
-                                  "src": "1641:7:0",
+                                  "src": "1642:7:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Grade_$14",
                                     "typeString": "enum EnumImportsBase.Grade"
@@ -3006,7 +3007,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1635:5:0",
+                                "src": "1636:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -3015,7 +3016,7 @@
                                   "id": 200,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1635:5:0",
+                                  "src": "1636:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -3028,7 +3029,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1635:14:0",
+                              "src": "1636:14:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -3045,7 +3046,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 15,
-                                      "src": "1657:15:0",
+                                      "src": "1658:15:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_type$_t_contract$_EnumImportsBase_$15_$",
                                         "typeString": "type(contract EnumImportsBase)"
@@ -3056,11 +3057,11 @@
                                     "isLValue": false,
                                     "isPure": false,
                                     "lValueRequested": false,
-                                    "memberLocation": "1673:5:0",
+                                    "memberLocation": "1674:5:0",
                                     "memberName": "Grade",
                                     "nodeType": "MemberAccess",
                                     "referencedDeclaration": 14,
-                                    "src": "1657:21:0",
+                                    "src": "1658:21:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_type$_t_enum$_Grade_$14_$",
                                       "typeString": "type(enum EnumImportsBase.Grade)"
@@ -3071,11 +3072,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1679:1:0",
+                                  "memberLocation": "1680:1:0",
                                   "memberName": "R",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 12,
-                                  "src": "1657:23:0",
+                                  "src": "1658:23:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Grade_$14",
                                     "typeString": "enum EnumImportsBase.Grade"
@@ -3095,7 +3096,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1651:5:0",
+                                "src": "1652:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -3104,7 +3105,7 @@
                                   "id": 205,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1651:5:0",
+                                  "src": "1652:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -3117,7 +3118,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1651:30:0",
+                              "src": "1652:30:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -3135,7 +3136,7 @@
                                         "nodeType": "Identifier",
                                         "overloadedDeclarations": [],
                                         "referencedDeclaration": 14,
-                                        "src": "1694:5:0",
+                                        "src": "1695:5:0",
                                         "typeDescriptions": {
                                           "typeIdentifier": "t_type$_t_enum$_Grade_$14_$",
                                           "typeString": "type(enum EnumImportsBase.Grade)"
@@ -3154,7 +3155,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": -27,
-                                      "src": "1689:4:0",
+                                      "src": "1690:4:0",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                         "typeString": "function () pure"
@@ -3169,7 +3170,7 @@
                                     "nameLocations": [],
                                     "names": [],
                                     "nodeType": "FunctionCall",
-                                    "src": "1689:11:0",
+                                    "src": "1690:11:0",
                                     "tryCall": false,
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_magic_meta_type_t_enum$_Grade_$14",
@@ -3181,10 +3182,10 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "1701:3:0",
+                                  "memberLocation": "1702:3:0",
                                   "memberName": "max",
                                   "nodeType": "MemberAccess",
-                                  "src": "1689:15:0",
+                                  "src": "1690:15:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Grade_$14",
                                     "typeString": "enum EnumImportsBase.Grade"
@@ -3204,7 +3205,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1683:5:0",
+                                "src": "1684:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -3213,7 +3214,7 @@
                                   "id": 211,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1683:5:0",
+                                  "src": "1684:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -3226,7 +3227,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1683:22:0",
+                              "src": "1684:22:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -3241,7 +3242,7 @@
                           "isPure": true,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1634:72:0",
+                          "src": "1635:72:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8,uint8)"
@@ -3250,7 +3251,7 @@
                         "functionReturnParameters": 199,
                         "id": 219,
                         "nodeType": "Return",
-                        "src": "1627:79:0"
+                        "src": "1628:79:0"
                       }
                     ]
                   },
@@ -3260,13 +3261,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "inherited",
-                  "nameLocation": "1561:9:0",
+                  "nameLocation": "1562:9:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 192,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1570:2:0"
+                    "src": "1571:2:0"
                   },
                   "returnParameters": {
                     "id": 199,
@@ -3280,7 +3281,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 221,
-                        "src": "1596:5:0",
+                        "src": "1597:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3291,7 +3292,7 @@
                           "id": 193,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1596:5:0",
+                          "src": "1597:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3307,7 +3308,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 221,
-                        "src": "1603:5:0",
+                        "src": "1604:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3318,7 +3319,7 @@
                           "id": 195,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1603:5:0",
+                          "src": "1604:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3334,7 +3335,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 221,
-                        "src": "1610:5:0",
+                        "src": "1611:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3345,7 +3346,7 @@
                           "id": 197,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1610:5:0",
+                          "src": "1611:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3354,10 +3355,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1595:21:0"
+                    "src": "1596:21:0"
                   },
                   "scope": 307,
-                  "src": "1552:161:0",
+                  "src": "1553:161:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -3366,7 +3367,7 @@
                   "body": {
                     "id": 234,
                     "nodeType": "Block",
-                    "src": "1777:35:0",
+                    "src": "1778:35:0",
                     "statements": [
                       {
                         "expression": {
@@ -3377,7 +3378,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 224,
-                              "src": "1803:1:0",
+                              "src": "1804:1:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
@@ -3397,7 +3398,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 348,
-                              "src": "1794:3:0",
+                              "src": "1795:3:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_type$_t_contract$_Modes_$348_$",
                                 "typeString": "type(library Modes)"
@@ -3408,11 +3409,11 @@
                             "isLValue": false,
                             "isPure": false,
                             "lValueRequested": false,
-                            "memberLocation": "1798:4:0",
+                            "memberLocation": "1799:4:0",
                             "memberName": "pick",
                             "nodeType": "MemberAccess",
                             "referencedDeclaration": 347,
-                            "src": "1794:8:0",
+                            "src": "1795:8:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_internal_pure$_t_enum$_Level_$313_$returns$_t_uint8_$",
                               "typeString": "function (enum Level) pure returns (uint8)"
@@ -3427,7 +3428,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "1794:11:0",
+                          "src": "1795:11:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
@@ -3437,7 +3438,7 @@
                         "functionReturnParameters": 228,
                         "id": 233,
                         "nodeType": "Return",
-                        "src": "1787:18:0"
+                        "src": "1788:18:0"
                       }
                     ]
                   },
@@ -3447,7 +3448,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "viaLibrary",
-                  "nameLocation": "1728:10:0",
+                  "nameLocation": "1729:10:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 225,
@@ -3458,10 +3459,10 @@
                         "id": 224,
                         "mutability": "mutable",
                         "name": "t",
-                        "nameLocation": "1744:1:0",
+                        "nameLocation": "1745:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 235,
-                        "src": "1739:6:0",
+                        "src": "1740:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3475,14 +3476,14 @@
                             "id": 222,
                             "name": "Tier",
                             "nameLocations": [
-                              "1739:4:0"
+                              "1740:4:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 313,
-                            "src": "1739:4:0"
+                            "src": "1740:4:0"
                           },
                           "referencedDeclaration": 313,
-                          "src": "1739:4:0",
+                          "src": "1740:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -3491,7 +3492,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1738:8:0"
+                    "src": "1739:8:0"
                   },
                   "returnParameters": {
                     "id": 228,
@@ -3505,7 +3506,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 235,
-                        "src": "1770:5:0",
+                        "src": "1771:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3516,7 +3517,7 @@
                           "id": 226,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1770:5:0",
+                          "src": "1771:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3525,10 +3526,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1769:7:0"
+                    "src": "1770:7:0"
                   },
                   "scope": 307,
-                  "src": "1719:93:0",
+                  "src": "1720:93:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -3537,7 +3538,7 @@
                   "body": {
                     "id": 246,
                     "nodeType": "Block",
-                    "src": "1867:41:0",
+                    "src": "1868:41:0",
                     "statements": [
                       {
                         "expression": {
@@ -3551,7 +3552,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 360,
-                                "src": "1890:8:0",
+                                "src": "1891:8:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_function_internal_pure$__$returns$_t_enum$_Level_$313_$",
                                   "typeString": "function () pure returns (enum Level)"
@@ -3566,7 +3567,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1890:10:0",
+                              "src": "1891:10:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
@@ -3587,7 +3588,7 @@
                             "isPure": true,
                             "lValueRequested": false,
                             "nodeType": "ElementaryTypeNameExpression",
-                            "src": "1884:5:0",
+                            "src": "1885:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_type$_t_uint8_$",
                               "typeString": "type(uint8)"
@@ -3596,7 +3597,7 @@
                               "id": 240,
                               "name": "uint8",
                               "nodeType": "ElementaryTypeName",
-                              "src": "1884:5:0",
+                              "src": "1885:5:0",
                               "typeDescriptions": {}
                             }
                           },
@@ -3609,7 +3610,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "1884:17:0",
+                          "src": "1885:17:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
@@ -3619,7 +3620,7 @@
                         "functionReturnParameters": 239,
                         "id": 245,
                         "nodeType": "Return",
-                        "src": "1877:24:0"
+                        "src": "1878:24:0"
                       }
                     ]
                   },
@@ -3629,13 +3630,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "viaFree",
-                  "nameLocation": "1827:7:0",
+                  "nameLocation": "1828:7:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 236,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1834:2:0"
+                    "src": "1835:2:0"
                   },
                   "returnParameters": {
                     "id": 239,
@@ -3649,7 +3650,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 247,
-                        "src": "1860:5:0",
+                        "src": "1861:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3660,7 +3661,7 @@
                           "id": 237,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1860:5:0",
+                          "src": "1861:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3669,10 +3670,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1859:7:0"
+                    "src": "1860:7:0"
                   },
                   "scope": 307,
-                  "src": "1818:90:0",
+                  "src": "1819:90:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -3681,7 +3682,7 @@
                   "body": {
                     "id": 264,
                     "nodeType": "Block",
-                    "src": "1969:52:0",
+                    "src": "1970:52:0",
                     "statements": [
                       {
                         "expression": {
@@ -3694,7 +3695,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 23,
-                                  "src": "1993:7:0",
+                                  "src": "1994:7:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -3714,7 +3715,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "1987:5:0",
+                                "src": "1988:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -3723,7 +3724,7 @@
                                   "id": 254,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "1987:5:0",
+                                  "src": "1988:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -3736,7 +3737,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "1987:14:0",
+                              "src": "1988:14:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -3751,7 +3752,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 30,
-                                  "src": "2009:3:0",
+                                  "src": "2010:3:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_enum$_Level_$313",
                                     "typeString": "enum Level"
@@ -3771,7 +3772,7 @@
                                 "isPure": true,
                                 "lValueRequested": false,
                                 "nodeType": "ElementaryTypeNameExpression",
-                                "src": "2003:5:0",
+                                "src": "2004:5:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_uint8_$",
                                   "typeString": "type(uint8)"
@@ -3780,7 +3781,7 @@
                                   "id": 258,
                                   "name": "uint8",
                                   "nodeType": "ElementaryTypeName",
-                                  "src": "2003:5:0",
+                                  "src": "2004:5:0",
                                   "typeDescriptions": {}
                                 }
                               },
@@ -3793,7 +3794,7 @@
                               "nameLocations": [],
                               "names": [],
                               "nodeType": "FunctionCall",
-                              "src": "2003:10:0",
+                              "src": "2004:10:0",
                               "tryCall": false,
                               "typeDescriptions": {
                                 "typeIdentifier": "t_uint8",
@@ -3808,7 +3809,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "TupleExpression",
-                          "src": "1986:28:0",
+                          "src": "1987:28:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_tuple$_t_uint8_$_t_uint8_$",
                             "typeString": "tuple(uint8,uint8)"
@@ -3817,7 +3818,7 @@
                         "functionReturnParameters": 253,
                         "id": 263,
                         "nodeType": "Return",
-                        "src": "1979:35:0"
+                        "src": "1980:35:0"
                       }
                     ]
                   },
@@ -3827,13 +3828,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "stored",
-                  "nameLocation": "1923:6:0",
+                  "nameLocation": "1924:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 248,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "1929:2:0"
+                    "src": "1930:2:0"
                   },
                   "returnParameters": {
                     "id": 253,
@@ -3847,7 +3848,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 265,
-                        "src": "1955:5:0",
+                        "src": "1956:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3858,7 +3859,7 @@
                           "id": 249,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1955:5:0",
+                          "src": "1956:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3874,7 +3875,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 265,
-                        "src": "1962:5:0",
+                        "src": "1963:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -3885,7 +3886,7 @@
                           "id": 251,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "1962:5:0",
+                          "src": "1963:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -3894,10 +3895,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "1954:14:0"
+                    "src": "1955:14:0"
                   },
                   "scope": 307,
-                  "src": "1914:107:0",
+                  "src": "1915:107:0",
                   "stateMutability": "view",
                   "virtual": false,
                   "visibility": "external"
@@ -3906,7 +3907,7 @@
                   "body": {
                     "id": 288,
                     "nodeType": "Block",
-                    "src": "2078:79:0",
+                    "src": "2079:79:0",
                     "statements": [
                       {
                         "expression": {
@@ -3935,7 +3936,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 268,
-                              "src": "2095:1:0",
+                              "src": "2096:1:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
@@ -3951,7 +3952,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 7,
-                                  "src": "2100:1:0",
+                                  "src": "2101:1:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_module_361",
                                     "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -3962,11 +3963,11 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "2102:5:0",
+                                "memberLocation": "2103:5:0",
                                 "memberName": "Level",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 313,
-                                "src": "2100:7:0",
+                                "src": "2101:7:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                   "typeString": "type(enum Level)"
@@ -3977,17 +3978,17 @@
                               "isLValue": false,
                               "isPure": true,
                               "lValueRequested": false,
-                              "memberLocation": "2108:3:0",
+                              "memberLocation": "2109:3:0",
                               "memberName": "Mid",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 311,
-                              "src": "2100:11:0",
+                              "src": "2101:11:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
                               }
                             },
-                            "src": "2095:16:0",
+                            "src": "2096:16:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
@@ -4013,7 +4014,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 8,
-                                  "src": "2115:1:0",
+                                  "src": "2116:1:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_module_361",
                                     "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -4024,11 +4025,11 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "2117:5:0",
+                                "memberLocation": "2118:5:0",
                                 "memberName": "Level",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 313,
-                                "src": "2115:7:0",
+                                "src": "2116:7:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                   "typeString": "type(enum Level)"
@@ -4039,11 +4040,11 @@
                               "isLValue": false,
                               "isPure": true,
                               "lValueRequested": false,
-                              "memberLocation": "2123:3:0",
+                              "memberLocation": "2124:3:0",
                               "memberName": "Mid",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 311,
-                              "src": "2115:11:0",
+                              "src": "2116:11:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
@@ -4060,7 +4061,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": 9,
-                                    "src": "2130:5:0",
+                                    "src": "2131:5:0",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_module_364",
                                       "typeString": "module \"testdata/differential/enum_imports_module.sol\""
@@ -4071,11 +4072,11 @@
                                   "isLValue": false,
                                   "isPure": true,
                                   "lValueRequested": false,
-                                  "memberLocation": "2136:4:0",
+                                  "memberLocation": "2137:4:0",
                                   "memberName": "Defs",
                                   "nodeType": "MemberAccess",
                                   "referencedDeclaration": 363,
-                                  "src": "2130:10:0",
+                                  "src": "2131:10:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_module_361",
                                     "typeString": "module \"testdata/differential/enum_imports_defs.sol\""
@@ -4086,11 +4087,11 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "2141:5:0",
+                                "memberLocation": "2142:5:0",
                                 "memberName": "Level",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 313,
-                                "src": "2130:16:0",
+                                "src": "2131:16:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                   "typeString": "type(enum Level)"
@@ -4101,23 +4102,23 @@
                               "isLValue": false,
                               "isPure": true,
                               "lValueRequested": false,
-                              "memberLocation": "2147:3:0",
+                              "memberLocation": "2148:3:0",
                               "memberName": "Mid",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 311,
-                              "src": "2130:20:0",
+                              "src": "2131:20:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
                               }
                             },
-                            "src": "2115:35:0",
+                            "src": "2116:35:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
                             }
                           },
-                          "src": "2095:55:0",
+                          "src": "2096:55:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -4126,7 +4127,7 @@
                         "functionReturnParameters": 272,
                         "id": 287,
                         "nodeType": "Return",
-                        "src": "2088:62:0"
+                        "src": "2089:62:0"
                       }
                     ]
                   },
@@ -4136,7 +4137,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "same",
-                  "nameLocation": "2036:4:0",
+                  "nameLocation": "2037:4:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 269,
@@ -4147,10 +4148,10 @@
                         "id": 268,
                         "mutability": "mutable",
                         "name": "t",
-                        "nameLocation": "2046:1:0",
+                        "nameLocation": "2047:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 289,
-                        "src": "2041:6:0",
+                        "src": "2042:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4164,14 +4165,14 @@
                             "id": 266,
                             "name": "Tier",
                             "nameLocations": [
-                              "2041:4:0"
+                              "2042:4:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 313,
-                            "src": "2041:4:0"
+                            "src": "2042:4:0"
                           },
                           "referencedDeclaration": 313,
-                          "src": "2041:4:0",
+                          "src": "2042:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -4180,7 +4181,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "2040:8:0"
+                    "src": "2041:8:0"
                   },
                   "returnParameters": {
                     "id": 272,
@@ -4194,7 +4195,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 289,
-                        "src": "2072:4:0",
+                        "src": "2073:4:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4205,7 +4206,7 @@
                           "id": 270,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "2072:4:0",
+                          "src": "2073:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -4214,10 +4215,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "2071:6:0"
+                    "src": "2072:6:0"
                   },
                   "scope": 307,
-                  "src": "2027:130:0",
+                  "src": "2028:130:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
@@ -4226,7 +4227,7 @@
                   "body": {
                     "id": 305,
                     "nodeType": "Block",
-                    "src": "2228:32:0",
+                    "src": "2229:32:0",
                     "statements": [
                       {
                         "expression": {
@@ -4237,7 +4238,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 292,
-                              "src": "2251:1:0",
+                              "src": "2252:1:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
@@ -4257,7 +4258,7 @@
                             "isPure": true,
                             "lValueRequested": false,
                             "nodeType": "ElementaryTypeNameExpression",
-                            "src": "2245:5:0",
+                            "src": "2246:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_type$_t_uint8_$",
                               "typeString": "type(uint8)"
@@ -4266,7 +4267,7 @@
                               "id": 300,
                               "name": "uint8",
                               "nodeType": "ElementaryTypeName",
-                              "src": "2245:5:0",
+                              "src": "2246:5:0",
                               "typeDescriptions": {}
                             }
                           },
@@ -4279,7 +4280,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "2245:8:0",
+                          "src": "2246:8:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
@@ -4289,7 +4290,7 @@
                         "functionReturnParameters": 299,
                         "id": 304,
                         "nodeType": "Return",
-                        "src": "2238:15:0"
+                        "src": "2239:15:0"
                       }
                     ]
                   },
@@ -4306,7 +4307,7 @@
                           "nodeType": "Identifier",
                           "overloadedDeclarations": [],
                           "referencedDeclaration": 292,
-                          "src": "2209:1:0",
+                          "src": "2210:1:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -4319,18 +4320,18 @@
                         "id": 294,
                         "name": "notLow",
                         "nameLocations": [
-                          "2202:6:0"
+                          "2203:6:0"
                         ],
                         "nodeType": "IdentifierPath",
                         "referencedDeclaration": 44,
-                        "src": "2202:6:0"
+                        "src": "2203:6:0"
                       },
                       "nodeType": "ModifierInvocation",
-                      "src": "2202:9:0"
+                      "src": "2203:9:0"
                     }
                   ],
                   "name": "guarded",
-                  "nameLocation": "2172:7:0",
+                  "nameLocation": "2173:7:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 293,
@@ -4341,10 +4342,10 @@
                         "id": 292,
                         "mutability": "mutable",
                         "name": "t",
-                        "nameLocation": "2185:1:0",
+                        "nameLocation": "2186:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 306,
-                        "src": "2180:6:0",
+                        "src": "2181:6:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4358,14 +4359,14 @@
                             "id": 290,
                             "name": "Tier",
                             "nameLocations": [
-                              "2180:4:0"
+                              "2181:4:0"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 313,
-                            "src": "2180:4:0"
+                            "src": "2181:4:0"
                           },
                           "referencedDeclaration": 313,
-                          "src": "2180:4:0",
+                          "src": "2181:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -4374,7 +4375,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "2179:8:0"
+                    "src": "2180:8:0"
                   },
                   "returnParameters": {
                     "id": 299,
@@ -4388,7 +4389,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 306,
-                        "src": "2221:5:0",
+                        "src": "2222:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4399,7 +4400,7 @@
                           "id": 297,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "2221:5:0",
+                          "src": "2222:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -4408,22 +4409,22 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "2220:7:0"
+                    "src": "2221:7:0"
                   },
                   "scope": 307,
-                  "src": "2163:97:0",
+                  "src": "2164:97:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 308,
-              "src": "570:1692:0",
+              "src": "571:1692:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:2231:0"
+          "src": "32:2232:0"
         },
         "id": 0
       },
@@ -4452,11 +4453,12 @@
               "id": 309,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:1"
+              "src": "32:24:1"
             },
             {
               "canonicalName": "Level",
@@ -4465,29 +4467,29 @@
                 {
                   "id": 310,
                   "name": "Low",
-                  "nameLocation": "246:3:1",
+                  "nameLocation": "247:3:1",
                   "nodeType": "EnumValue",
-                  "src": "246:3:1"
+                  "src": "247:3:1"
                 },
                 {
                   "id": 311,
                   "name": "Mid",
-                  "nameLocation": "251:3:1",
+                  "nameLocation": "252:3:1",
                   "nodeType": "EnumValue",
-                  "src": "251:3:1"
+                  "src": "252:3:1"
                 },
                 {
                   "id": 312,
                   "name": "High",
-                  "nameLocation": "256:4:1",
+                  "nameLocation": "257:4:1",
                   "nodeType": "EnumValue",
-                  "src": "256:4:1"
+                  "src": "257:4:1"
                 }
               ],
               "name": "Level",
-              "nameLocation": "238:5:1",
+              "nameLocation": "239:5:1",
               "nodeType": "EnumDefinition",
-              "src": "233:29:1"
+              "src": "234:29:1"
             },
             {
               "abstract": true,
@@ -4501,7 +4503,7 @@
                 317
               ],
               "name": "Holder",
-              "nameLocation": "282:6:1",
+              "nameLocation": "283:6:1",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -4511,26 +4513,26 @@
                     {
                       "id": 314,
                       "name": "X",
-                      "nameLocation": "307:1:1",
+                      "nameLocation": "308:1:1",
                       "nodeType": "EnumValue",
-                      "src": "307:1:1"
+                      "src": "308:1:1"
                     },
                     {
                       "id": 315,
                       "name": "Y",
-                      "nameLocation": "310:1:1",
+                      "nameLocation": "311:1:1",
                       "nodeType": "EnumValue",
-                      "src": "310:1:1"
+                      "src": "311:1:1"
                     }
                   ],
                   "name": "Kind",
-                  "nameLocation": "300:4:1",
+                  "nameLocation": "301:4:1",
                   "nodeType": "EnumDefinition",
-                  "src": "295:18:1"
+                  "src": "296:18:1"
                 }
               ],
               "scope": 361,
-              "src": "264:51:1",
+              "src": "265:51:1",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -4546,7 +4548,7 @@
                 348
               ],
               "name": "Modes",
-              "nameLocation": "325:5:1",
+              "nameLocation": "326:5:1",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -4556,28 +4558,28 @@
                     {
                       "id": 318,
                       "name": "Off",
-                      "nameLocation": "349:3:1",
+                      "nameLocation": "350:3:1",
                       "nodeType": "EnumValue",
-                      "src": "349:3:1"
+                      "src": "350:3:1"
                     },
                     {
                       "id": 319,
                       "name": "On",
-                      "nameLocation": "354:2:1",
+                      "nameLocation": "355:2:1",
                       "nodeType": "EnumValue",
-                      "src": "354:2:1"
+                      "src": "355:2:1"
                     }
                   ],
                   "name": "Mode",
-                  "nameLocation": "342:4:1",
+                  "nameLocation": "343:4:1",
                   "nodeType": "EnumDefinition",
-                  "src": "337:21:1"
+                  "src": "338:21:1"
                 },
                 {
                   "body": {
                     "id": 346,
                     "nodeType": "Block",
-                    "src": "417:81:1",
+                    "src": "418:81:1",
                     "statements": [
                       {
                         "expression": {
@@ -4597,7 +4599,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 323,
-                              "src": "434:1:1",
+                              "src": "435:1:1",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
@@ -4612,7 +4614,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 313,
-                                "src": "439:5:1",
+                                "src": "440:5:1",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                   "typeString": "type(enum Level)"
@@ -4623,17 +4625,17 @@
                               "isLValue": false,
                               "isPure": true,
                               "lValueRequested": false,
-                              "memberLocation": "445:4:1",
+                              "memberLocation": "446:4:1",
                               "memberName": "High",
                               "nodeType": "MemberAccess",
                               "referencedDeclaration": 312,
-                              "src": "439:10:1",
+                              "src": "440:10:1",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Level_$313",
                                 "typeString": "enum Level"
                               }
                             },
-                            "src": "434:15:1",
+                            "src": "435:15:1",
                             "typeDescriptions": {
                               "typeIdentifier": "t_bool",
                               "typeString": "bool"
@@ -4648,7 +4650,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 320,
-                                  "src": "483:4:1",
+                                  "src": "484:4:1",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_type$_t_enum$_Mode_$320_$",
                                     "typeString": "type(enum Modes.Mode)"
@@ -4659,11 +4661,11 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "488:2:1",
+                                "memberLocation": "489:2:1",
                                 "memberName": "On",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 319,
-                                "src": "483:7:1",
+                                "src": "484:7:1",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Mode_$320",
                                   "typeString": "enum Modes.Mode"
@@ -4683,7 +4685,7 @@
                               "isPure": true,
                               "lValueRequested": false,
                               "nodeType": "ElementaryTypeNameExpression",
-                              "src": "477:5:1",
+                              "src": "478:5:1",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_type$_t_uint8_$",
                                 "typeString": "type(uint8)"
@@ -4692,7 +4694,7 @@
                                 "id": 339,
                                 "name": "uint8",
                                 "nodeType": "ElementaryTypeName",
-                                "src": "477:5:1",
+                                "src": "478:5:1",
                                 "typeDescriptions": {}
                               }
                             },
@@ -4705,7 +4707,7 @@
                             "nameLocations": [],
                             "names": [],
                             "nodeType": "FunctionCall",
-                            "src": "477:14:1",
+                            "src": "478:14:1",
                             "tryCall": false,
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint8",
@@ -4718,7 +4720,7 @@
                           "isPure": false,
                           "lValueRequested": false,
                           "nodeType": "Conditional",
-                          "src": "434:57:1",
+                          "src": "435:57:1",
                           "trueExpression": {
                             "arguments": [
                               {
@@ -4730,7 +4732,7 @@
                                       "nodeType": "Identifier",
                                       "overloadedDeclarations": [],
                                       "referencedDeclaration": 313,
-                                      "src": "463:5:1",
+                                      "src": "464:5:1",
                                       "typeDescriptions": {
                                         "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                                         "typeString": "type(enum Level)"
@@ -4749,7 +4751,7 @@
                                     "nodeType": "Identifier",
                                     "overloadedDeclarations": [],
                                     "referencedDeclaration": -27,
-                                    "src": "458:4:1",
+                                    "src": "459:4:1",
                                     "typeDescriptions": {
                                       "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                                       "typeString": "function () pure"
@@ -4764,7 +4766,7 @@
                                   "nameLocations": [],
                                   "names": [],
                                   "nodeType": "FunctionCall",
-                                  "src": "458:11:1",
+                                  "src": "459:11:1",
                                   "tryCall": false,
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -4776,10 +4778,10 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "470:3:1",
+                                "memberLocation": "471:3:1",
                                 "memberName": "max",
                                 "nodeType": "MemberAccess",
-                                "src": "458:15:1",
+                                "src": "459:15:1",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Level_$313",
                                   "typeString": "enum Level"
@@ -4799,7 +4801,7 @@
                               "isPure": true,
                               "lValueRequested": false,
                               "nodeType": "ElementaryTypeNameExpression",
-                              "src": "452:5:1",
+                              "src": "453:5:1",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_type$_t_uint8_$",
                                 "typeString": "type(uint8)"
@@ -4808,7 +4810,7 @@
                                 "id": 332,
                                 "name": "uint8",
                                 "nodeType": "ElementaryTypeName",
-                                "src": "452:5:1",
+                                "src": "453:5:1",
                                 "typeDescriptions": {}
                               }
                             },
@@ -4821,7 +4823,7 @@
                             "nameLocations": [],
                             "names": [],
                             "nodeType": "FunctionCall",
-                            "src": "452:22:1",
+                            "src": "453:22:1",
                             "tryCall": false,
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint8",
@@ -4836,7 +4838,7 @@
                         "functionReturnParameters": 327,
                         "id": 345,
                         "nodeType": "Return",
-                        "src": "427:64:1"
+                        "src": "428:64:1"
                       }
                     ]
                   },
@@ -4845,7 +4847,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "pick",
-                  "nameLocation": "373:4:1",
+                  "nameLocation": "374:4:1",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 324,
@@ -4856,10 +4858,10 @@
                         "id": 323,
                         "mutability": "mutable",
                         "name": "l",
-                        "nameLocation": "384:1:1",
+                        "nameLocation": "385:1:1",
                         "nodeType": "VariableDeclaration",
                         "scope": 347,
-                        "src": "378:7:1",
+                        "src": "379:7:1",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4873,14 +4875,14 @@
                             "id": 321,
                             "name": "Level",
                             "nameLocations": [
-                              "378:5:1"
+                              "379:5:1"
                             ],
                             "nodeType": "IdentifierPath",
                             "referencedDeclaration": 313,
-                            "src": "378:5:1"
+                            "src": "379:5:1"
                           },
                           "referencedDeclaration": 313,
-                          "src": "378:5:1",
+                          "src": "379:5:1",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Level_$313",
                             "typeString": "enum Level"
@@ -4889,7 +4891,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "377:9:1"
+                    "src": "378:9:1"
                   },
                   "returnParameters": {
                     "id": 327,
@@ -4903,7 +4905,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 347,
-                        "src": "410:5:1",
+                        "src": "411:5:1",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -4914,7 +4916,7 @@
                           "id": 325,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "410:5:1",
+                          "src": "411:5:1",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -4923,17 +4925,17 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "409:7:1"
+                    "src": "410:7:1"
                   },
                   "scope": 348,
-                  "src": "364:134:1",
+                  "src": "365:134:1",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
                 }
               ],
               "scope": 361,
-              "src": "317:183:1",
+              "src": "318:183:1",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -4941,7 +4943,7 @@
               "body": {
                 "id": 359,
                 "nodeType": "Block",
-                "src": "543:31:1",
+                "src": "544:31:1",
                 "statements": [
                   {
                     "expression": {
@@ -4953,7 +4955,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 313,
-                            "src": "561:5:1",
+                            "src": "562:5:1",
                             "typeDescriptions": {
                               "typeIdentifier": "t_type$_t_enum$_Level_$313_$",
                               "typeString": "type(enum Level)"
@@ -4972,7 +4974,7 @@
                           "nodeType": "Identifier",
                           "overloadedDeclarations": [],
                           "referencedDeclaration": -27,
-                          "src": "556:4:1",
+                          "src": "557:4:1",
                           "typeDescriptions": {
                             "typeIdentifier": "t_function_metatype_pure$__$returns$__$",
                             "typeString": "function () pure"
@@ -4987,7 +4989,7 @@
                         "nameLocations": [],
                         "names": [],
                         "nodeType": "FunctionCall",
-                        "src": "556:11:1",
+                        "src": "557:11:1",
                         "tryCall": false,
                         "typeDescriptions": {
                           "typeIdentifier": "t_magic_meta_type_t_enum$_Level_$313",
@@ -4999,10 +5001,10 @@
                       "isLValue": false,
                       "isPure": true,
                       "lValueRequested": false,
-                      "memberLocation": "568:3:1",
+                      "memberLocation": "569:3:1",
                       "memberName": "max",
                       "nodeType": "MemberAccess",
-                      "src": "556:15:1",
+                      "src": "557:15:1",
                       "typeDescriptions": {
                         "typeIdentifier": "t_enum$_Level_$313",
                         "typeString": "enum Level"
@@ -5011,7 +5013,7 @@
                     "functionReturnParameters": 353,
                     "id": 358,
                     "nodeType": "Return",
-                    "src": "549:22:1"
+                    "src": "550:22:1"
                   }
                 ]
               },
@@ -5020,13 +5022,13 @@
               "kind": "freeFunction",
               "modifiers": [],
               "name": "topLevel",
-              "nameLocation": "511:8:1",
+              "nameLocation": "512:8:1",
               "nodeType": "FunctionDefinition",
               "parameters": {
                 "id": 349,
                 "nodeType": "ParameterList",
                 "parameters": [],
-                "src": "519:2:1"
+                "src": "520:2:1"
               },
               "returnParameters": {
                 "id": 353,
@@ -5040,7 +5042,7 @@
                     "nameLocation": "-1:-1:-1",
                     "nodeType": "VariableDeclaration",
                     "scope": 360,
-                    "src": "536:5:1",
+                    "src": "537:5:1",
                     "stateVariable": false,
                     "storageLocation": "default",
                     "typeDescriptions": {
@@ -5054,14 +5056,14 @@
                         "id": 350,
                         "name": "Level",
                         "nameLocations": [
-                          "536:5:1"
+                          "537:5:1"
                         ],
                         "nodeType": "IdentifierPath",
                         "referencedDeclaration": 313,
-                        "src": "536:5:1"
+                        "src": "537:5:1"
                       },
                       "referencedDeclaration": 313,
-                      "src": "536:5:1",
+                      "src": "537:5:1",
                       "typeDescriptions": {
                         "typeIdentifier": "t_enum$_Level_$313",
                         "typeString": "enum Level"
@@ -5070,16 +5072,16 @@
                     "visibility": "internal"
                   }
                 ],
-                "src": "535:7:1"
+                "src": "536:7:1"
               },
               "scope": 361,
-              "src": "502:72:1",
+              "src": "503:72:1",
               "stateMutability": "pure",
               "virtual": false,
               "visibility": "internal"
             }
           ],
-          "src": "32:543:1"
+          "src": "32:544:1"
         },
         "id": 1
       },
@@ -5099,33 +5101,34 @@
               "id": 362,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:2"
+              "src": "32:24:2"
             },
             {
               "absolutePath": "testdata/differential/enum_imports_defs.sol",
               "file": "./enum_imports_defs.sol",
               "id": 363,
-              "nameLocation": "164:4:2",
+              "nameLocation": "165:4:2",
               "nodeType": "ImportDirective",
               "scope": 364,
               "sourceUnit": 361,
-              "src": "128:41:2",
+              "src": "129:41:2",
               "symbolAliases": [],
               "unitAlias": "Defs"
             }
           ],
-          "src": "32:138:2"
+          "src": "32:139:2"
         },
         "id": 2
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

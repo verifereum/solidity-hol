@@ -943,19 +943,6 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
-(* Copy the source v of type src into the storage reference dst; outside a
- * copy onto itself, a static frame can't write storage. The fuel bounds the
- * nesting of the data copied, which a recursive struct makes unbounded. *)
-Definition copy_to_storage_def:
-  copy_to_storage env fuel src v dst static st =
-    case dst of
-      StorageReference PersistentStorage addr slot 0 ty layout =>
-        if static ∧ ¬same_storage v addr slot then
-          (INR (InvalidCompletion "array copy in static frame"), st)
-        else store_storage_value env fuel addr slot layout src ty v st
-    | _ => (INR (InvalidCompletion "bad storage array reference"), st)
-End
-
 
 (* abi.encodePacked, the concatenations and indexed topics write a byte
  * sequence v without padding, and these bytes past its contents bs: a copied
@@ -1678,6 +1665,125 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
+(* Whether a value of type other can be held in a value of type ty, either
+ * being one (type_reachable) or nested inside one (type_contains), the
+ * compiler's canContainValueOf. The fuel bounds the structs passed: a
+ * reachable type is reachable without revisiting one, so the number of
+ * declarations suffices. *)
+Definition type_reachable_def:
+  (type_reachable env (n : num) other ty ⇔
+    ty = other ∨ type_contains env n other ty) ∧
+  (type_contains env n other (ArrayT element _) ⇔
+    type_reachable env n other element) ∧
+  (type_contains env n other (MappingT _ value) ⇔
+    type_reachable env n other value) ∧
+  (type_contains env n other (StructT id) ⇔
+    if n = 0 then F else
+    case lookup_struct env id of
+      SOME fields => types_reachable env (n - 1) other (MAP SND fields)
+    | NONE => F) ∧
+  (type_contains env n other _ ⇔ F) ∧
+  (types_reachable env n other [] ⇔ F) ∧
+  (types_reachable env n other (ty :: tys) ⇔
+    type_reachable env n other ty ∨ types_reachable env n other tys)
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, n, other, ty) => (n, sol_type_size ty, 1n)
+  | INR (INL (env, n, other, ty)) => (n, sol_type_size ty, 0)
+  | INR (INR (env, n, other, tys)) => (n, list_size sol_type_size tys, 2))’ >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+(* Whether the storage at vslot lies inside the value of type ty at slot,
+ * the compiler's target_contains_source for a source of type src: inside
+ * a struct's slots or an array's data, or inside a field or element whose
+ * type can hold src. Slot arithmetic wraps at the word width. The fuel
+ * drops at each struct and array element, so a forged array length ends. *)
+Definition storage_contains_def:
+  (storage_contains env (fuel : num) accounts addr src ty slot (vslot : bytes32) =
+    case ty of
+      StructT s =>
+        (case (lookup_struct env s, lookup_struct_layout env s) of
+           (SOME fields, SOME l) =>
+             if w2n (vslot - slot) < MAX 1 (l.struct_slots MOD 2 ** 256) then INL T
+             else if fuel = 0 then INR FuelExhausted
+             else storage_contains_fields env (fuel - 1) accounts addr src slot
+                    l.struct_fields fields vslot
+         | _ => INR (InvalidCompletion "missing struct layout"))
+    | ArrayT element _ =>
+        (case fixed_storage_slots env element of
+           NONE => INR (InvalidCompletion "bad array element type")
+         | SOME slots =>
+             let (length, data) = storage_array_data accounts addr slot ty in
+             if w2n (vslot - data) < (length * slots) MOD 2 ** 256 then INL T
+             else storage_contains_elements env fuel accounts addr src element
+                    data slots vslot length)
+    | _ => INR (InvalidCompletion "bad storage copy type")) ∧
+  (storage_contains_elements env fuel accounts addr src element data slots vslot n =
+    if n = 0 then INL F
+    else if fuel = 0 then INR FuelExhausted
+    else case storage_contains env fuel accounts addr src element data vslot of
+      INL F =>
+        storage_contains_elements env (fuel - 1) accounts addr src element
+          (data + n2w slots) slots vslot (n - 1)
+    | r => r) ∧
+  (storage_contains_fields env fuel accounts addr src slot layout [] vslot = INL F) ∧
+  (storage_contains_fields env fuel accounts addr src slot layout ((f, ty) :: fields) vslot =
+    if ¬type_contains env (LENGTH env.type_declarations) src ty then
+      storage_contains_fields env fuel accounts addr src slot layout fields vslot
+    else case ALOOKUP (MAP (λm. (m.state_id, m)) layout) f of
+      NONE => INR (InvalidCompletion "missing field layout")
+    | SOME m =>
+        case storage_contains env fuel accounts addr src ty (slot + m.state_slot) vslot of
+          INL F => storage_contains_fields env fuel accounts addr src slot layout fields vslot
+        | r => r)
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (fuel, sol_type_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+      (fuel, sol_type_size element, 1)
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+      (fuel, list_size (sol_type_size o SND) fields, 1))’ >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+(* Copy the source v of type src into the storage reference dst; outside a
+ * copy onto itself, a static frame can't write storage. A guarded copy (an
+ * assignment) of a storage source whose type can hold itself, into a target
+ * holding it, first reads the source into memory and copies from there,
+ * then resets the free pointer, as the compiler's overlap guard does. The
+ * fuel bounds the nesting of the data copied, which a recursive struct
+ * makes unbounded. *)
+Definition copy_to_storage_def:
+  copy_to_storage env fuel guarded src v dst static st =
+    case dst of
+      StorageReference PersistentStorage addr slot 0 ty layout =>
+        if same_storage v addr slot then (INL (), st)
+        else if static then (INR (InvalidCompletion "array copy in static frame"), st)
+        else
+          (case (case v of
+                   ReferenceValue (StorageReference PersistentStorage a s 0 rty _) =>
+                     if guarded ∧ a = addr ∧ rty = src ∧
+                        type_contains env (LENGTH env.type_declarations) src src
+                     then (case storage_contains env fuel st.world.accounts addr src ty slot s of
+                             INL T => INL (SOME s)
+                           | INL F => INL NONE
+                           | INR c => INR c)
+                     else INL NONE
+                 | _ => INL NONE) of
+             INR c => (INR c, st)
+           | INL NONE => store_storage_value env fuel addr slot layout src ty v st
+           | INL (SOME s) =>
+               let (p, st1) = memory_load 64 st in
+               case materialize_storage env fuel st1.world.accounts addr s src st1 of
+                 INR (c, st2) => (INR c, st2)
+               | INL (tmp, st2) =>
+                   case store_storage_value env fuel addr slot layout src ty tmp st2 of
+                     (INL _, st3) => (INL (), memory_store 64 p st3)
+                   | r => r)
+    | _ => (INR (InvalidCompletion "bad storage array reference"), st)
+End
+
 (* A decoded storage slot refers to the executing account, at offset zero. *)
 Definition call_result_value_def:
   call_result_value self ty v =
@@ -2039,8 +2145,6 @@ Proof
   simp[Once store_storage_value_pre_def] >> rw[] >> gvs[source_state_accounts_case]
 QED
 
-val () = cv_auto_trans copy_to_storage_def;
-
 val () = cv_auto_trans packed_bytes_tail_def;
 val () = cv_auto_trans packed_tail_def;
 val inplace_length_pre_def = cv_auto_trans_pre_rec
@@ -2202,6 +2306,50 @@ Proof
   ho_match_mp_tac materialize_storage_ind >> rpt strip_tac >>
   simp[Once materialize_storage_pre_def] >> rw[] >> gvs[]
 QED
+
+val type_reachable_pre_def = cv_auto_trans_pre_rec
+  "type_reachable_pre type_contains_pre types_reachable_pre" type_reachable_def (
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, n, other, ty) => (cv$c2n n, cv_size ty, 1)
+  | INR (INL (env, n, other, ty)) => (cv$c2n n, cv_size ty, 0)
+  | INR (INR (env, n, other, tys)) => (cv$c2n n, cv_size tys, 2))’ >>
+  cv_termination_tac
+);
+
+Theorem type_reachable_pre[cv_pre]:
+  (∀env n other ty. type_reachable_pre env n other ty) ∧
+  (∀env n other ty. type_contains_pre env n other ty) ∧
+  (∀env n other tys. types_reachable_pre env n other tys)
+Proof
+  ho_match_mp_tac type_reachable_ind >> rpt strip_tac >>
+  simp[Once type_reachable_pre_def] >> rw[] >> gvs[]
+QED
+
+val storage_contains_pre_def = cv_auto_trans_pre_rec
+  "storage_contains_pre storage_contains_elements_pre storage_contains_fields_pre"
+  storage_contains_def (
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (cv$c2n fuel, cv_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+      (cv$c2n fuel, cv_size element, 1)
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+      (cv$c2n fuel, cv_size fields, 1))’ >>
+  cv_termination_tac
+);
+
+Theorem storage_contains_pre[cv_pre]:
+  (∀env fuel accounts addr src ty slot vslot.
+     storage_contains_pre env fuel accounts addr src ty slot vslot) ∧
+  (∀env fuel accounts addr src element data slots vslot n.
+     storage_contains_elements_pre env fuel accounts addr src element data slots vslot n) ∧
+  (∀env fuel accounts addr src slot layout fields vslot.
+     storage_contains_fields_pre env fuel accounts addr src slot layout fields vslot)
+Proof
+  ho_match_mp_tac storage_contains_ind >> rpt strip_tac >>
+  simp[Once storage_contains_pre_def] >> rw[] >> gvs[]
+QED
+
+val () = cv_auto_trans copy_to_storage_def;
 
 val () = cv_auto_trans call_result_value_def;
 

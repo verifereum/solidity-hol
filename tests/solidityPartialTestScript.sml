@@ -11,7 +11,7 @@ Libs
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../SOLIDITY_PIN", "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/frontend/expected/partial.json",
   "../testdata/frontend/expected/propagated_refusals.json",
   "../testdata/frontend/expected/fallback_params.json",

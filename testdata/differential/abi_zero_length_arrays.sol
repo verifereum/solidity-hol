@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: UNLICENSED
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 contract AbiZeroLengthArrays {
     function decodeLength(bytes memory data) external pure returns (uint256) {

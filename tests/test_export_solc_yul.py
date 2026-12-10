@@ -13,8 +13,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import export_solc_yul as yul_exporter  # noqa: E402
 
 SOURCE = "testdata/differential/shadowed_builtins.sol"
-OPTIMIZER_OFF = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka.json"
-OPTIMIZER_ON = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka-optimized.json"
+OPTIMIZER_OFF = ROOT / "profiles" / "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"
+OPTIMIZER_ON = ROOT / "profiles" / "ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json"
 
 
 class ExportTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class ExportTests(unittest.TestCase):
                 import json
                 import sys
                 if "--version" in sys.argv:
-                    print("Version: 0.8.37+commit."
+                    print("Version: 0.8.39+commit."
                           "{Path(ROOT / 'SOLIDITY_PIN').read_text().strip()[:8]}"
                           ".Linux.g++")
                 else:

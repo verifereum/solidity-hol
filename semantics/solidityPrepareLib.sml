@@ -183,13 +183,8 @@ fun read_artifact {root, path} =
     val pin = read_pin root
     val () = if valid_pin pin then ()
       else reject MalformedInput "SOLIDITY_PIN must contain a lowercase 40-character SHA"
-    val (unoptimized, optimized) = scoped_profiles root pin
-    val profiles = if (OS.FileSys.isDir (OS.Path.dir unoptimized) handle OS.SysErr _ => false)
-      then (unoptimized, optimized)
-      else (OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka.json"),
-            OS.Path.concat (root, "profiles/solc-0.8.37-via-ir-osaka-optimized.json"))
   in
-    read_checked_artifact pin profiles path
+    read_checked_artifact pin (scoped_profiles root pin) path
   end
 
 type function_outcome = {id : int, name : string, reason : string option}

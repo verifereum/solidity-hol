@@ -95,7 +95,7 @@ def compile_programs(solc: Path, programs: list[Program]) -> dict[str, str]:
         program.source.write_text(text, encoding="utf-8")
         try:
             artifact = exporter.build_artifact_from_sources(
-                solc, {program.source.name: text}, exporter.DEFAULT_PROFILE)
+                solc, {program.source.name: text}, None)
         except exporter.CompilationError as error:
             failures[program.name] = str(error)
             continue

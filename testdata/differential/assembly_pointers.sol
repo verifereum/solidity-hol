@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Storage pointer locals in inline assembly: StorageSlot-style getters that
 // set a returned pointer's slot, an ERC-7201 namespaced struct reached
