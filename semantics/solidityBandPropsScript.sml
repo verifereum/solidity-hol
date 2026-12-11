@@ -1737,10 +1737,55 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem memory_read_band[local,simp]:
-  (SND (memory_read p n st)).band = (memory_touch p n st).band
+Theorem eval_precompile_failure_unsupported[local,simp]:
+  eval_precompile st name address allow_empty decode input = INR c ⇒
+  ¬supported_completion c
 Proof
-  simp[memory_read_def]
+  simp[eval_precompile_def, AllCaseEqs()] >> rw[] >> simp[supported_completion_def]
+QED
+
+Theorem eval_precompile_band_value[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (eval_precompile st1 name address allow_empty decode input)
+    (eval_precompile st2 name address allow_empty decode input)
+Proof
+  strip_tac >> Cases_on ‘st1.band.violated’
+  >- (simp[eval_precompile_def] >> rpt BasicProvers.TOP_CASE_TAC >>
+      gvs[source_band_value_def, supported_completion_def]) >>
+  fs[source_band_inputs_def] >>
+  drule source_agrees_outside_band_fields >> strip_tac >>
+  simp[eval_precompile_def] >> rpt BasicProvers.TOP_CASE_TAC >>
+  gvs[source_band_value_def, supported_completion_def, memory_write_agrees_outside_band]
+QED
+
+Theorem eval_precompile_read_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (eval_precompile
+       (SND (memory_read p n (memory_store 0 0 (memory_write p input st1))))
+       name a empty decode
+       (FST (memory_read p n (memory_store 0 0 (memory_write p input st1)))))
+    (eval_precompile
+       (SND (memory_read p n (memory_store 0 0 (memory_write p input st2))))
+       name a empty decode
+       (FST (memory_read p n (memory_store 0 0 (memory_write p input st2)))))
+Proof
+  strip_tac >>
+  qabbrev_tac ‘s1 = memory_store 0 0 (memory_write p input st1)’ >>
+  qabbrev_tac ‘s2 = memory_store 0 0 (memory_write p input st2)’ >>
+  ‘source_band_value s1 (INL (memory_read p n s1)) (INL (memory_read p n s2))’ by
+    simp[Abbr ‘s1’, Abbr ‘s2’] >>
+  ‘source_band_value st1 (INL (memory_read p n s1)) (INL (memory_read p n s2))’ by
+    (fs[source_band_value_def, pairTheory.pair_CASE_UNCURRY, pairTheory.UNCURRY] >>
+     metis_tac[memory_store_band_base, memory_write_band_base, Abbr ‘s1’]) >>
+  mp_tac (Q.ISPECL
+    [‘st1 : source_state’,
+     ‘INL (memory_read p n s1) : byte list # source_state + source_completion’,
+     ‘INL (memory_read p n s2) : byte list # source_state + source_completion’,
+     ‘λbs st. eval_precompile st name a empty decode bs’] source_band_value_then) >>
+  simp[pairTheory.pair_CASE_UNCURRY, pairTheory.UNCURRY] >>
+  metis_tac[eval_precompile_failure_unsupported]
 QED
 
 Theorem ecrecover_band_value[local]:
@@ -1754,21 +1799,19 @@ Theorem ecrecover_band_value[local]:
        ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)])
 Proof
   strip_tac >>
-  simp[eval_builtin_def, LET_THM, pairTheory.UNCURRY, source_band_value_def] >>
-  Cases_on ‘st1.band.violated’
-  >- (rpt BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  fs[source_band_inputs_def] >> drule_all memory_load_free_pointer_agrees >>
-  strip_tac >> simp[] >>
-  qabbrev_tac ‘p = FST (memory_load 64 st2)’ >>
   qabbrev_tac ‘bs = hb ++ num_to_bytes 32 (Num vi) ++ rb ++ sb’ >>
-  qabbrev_tac ‘s1 = memory_store 0 0 (memory_write p bs (SND (memory_load 64 st1)))’ >>
-  qabbrev_tac ‘s2 = memory_store 0 0 (memory_write p bs (SND (memory_load 64 st2)))’ >>
-  ‘source_agrees_outside_band s1 s2’ by
-    simp[Abbr ‘s1’, Abbr ‘s2’, memory_store_def, memory_write_agrees_outside_band] >>
-  rpt BasicProvers.TOP_CASE_TAC >> strip_tac >>
-  ‘¬(SND (memory_read p 128 s1)).band.violated’ by fs[] >>
-  drule_all memory_read_agrees_outside_band >> strip_tac >>
-  fs[] >> gvs[memory_store_def, memory_write_agrees_outside_band, Abbr ‘s1’, Abbr ‘s2’]
+  mp_tac (Q.ISPECL
+    [‘st1 : source_state’,
+     ‘INL (memory_load 64 st1) : num # source_state + source_completion’,
+     ‘INL (memory_load 64 st2) : num # source_state + source_completion’,
+     ‘λp st. case memory_read p 128 (memory_store 0 0 (memory_write p bs st)) of
+               (input, st') => eval_precompile st' "ecrecover" 1w T
+                 (λdata. AddressValue (word_of_bytes_be (DROP 12 data))) input’]
+    source_band_value_then) >>
+  simp[eval_builtin_def, LET_THM, pairTheory.pair_CASE_UNCURRY, pairTheory.UNCURRY] >>
+  disch_then irule >> rpt strip_tac
+  >~ [‘F’] >- (drule eval_precompile_failure_unsupported >> simp[]) >>
+  irule eval_precompile_read_band_value >> simp[]
 QED
 
 Theorem ecrecover_bad_operands[local]:
@@ -1797,6 +1840,20 @@ Proof
   Cases_on ‘xs’ >> Cases_on ‘v’ >> Cases_on ‘z’ >> simp[]
 QED
 
+Theorem packed_precompile_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case packed_call_data st1 v of
+       INL (bs, st) => eval_precompile st name addr allow_empty decode bs
+     | INR c => INR c)
+    (case packed_call_data st2 v of
+       INL (bs, st) => eval_precompile st name addr allow_empty decode bs
+     | INR c => INR c)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_then >> simp[] >>
+  metis_tac[eval_precompile_failure_unsupported]
+QED
+
 Theorem eval_builtin_band_value[local,simp]:
   source_band_inputs st1 st2 ⇒
   source_band_value st1 (eval_builtin st1 op vs) (eval_builtin st2 op vs)
@@ -1808,27 +1865,15 @@ Proof
          ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)]’ >>
      gvs[ecrecover_band_value, ecrecover_bad_operands]) >>
   Cases_on ‘vs’ >> simp[eval_builtin_def] >>
-  Cases_on ‘t’ >> simp[]
+  Cases_on ‘t’ >> simp[packed_precompile_band_value]
   >~ [‘byte_contents st1 _’] >-
    (Cases_on ‘h’ >> simp[] >>
     ho_match_mp_tac source_band_value_then >>
-    simp[supported_completion_def])
-  >~ [‘packed_call_data st1 _’] >-
-   (ho_match_mp_tac source_band_value_then >>
     simp[supported_completion_def])
   >~ [‘erc7201_preimage _’] >-
    (Cases_on ‘h’ >> simp[] >>
     ho_match_mp_tac source_band_value_then >>
     simp[supported_completion_def])
-  >~ [‘packed_call_data st1 _’] >-
-   (ho_match_mp_tac source_band_value_then >> simp[] >> conj_tac
-    >- (rpt gen_tac >> strip_tac >>
-        rename1 ‘source_band_value left _ _’ >> Cases_on ‘(left : source_state).band.violated’
-        >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[source_band_value_def, supported_completion_def]) >>
-        fs[source_band_inputs_def] >> drule source_agrees_outside_band_fields >> strip_tac >>
-        gvs[] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-        simp[source_band_value_def, memory_write_agrees_outside_band])
-    >> rpt strip_tac >> gvs[AllCaseEqs(), supported_completion_def])
   >> (Cases_on ‘st1.band.violated’
       >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[source_band_value_def] >>
           rename1 ‘allocate_byte_array n st1 = INL (p, out)’ >>

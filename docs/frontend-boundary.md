@@ -472,12 +472,15 @@ or out-of-range evidence rejected. Differential cases check those values
 against the concrete top-frame EVM `GAS` readings. The source state keeps the frame's return
 data buffer: every high-level, try and low-level call sets it to the callee's
 return or revert bytes, and a block starts with it and leaves its own final
-buffer behind. `ecrecover` calls a precompile whose return data the source
-doesn't compute, so after one the buffer is unknown: a block that could read
-it before a call of its own (`returndatasize` or `returndatacopy` not after a
+buffer behind. `ecrecover`, `sha256` and `ripemd160` set the buffer to the
+precompile's exact return bytes. An invalid signature leaves an empty
+buffer, and each hash leaves a 32-byte word.
+
+If the buffer is unknown on entry, an assembly block reading it before a
+call of its own (`returndatasize` or `returndatacopy` not after a
 statement of the block that calls, earlier in the same or an enclosing
 statement list, or in an argument left of a call, since arguments run right
-to left) then fails with an `InvalidCompletion`, and a block that leaves an
+to left) fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its

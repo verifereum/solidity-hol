@@ -1804,19 +1804,15 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* After an ecrecover the source does not know the return data: a block that
- * could read it before a call of its own fails closed, also after a block
- * that made no call or a call that returned nothing; a call that returned
- * bytes makes it known again. *)
-Theorem asm_return_data_unknown:
+Theorem asm_return_data_after_invalid_signature:
   run_rd [rd_ecrecover] [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_high; rd_ecrecover] [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_no_call; rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5002w; rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5000w ++ rd_size] =
     ReturnCompletion [ScalarValue (IntegerValue 32)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5000w; rd_size] =
@@ -1825,9 +1821,6 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* sha256, which the compiler computes by calling the precompile at address
- * 2, leaves return data unknown as ecrecover does; blockhash, an opcode,
- * keeps what the last call left. *)
 Definition rd_sha256_def:
   rd_sha256 =
     [DefineStmt (AstId 137) (SingleType (LocatedT MemoryLoc BytesT))
@@ -1846,11 +1839,71 @@ val () = List.app cv_auto_trans [rd_sha256_def, rd_blockhash_def];
 
 Theorem asm_return_data_precompile_builtins:
   run_rd (rd_high :: rd_sha256) [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 32)] ∧
   run_rd [rd_high; rd_blockhash] [rd_size] =
     ReturnCompletion [ScalarValue (IntegerValue 32)]
 Proof
   CONV_TAC cv_eval
+QED
+
+Definition precompile_matches_staticcall_def:
+  precompile_matches_staticcall op operands address input ⇔
+    case eval_builtin initial_state op operands of
+      INL (ScalarValue v, st) =>
+        let output = case v of AddressValue a => num_to_bytes 32 (w2n a)
+                            | BytesValue bs => bs
+                            | _ => [] in
+        let yul = assembly_machine (memory_write 128 input initial_state) FEMPTY in
+        LENGTH output = 32 ∧ st.return_data = SOME output ∧
+        FST (memory_read 0 32 st) = output ∧
+        (case eval_yul_builtin YStaticCall
+                [n2w external_call_gas; address; 128w; n2w (LENGTH input); 0w; 32w]
+                yul of
+           EvalValues flags m =>
+             flags = [1w] ∧ m.return_data = output ∧ yul_memory_read m 0 32 = output
+         | _ => F)
+    | _ => F
+End
+
+val () = cv_auto_trans precompile_matches_staticcall_def;
+
+val ecrecover_test_hash = “num_to_bytes 32
+  0xf3c3c80a6ce82e6e50d5e400f8b7a2d0820cdae210c873010a31afdc79e4ffe0”;
+val ecrecover_test_r = “num_to_bytes 32
+  0x5b026f31da313e9db0bdccee7f7511a270471b67ded2b2a1676ebdbf63ab5009”;
+val ecrecover_test_s = “num_to_bytes 32
+  0x2493e94447364420ba87d6281274fd012852c0297fe1459102fd2757cd04c201”;
+
+Theorem source_precompiles_match_staticcall:
+  precompile_matches_staticcall EcrecoverBuiltin
+    [ScalarValue (BytesValue ^ecrecover_test_hash); ScalarValue (IntegerValue 27);
+     ScalarValue (BytesValue ^ecrecover_test_r); ScalarValue (BytesValue ^ecrecover_test_s)]
+    1w (^ecrecover_test_hash ++ num_to_bytes 32 27 ++ ^ecrecover_test_r ++ ^ecrecover_test_s) ∧
+  precompile_matches_staticcall Sha256Builtin
+    [ScalarValue (BytesValue [0x61w; 0x62w; 0x63w])] 2w [0x61w; 0x62w; 0x63w]
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem sha256_builtin_fails_closed_out_of_gas:
+  LENGTH input = 26666529 ⇒
+  eval_builtin initial_state Sha256Builtin [ScalarValue (BytesValue input)] =
+    INR (InvalidCompletion "sha256 precompile call failed")
+Proof
+  strip_tac >>
+  ‘fIN (2w : address) precompile_addresses’ by CONV_TAC cv_eval >>
+  simp[eval_builtin_def, packed_call_data_def, LET_THM, solidityMemoryTheory.memory_load_def,
+       solidityMemoryTheory.memory_read_def, pairTheory.UNCURRY, eval_precompile_def,
+       solidityMemoryTheory.memory_write_def, solidityMemoryTheory.memory_touch_def,
+       externalCallTheory.run_external_call_def,
+       externalCallTheory.external_call_state_def, externalCallTheory.external_call_result_def,
+       vfmExecutionTheory.dispatch_precompiles_def, vfmExecutionTheory.precompile_sha2_256_def,
+       vfmExecutionTheory.get_call_data_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.consume_gas_def, vfmExecutionTheory.return_def,
+       vfmExecutionTheory.ignore_bind_def, vfmExecutionTheory.bind_def,
+       vfmExecutionTheory.assert_def, vfmContextTheory.initial_msg_params_def,
+       external_call_gas_def, vfmConstantsTheory.word_size_def] >>
+  EVAL_TAC
 QED
 
 (* The static rule admits return data reads before a call of the block's own,
