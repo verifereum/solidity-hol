@@ -1087,7 +1087,6 @@ End
 
 val () = cv_auto_trans gas_code_def;
 
-(* call(gas(), 0x7b, 1, 0, 0, 0, 0) would overflow the callee's balance. *)
 Definition overflowing_call_builtin_code_def:
   overflowing_call_builtin_code =
     [YulExprStmt (YulBuiltin YCall

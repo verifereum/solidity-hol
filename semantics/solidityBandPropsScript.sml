@@ -1840,6 +1840,20 @@ Proof
   Cases_on ‘xs’ >> Cases_on ‘v’ >> Cases_on ‘z’ >> simp[]
 QED
 
+Theorem packed_precompile_band_value[local]:
+  source_band_inputs st1 st2 ⇒
+  source_band_value st1
+    (case packed_call_data st1 v of
+       INL (bs, st) => eval_precompile st name addr allow_empty decode bs
+     | INR c => INR c)
+    (case packed_call_data st2 v of
+       INL (bs, st) => eval_precompile st name addr allow_empty decode bs
+     | INR c => INR c)
+Proof
+  strip_tac >> ho_match_mp_tac source_band_value_then >> simp[] >>
+  metis_tac[eval_precompile_failure_unsupported]
+QED
+
 Theorem eval_builtin_band_value[local,simp]:
   source_band_inputs st1 st2 ⇒
   source_band_value st1 (eval_builtin st1 op vs) (eval_builtin st2 op vs)
@@ -1851,21 +1865,15 @@ Proof
          ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)]’ >>
      gvs[ecrecover_band_value, ecrecover_bad_operands]) >>
   Cases_on ‘vs’ >> simp[eval_builtin_def] >>
-  Cases_on ‘t’ >> simp[]
+  Cases_on ‘t’ >> simp[packed_precompile_band_value]
   >~ [‘byte_contents st1 _’] >-
    (Cases_on ‘h’ >> simp[] >>
     ho_match_mp_tac source_band_value_then >>
     simp[supported_completion_def])
-  >~ [‘packed_call_data st1 _’] >-
-   (ho_match_mp_tac source_band_value_then >> simp[] >>
-    metis_tac[eval_precompile_failure_unsupported])
   >~ [‘erc7201_preimage _’] >-
    (Cases_on ‘h’ >> simp[] >>
     ho_match_mp_tac source_band_value_then >>
     simp[supported_completion_def])
-  >~ [‘packed_call_data st1 _’] >-
-   (ho_match_mp_tac source_band_value_then >> simp[] >>
-    metis_tac[eval_precompile_failure_unsupported])
   >> (Cases_on ‘st1.band.violated’
       >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[source_band_value_def] >>
           rename1 ‘allocate_byte_array n st1 = INL (p, out)’ >>
