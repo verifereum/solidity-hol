@@ -91,10 +91,9 @@ high-level calls (`delegatecall` in this contract's account), with the
 same fixed gas budget. Bare `gas()` as a call's first argument stands
 for that budget and consumes no observation. Value-position `gas()` and
 source `gasleft()` each consume one explicit gas observation; missing or
-out-of-range evidence fails closed. The block sees the frame's return data as the
-source's calls left it; after an `ecrecover`, whose return data the source
-doesn't compute, `returndatasize`/`returndatacopy` must follow a call the
-block made itself, else the block fails closed. In a
+out-of-range evidence fails closed. The block sees the return data left by
+source calls, including `ecrecover`, `sha256` and `ripemd160`. An invalid
+`ecrecover` signature leaves an empty return buffer. In a
 static frame a block naming `call` or `delegatecall` fails closed. Memory
 expansion gas is not modelled, so a write far past the used memory succeeds
 where the EVM runs out of gas. High-level external calls and
