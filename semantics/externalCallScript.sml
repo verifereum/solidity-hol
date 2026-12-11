@@ -123,7 +123,7 @@ Definition run_external_call_def:
       SOME <| call_success := F; call_return := []; call_accounts := accounts;
               call_transient := transient; call_logs := [];
               call_original := original; call_to_delete := [] |>
-    else if caller ≠ callee ∧
+    else if value ≠ 0 ∧ caller ≠ callee ∧
             2 ** 256 ≤ (lookup_account callee accounts).balance + value then
       NONE
     else
@@ -269,7 +269,8 @@ Definition run_create_call_def:
                  NONE => address_for_create caller nonce
                | SOME s => address_for_create2 caller s initcode in
     if LENGTH initcode > 2 * max_code_size ∨
-       caller ≠ addr ∧ 2 ** 256 ≤ (lookup_account addr accounts).balance + value
+       value ≠ 0 ∧ caller ≠ addr ∧
+       2 ** 256 ≤ (lookup_account addr accounts).balance + value
     then NONE else
     if (lookup_account caller accounts).balance < value ∨ SUC nonce ≥ 2 ** 64
     then SOME <| create_address := NONE; create_return := [];

@@ -319,6 +319,19 @@ Definition erc7201_slot_def:
                  (word_1comp 0xffw))
 End
 
+Definition eval_precompile_def:
+  eval_precompile st name address allow_empty decode input =
+    case run_external_call st.frame.self_address address input 0 T external_call_gas
+           st.world.accounts st.world.original st.world.transient st.frame.tx_params of
+      NONE => INR (InvalidCompletion (name ++ " precompile call outside the model"))
+    | SOME r =>
+        if r.call_success ∧
+           (LENGTH r.call_return = 32 ∨ allow_empty ∧ r.call_return = []) then
+          INL (ScalarValue (decode r.call_return),
+               memory_write 0 r.call_return (st with return_data := SOME r.call_return))
+        else INR (InvalidCompletion (name ++ " precompile call failed"))
+End
+
 (* A builtin's value on its operands' values, and the state after it, with
  * the memory the compiler's code uses for it. keccak256 hashes the bytes in
  * place. sha256, ripemd160 and ecrecover use precompile output at scratch 0
@@ -342,14 +355,8 @@ Definition eval_builtin_def:
         let st2 = memory_write p (hb ++ num_to_bytes 32 (Num vi) ++ rb ++ sb) st1 in
         let st3 = memory_store 0 0 st2 in
         let (input, st4) = memory_read p 128 st3 in
-        let result = ecrecover (word_of_bytes_be (TAKE 32 input))
-                       (num_of_be_bytes (TAKE 32 (DROP 32 input)))
-                       (num_of_be_bytes (TAKE 32 (DROP 64 input)))
-                       (num_of_be_bytes (DROP 96 input)) in
-        INL (ScalarValue (AddressValue (case result of SOME a => a | NONE => 0w)),
-             case result of
-               SOME a => memory_store 0 (w2n a) st4
-             | NONE => st4)
+        eval_precompile st4 "ecrecover" 1w T
+          (λbs. AddressValue (word_of_bytes_be (DROP 12 bs))) input
     | (CodeLengthBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
           (wrap_integer F 256 (&(LENGTH (lookup_account address st.world.accounts).code)))), st)
@@ -361,23 +368,12 @@ Definition eval_builtin_def:
           (w2n (ext_code_hash st.world.accounts address)))), st)
     | (Sha256Builtin, [v]) =>
         (case packed_call_data st v of
-           INL (bs, st1) =>
-             let hash = num_to_bytes 32 (w2n (SHA_256_bytes bs)) in
-             INL (ScalarValue (BytesValue hash), memory_write 0 hash st1)
+           INL (bs, st1) => eval_precompile st1 "sha256" 2w F BytesValue bs
          | INR c => INR c)
     | (Ripemd160Builtin, [v]) =>
         (case packed_call_data st v of
            INL (bs, st1) =>
-             (case run_external_call st1.frame.self_address 3w bs 0 T external_call_gas
-                     st1.world.accounts st1.world.original st1.world.transient
-                     st1.frame.tx_params of
-                SOME r =>
-                  if r.call_success ∧ LENGTH r.call_return = 32 then
-                    INL (ScalarValue (BytesValue (DROP 12 r.call_return)),
-                         memory_write 0 r.call_return
-                           (st1 with return_data := SOME r.call_return))
-                  else INR (InvalidCompletion "ripemd160 precompile did not return a digest")
-              | NONE => INR (InvalidCompletion "ripemd160 precompile call outside the model"))
+             eval_precompile st1 "ripemd160" 3w F (λdata. BytesValue (DROP 12 data)) bs
          | INR c => INR c)
     | (Erc7201Builtin, [ReferenceValue r]) =>
         (case byte_contents st r of
@@ -399,12 +395,6 @@ Definition eval_builtin_def:
              INL (ReferenceValue (MemoryReference p BytesT), memory_write (p + 32) code st1)
          | INR c => INR c)
     | _ => INR (InvalidCompletion "bad builtin operands")
-End
-
-(* Builtins whose precompile call is modelled without retaining returndata.
- * Calls through the external adapter carry their returndata in eval_builtin. *)
-Definition builtin_calls_precompile_def:
-  builtin_calls_precompile b ⇔ b = EcrecoverBuiltin ∨ b = Sha256Builtin
 End
 
 (* A value outcome as an operation's result, the state unchanged. *)
@@ -1570,15 +1560,11 @@ Definition simple_stmt_def:
                          value g args) =>
         call_external_mode T env x ty kind selector params rets target value g
           args st gas
-    (* Clear return data after precompile builtins that leave it unknown. *)
     | DefineStmt x ty (BuiltinOperation b args) =>
         (case eval_atoms st.scopes args of
            SOME vs =>
              (case eval_builtin st b vs of
-                INL (v, st') =>
-                  normal_result (define_binding x ty v
-                    (if builtin_calls_precompile b then st' with return_data := NONE
-                     else st')) gas
+                INL (v, st') => normal_result (define_binding x ty v st') gas
               | INR c => abrupt_result c st gas)
          | NONE => abrupt_result (InvalidCompletion "bad builtin operands") st gas)
     | DefineStmt x ty op =>

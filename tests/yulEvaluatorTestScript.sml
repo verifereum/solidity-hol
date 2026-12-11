@@ -883,12 +883,13 @@ QED
 Definition yul_call_machine_def:
   yul_call_machine =
     <| accounts :=
-         update_account 0x7cw
+         update_account 0x1234w (empty_account_state with balance := 1)
+         (update_account 0x7cw
            (empty_account_state with
               code := [0x60w; 0x00w; 0x5cw; 0x60w; 0x01w; 0x01w; 0x80w;
                        0x60w; 0x00w; 0x5dw; 0x60w; 0x00w; 0x52w;
                        0x60w; 0x20w; 0x60w; 0x00w; 0xf3w])
-         (update_account 0x7bw (empty_account_state with balance := 2 ** 256)
+         (update_account 0x7bw (empty_account_state with balance := 2 ** 256 - 1)
          (update_account 0x7aw
            (empty_account_state with
               code := [0x60w; 0xaaw; 0x60w; 0x00w; 0x52w;
@@ -900,7 +901,7 @@ Definition yul_call_machine_def:
                  (empty_account_state with
                     code := [0x60w; 0x07w; 0x60w; 0x00w; 0x52w;
                              0x60w; 0x20w; 0x60w; 0x00w; 0xf3w])
-                 empty_accounts))));
+                 empty_accounts)))));
        transient := empty_transient_storage;
        logs := []; self_address := 0x1234w; caller_address := 0x5678w;
        call_value := 0w; call_data := []; return_data := [0xaaw; 0xbbw; 0xccw];
@@ -1086,12 +1087,11 @@ End
 
 val () = cv_auto_trans gas_code_def;
 
-(* call(gas(), 0x7b, 0, 0, 0, 0, 0): the callee's balance is a whole word, so
- * moving the call's value into it is not a number the model has. *)
+(* call(gas(), 0x7b, 1, 0, 0, 0, 0) would overflow the callee's balance. *)
 Definition overflowing_call_builtin_code_def:
   overflowing_call_builtin_code =
     [YulExprStmt (YulBuiltin YCall
-       [YulBuiltin YGas []; YulLit (LitNumber 0x7bw); YulLit (LitNumber 0w);
+       [YulBuiltin YGas []; YulLit (LitNumber 0x7bw); YulLit (LitNumber 1w);
         YulLit (LitNumber 0w); YulLit (LitNumber 0w);
         YulLit (LitNumber 0w); YulLit (LitNumber 0w)])]
 End
@@ -1253,6 +1253,24 @@ QED
 Theorem a_call_outside_the_model_is_invalid:
   (run_call_frame 20 overflowing_call_builtin_code).completion =
   YulInvalid "call outside the model"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition zero_value_call_preserves_large_balance_def:
+  zero_value_call_preserves_large_balance ⇔
+  case eval_yul_builtin YCall [100000w; 0x7bw; 0w; 0w; 0w; 0w; 0w]
+      (yul_call_machine with accounts :=
+        update_account 0x7bw (empty_account_state with balance := 2 ** 256)
+          yul_call_machine.accounts) of
+    EvalValues vs m => vs = [1w] ∧ (lookup_account 0x7bw m.accounts).balance = 2 ** 256
+  | _ => F
+End
+
+val () = cv_auto_trans zero_value_call_preserves_large_balance_def;
+
+Theorem zero_value_call_preserves_large_recipient_balance:
+  zero_value_call_preserves_large_balance
 Proof
   CONV_TAC cv_eval
 QED
