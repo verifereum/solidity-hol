@@ -353,8 +353,7 @@ class DriverTests(unittest.TestCase):
             original = recon.fixture_sources
             recon.fixture_sources = lambda: [ROOT / "testdata" / "frontend" / "types.sol"]
             try:
-                artifact = recon.build_artifact(
-                    solc, ROOT / "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json")
+                artifact = recon.build_artifact(solc, None)
             finally:
                 recon.fixture_sources = original
         self.assertEqual(artifact["compiler"]["pin"], json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"])

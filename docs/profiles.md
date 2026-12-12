@@ -67,13 +67,15 @@ calldata dispatch boundary, and a real unoptimized stack-depth failure followed
 by successful optimized execution. The importer follows declaration IDs and
 does not depend on the expression `isConstant` field removed in 0.9.0.
 
-Reproduce the two primary-profile witnesses in a scratch directory:
+Reproduce the primary-profile compiler artifacts in a scratch directory:
 
 ```sh
 python3 tools/run_differential.py --no-hol \
   --corpus testdata/differential/profile-specific/solc09.json \
   --solc /path/to/solc-0.9.0 --report-dir /path/to/candidate-report
 ```
+
+Check the execution witnesses with `holbuild -j4 build solidityDifferentialTestTheory`.
 
 See the [paired upstream qualification](solc-0.9.0-qualification.md) for
 both pins' census, producer checks and the remaining execution gaps.
