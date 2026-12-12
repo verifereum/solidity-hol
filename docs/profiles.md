@@ -18,7 +18,7 @@ The default profile is the unoptimized profile selected by [`SOLIDITY_PIN`](../S
 | EVM revision | Osaka |
 | revert strings | compiler default |
 | bytecode metadata | CBOR trailer disabled and bytecode hash absent |
-| Verifereum | `1b6508cefacfd54f78437fb72d7962503ddbe96c` |
+| Verifereum | [Revision pinned in `holproject.toml`](../holproject.toml) |
 
 The machine-readable settings are in
 [`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json).
