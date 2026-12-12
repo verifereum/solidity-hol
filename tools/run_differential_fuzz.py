@@ -1009,10 +1009,7 @@ def parse_shard(text: str) -> tuple[int, int]:
     return int(m[1]), int(m[2])
 
 
-def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
-               sequences: bool, family: ProfileFamily) -> dict[str, Any]:
-    """What a run's results depend on: its generation settings, the targets
-    with their artifacts, and the runner's and the evaluator's sources."""
+def source_hash(targets: list[Target], family: ProfileFamily) -> str:
     fingerprint = hashlib.sha256()
     fleet.hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=False)
     fingerprint.update(family.pin.encode())
@@ -1021,7 +1018,14 @@ def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
     for t in targets:
         fingerprint.update(t.artifact_path.read_bytes())
         fingerprint.update((ROOT / t.entry["peer"]["artifact"]).read_bytes())
-    return {"source_hash": fingerprint.hexdigest(), "seed": seed, "candidates": candidates,
+    return fingerprint.hexdigest()
+
+
+def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
+               sequences: bool, family: ProfileFamily) -> dict[str, Any]:
+    """What a run's results depend on: its generation settings, the targets
+    with their artifacts, and the runner's and the evaluator's sources."""
+    return {"source_hash": source_hash(targets, family), "seed": seed, "candidates": candidates,
             "k": k, "sequences": sequences, "compiler_pin": family.pin,
             "targets": [t.entry for t in targets]}
 

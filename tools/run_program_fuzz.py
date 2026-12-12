@@ -137,9 +137,7 @@ def admission_inputs(programs: list[Program], failures: dict[str, str], *,
             artifact = candidate
         fingerprint.update(artifact.read_bytes())
     return {"seeds": [p.seed for p in programs], "programs": fingerprint.hexdigest(),
-            # The runner's fingerprint of the sources, with no targets.
-            "sources": fuzz.run_inputs([], 0, 0, 0, sequences=False,
-                                       family=PROGRAM_PROFILE)["source_hash"]}
+            "sources": fuzz.source_hash([], PROGRAM_PROFILE)}
 
 
 def admit(holbuild: str, output: Path, programs: list[Program],
