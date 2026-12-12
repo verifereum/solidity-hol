@@ -158,6 +158,18 @@ class DriverTests(unittest.TestCase):
                     self.assertRaisesRegex(SystemExit, "cannot resume"):
                 programs.admit("holbuild", self.output, changed, failures)
 
+    def test_a_refused_resume_preserves_the_saved_programs(self) -> None:
+        hol = {p.name: hol_result("admitted") for p in self.programs}
+        self.assertEqual(self.run_main(hol, "--admission-only")[0], 0)
+        paths = [path for p in self.programs for path in (p.source, p.artifact)]
+        paths.append(self.output / "admission.json")
+        original = [path.read_bytes() for path in paths]
+
+        with patch.object(programs, "generate", side_effect=lambda seed: generator.generate(seed) + "\n"):
+            with self.assertRaisesRegex(SystemExit, "cannot resume"):
+                self.run_main(None, "--resume", "--admission-only")
+        self.assertEqual([path.read_bytes() for path in paths], original)
+
     def test_a_program_is_recompiled_when_its_source_changed(self) -> None:
         self.compile_all()
         self.programs[0].source.write_text("// another generator")
