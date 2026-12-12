@@ -38,7 +38,6 @@ from pathlib import Path
 import random
 import re
 import shutil
-import subprocess
 import sys
 from typing import Any, Callable, Iterator
 
@@ -1009,11 +1008,7 @@ def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
     """What a run's results depend on: its generation settings, the targets
     with their artifacts, and the runner's and the evaluator's sources."""
     fingerprint = hashlib.sha256()
-    for name in subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines():
-        path = ROOT / name
-        if path.suffix in (".sml", ".sig", ".py", ".toml"):
-            fingerprint.update(name.encode())
-            fingerprint.update(path.read_bytes())
+    fleet.hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=False)
     fingerprint.update(family.pin.encode())
     for path in (family.unoptimized, family.optimized):
         fingerprint.update(path.read_bytes())

@@ -44,16 +44,17 @@ class FakeRoot:
         self.root = directory
         family = driver.exporter.ProfileFamily.select()
         family.stage(directory)
-        profile = family.unoptimized
+        profile = driver.exporter.read_json(family.unoptimized)
+        version = profile["compilerVersion"]
         self.write_corpus(corpus())
         self.write(SOURCE, source)
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(ARTIFACT, json.dumps({
             "format": driver.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.9.0+commit.{pin[:8]}"},
-            "profile": json.loads(profile.read_text(encoding="utf-8")),
+            "compiler": {"pin": family.pin,
+                         "reportedVersion": f"Version: {version}+commit.{family.pin[:8]}"},
+            "profile": profile,
             "input": {
-                "settings": {**json.loads(profile.read_text(encoding="utf-8"))["settings"],
+                "settings": {**profile["settings"],
                              "outputSelection": driver.exporter.OUTPUT_SELECTION},
                 "sources": {SOURCE: {"content": "contract A {}\n"}},
             },

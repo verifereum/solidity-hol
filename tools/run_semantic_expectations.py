@@ -37,6 +37,17 @@ FETCH_ATTEMPTS = 3
 ACCOUNT = 0x1212121212121212121212121212120000000012
 
 
+def hash_runner_sources(root: Path, update: Callable[[bytes], None], *,
+                        include_primary_pin: bool) -> None:
+    for name in subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines():
+        path = root / name
+        if path.suffix in (".sml", ".sig", ".py", ".toml") or (
+            include_primary_pin and name == "SOLIDITY_PIN"
+        ):
+            update(name.encode())
+            update(path.read_bytes())
+
+
 def tokens(text: str) -> list[str]:
     """Read a complete comma-separated parameter list without skipping text."""
     parser = Parser(text)
@@ -682,11 +693,7 @@ def main(argv: list[str] | None = None) -> int:
         return {**entry, "calls": [c.manifest() for c in calls], "verify_bytecode": args.verify_bytecode}
 
     fingerprint = hashlib.sha256()
-    for name in subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines():
-        path = ROOT / name
-        if path.suffix in (".sml", ".sig", ".py", ".toml") or name == "SOLIDITY_PIN":
-            fingerprint.update(name.encode())
-            fingerprint.update(path.read_bytes())
+    hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=True)
     with tempfile.TemporaryDirectory(dir=work) as temporary:
         scratch = Path(temporary)
         with ThreadPoolExecutor(max_workers=args.j) as pool:

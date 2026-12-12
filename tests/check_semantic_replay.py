@@ -6,12 +6,14 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from export_solc_artifacts import ProfileFamily
+from run_differential import CORPUS, ROOT
 import run_semantic_expectations as replay
 
 
 def main() -> None:
-    corpus = replay.ROOT / "testdata/differential/corpus.json"
-    family = replay.exporter.ProfileFamily.select(pin=json.loads(corpus.read_text())["compiler_pin"])
+    pin = json.loads((ROOT / CORPUS).read_text())["compiler_pin"]
+    family = ProfileFamily.select(root=ROOT, pin=pin)
     fixture = "constructor_halt"
     expected_revert = dict(reverted="0x")
     calls = [
