@@ -351,6 +351,33 @@ fun reported prefix text fields = List.exists
      List.all (fn field => String.isSubstring field line) fields)
   (String.tokens (fn c => c = #"\n") text)
 
+val () = let
+  val corpus = "testdata/differential/profile-specific/assembly_msize.json"
+  val primary = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
+  val compatibility = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"
+  fun run pin yul_root = solidityDifferentialLib.run_three_way_for_pin
+    {root = "..", corpus = corpus, yul_root = yul_root, pin = pin}
+  val conflict = (run primary ""; false)
+    handle HOL_ERR err => String.isSubstring "differs from profile" (Feedback.message_of err)
+  val () = if conflict then () else raise Fail "three-way corpus pin conflict was not refused"
+  val dir = "yul-stage-pin-test"
+  val stage = dir ^ "/assembly_msize.ir.json"
+  val () = OS.FileSys.mkDir dir
+  val out = TextIO.openOut stage
+  val () = TextIO.output (out,
+    "{\"format\":\"solidity-hol-solc-artifact-v1\",\"compiler\":{\"pin\":\"" ^ primary ^ "\"}}")
+  val () = TextIO.closeOut out
+  val (rejected, report) = printed (fn () =>
+    (run compatibility dir; false) handle HOL_ERR _ => true)
+  val () = OS.FileSys.remove stage
+  val () = OS.FileSys.rmDir dir
+in
+  if rejected andalso reported "yul-differential-result: " report
+      ["\"suite\":\"assembly_msize\"", "\"status\":\"error\"",
+       "compiler pin differs from selected profile"]
+  then () else raise Fail ("three-way stage pin conflict: " ^ report)
+end
+
 (* Exercise the runner, including its reported diagnostics, rather than only
  * differential_verdict: these paths previously hid an input mismatch or
  * replaced UnknownFunction with a generic bridge error. *)

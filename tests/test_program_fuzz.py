@@ -81,8 +81,10 @@ class GeneratorTests(unittest.TestCase):
 
 
 def mock_artifact(sources: dict[str, str], profile: Path) -> dict[str, Any]:
-    return {"compiler": {"pin": profile.parent.name}, "profile": exporter.read_json(profile),
-            "input": {"sources": {name: {"content": text} for name, text in sources.items()}}}
+    selected = exporter.read_json(profile)
+    return {"compiler": {"pin": profile.parent.name}, "profile": selected,
+            "input": {"sources": {name: {"content": text} for name, text in sources.items()},
+                      "settings": {**selected["settings"], "outputSelection": exporter.OUTPUT_SELECTION}}}
 
 
 def hol_result(status: str, **fields: Any) -> dict[str, Any]:
@@ -163,6 +165,28 @@ class DriverTests(unittest.TestCase):
         self.compile_all()
         self.assertEqual(self.programs[0].source.read_text(), generator.generate(0))
         self.assertNotEqual(self.programs[0].artifact.read_text(), "{}")
+
+    def test_a_program_reuses_the_matching_artifact(self) -> None:
+        self.compile_all()
+        with patch.object(exporter, "build_artifact_from_sources", side_effect=AssertionError):
+            self.assertEqual(programs.compile_programs(Path("solc"), self.programs), {})
+
+    def test_changed_compiler_inputs_recompile_the_program(self) -> None:
+        self.compile_all()
+        program = self.programs[0]
+        original = program.artifact.read_text()
+        sources = {program.source.name: program.source.read_text()}
+        for field, key, value in (("compiler", "pin", exporter.ProfileFamily.select().pin),
+                                  ("profile", "compilerVersion", "0.9.0"),
+                                  ("input", "settings", {})):
+            with self.subTest(field=key):
+                artifact = json.loads(original)
+                artifact[field][key] = value
+                exporter.write_json_atomic(program.artifact, artifact)
+                with patch.object(exporter, "build_artifact_from_sources",
+                                  return_value=json.loads(original)) as build:
+                    self.assertEqual(programs.compile_programs(Path("solc"), [program]), {})
+                build.assert_called_once_with(Path("solc"), sources, programs.PROGRAM_PROFILE.unoptimized)
 
     def test_targets_name_the_artifact_from_the_root(self) -> None:
         target = self.programs[0].target()

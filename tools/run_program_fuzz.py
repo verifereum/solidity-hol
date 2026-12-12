@@ -86,8 +86,8 @@ class Admission:
 
 
 def compile_programs(solc: Path, programs: list[Program]) -> dict[str, str]:
-    """Write each program's source and artifact, reusing an artifact already
-    written for the same source; the compile failures' messages, by name."""
+    """Write each program's source and artifact, reusing a matching compilation.
+    Return compile failure messages by program name."""
     failures = {}
     unoptimized = exporter.read_json(PROGRAM_PROFILE.unoptimized)
     optimized = exporter.read_json(PROGRAM_PROFILE.optimized)
@@ -97,10 +97,15 @@ def compile_programs(solc: Path, programs: list[Program]) -> dict[str, str]:
         if (program.artifact.is_file() and program.source.is_file()
                 and program.source.read_text(encoding="utf-8") == text):
             saved = exporter.read_json(program.artifact)
-            profile_matches = (saved["profile"] == unoptimized if "unoptimizedFailure" not in saved
-                               else saved["unoptimizedFailure"]["profile"] == unoptimized
-                               and saved["profile"] == optimized)
+            fallback = "unoptimizedFailure" in saved
+            profile = optimized if fallback else unoptimized
+            profile_matches = (
+                saved["profile"] == profile
+                and (not fallback or saved["unoptimizedFailure"]["profile"] == unoptimized)
+            )
+            settings = {**profile["settings"], "outputSelection": exporter.OUTPUT_SELECTION}
             if (saved["compiler"]["pin"] == PROGRAM_PROFILE.pin and profile_matches
+                    and saved["input"]["settings"] == settings
                     and saved["input"]["sources"] == {program.source.name: {"content": text}}):
                 continue
         program.source.parent.mkdir(parents=True, exist_ok=True)
