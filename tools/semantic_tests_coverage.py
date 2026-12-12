@@ -684,7 +684,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     family = args.family
     profile = exporter.read_json(family.unoptimized)
-    if family.opt_in_pin is not None:
+    if family.opt_in_pin is not None or primary_report_destination(args.output):
         family.check_corpus_revision(args.solidity)
     # Checked once here, so that every failure below is the test's own.
     exporter.compiler_identity(args.solc, profile["compilerVersion"], family.pin)

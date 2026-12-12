@@ -2,7 +2,7 @@
 """Differential fuzzing of generated programs (Layer 2).
 
 Each seed's program (generate_solidity_programs.py) is compiled with the
-pinned solc and profile, then prepared in HOL in batched fleet actions, as
+solc 0.8.39 profile, then prepared in HOL in batched fleet actions, as
 semantic_tests_coverage.py prepares the semantic tests. The generator means
 to stay inside the admitted subset, so a program that doesn't compile, or
 that the core doesn't admit in full, is a generator bug: it is reported with
@@ -13,7 +13,7 @@ with its confirmation and shrinking.
 pyrevm needs Python 3.11:
 
   uv run --python 3.11 --with pyrevm tools/run_program_fuzz.py \\
-      --seeds 0:1000 --solc /path/to/pinned/solc --output DIR
+      --seeds 0:1000 --solc /path/to/solc-0.8.39 --output DIR
 """
 
 from __future__ import annotations
@@ -190,7 +190,7 @@ def markdown(seeds: range, admission: Admission, summary: dict[str, Any] | None)
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--seeds", type=parse_seeds, required=True, help="START:STOP")
-    parser.add_argument("--solc", type=Path, required=True)
+    parser.add_argument("--solc", type=Path, required=True, help="solc 0.8.39")
     parser.add_argument("--output", type=Path, required=True,
                         help="run directory: programs, admission, fuzzing, report")
     parser.add_argument("--admission-only", action="store_true",
