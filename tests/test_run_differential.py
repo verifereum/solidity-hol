@@ -191,22 +191,32 @@ class CorpusTests(unittest.TestCase):
         checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
         self.assertEqual([check for check in checks if check["status"] != "pass"], [])
 
-    def test_candidate_corpus_checks_through_cli(self) -> None:
-        profile = ROOT / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+    def test_primary_corpus_checks_through_cli_without_explicit_profile(self) -> None:
+        primary_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
         candidate = ROOT / "testdata/differential/profile-specific/solc09.json"
         solc = os.environ.get("SOLC_090")
         compiler = ["--solc", solc] if solc else []
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(driver.main([
-                "--no-hol", "--profile", str(profile), "--corpus", str(candidate),
+                "--no-hol", "--corpus", str(candidate),
                 "--report-dir", temporary, *compiler,
             ]), 0)
             report = json.loads((Path(temporary) / "report.json").read_text())
-            self.assertEqual(report["solidity_pin"], profile.parent.name)
-            self.assertEqual(report["profile"], f"{profile.parent.name}/unoptimized")
+            self.assertEqual(report["solidity_pin"], primary_pin)
+            self.assertEqual(report["profile"], f"{primary_pin}/unoptimized")
             if solc:
                 self.assertEqual(sum(c["check"] == "artifact-reproducible"
                                      for c in report["external_checks"]), 2)
+
+    def test_cli_rejects_profile_conflicting_with_corpus_pin(self) -> None:
+        primary = driver.exporter.ProfileFamily.select(root=ROOT)
+        corpus_path = ROOT / driver.CORPUS
+        pin = driver.load_corpus(corpus_path)["compiler_pin"]
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(SystemExit, f"{pin} differs from profile {primary.pin}"):
+                driver.main(["--no-hol", "--profile", str(primary.unoptimized),
+                             "--corpus", str(corpus_path), "--report-dir", temporary],
+                            root=ROOT)
 
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}

@@ -995,10 +995,7 @@ fun run_three_way_for_pin {root, corpus, yul_root, pin} =
 fun run_expectations {root, manifest} =
   let
     val input = JSONParser.parseFile manifest
-    val prepare =
-      case JSONUtil.findField input "compiler_pin" of
-        NONE => solidityPrepareLib.prepare_contract_artifact
-      | SOME pin => prepare_for_pin (JSONUtil.asString pin)
+    val prepare = manifest_preparer NONE input
     fun discharge th =
       if is_imp (concl th) then
         let val premise = fst (dest_imp (concl th))
