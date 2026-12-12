@@ -12,7 +12,7 @@ The default profile is the unoptimized profile selected by [`SOLIDITY_PIN`](../S
 
 | Component | Selection |
 | --- | --- |
-| Solidity | `ce47f2c8e97779e7df8b844648d3c14f6e4af292` (`v0.8.39`) |
+| Solidity | `e1c1dafd1e6d72a1381810a75912492fea602ea1` (`v0.9.0`) |
 | pipeline | via IR |
 | optimizer | disabled, with `runs = 200` recorded explicitly |
 | EVM revision | Osaka |
@@ -21,7 +21,7 @@ The default profile is the unoptimized profile selected by [`SOLIDITY_PIN`](../S
 | Verifereum | `1b6508cefacfd54f78437fb72d7962503ddbe96c` |
 
 The machine-readable settings are in
-[`profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json`](../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json).
+[`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json).
 The Solidity commit is independently pinned in [`SOLIDITY_PIN`](../SOLIDITY_PIN).
 Disabling the optimizer does not disable mandatory lowering or all compiler
 transformations.
@@ -30,15 +30,14 @@ Via IR is the forward-looking primary pipeline. The legacy code generator is
 outside the supported profile and may be added later as a separate
 compatibility profile. It does not define the canonical Solidity-HOL semantics.
 
-## Opt-in 0.9.0 profile
+## Explicit 0.8.39 compatibility profile
 
-The [Solidity v0.9.0 release](https://github.com/argotorg/solidity/releases/tag/v0.9.0)
-has a separate pair at
-[`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/).
-It keeps via IR, Osaka and the same optimizer policy. An opt-in pair is keyed by
-the full compiler commit and contains `unoptimized.json` and `optimized.json`.
-The primary pin and existing fixture inputs stay on 0.8.39. Some of those
-inputs use version pragmas or syntax that 0.9.0 rejects.
+The [0.8.39 profile pair](../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/) uses
+the same via-IR pipeline, Osaka revision and stack-depth retry policy as
+the primary profile. Public preparation uses the same source semantics for
+both pins. The maintained source and Yul regression corpus names its 0.8.39
+compiler pin in [corpus.json](../testdata/differential/corpus.json).
+Its checked-in artifacts and original sources keep their producing profile.
 
 Pass the unoptimized profile explicitly to export a source artifact or run the
 upstream acceptance census. Run the census against the matching upstream
@@ -46,7 +45,7 @@ checkout, then pass its report to expectation replay. Keep both reports
 separate from the primary snapshots.
 
 ```sh
-profile=profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json
+profile=profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json
 python3 tools/semantic_tests_coverage.py "$solidity_checkout" \
   --solc "$solc" --profile "$profile" --output "$scratch/coverage"
 python3 tools/run_semantic_expectations.py "$solidity_checkout" \
@@ -58,7 +57,9 @@ Replay reports bytecode return or revert data and log comparisons separately
 from source agreement. Gas remains untested. The normal HOL preparation API
 reads the pair under `profiles/<SOLIDITY_PIN>/`. Call
 `solidityPrepareLib.prepare_contract_artifact_for_pin` with the selected commit
-to prepare an opt-in artifact. The artifact cannot select its own profile.
+to prepare a compatibility artifact. The artifact cannot select its own profile.
+
+## Primary-profile witnesses
 
 The [profile-specific tests](../testdata/differential/profile-specific/solc09.json)
 exercise a library constant reference, an inherited modifier, the short
@@ -66,12 +67,11 @@ calldata dispatch boundary, and a real unoptimized stack-depth failure followed
 by successful optimized execution. The importer follows declaration IDs and
 does not depend on the expression `isConstant` field removed in 0.9.0.
 
-Reproduce these two candidate artifacts without touching the 0.8.39 corpus:
+Reproduce the two primary-profile witnesses in a scratch directory:
 
 ```sh
 python3 tools/run_differential.py --no-hol \
   --corpus testdata/differential/profile-specific/solc09.json \
-  --profile profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json \
   --solc /path/to/solc-0.9.0 --report-dir /path/to/candidate-report
 ```
 
@@ -79,12 +79,20 @@ See the [paired upstream qualification](solc-0.9.0-qualification.md) for
 both pins' census, producer checks and the remaining execution gaps.
 
 
+## Archived 0.8.37 inputs
+
+Use the [archived core revision](https://github.com/verifereum/solidity-hol/tree/7d45d07f1eb90bac8e21a2c946b6add1065bd23b)
+and solc `0.8.37+commit.f401782d` to reproduce the maintained fixture inputs
+from the 0.8.37 period. Run its `tools/run_differential.py --no-hol --solc`
+check with a scratch report directory. The earlier saved upstream expectation
+report names its own core revision and compiler pin.
+
 ## Stack-depth fallback
 
 Some contracts cannot generate bytecode with the unoptimized via-IR pipeline:
 solc reports `YulException` or `CompilerError` with `stack too deep` or
 `too deep in the stack`. The source artifact exporter retries those inputs with
-[`profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json`](../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json).
+`profiles/<selected-pin>/optimized.json`.
 This profile differs only in `optimizer.enabled = true`; it keeps `runs = 200`.
 The retry uses the same source names, contents, output selection and import
 remappings. Every error must be a stack-depth error; other failures are returned

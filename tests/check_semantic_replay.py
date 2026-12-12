@@ -1,5 +1,6 @@
 """Fleet regression for independent bytecode replay after source stops."""
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -9,6 +10,8 @@ import run_semantic_expectations as replay
 
 
 def main() -> None:
+    corpus = replay.ROOT / "testdata/differential/corpus.json"
+    family = replay.exporter.ProfileFamily.select(pin=json.loads(corpus.read_text())["compiler_pin"])
     fixture = "constructor_halt"
     expected_revert = dict(reverted="0x")
     calls = [
@@ -22,7 +25,7 @@ def main() -> None:
             test=fixture, source=f"testdata/differential/{fixture}.sol", contract="ConstructorHalt",
             artifact=f"testdata/differential/expected/{fixture}.json", verify_bytecode=True,
             calls=[call.manifest() for call in calls],
-        )])
+        )], family=family)
         rows = [row for path in replay.result_files(work) for row in replay.result_records(path.read_text())
                 if "index" in row]
         _, call = replay.classify(calls, {row["index"]: row for row in rows}, verify_bytecode=True)

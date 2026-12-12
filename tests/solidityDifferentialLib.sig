@@ -24,6 +24,12 @@ sig
    *)
   val run_suite_file :
     {root : string, suite_file : string, fuel : IntInf.int, bytecode_theory : string} -> unit
+  val run_suite_file_for_pin :
+    {root : string, suite_file : string, fuel : IntInf.int, bytecode_theory : string,
+     pin : string} -> unit
+
+  val run_yul_suite_file_for_pin :
+    {root : string, suite_file : string, yul_root : string, pin : string} -> unit
   val run_yul_suite_file :
     {root : string, suite_file : string, yul_root : string} -> unit
 

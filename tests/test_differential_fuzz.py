@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import run_differential_fuzz as fuzz
+
+
+PROFILE = fuzz.ProfileFamily.select(pin=json.loads(fuzz.CORPUS.read_text())["compiler_pin"])
 from test_semantic_expectations_fleet import holbuild
 
 SUITE = "storage_structs"
@@ -119,7 +122,7 @@ class SequenceTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             fuzzer = fuzz.Fuzzer(Path(temporary), seed=0, candidates=1, k=4, evaluate=None,  # type: ignore[arg-type]
-                                 screen=screen, sequences=True)
+                                 screen=screen, sequences=True, family=PROFILE)
             steps, halt = fuzzer.screen_sequence(target(), [
                 call(value=5, storage={2: 7, 3: 9}), call(value=6), call(value=13), call(value=8)])
         self.assertEqual(halt, "OutOfGas")
@@ -317,7 +320,7 @@ class FuzzerTests(unittest.TestCase):
 
     def fuzzer(self) -> fuzz.Fuzzer:
         return fuzz.Fuzzer(self.output, seed=0, candidates=5, k=4,
-                           evaluate=self.evaluate, screen=self.screen)
+                           evaluate=self.evaluate, screen=self.screen, family=PROFILE)
 
     def test_a_run_reports_minimizes_and_resumes(self) -> None:
         targets = fuzz.suite_targets([SUITE, "qualified_events"])
@@ -346,7 +349,7 @@ class FuzzerTests(unittest.TestCase):
 
     def test_a_sequence_run_evaluates_and_reports_each_call(self) -> None:
         fuzzer = fuzz.Fuzzer(self.output, seed=0, candidates=2, k=4, evaluate=self.evaluate,
-                             screen=self.screen, sequences=True)
+                             screen=self.screen, sequences=True, family=PROFILE)
         summary = fuzzer.run(fuzz.suite_targets([SUITE]), max_batches=None, shrink_rounds=0)
         self.assertIn(summary["cases"], (3, 4))  # K=4 bounds calls; no sequence has 1
         self.assertEqual(summary["totals"], {"agree": summary["cases"]})
@@ -388,7 +391,7 @@ class FuzzerTests(unittest.TestCase):
             raise fuzz.Halt("OutOfGas")
 
         fuzzer = fuzz.Fuzzer(self.output, seed=0, candidates=5, k=4,
-                             evaluate=self.evaluate, screen=halting)
+                             evaluate=self.evaluate, screen=halting, family=PROFILE)
         summary = fuzzer.run(fuzz.suite_targets([SUITE]), max_batches=None, shrink_rounds=0)
         self.assertEqual(summary["no_cases"], [SUITE])
         self.assertGreater(summary["screening"][SUITE]["halted"]["OutOfGas"], 0)
@@ -428,16 +431,36 @@ class FuzzerTests(unittest.TestCase):
         self.assertTrue(fuzz.failed(summary))
 
     def test_resume_is_refused_when_inputs_change(self) -> None:
-        inputs = fuzz.run_inputs([target()], 0, 5, 4, sequences=False)
+        inputs = fuzz.run_inputs([target()], 0, 5, 4, sequences=False, family=PROFILE)
         fuzz.check_inputs(self.output, inputs, resume=False)
         fuzz.check_inputs(self.output, inputs, resume=True)
         with self.assertRaisesRegex(SystemExit, "not empty"):
             fuzz.main(["--output", str(self.output), "--suite", SUITE])
-        for changed in ({**inputs, "seed": 1}, fuzz.run_inputs([target()], 0, 5, 8, sequences=False),
-                        fuzz.run_inputs([target()], 0, 5, 4, sequences=True),
+        for changed in ({**inputs, "seed": 1}, fuzz.run_inputs([target()], 0, 5, 8, sequences=False, family=PROFILE),
+                        fuzz.run_inputs([target()], 0, 5, 4, sequences=True, family=PROFILE),
                         {**inputs, "source_hash": "0"}):
             with self.assertRaisesRegex(SystemExit, "cannot resume"):
                 fuzz.check_inputs(self.output, changed, resume=True)
+
+    def test_either_profile_file_invalidates_resume(self) -> None:
+        root = self.output / "inputs"
+        PROFILE.stage(root)
+        family = fuzz.ProfileFamily.select(pin=PROFILE.pin, root=root)
+        original = fuzz.run_inputs([], 0, 5, 4, sequences=False, family=family)
+        fuzz.check_inputs(self.output, original, resume=False)
+        for profile in (family.unoptimized, family.optimized):
+            with self.subTest(profile=profile.name):
+                saved = profile.read_bytes()
+                profile.write_bytes(saved + b" ")
+                changed = fuzz.run_inputs([], 0, 5, 4, sequences=False, family=family)
+                with self.assertRaisesRegex(SystemExit, "cannot resume"):
+                    fuzz.check_inputs(self.output, changed, resume=True)
+                profile.write_bytes(saved)
+
+    def test_default_corpus_refuses_a_conflicting_profile(self) -> None:
+        primary = fuzz.ProfileFamily.select()
+        with self.assertRaisesRegex(SystemExit, "corpus compiler pin.*differs from profile"):
+            fuzz.main(["--output", str(self.output), "--profile", str(primary.unoptimized)])
 
     def test_resume_drops_a_truncated_last_record_and_reruns_its_contract(self) -> None:
         targets = fuzz.suite_targets([])[:2]
@@ -565,7 +588,7 @@ class TargetTests(unittest.TestCase):
         suite = json.loads((fuzz.SUITES / f"{SUITE}.json").read_text())
         compiled = []
 
-        def compile_admitted(solc: Path, root: Path, name: str, work: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+        def compile_admitted(solc: Path, root: Path, name: str, work: Path, *, profile: Path) -> tuple[dict[str, Any], dict[str, Any]]:
             compiled.append(name)
             return {"test": name, "artifact": str(ROOT / suite["artifact"]),
                     "source": suite["source"], "contract": suite["contract"]}, {}
@@ -575,7 +598,7 @@ class TargetTests(unittest.TestCase):
                 patch.object(fuzz.fleet, "compile_admitted", side_effect=compile_admitted), \
                 tempfile.TemporaryDirectory() as temporary:
             targets = fuzz.semantic_targets(Path("sol"), Path("cov"), Path("solc"),
-                                            Path(temporary), (0, 2))
+                                            Path(temporary), (0, 2), PROFILE)
         self.assertEqual(admitted.call_args.args[3], ("admitted", "partially-admitted"))
         self.assertEqual(compiled, ["a/b-c.sol", "e/f.sol"])
         self.assertEqual([t.name for t in targets], ["st_a_b_c", "st_e_f"])
@@ -610,7 +633,7 @@ class FleetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.dict(fuzz.fleet.os.environ, {}, clear=True), \
                 holbuild(run):
-            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", entries)
+            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", entries, family=PROFILE)
         self.assertEqual(actions, names)
         self.assertEqual([(r["contract"], r["status"], r.get("message")) for r in results],
                          [("first", "action-failed", "memory"), ("second", "ok", None)])
@@ -643,7 +666,7 @@ class FleetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.dict(fuzz.fleet.os.environ, {}, clear=True), holbuild(run), \
                 patch.object(fuzz.fleet, "wait_capped", side_effect=wait):
-            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", entries)
+            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", entries, family=PROFILE)
         self.assertEqual(caps, [fuzz.PREPARE_SECONDS + 3 * 2 * fuzz.CASE_SECONDS,
                                 fuzz.PREPARE_SECONDS])
         self.assertEqual([(r["contract"], r["status"]) for r in results],
@@ -683,7 +706,7 @@ class FleetTests(unittest.TestCase):
                 patch.dict(fuzz.fleet.os.environ, {}, clear=True), \
                 holbuild(run), \
                 self.assertRaisesRegex(SystemExit, "coordinator disappeared"):
-            fuzz.run_fleet("holbuild", Path(temporary) / "work", entries)
+            fuzz.run_fleet("holbuild", Path(temporary) / "work", entries, family=PROFILE)
         self.assertEqual(local, [])
 
     def test_contracts_run_through_the_fuzz_script_with_their_peer(self) -> None:
@@ -707,11 +730,16 @@ class FleetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.dict(fuzz.fleet.os.environ, {}, clear=True), \
                 holbuild(run):
-            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", [entry])
+            results = fuzz.run_fleet("holbuild", Path(temporary) / "work", [entry], family=PROFILE)
             [action] = [c for c in commands if "run-action" in c]
             script = Path(action[action.index("--script") + 1])
             self.assertEqual(script.read_text(), fuzz.SCRIPT.path.read_text())
-            [staged] = json.loads((script.parent / "batch.json").read_text())["contracts"]
+            batch = json.loads((script.parent / "batch.json").read_text())
+            self.assertEqual(batch["compiler_pin"], PROFILE.pin)
+            for path in (PROFILE.unoptimized, PROFILE.optimized):
+                staged = script.parent / path.relative_to(ROOT)
+                self.assertEqual(staged.read_bytes(), path.read_bytes())
+            [staged] = batch["contracts"]
             self.assertEqual(staged["peer"]["artifact"], "0.peer.json")
             self.assertTrue((script.parent / "0.peer.json").is_file())
         self.assertEqual([r["contract"] for r in results], [SUITE])
@@ -760,7 +788,7 @@ class ScreeningTests(unittest.TestCase):
         t = target()
         with tempfile.TemporaryDirectory() as temporary:
             fuzzer = fuzz.Fuzzer(Path(temporary), seed=0, candidates=1, k=1, evaluate=None,  # type: ignore[arg-type]
-                                 screen=lambda t, c: fuzz.screen(self.pyrevm, t, c), sequences=True)
+                                 screen=lambda t, c: fuzz.screen(self.pyrevm, t, c), sequences=True, family=PROFILE)
             screened = [fuzzer.screen_sequence(t, s)[0] for s in fuzz.generate_sequences(0, t, 10)]
         carried = [(a, b) for steps in screened for a, b in zip(steps, steps[1:])
                    if a[1].final_storage]

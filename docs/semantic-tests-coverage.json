@@ -1,24 +1,24 @@
 {
   "counts": {
-    "admitted": 1640,
+    "admitted": 1636,
     "compile-failure": 0,
     "elaboration-rejected": 0,
     "import-rejected": 0,
     "invalid-core": 0,
     "malformed-input": 0,
     "partially-admitted": 0,
-    "skipped": 100,
+    "skipped": 66,
     "source-rejected": 0
   },
   "features": [],
   "format": "solidity-hol-semantic-tests-coverage-v1",
   "functions": {
-    "total": 4111,
+    "total": 4098,
     "unsupported": 0
   },
   "greedy_order": [],
-  "profile": "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized",
-  "solidity_pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+  "profile": "e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized",
+  "solidity_pin": "e1c1dafd1e6d72a1381810a75912492fea602ea1",
   "suite": "semanticTests",
   "tests": [
     {
@@ -273,22 +273,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/abi_encode_empty_string_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
-      "test": "abicoder/abi_encode_memory_dynamic_array_and_calldata_bytes_v1.sol",
+      "test": "abicoder/abi_encode_memory_dynamic_array_and_calldata_bytes.sol",
       "unsupported": []
     },
     {
@@ -326,49 +316,9 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 2,
-      "reason": null,
-      "test": "abicoder/abi_encode_v2_in_function_inherited_in_v1_contract.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 1,
-      "reason": null,
-      "test": "abicoder/abi_encode_v2_in_modifier_used_in_v1_contract.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 4,
-      "reason": null,
-      "test": "abicoder/abi_encode_with_selector_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
       "functions": 5,
       "reason": null,
       "test": "abicoder/abi_encode_with_selector_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 4,
-      "reason": null,
-      "test": "abicoder/abi_encode_with_signature_v1.sol",
       "unsupported": []
     },
     {
@@ -663,12 +613,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
+      "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/calldataDecoding/array/calldata_bytes_bytes32_arrays_v1.sol",
+      "functions": 1,
+      "reason": null,
+      "test": "abicoder/calldataDecoding/array/calldata_bytes_bytes32_arrays.sol",
       "unsupported": []
     },
     {
@@ -1013,16 +963,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/cleanup/bool_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -1053,16 +993,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/cleanup/cleanup_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -1079,16 +1009,6 @@
       "functions": 2,
       "reason": null,
       "test": "abicoder/cleanup/dynamic_array_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/cleanup/enum_v1.sol",
       "unsupported": []
     },
     {
@@ -1213,22 +1133,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: =homestead)",
-      "test": "abicoder/return_dynamic_types_cross_call_out_of_range_homestead.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
-      "test": "abicoder/return_dynamic_types_cross_call_out_of_range_post_homestead.sol",
+      "test": "abicoder/return_dynamic_types_cross_call_out_of_range.sol",
       "unsupported": []
     },
     {
@@ -1257,28 +1167,8 @@
       "creation": [],
       "features": [],
       "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/validation/array_exceeds_calldatasize_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
       "reason": "revert strings (revertStrings: debug)",
       "test": "abicoder/validation/array_exceeds_calldatasize_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "abicoder/validation/array_exceeds_size_limit_for_calldata_types_v1.sol",
       "unsupported": []
     },
     {
@@ -1399,16 +1289,6 @@
       "functions": 2,
       "reason": null,
       "test": "arithmetics/check_var_init.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "arithmetics/checked_add_v1.sol",
       "unsupported": []
     },
     {
@@ -2459,6 +2339,16 @@
       "functions": 2,
       "reason": null,
       "test": "array/copying/copy_function_internal_storage_array.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 5,
+      "reason": null,
+      "test": "array/copying/copy_internal_function_array_set_in_constructor.sol",
       "unsupported": []
     },
     {
@@ -4153,16 +4043,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "cleanup/bool_conversion_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -4193,16 +4073,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "cleanup/cleanup_address_types_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -4229,16 +4099,6 @@
       "functions": 1,
       "reason": null,
       "test": "cleanup/cleanup_bytes_types_shortening_newCodeGen.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "cleanup/cleanup_bytes_types_v1.sol",
       "unsupported": []
     },
     {
@@ -5009,16 +4869,6 @@
       "functions": 4,
       "reason": null,
       "test": "enums/enum_explicit_overflow.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <byzantium)",
-      "test": "enums/enum_explicit_overflow_homestead.sol",
       "unsupported": []
     },
     {
@@ -6923,16 +6773,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <byzantium)",
-      "test": "functionCall/delegatecall_return_value_pre_byzantium.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -7243,22 +7083,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <=homestead)",
-      "test": "functionCall/return_size_shorter_than_expected.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
-      "test": "functionCall/return_size_shorter_than_expected_evm_version_after_homestead.sol",
+      "test": "functionCall/return_size_shorter_than_expected.sol",
       "unsupported": []
     },
     {
@@ -7478,16 +7308,6 @@
       "features": [],
       "functions": 3,
       "reason": null,
-      "test": "functionTypes/same_function_in_construction_and_runtime_equality_check.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 3,
-      "reason": null,
       "test": "functionTypes/selector_1.sol",
       "unsupported": []
     },
@@ -7619,36 +7439,6 @@
       "functions": 1,
       "reason": null,
       "test": "functionTypes/uninitialized_internal_storage_function_call.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 2,
-      "reason": null,
-      "test": "functionTypes/uninitialized_internal_storage_function_pointer_comparison.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 2,
-      "reason": null,
-      "test": "functionTypes/uninitialized_internal_storage_function_pointer_slot_edges.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 2,
-      "reason": null,
-      "test": "functionTypes/uninitialized_internal_transient_storage_function_pointer_comparison.sol",
       "unsupported": []
     },
     {
@@ -9808,7 +9598,7 @@
       "features": [],
       "functions": 2,
       "reason": null,
-      "test": "libraries/library_address_homestead.sol",
+      "test": "libraries/library_address_simple.sol",
       "unsupported": []
     },
     {
@@ -9828,7 +9618,7 @@
       "features": [],
       "functions": 1,
       "reason": null,
-      "test": "libraries/library_call_in_homestead.sol",
+      "test": "libraries/library_call.sol",
       "unsupported": []
     },
     {
@@ -10336,7 +10126,7 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 6,
+      "functions": 7,
       "reason": null,
       "test": "modifiers/function_modifier_calling_functions_in_creation_context.sol",
       "unsupported": []
@@ -10346,17 +10136,7 @@
       "category": "admitted",
       "creation": [],
       "features": [],
-      "functions": 1,
-      "reason": null,
-      "test": "modifiers/function_modifier_empty.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 2,
+      "functions": 3,
       "reason": null,
       "test": "modifiers/function_modifier_for_constructor.sol",
       "unsupported": []
@@ -10459,16 +10239,6 @@
       "functions": 1,
       "reason": null,
       "test": "modifiers/function_modifier_multiple_times_local_vars.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 1,
-      "reason": null,
-      "test": "modifiers/function_modifier_overriding.sol",
       "unsupported": []
     },
     {
@@ -10973,32 +10743,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "operators/shifts/shift_right_garbled_signed_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "operators/shifts/shift_right_garbled_signed_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "operators/shifts/shift_right_garbled_v1.sol",
       "unsupported": []
     },
     {
@@ -11073,16 +10823,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "operators/shifts/shift_right_negative_lvalue_signextend_int16_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -11093,32 +10833,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "operators/shifts/shift_right_negative_lvalue_signextend_int32_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 1,
       "reason": null,
       "test": "operators/shifts/shift_right_negative_lvalue_signextend_int32_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "operators/shifts/shift_right_negative_lvalue_signextend_int8_v1.sol",
       "unsupported": []
     },
     {
@@ -11537,16 +11257,6 @@
       "creation": [],
       "features": [],
       "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/calldata_too_short_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
       "reason": "revert strings (revertStrings: debug)",
       "test": "revertStrings/called_contract_has_code.sol",
       "unsupported": []
@@ -11557,28 +11267,8 @@
       "creation": [],
       "features": [],
       "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/empty_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
       "reason": "revert strings (revertStrings: debug)",
       "test": "revertStrings/empty_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/enum_v1.sol",
       "unsupported": []
     },
     {
@@ -11607,38 +11297,8 @@
       "creation": [],
       "features": [],
       "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/function_entry_checks_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
       "reason": "revert strings (revertStrings: debug)",
       "test": "revertStrings/function_entry_checks_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/invalid_abi_decoding_calldata_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "revertStrings/invalid_abi_decoding_memory_v1.sol",
       "unsupported": []
     },
     {
@@ -13293,6 +12953,36 @@
     },
     {
       "blockers": [],
+      "category": "skipped",
+      "creation": [],
+      "features": [],
+      "functions": 0,
+      "reason": "legacy pipeline only (compileViaYul: false)",
+      "test": "structs/copy_recursive_struct_deep_tree_stack_limit_evmasm.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_deep_tree_stack_limit_ssa_cfg.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "structs/copy_recursive_struct_deep_tree_stack_limit_via_ir.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -14413,16 +14103,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <byzantium)",
-      "test": "tryCatch/assert_pre_byzantium.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -14529,16 +14209,6 @@
       "functions": 2,
       "reason": null,
       "test": "tryCatch/require.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <byzantium)",
-      "test": "tryCatch/require_pre_byzantium.sol",
       "unsupported": []
     },
     {
@@ -14813,16 +14483,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "types/mapping_enum_key_getter_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -14833,32 +14493,12 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "types/mapping_enum_key_library_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
       "functions": 2,
       "reason": null,
       "test": "types/mapping_enum_key_library_v2.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "types/mapping_enum_key_v1.sol",
       "unsupported": []
     },
     {
@@ -15133,16 +14773,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "userDefinedValueType/assembly_access_bytes2_abicoder_v1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -15183,16 +14813,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "userDefinedValueType/cleanup_abicoderv1.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -15209,16 +14829,6 @@
       "functions": 7,
       "reason": null,
       "test": "userDefinedValueType/conversion.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "legacy pipeline only (compileViaYul: false)",
-      "test": "userDefinedValueType/conversion_abicoderv1.sol",
       "unsupported": []
     },
     {
@@ -16313,16 +15923,6 @@
     },
     {
       "blockers": [],
-      "category": "skipped",
-      "creation": [],
-      "features": [],
-      "functions": 0,
-      "reason": "EVM version (EVMVersion: <byzantium)",
-      "test": "various/staticcall_for_view_and_pure_pre_byzantium.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
       "category": "admitted",
       "creation": [],
       "features": [],
@@ -16499,16 +16099,6 @@
       "functions": 12,
       "reason": null,
       "test": "viaYul/comparison.sol",
-      "unsupported": []
-    },
-    {
-      "blockers": [],
-      "category": "admitted",
-      "creation": [],
-      "features": [],
-      "functions": 4,
-      "reason": null,
-      "test": "viaYul/comparison_functions.sol",
       "unsupported": []
     },
     {
@@ -17189,6 +16779,36 @@
       "functions": 0,
       "reason": null,
       "test": "viaYul/smoke_test.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "viaYul/ssa_cfg_late_phi_spill.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "viaYul/ssa_cfg_spilled_loop_carried_values.sol",
+      "unsupported": []
+    },
+    {
+      "blockers": [],
+      "category": "admitted",
+      "creation": [],
+      "features": [],
+      "functions": 1,
+      "reason": null,
+      "test": "viaYul/ssa_cfg_spilled_phi_loop.sol",
       "unsupported": []
     },
     {

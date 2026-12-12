@@ -54,7 +54,7 @@ class FakeRoot:
         pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(CORPUS_ARTIFACT, json.dumps({
             "format": core.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.39+commit.{pin[:8]}"},
+            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.9.0+commit.{pin[:8]}"},
             "input": {"sources": {SOURCE: {"content": "contract A {}\n"}}},
             "output": {"contracts": {SOURCE: {CONTRACT: {
                 "evm": {"deployedBytecode": {"object": DEPLOYED}}}}}},
@@ -77,7 +77,7 @@ class FakeRoot:
             import json
             import sys
             if "--version" in sys.argv:
-                print("Version: 0.8.39+commit.{pin[:8]}.Linux.g++")
+                print("Version: 0.9.0+commit.{pin[:8]}.Linux.g++")
             else:
                 json.load(sys.stdin)
                 json.dump({output!r}, sys.stdout)
@@ -175,7 +175,8 @@ class DriverTests(unittest.TestCase):
         data = corpus()
         data["suites"][0]["cases"][0]["gas"] = [100]
         report = driver.build_report(core.CORPUS, data, Path("solc"), [],
-                                     {"results": all_agree(), "status": 0, "ran": False})
+                                     {"results": all_agree(), "status": 0, "ran": False},
+                                     family=core.exporter.ProfileFamily.select())
         self.assertEqual(report["totals"]["agreements"], 0)
         self.assertEqual(report["totals"]["case_statuses"], {"inconclusive": 3})
         self.assertEqual(report["kernel_checked"], [])

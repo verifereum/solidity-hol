@@ -1,9 +1,9 @@
 # solc 0.9.0 opt-in qualification
 
-Both profiles use via-IR on Osaka, with an optimized retry only after an
-unoptimized stack-depth error. The default and its artifacts remain at
+At the opt-in qualification revision, both profiles used via-IR on Osaka, with an optimized retry only after an
+unoptimized stack-depth error. The default and its artifacts were at
 [`0.8.37`](https://github.com/argotorg/solidity/releases/tag/v0.8.37).
-The opt-in pair uses
+The opt-in pair used
 [`0.9.0`](https://github.com/argotorg/solidity/releases/tag/v0.9.0).
 
 ## What changed
@@ -87,14 +87,14 @@ transitions are:
 No pair at this checkpoint has a bytecode disagreement or a not-runnable
 bytecode verdict. The historical runner did not continue bytecode replay
 after a source-only stop. The current runner does, but that does not
-change the status of the unexecuted cases. The opt-in profile does not
-replace 0.8.37.
+change the status of the unexecuted cases. This checkpoint predates the shared guarded-copy core and the primary switch.
 
 ## Reproduce
 
 Use two upstream checkouts at the full commits above (`old` and `new`) and
 their matching binaries (`solc_old` and `solc_new`). Run from this repository
-with an empty absolute scratch directory in `out`.
+with an empty absolute scratch directory in `out`, at the opt-in
+revision [`aca2906c`](https://github.com/verifereum/solidity-hol/tree/aca2906cb8dfc904c84b45cd7d2008e7c6bdbce6).
 
 ```sh
 candidate=profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json

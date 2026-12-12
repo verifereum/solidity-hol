@@ -83,7 +83,7 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
     compile is the same program the corpus's bytecode comes from."""
     checks: list[dict[str, str]] = []
     written: list[str] = []
-    family = exporter.ProfileFamily.select()
+    family = exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
     for suite in corpus["suites"]:
         source = suite["source"]
         try:
@@ -102,7 +102,7 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
             written.append(path.as_posix())
             try:
                 artifact = yul_exporter.build_yul_artifact(
-                    solc, sources, profile, libraries=libraries)
+                    solc, sources, profile, libraries=libraries, root=root)
             except SystemExit as error:
                 checks.append(core.check("yul-artifact-generated", path.as_posix(), str(error)))
                 continue
@@ -140,7 +140,8 @@ def check_staging(root: Path, written: list[str]) -> dict[str, str]:
 
 
 def build_report(corpus_path: Path, corpus: dict[str, Any], solc: Path,
-                 checks: list[dict[str, str]], hol: dict[str, Any] | None) -> dict[str, Any]:
+                 checks: list[dict[str, str]], hol: dict[str, Any] | None,
+                 *, family: exporter.ProfileFamily) -> dict[str, Any]:
     failures: list[dict[str, Any]] = [
         {"kind": "external-check", **item} for item in checks if item["status"] != "pass"]
     admissions: list[dict[str, Any]] = []
@@ -243,6 +244,8 @@ def build_report(corpus_path: Path, corpus: dict[str, Any], solc: Path,
         "format": REPORT_FORMAT,
         "corpus": corpus_path.as_posix(),
         "solc": display_path(solc),
+        "compiler_pin": family.pin,
+        "profile": family.report_id,
         "hol": None if hol is None else {k: hol[k] for k in ("command", "status", "ran")
                                          if k in hol},
         "stages": list(STAGES),
@@ -271,7 +274,8 @@ def summarise(report: dict[str, Any]) -> str:
              "expectation the core evaluator and the deployed bytecode are held to.",
              "",
              f"- corpus: `{report['corpus']}`",
-             f"- compiler: `{report['solc']}`", ""]
+             f"- compiler: `{report['solc']}`",
+             f"- profile: `{report['profile']}`", ""]
     hol = report["hol"]
     if hol is None:
         lines.append("The HOL corpus was not run (--no-hol).")
@@ -361,7 +365,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                            prefix=RESULT_PREFIX,
                            suite_targets={core.theories.theory_name(suite["name"], "yul") + "Theory":
                                           suite["name"] for suite in corpus["suites"]})
-    report = build_report(core.CORPUS, corpus, args.solc, checks, hol)
+    family = exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
+    report = build_report(core.CORPUS, corpus, args.solc, checks, hol, family=family)
     report_dir = args.report_dir.resolve()
     exporter.write_json_atomic(report_dir / "yul-differential.json", report)
     (report_dir / "yul-differential.md").write_text(summarise(report), encoding="utf-8")

@@ -72,12 +72,17 @@ class GeneratorTests(unittest.TestCase):
             with self.assertRaises(argparse.ArgumentTypeError):
                 generator.parse_seeds(empty)
 
-    @unittest.skipUnless(os.environ.get("SOLC"), "set SOLC to the pinned solc to compile")
+    @unittest.skipUnless(os.environ.get("SOLC_0839"), "set SOLC_0839 to compile")
     def test_generated_programs_compile(self) -> None:
         for seed in SEEDS:
             exporter.build_artifact_from_sources(
-                Path(os.environ["SOLC"]), {"gen.sol": generator.generate(seed)},
-                None)
+                Path(os.environ["SOLC_0839"]), {"gen.sol": generator.generate(seed)},
+                programs.PROGRAM_PROFILE.unoptimized)
+
+
+def mock_artifact(sources: dict[str, str], profile: Path) -> dict[str, Any]:
+    return {"compiler": {"pin": profile.parent.name}, "profile": exporter.read_json(profile),
+            "input": {"sources": {name: {"content": text} for name, text in sources.items()}}}
 
 
 def hol_result(status: str, **fields: Any) -> dict[str, Any]:
@@ -99,7 +104,7 @@ class DriverTests(unittest.TestCase):
             [name] = sources
             if any(name == f"gen_{seed:06d}.sol" for seed in failing):
                 raise exporter.CompilationError([{"formattedMessage": "TypeError: bad"}])
-            return {"sources": sources}
+            return mock_artifact(sources, profile)
 
         with patch.object(exporter, "build_artifact_from_sources", side_effect=build):
             return programs.compile_programs(Path("solc"), more or self.programs)
@@ -123,6 +128,7 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(run_hol.call_args.args[2],
                          [(p.name, p.artifact, [(p.source.name, "Gen")])
                           for p in self.programs[:2]])
+        self.assertEqual(run_hol.call_args.kwargs["family"], programs.PROGRAM_PROFILE)
         self.assertEqual(admission.admitted, ["gen_000000"])
         self.assertEqual(admission.rejected["gen_000001"]["blockers"], ["f3: unsupported member"])
         self.assertEqual(admission.rejected["gen_000002"]["category"], "compile-failure")
@@ -189,7 +195,7 @@ class DriverTests(unittest.TestCase):
         """Run the driver over seeds 0:3 with these HOL results (None: HOL
         must not run); its status and report."""
         def build(solc: Path, sources: dict[str, str], profile: Path) -> dict[str, Any]:
-            return {"sources": sources}
+            return mock_artifact(sources, profile)
 
         with patch.object(exporter, "build_artifact_from_sources", side_effect=build), \
                 patch.object(programs.coverage, "run_hol", return_value=hol,
@@ -206,9 +212,10 @@ class DriverTests(unittest.TestCase):
         def targets(path: Path) -> list[SimpleNamespace]:
             return [SimpleNamespace(entry=e) for e in json.loads(path.read_text())["targets"]]
 
-        def run_inputs(targets: list[Any], *settings: int, sequences: bool) -> dict[str, Any]:
+        def run_inputs(targets: list[Any], *settings: int, sequences: bool,
+                       family: exporter.ProfileFamily) -> dict[str, Any]:
             # The fake targets have no artifacts to fingerprint.
-            return real_run_inputs([], *settings, sequences=sequences)
+            return real_run_inputs([], *settings, sequences=sequences, family=family)
 
         real_run_inputs = fuzz.run_inputs
 
@@ -228,7 +235,7 @@ class DriverTests(unittest.TestCase):
         hol = {p.name: hol_result("admitted") for p in self.programs}
 
         def build(solc: Path, sources: dict[str, str], profile: Path) -> dict[str, Any]:
-            return {"sources": sources}
+            return mock_artifact(sources, profile)
 
         with patch.object(exporter, "build_artifact_from_sources", side_effect=build), \
                 patch.object(programs.coverage, "run_hol", return_value=hol), \

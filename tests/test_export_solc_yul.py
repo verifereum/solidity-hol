@@ -28,7 +28,7 @@ class ExportTests(unittest.TestCase):
                 import sys
                 if "--version" in sys.argv:
                     print("Version: 0.8.39+commit."
-                          "{Path(ROOT / 'SOLIDITY_PIN').read_text().strip()[:8]}"
+                          "{OPTIMIZER_OFF.parent.name[:8]}"
                           ".Linux.g++")
                 else:
                     json.load(sys.stdin)

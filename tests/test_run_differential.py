@@ -50,7 +50,7 @@ class FakeRoot:
         pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(ARTIFACT, json.dumps({
             "format": driver.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.39+commit.{pin[:8]}"},
+            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.9.0+commit.{pin[:8]}"},
             "profile": json.loads(profile.read_text(encoding="utf-8")),
             "input": {
                 "settings": {**json.loads(profile.read_text(encoding="utf-8"))["settings"],
@@ -415,9 +415,9 @@ class CorpusTests(unittest.TestCase):
             artifact = json.loads(path.read_text(encoding="utf-8"))
             commit = artifact["compiler"]["pin"][:8]
             for version in (f"Version: 0.8.20+commit.{commit}",
-                            "Version: 0.8.39+commit.00000000",
-                            f"Version: 0.8.39+commit.{commit[:4]}",
-                            "Version: 0.8.39", None):
+                            "Version: 0.9.0+commit.00000000",
+                            f"Version: 0.9.0+commit.{commit[:4]}",
+                            "Version: 0.9.0", None):
                 with self.subTest(version=version):
                     artifact["compiler"]["reportedVersion"] = version
                     fake.write(ARTIFACT, json.dumps(artifact))
@@ -573,7 +573,7 @@ class DriverTests(unittest.TestCase):
             ], 0))
             self.assertEqual(status, 0)
             self.assertEqual(report["solidity_pin"], (fake.root / "SOLIDITY_PIN").read_text().strip())
-            self.assertEqual(report["profile"], "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized")
+            self.assertEqual(report["profile"], "e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized")
             self.assertNotIn("--force=theory", report["hol"]["command"])
             self.assertEqual(report["failures"], [])
             self.assertIn({"theorem": "a_f_returns", "suite": "a", "case": "f_returns",

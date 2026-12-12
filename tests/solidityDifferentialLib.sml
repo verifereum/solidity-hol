@@ -361,11 +361,18 @@ fun prepare_for_pin pin {root, path, source, contract} =
     {pin = pin, root = root, path = path, source = source, contract = contract}
 
 (* The source side reuses its suite's independently checked bytecode results. *)
-fun run_suite_file {root, suite_file, fuel, bytecode_theory} =
-  if run_suite_with_bytecode solidityPrepareLib.prepare_contract_artifact
+fun run_suite_file_with prepare {root, suite_file, fuel, bytecode_theory} =
+  if run_suite_with_bytecode prepare
        (SOME bytecode_theory) root fuel
        (JSONParser.parseFile (root ^ "/" ^ suite_file)) then ()
   else raise ERR "run_suite_file" "differential suite failed"
+
+fun run_suite_file args =
+  run_suite_file_with solidityPrepareLib.prepare_contract_artifact args
+
+fun run_suite_file_for_pin {root, suite_file, fuel, bytecode_theory, pin} =
+  run_suite_file_with (prepare_for_pin pin)
+    {root = root, suite_file = suite_file, fuel = fuel, bytecode_theory = bytecode_theory}
 
 (* Suite paths are relative to the corpus config; artifact/source paths remain
  * relative to the repository root. Inline suites support standalone corpora. *)
@@ -382,13 +389,23 @@ fun corpus_suites path v =
           val () = if null names then fail (dir ^ ": no suite JSON files") else ()
         in map (fn name => JSONParser.parseFile (OS.Path.concat (dir, name))) names end
 
-fun run_corpus_with prepare {root, corpus} =
+fun manifest_preparer explicit manifest =
+  case (explicit, Option.map JSONUtil.asString (JSONUtil.findField manifest "compiler_pin")) of
+    (NONE, NONE) => solidityPrepareLib.prepare_contract_artifact
+  | (SOME pin, NONE) => prepare_for_pin pin
+  | (NONE, SOME pin) => prepare_for_pin pin
+  | (SOME pin, SOME expected) =>
+      if pin = expected then prepare_for_pin pin
+      else fail ("corpus compiler pin " ^ expected ^ " differs from profile " ^ pin)
+
+fun run_corpus_with pin {root, corpus} =
   let
     val path = root ^ "/" ^ corpus
     val v = JSONParser.parseFile path
     val () = if string_field v "format" = "solidity-hol-differential-corpus-v1"
              then () else raise ERR "run_corpus" (path ^ ": unsupported format")
     val fuel = integer (field v "fuel")
+    val prepare = manifest_preparer pin v
     val ok = List.foldl
       (fn (s, ok) => run_suite_with_bytecode prepare NONE root fuel s andalso ok) true
                (corpus_suites path v)
@@ -399,10 +416,10 @@ fun run_corpus_with prepare {root, corpus} =
   end
   handle CorpusError msg => raise ERR "run_corpus" msg
 
-fun run_corpus args = run_corpus_with solidityPrepareLib.prepare_contract_artifact args
+fun run_corpus args = run_corpus_with NONE args
 
 fun run_corpus_for_pin {root, corpus, pin} =
-  run_corpus_with (prepare_for_pin pin) {root = root, corpus = corpus}
+  run_corpus_with (SOME pin) {root = root, corpus = corpus}
 
 (* The three-way run: the compiler's own Yul, at the three stages the design
  * separates, held to the same expectation the corpus theory holds the
@@ -872,7 +889,7 @@ fun run_case_three_way suite_name env c =
                ("message", json_string (General.exnMessage e))];
      false)
 
-fun run_suite_three_way root yul_root s =
+fun run_suite_three_way prepare root yul_root s =
   let
     val suite = name_field s "name"
     val prefix = "corpus_" ^ suite
@@ -880,7 +897,7 @@ fun run_suite_three_way root yul_root s =
     val source = string_field s "source"
     val contract = string_field s "contract"
     val cases = array_field s "cases"
-    val checked = solidityPrepareLib.prepare_contract_artifact
+    val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
       {root = root, path = artifact, source = source, contract = SOME contract}
     val () = check_unit_contracts (#prepared checked) contract
     val () = check_supported (#prepared checked)
@@ -933,10 +950,17 @@ fun run_suite_three_way root yul_root s =
                       ("message", json_string (General.exnMessage e))];
             false)
 
-fun run_yul_suite_file {root, suite_file, yul_root} =
-  if run_suite_three_way root yul_root
+fun run_yul_suite_file_with prepare {root, suite_file, yul_root} =
+  if run_suite_three_way prepare root yul_root
        (JSONParser.parseFile (root ^ "/" ^ suite_file)) then ()
   else raise ERR "run_yul_suite_file" "Yul differential suite failed"
+
+fun run_yul_suite_file args =
+  run_yul_suite_file_with solidityPrepareLib.prepare_contract_artifact args
+
+fun run_yul_suite_file_for_pin {root, suite_file, yul_root, pin} =
+  run_yul_suite_file_with (prepare_for_pin pin)
+    {root = root, suite_file = suite_file, yul_root = yul_root}
 
 fun run_three_way {root, corpus, yul_root} =
   let
@@ -944,8 +968,9 @@ fun run_three_way {root, corpus, yul_root} =
     val v = JSONParser.parseFile path
     val () = if string_field v "format" = "solidity-hol-differential-corpus-v1"
              then () else raise ERR "run_three_way" (path ^ ": unsupported format")
+    val prepare = manifest_preparer NONE v
     val ok = List.foldl (fn (s, ok) =>
-                           run_suite_three_way root yul_root s andalso ok)
+                           run_suite_three_way prepare root yul_root s andalso ok)
                true (corpus_suites path v)
   in
     if ok then ()
@@ -994,7 +1019,7 @@ fun run_expectations {root, manifest} =
         val source = string_field test "source"
         val contract = string_field test "contract"
         val prefix = "expectation_" ^ Int.toString index
-        val checked = prepare
+        val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
           {root = root, path = artifact, source = source, contract = SOME contract}
         val () = check_unit_contracts (#prepared checked) contract
         val (unit, program) = prepared_constants prefix (#prepared checked)
@@ -1447,14 +1472,14 @@ fun run_fuzz_case {contract, code, unit, program, fuel, fixture, immutables} owe
                ("status", json_string "error"),
                ("message", json_string (General.exnMessage e))]
 
-fun run_fuzz_contract root s =
+fun run_fuzz_contract prepare root s =
   let
     val contract = name_field s "name"
     val fuel = integer (field s "fuel")
     val prefix = "fuzz_" ^ contract
     val source = string_field s "source"
     val contract_name = string_field s "contract"
-    val checked = solidityPrepareLib.prepare_contract_artifact
+    val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
       {root = root, path = root ^ "/" ^ string_field s "artifact", source = source,
        contract = SOME contract_name}
     val () = check_unit_contracts (#prepared checked) contract_name
@@ -1487,6 +1512,9 @@ fun run_fuzz_contract root s =
                       ("message", json_string (General.exnMessage e))]
 
 fun run_fuzz_cases {root, manifest} =
-  List.app (run_fuzz_contract root) (array_field (JSONParser.parseFile manifest) "contracts")
+  let
+    val batch = JSONParser.parseFile manifest
+    val prepare = manifest_preparer NONE batch
+  in List.app (run_fuzz_contract prepare root) (array_field batch "contracts") end
 
 end

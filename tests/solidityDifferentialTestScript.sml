@@ -21,7 +21,8 @@ val () = holbuild_extra_deps [
   "../testdata/differential/profile-specific/solc09.json",
   "../testdata/differential/profile-specific/solc09_declarations_expected.json",
   "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
-  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json",
   "../testdata/differential/expected/mutant.json",
   "../testdata/differential/negative/bridge.json",
   "../testdata/differential/negative/memory_size.json",
@@ -34,12 +35,12 @@ val () = holbuild_extra_deps [
   "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"]
 
 (* Solc rejects msize when the Yul optimizer is enabled. *)
-val () = solidityDifferentialLib.run_corpus
-  {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json"}
-
 val () = solidityDifferentialLib.run_corpus_for_pin
-  {root = "..", corpus = "testdata/differential/profile-specific/solc09.json",
-   pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1"}
+  {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json",
+   pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"}
+
+val () = solidityDifferentialLib.run_corpus
+  {root = "..", corpus = "testdata/differential/profile-specific/solc09.json"}
 
 (* testdata/differential/mutant.sol: PureCore.add, but wrapping. *)
 Definition mutant_code_def:
@@ -355,8 +356,9 @@ fun reported prefix text fields = List.exists
  * replaced UnknownFunction with a generic bridge error. *)
 local
   val (rejected, report) = printed (fn () =>
-    (solidityDifferentialLib.run_suite_file
+    (solidityDifferentialLib.run_suite_file_for_pin
        {root = "..", suite_file = "testdata/differential/negative/bridge.json",
+        pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
         fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_storage"}; false)
     handle HOL_ERR _ => true)
   val reported = reported "differential-result: " report
@@ -398,7 +400,8 @@ local
   val manifest = OS.FileSys.tmpName ()
   val out = TextIO.openOut manifest
   val () = TextIO.output (out, String.concat
-    ["{\"tests\":[{\"test\":\"abort\",",
+    ["{\"compiler_pin\":\"ce47f2c8e97779e7df8b844648d3c14f6e4af292\",",
+     "\"tests\":[{\"test\":\"abort\",",
      "\"artifact\":\"../testdata/differential/expected/gas_invalid.json\",",
      "\"source\":\"testdata/differential/gas_invalid.sol\",",
      "\"contract\":\"GasInvalid\",\"verify_bytecode\":true,\"calls\":[",

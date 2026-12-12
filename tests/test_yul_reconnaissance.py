@@ -240,9 +240,9 @@ class GeneratedArtifactTests(unittest.TestCase):
 
     def test_records_the_pin_profile_and_selection_it_was_made_with(self) -> None:
         artifact = json.loads(ARTIFACT.read_text(encoding="utf-8"))
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
+        pin = json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"]
         profile = json.loads(
-            recon.ProfileFamily.select().unoptimized.read_text(encoding="utf-8")
+            recon.ProfileFamily.select(pin=pin).unoptimized.read_text(encoding="utf-8")
         )
         version = profile["compilerVersion"]
         self.assertEqual(artifact["compiler"]["pin"], pin)
@@ -353,10 +353,11 @@ class DriverTests(unittest.TestCase):
             original = recon.fixture_sources
             recon.fixture_sources = lambda: [ROOT / "testdata" / "frontend" / "types.sol"]
             try:
-                artifact = recon.build_artifact(solc, None)
+                artifact = recon.build_artifact(
+                    solc, ROOT / "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json")
             finally:
                 recon.fixture_sources = original
-        self.assertEqual(artifact["compiler"]["pin"], (ROOT / "SOLIDITY_PIN").read_text().strip())
+        self.assertEqual(artifact["compiler"]["pin"], json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"])
         for stage in ("ir", "ir-optimized-off"):
             summary = artifact["summary"][stage]
             self.assertEqual(summary["builtins"]["mstore"]["runtime"], 0)

@@ -55,7 +55,7 @@ single job in a writable checkout at the merged head:
 
 ```sh
 python3 tools/refresh_generated_reports.py /path/to/solidity-tests \
-  --solc /path/to/pinned/solc -j4
+  --solc /path/to/solc-0.9.0 --fixture-solc /path/to/solc-0.8.39 -j4
 ```
 
 The external Solidity checkout must contain `test/libsolidity/semanticTests`
@@ -69,7 +69,7 @@ To update the separate three-way Yul snapshot, run the existing driver on the
 integrated branch:
 
 ```sh
-python3 tools/run_yul_differential.py --solc /path/to/pinned/solc -j4
+python3 tools/run_yul_differential.py --solc /path/to/solc-0.8.39 -j4
 ```
 
 The Yul runner evaluates runtime and creation objects. Deployment comparisons

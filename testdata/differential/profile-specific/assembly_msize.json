@@ -1,5 +1,6 @@
 {
   "format": "solidity-hol-differential-corpus-v1",
+  "compiler_pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
   "fuel": 1000,
   "suites": [
     {

@@ -26,7 +26,7 @@ def compile_fixture(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: 
 class ExpectationTests(unittest.TestCase):
     def test_opt_in_reports_do_not_replace_primary_or_input_reports(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        profile = root / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+        profile = root / "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"
         base = ["source", "--solc", "solc", "--profile", str(profile)]
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stderr(io.StringIO()):
             work = Path(temporary)
