@@ -31,26 +31,32 @@ class ProfileFamily:
     optimized_selected: bool = False
 
     @classmethod
-    def select(cls, path: Path | None = None, *, root: Path | None = None) -> ProfileFamily:
+    def select(cls, path: Path | None = None, *, root: Path | None = None,
+               pin: str | None = None) -> ProfileFamily:
         root = (root or ROOT).resolve()
         profiles = root / "profiles"
-        if path is None:
-            pin_file = root / PIN_FILE.name
-            pin = pin_file.read_text(encoding="ascii").strip()
-            if PIN_RE.fullmatch(pin) is None:
-                raise SystemExit(f"{pin_file} must contain one lowercase 40-character SHA")
-            directory = profiles / pin
-            optimized_selected = False
-        else:
+        pin_file = None
+        optimized_selected = False
+        if path is not None:
             path = path.resolve()
             directory = path.parent
-            pin = directory.name
-            if (directory.parent != profiles or PIN_RE.fullmatch(pin) is None
+            selected_pin = directory.name
+            if (directory.parent != profiles or PIN_RE.fullmatch(selected_pin) is None
                     or path.name not in ("unoptimized.json", "optimized.json")):
                 raise SystemExit(f"profile is not a configured compiler profile: {path}")
-            pin_file = None
+            if pin is not None and pin != selected_pin:
+                raise SystemExit(f"corpus compiler pin {pin} differs from profile {selected_pin}")
             optimized_selected = path.name == "optimized.json"
-        return cls(pin, directory / "unoptimized.json", directory / "optimized.json",
+        else:
+            if pin is None:
+                pin_file = root / PIN_FILE.name
+                selected_pin = pin_file.read_text(encoding="ascii").strip()
+            else:
+                selected_pin = pin
+            if PIN_RE.fullmatch(selected_pin) is None:
+                raise SystemExit(f"{pin_file or 'compiler_pin'} must contain a lowercase 40-character SHA")
+            directory = profiles / selected_pin
+        return cls(selected_pin, directory / "unoptimized.json", directory / "optimized.json",
                    pin_file, optimized_selected=optimized_selected)
 
     @property

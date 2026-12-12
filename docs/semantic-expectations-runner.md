@@ -6,7 +6,7 @@ executes those admitted programs against the upstream test's return values,
 revert data and events. It runs on demand; the upstream corpus sweep is absent
 from per-PR CI.
 
-The committed [summary](semantic-expectations.md) lists every selected test and
+The archived 0.8.37 [summary](semantic-expectations.md) lists every selected test and
 each inconclusive call. The [JSON report](semantic-expectations.json) retains
 the inputs and execution observations for every call.
 
@@ -17,14 +17,15 @@ same compiler executable:
 
 ```sh
 python3 tools/run_semantic_expectations.py ../solidity-tests \
-  --solc /path/to/solc-0.8.39 \
+  --solc /path/to/solc-0.9.0 \
+  --output /path/to/sweep-report \
   --work-dir /path/to/sweep-work -j4
 ```
 
 The work directory retains compiler artifacts, the ordered-call manifest and
-batch logs. The runner writes `docs/semantic-expectations.json` and `.md`. Use
-`--match substring` and `--output /path/to/report` for a focused run. A focused
-report covers only its selected tests, rather than the whole acceptance set.
+batch logs. The command writes `sweep-report.json` and `.md` to scratch, preserving
+the archived report at the default output path. Use `--match substring` to limit
+the report to selected tests.
 After an interrupted run, repeat the command with `--resume`. Completed tests
 are reused only when the manifest and runner/evaluator source fingerprint match;
 an incomplete test restarts from deployment. Changed inputs require a new work
@@ -106,7 +107,7 @@ bytecode evidence, rather than an ordinary revert.
 
 ## Format reference
 
-The parser and host behavior are taken from Solidity at `SOLIDITY_PIN`:
+These parser and host behavior references use the solc 0.8.39 compatibility pin.
 [the expectation parser](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/util/TestFileParser.cpp),
 [byte encoding](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/util/BytesUtils.cpp),
 [semantic test execution](https://github.com/argotorg/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/test/libsolidity/SemanticTest.cpp),

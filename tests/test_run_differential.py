@@ -44,16 +44,17 @@ class FakeRoot:
         self.root = directory
         family = driver.exporter.ProfileFamily.select()
         family.stage(directory)
-        profile = family.unoptimized
+        profile = driver.exporter.read_json(family.unoptimized)
+        version = profile["compilerVersion"]
         self.write_corpus(corpus())
         self.write(SOURCE, source)
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(ARTIFACT, json.dumps({
             "format": driver.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.39+commit.{pin[:8]}"},
-            "profile": json.loads(profile.read_text(encoding="utf-8")),
+            "compiler": {"pin": family.pin,
+                         "reportedVersion": f"Version: {version}+commit.{family.pin[:8]}"},
+            "profile": profile,
             "input": {
-                "settings": {**json.loads(profile.read_text(encoding="utf-8"))["settings"],
+                "settings": {**profile["settings"],
                              "outputSelection": driver.exporter.OUTPUT_SELECTION},
                 "sources": {SOURCE: {"content": "contract A {}\n"}},
             },
@@ -191,22 +192,32 @@ class CorpusTests(unittest.TestCase):
         checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
         self.assertEqual([check for check in checks if check["status"] != "pass"], [])
 
-    def test_candidate_corpus_checks_through_cli(self) -> None:
-        profile = ROOT / "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json"
+    def test_primary_corpus_checks_through_cli_without_explicit_profile(self) -> None:
+        primary_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
         candidate = ROOT / "testdata/differential/profile-specific/solc09.json"
         solc = os.environ.get("SOLC_090")
         compiler = ["--solc", solc] if solc else []
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(driver.main([
-                "--no-hol", "--profile", str(profile), "--corpus", str(candidate),
+                "--no-hol", "--corpus", str(candidate),
                 "--report-dir", temporary, *compiler,
             ]), 0)
             report = json.loads((Path(temporary) / "report.json").read_text())
-            self.assertEqual(report["solidity_pin"], profile.parent.name)
-            self.assertEqual(report["profile"], f"{profile.parent.name}/unoptimized")
+            self.assertEqual(report["solidity_pin"], primary_pin)
+            self.assertEqual(report["profile"], f"{primary_pin}/unoptimized")
             if solc:
                 self.assertEqual(sum(c["check"] == "artifact-reproducible"
                                      for c in report["external_checks"]), 2)
+
+    def test_cli_rejects_profile_conflicting_with_corpus_pin(self) -> None:
+        primary = driver.exporter.ProfileFamily.select(root=ROOT)
+        corpus_path = ROOT / driver.CORPUS
+        pin = driver.load_corpus(corpus_path)["compiler_pin"]
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(SystemExit, f"{pin} differs from profile {primary.pin}"):
+                driver.main(["--no-hol", "--profile", str(primary.unoptimized),
+                             "--corpus", str(corpus_path), "--report-dir", temporary],
+                            root=ROOT)
 
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}
@@ -415,9 +426,9 @@ class CorpusTests(unittest.TestCase):
             artifact = json.loads(path.read_text(encoding="utf-8"))
             commit = artifact["compiler"]["pin"][:8]
             for version in (f"Version: 0.8.20+commit.{commit}",
-                            "Version: 0.8.39+commit.00000000",
-                            f"Version: 0.8.39+commit.{commit[:4]}",
-                            "Version: 0.8.39", None):
+                            "Version: 0.9.0+commit.00000000",
+                            f"Version: 0.9.0+commit.{commit[:4]}",
+                            "Version: 0.9.0", None):
                 with self.subTest(version=version):
                     artifact["compiler"]["reportedVersion"] = version
                     fake.write(ARTIFACT, json.dumps(artifact))
@@ -573,7 +584,7 @@ class DriverTests(unittest.TestCase):
             ], 0))
             self.assertEqual(status, 0)
             self.assertEqual(report["solidity_pin"], (fake.root / "SOLIDITY_PIN").read_text().strip())
-            self.assertEqual(report["profile"], "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized")
+            self.assertEqual(report["profile"], "e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized")
             self.assertNotIn("--force=theory", report["hol"]["command"])
             self.assertEqual(report["failures"], [])
             self.assertIn({"theorem": "a_f_returns", "suite": "a", "case": "f_returns",

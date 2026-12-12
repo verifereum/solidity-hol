@@ -29,11 +29,10 @@ def suite_files(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict[s
             for path in sorted(directory.glob("*.json"))}
 
 
-def fixture_files(root: Path, suite: dict[str, Any], *, sources: bool) -> set[Path]:
+def fixture_files(root: Path, suite: dict[str, Any], family: ProfileFamily | None) -> set[Path]:
     paths = set()
-    family = ProfileFamily.select(root=root) if sources else None
     if family:
-        paths.update([Path("SOLIDITY_PIN"), family.unoptimized.relative_to(root.resolve())])
+        paths.add(family.unoptimized.relative_to(root.resolve()))
     for contract in [suite] + ([suite["peer"]] if "peer" in suite else []):
         path = Path(contract["artifact"])
         paths.add(path)
@@ -46,10 +45,10 @@ def fixture_files(root: Path, suite: dict[str, Any], *, sources: bool) -> set[Pa
 
 
 def wrapper(root: Path, suite: dict[str, Any], path: Path, fuel: int,
-            side: str) -> tuple[Path, str]:
+            side: str, family: ProfileFamily) -> tuple[Path, str]:
     name = theory_name(suite["name"], side)
     bytecode = theory_name(suite["name"], "bytecode")
-    deps = fixture_files(root, suite, sources=side != "bytecode") | {path}
+    deps = fixture_files(root, suite, family if side != "bytecode" else None) | {path}
     if side == "bytecode":
         ancestors, library = "solidityBytecode", "solidityBytecodeLib"
         call = (f'  {{root = "../..", suite_file = "{path.as_posix()}"}}\n')
@@ -57,15 +56,15 @@ def wrapper(root: Path, suite: dict[str, Any], path: Path, fuel: int,
     elif side == "source":
         ancestors, library = f"solidityDifferential {bytecode}", "solidityDifferentialLib"
         call = (f'  {{root = "../..", suite_file = "{path.as_posix()}",\n'
-                f'   fuel = {fuel}, bytecode_theory = "{bytecode}"}}\n')
-        entry = "run_suite_file"
+                f'   pin = "{family.pin}", fuel = {fuel}, bytecode_theory = "{bytecode}"}}\n')
+        entry = "run_suite_file_for_pin"
     else:
         ancestors = "solidityDifferential yulAST yulState yulEvaluator yulDifferential"
-        library, entry = "solidityDifferentialLib", "run_yul_suite_file"
+        library, entry = "solidityDifferentialLib", "run_yul_suite_file_for_pin"
         deps.update(Path(f"testdata/yul/generated/{suite['name']}.{stage}.json")
                     for stage in ("ir", "optimized"))
         call = (f'  {{root = "../..", suite_file = "{path.as_posix()}",\n'
-                '   yul_root = "../../testdata/yul/generated"}\n')
+                f'   pin = "{family.pin}", yul_root = "../../testdata/yul/generated"}}\n')
     text = (HEADER + f"Theory {name}\nAncestors {ancestors}\nLibs {library}\n\n"
             "fun holbuild_extra_deps (_ : string list) = ()\n"
             "val () = holbuild_extra_deps [\n" +
@@ -85,12 +84,14 @@ def wrapper(root: Path, suite: dict[str, Any], path: Path, fuel: int,
 
 def wrappers(root: Path, corpus_path: Path, corpus: dict[str, Any], *,
              yul: bool = False) -> dict[Path, str]:
+    pin = corpus["compiler_pin"] if "compiler_pin" in corpus else None
+    family = ProfileFamily.select(root=root, pin=pin)
     paths = suite_files(root, corpus_path, corpus)
     result = {}
     for suite in corpus["suites"]:
         for side in (["yul"] if yul else ["bytecode", "source"]):
             path, text = wrapper(root, suite, paths[suite["name"]],
-                                 suite.get("fuel", corpus["fuel"]), side)
+                                 suite.get("fuel", corpus["fuel"]), side, family)
             result[path] = text
     return result
 

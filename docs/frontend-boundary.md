@@ -11,6 +11,7 @@ It is generated with:
 ```sh
 tools/export_solc_artifacts.py \
   --solc /path/to/solc-0.8.39 \
+  --profile profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json \
   --output testdata/frontend/expected/reconnaissance.json \
   testdata/frontend/types.sol \
   testdata/frontend/evaluation_order.sol \

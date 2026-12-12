@@ -5,7 +5,6 @@ Libs solidityDifferentialLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../../SOLIDITY_PIN",
   "../../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../../testdata/differential/expected/zero_reset.json",
   "../../testdata/differential/suites/zero_reset.json",
@@ -14,6 +13,6 @@ val () = holbuild_extra_deps [
 fun holbuild_extra_outputs (_ : string list) = ()
 val () = holbuild_extra_outputs ["solidityDifferentialCorpus_zero_reset.results.jsonl"]
 val () = solidityDifferentialLib.with_results "solidityDifferentialCorpus_zero_reset.results.jsonl" (fn () =>
-  solidityDifferentialLib.run_suite_file
+  solidityDifferentialLib.run_suite_file_for_pin
   {root = "../..", suite_file = "testdata/differential/suites/zero_reset.json",
-   fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_zero_reset"})
+   pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292", fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_zero_reset"})

@@ -32,10 +32,10 @@ EXPERIMENTAL = True
 
 def build_yul_artifact(
     solc: Path, sources: dict[str, str], profile_path: Path | None,
-    libraries: dict[str, dict[str, str]] | None = None,
+    libraries: dict[str, dict[str, str]] | None = None, *, root: Path | None = None,
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
-    family = exporter.ProfileFamily.select(profile_path)
+    family = exporter.ProfileFamily.select(profile_path, root=root)
     if family.optimized_selected:
         family.check_optimizer_pair()
     profile = exporter.read_json(family.selected)

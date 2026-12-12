@@ -533,7 +533,7 @@ message firing on compiled tests is a gap.
 
 ## Producer invariants
 
-Checked scope: `ce47f2c8e97779e7df8b844648d3c14f6e4af292`, `ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json@98c2282bebf3063313a5fb93bfa48d7dfa5c6197256bd98058c3def9c0a5afc4`, `ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json@47bed1a614c8634040095394103ad9ac9aa33e046898c6f673a09f7ed0b75cac`.
+Checked scope: `e1c1dafd1e6d72a1381810a75912492fea602ea1`, `e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json@dec5469003e971459aa330720fe15a81c536e0bfaaf26b515aba524aaf02f3c3`, `e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json@7ff48160e6c0d6730c297551997d6fe0a60135cf06d4a6da196396832222ccc7`.
 
 Each invariant holds for successful compiler output under those profiles.
 Older entries are named by the reason they cover.
@@ -549,14 +549,14 @@ Older entries are named by the reason they cover.
 | `an overloaded operator must name a pure free function` | User-defined operator resolution rejects anything other than a pure free function ([operator definitions][operators]). |
 | `array length is not a positive integer constant` | The [declaration checker][array-length] and [array type expression checker][index-type] require integer constants. The [array identifier][array-id] supplies the evaluated dimension for a non-rational length on a declaration. |
 | `array type expressions` | An index on a type produces another type ([index access on a type][index-type]). Calls that take a type use the type reader, and discarded tuple components use the same reader as discarded statements. |
-| `artifact format` | Both artifact exporters write `format` as `solidity-hol-solc-artifact-v1` ([artifact exporter](../tools/export_solc_artifacts.py#L227-L228), [Yul exporter](../tools/export_solc_yul.py#L62)). |
+| `artifact format` | Both artifact exporters write `format` as `solidity-hol-solc-artifact-v1` ([artifact exporter](../tools/export_solc_artifacts.py#L305), [Yul exporter](../tools/export_solc_yul.py#L61)). |
 | `blobhash takes one argument` | The global declaration for `blobhash` takes one argument ([Osaka globals][global-extra]). The [call checker][call-arity] requires the declared arity. |
 | `blockhash takes one argument` | The global declaration for `blockhash` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `built-in failure overloads` | `require` takes a condition and an optional string or error, `assert` a condition, and `revert` nothing or a string ([global declarations][global]); the [call checker][call-arity] requires a declared overload. `require` with an error is read before this check. |
 | `builtin table round trip` | [`builtin_table`](../syntax/yulImportLib.sml#L134-L159) is computed from the dialect's own constructors, so each name maps back to its builtin. |
 | `call option names` | The only call options are `salt`, `value` and `gas` ([names][typechecker-2960]). |
 | `call option targets` | Call options are set only on external calls and contract creations ([options][typechecker-2915]), which [`expr`](../syntax/solidityImportLib.sml#L1408-L1424) sends to the call readers. |
-| `constant types` | Constants are of value type, `bytes` or `string` with a compile-time value ([value types][declarationtypechecker-528], [pure value][typechecker-496]), which [`constant_variable`](../syntax/solidityImportScript.sml#L1496-L1506) admits. |
+| `constant types` | Constants are of value type, `bytes` or `string` with an initializer the checker marks runtime-constant ([value types][declarationtypechecker-528], [initializer][typechecker-496]), which [`constant_variable`](../syntax/solidityImportScript.sml#L1496-L1506) admits. |
 | `constants are not supported` | The [declaration checker][var-mutability] permits constants only at source-unit or state scope. The [Solidity reader](../syntax/solidityImportLib.sml) handles those in the constant table before calling `declaration` for mutable state and local declarations. |
 | `contract creation (new C) is not supported` | The [type checker][array-new] requires a user-defined new type to name a contract. In the [Solidity reader](../syntax/solidityImportLib.sml), `expr` routes every such new callee to `creation_call` before the array allocation branch can see it. |
 | `contract members` | External members of a contract are its external and public functions and public state variables ([interface functions][types-2129], [declarations][ast-286]). |
@@ -622,7 +622,7 @@ Older entries are named by the reason they cover.
 | `named arguments` | The checker admits named arguments only when they name every parameter of the callee once, and the callee is a declaration with parameter names ([named arguments][typechecker-2455], [declaration types][types-2865]). |
 | `named arguments need a declaration's own function type` | Named arguments need parameter names, which only a declaration's own function type keeps ([named arguments][typechecker-2546], [mobile types][types-3514]). |
 | `new takes one argument` | The `expr` branch follows the earlier handling of contract creation and therefore sees only array allocation. The [array creation type][array-new] has one parameter and the [call checker][call-arity] checks the arity. |
-| `nodes imported once` | The reader builds each contract's declarations from disjoint node sets ([declarations](../syntax/solidityImportLib.sml#L2872-L2920)) and gives synthesized nodes ids above the compilation's ([fresh ids](../syntax/solidityImportLib.sml#L250-L255)); only a bodyless modifier's placeholder body reuses its modifier's id ([`modifier`](../syntax/solidityImportLib.sml#L2264-L2274)), which a contract with bytecode never has ([abstract check][contractlevelchecker-319]). |
+| `nodes imported once` | The reader builds each contract's declarations from disjoint node sets ([declarations](../syntax/solidityImportLib.sml#L2872-L2920)) and gives synthesized nodes ids above the compilation's ([fresh ids](../syntax/solidityImportLib.sml#L250-L255)); only a bodyless modifier's placeholder body reuses its modifier's id ([`modifier`](../syntax/solidityImportLib.sml#L2264-L2274)), which the 0.9.0 [modifier parser][modifier-body] rules out by requiring an implementation. |
 | `nonnegative AST numbers` | Node ids and source locations are nonnegative ([ids][parser-54], [locations][astjsonexporter-121]). Built-in declarations have negative ids ([globals][globalcontext-42]), which the reader routes away from [`mk_num`](../syntax/solidityImportLib.sml#L86-L88) ([built-ins](../syntax/solidityImportLib.sml#L229-L230)). |
 | `nonpositive array length` | The [declaration checker][array-length] rejects zero and negative dimensions on `ArrayTypeName`. |
 | `not a hex digit: …` | Yul string payloads are exported with `toHex` ([converter][yul-literal]). A numeric hex hint must pass [Yul literal validation][yul-number]. |
@@ -701,188 +701,188 @@ Older entries are named by the reason they cover.
 | `Yul scopes` | The Yul analysis rejects two functions of the same name in one scope ([scope filler][scopefiller-118], [scopes][scope-38]). |
 | `… takes one argument` | The guarded names in `low_level_call` are [address members][address-members] that take one bytes argument. The [call checker][call-arity] checks the arity. |
 
-[abi-decode]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L96-L106
-[abi-encodecall]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2194-L2207
-[abi-members]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L4245-L4307
-[address-literal]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.cpp#L1060-L1087
-[address-literal-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3946-L3975
-[address-members]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L552-L567
-[address-mut]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L39-L61
-[array-id]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L1715-L1733
-[array-length]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L311-L371
-[array-new]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3039-L3089
-[asm-external-range]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L186-L199
-[asm-identifier-json]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L80-L86
-[asm-json-src]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L196-L209
-[asm-resolver]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/ReferencesResolver.cpp#L219-L314
-[asm-typechecker]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L724-L743
-[asmjsonconverter-35]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L35-L193
-[assignment-tokens]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L89-L101
-[ast-1303]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L1303
-[ast-1423]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L1423-L1586
-[ast-286]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.cpp#L286-L296
-[ast-322]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.cpp#L322-L433
-[ast-494]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.cpp#L494-L521
-[ast-522]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.cpp#L522-L537
-[ast-781]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L781-L800
-[ast-907]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L907-L960
-[astjsonexporter-121]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L121-L128
-[astjsonexporter-496]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L496-L497
-[astjsonexporter-521]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L521-L522
-[astjsonexporter-578]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L578-L583
-[astjsonexporter-597]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L597-L598
-[astjsonexporter-958]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L958-L969
-[binary-tokens]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L106-L130
-[c3]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/NameAndTypeResolver.cpp#L419-L442
-[c3-merge]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/NameAndTypeResolver.cpp#L445-L492
-[call-arity]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2455-L2483
-[call-kinds]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L1097-L1109
-[call-option]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2945-L3026
-[call-options-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2916-L2931
-[catch]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1035-L1118
-[common-82]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/codegen/ir/Common.cpp#L82-L90
-[compilerstack-1572]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/CompilerStack.cpp#L1569-L1596
-[conditional-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1364-L1426
-[contract-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L294-L316
-[contract-kinds]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L1081-L1094
-[contract-metatype]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L4321-L4334
-[contract-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L434-L476
-[contractlevelchecker-319]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/ContractLevelChecker.cpp#L319-L355
-[conversion]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1853-L1870
-[create-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3042-L3063
-[declarationtypechecker-166]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L166-L196
-[declarationtypechecker-375]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L375-L541
-[declarationtypechecker-528]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L528-L535
-[denom-check]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3948-L3996
-[denom-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L2083-L2094
-[denom-tokens]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L198-L207
-[deprecated-globals]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3872-L3917
-[enum-metatype]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L4344-L4350
-[enum-size]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L63-L74
-[export-bytecode]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libevmasm/LinkerObject.cpp#L49-L65
-[fun-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L434-L446
-[function-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L466-L495
-[function-members]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3434-L3528
-[function-mobile]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3549-L3569
-[function-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L218-L230
-[getter-override]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/OverrideChecker.cpp#L556-L567
-[global]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L44-L104
-[global-extra]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L112-L133
-[globalcontext-160]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L160-L166
-[globalcontext-42]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L42-L74
-[globalcontext-84]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L84-L119
-[hex-scanner]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Scanner.cpp#L951-L966
-[index-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3631-L3657
-[inheritance-kind]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L585-L594
-[internal-ids]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L318-L324
-[irgenerator-1079]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/codegen/ir/IRGenerator.cpp#L1079-L1095
-[irgenerator-125]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/codegen/ir/IRGenerator.cpp#L125-L156
-[irgenerator-139]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/codegen/ir/IRGenerator.cpp#L139-L148
-[layout]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/StorageLayout.cpp#L66-L87
-[layout-slot]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/StorageLayout.cpp#L49-L59
-[library-ctor]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L439-L446
-[library-fallback]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2021-L2026
-[library-receive]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/ContractLevelChecker.cpp#L197-L212
-[library-state]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/ContractLevelChecker.cpp#L519-L529
-[literal-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/TypeProvider.cpp#L342-L358
-[locations]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L1062-L1078
-[magic-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.h#L1631-L1735
-[minus-token]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L116
-[modifier-kinds]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L551-L564
-[mutability]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTEnums.h#L37-L59
-[nonempty-enum]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L769-L786
-[nonempty-struct]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/SyntaxChecker.cpp#L526-L531
-[number-separators]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/SyntaxChecker.cpp#L312-L339
-[objectparser-205]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/ObjectParser.cpp#L205-L215
-[operators]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L4133-L4147
-[parser-1616]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L1616-L1670
-[parser-2447]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L2447-L2468
-[parser-462]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L462-L467
-[parser-54]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L54-L80
-[parser-918]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L918-L927
-[public-override]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/OverrideChecker.cpp#L498-L506
-[return-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L789-L795
-[return-resolve]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/ReferencesResolver.cpp#L228-L233
-[scope-38]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Scope.cpp#L38-L75
-[scopefiller-118]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/ScopeFiller.cpp#L118-L160
-[scoper-46]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/Scoper.cpp#L46-L56
-[selector]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3717-L3727
-[selector-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L568-L598
-[sol-statements]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L1609-L2046
-[solidity-literal]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L1019-L1038
-[solidity-literal-kind]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L1112-L1128
-[sources]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/StandardCompiler.cpp#L1577-L1585
-[src]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L121-L127
-[storagelayout-38]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/StorageLayout.cpp#L38-L64
-[storagelayout-76]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/interface/StorageLayout.cpp#L76-L87
-[struct-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L391-L402
-[this-global]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/GlobalContext.cpp#L149-L165
-[throw]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/SyntaxChecker.cpp#L301-L308
-[transient]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L892-L903
-[try-call]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L967-L995
-[try-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L728-L743
-[try-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L1497-L1528
-[tuple-type]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1598-L1603
-[type-arity]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L187-L197
-[typechecker-1196]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1196-L1215
-[typechecker-138]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L138-L181
-[typechecker-1865]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L1865-L1870
-[typechecker-2194]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2194-L2273
-[typechecker-2280]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2280-L2328
-[typechecker-2455]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2455-L2600
-[typechecker-2546]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2546-L2597
-[typechecker-2572]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2572-L2596
-[typechecker-2762]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2762-L2788
-[typechecker-2915]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2915-L2930
-[typechecker-2960]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L2960-L3025
-[typechecker-3047]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3047-L3056
-[typechecker-3310]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3310-L3313
-[typechecker-3938]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L3938-L3940
-[typechecker-496]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L496-L506
-[typechecker-507]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L507-L515
-[typechecker-619]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/TypeChecker.cpp#L619-L631
-[types-2129]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2164-L2176
-[types-2150]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2185-L2207
-[types-223]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L224-L227
-[types-228]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L229-L243
-[types-2368]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2403-L2417
-[types-2637]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2672-L2675
-[types-264]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L265-L273
-[types-2705]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2740-L2743
-[types-2865]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L2900-L2926
-[types-3078]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3113-L3170
-[types-3399]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3434-L3526
-[types-3514]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3549-L3568
-[types-3788]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3823-L3829
-[types-3900]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3935-L3938
-[types-3937]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L3972-L3998
-[types-3986]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L4021-L4041
-[types-551]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L552-L557
-[udt]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L165-L195
-[uint256-hex]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolutil/Numeric.h#L137-L141
-[unary]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L1906-L1937
-[unary-tokens]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L132-L139
-[unary-traits]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/liblangutil/Token.h#L304-L305
-[unit-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L92-L159
-[using]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L1047-L1097
-[using-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L353-L387
-[var-mutability]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/analysis/DeclarationTypeChecker.cpp#L381-L397
-[var-override]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/parsing/Parser.cpp#L813-L869
-[user-defined-type-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L618-L625
-[variable-export]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/ASTJsonExporter.cpp#L505-L522
-[visibility]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/AST.h#L227-L249
-[wrap]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libsolidity/ast/Types.cpp#L4055-L4080
-[yul-bool]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Utilities.cpp#L197-L215
-[yul-default]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmParser.cpp#L364-L384
-[yul-format]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Utilities.cpp#L133-L149
-[yul-forms]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/ASTForward.h#L56-L63
-[yul-literal]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L54-L77
-[yul-literal-parser]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmParser.cpp#L576-L603
-[yul-number]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Utilities.cpp#L179-L196
-[yul-object-types]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Object.h#L50-L113
-[yul-objects]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/Object.cpp#L74-L115
-[yul-src]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L196-L207
-[yul-switch]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmJsonConverter.cpp#L152-L168
-[yul-switch-optim]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/optimiser/ControlFlowSimplifier.cpp#L48-L76
+[abi-decode]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L94-L104
+[abi-encodecall]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2119-L2132
+[abi-members]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4299-L4361
+[address-literal]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.cpp#L1036-L1063
+[address-literal-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3787-L3816
+[address-members]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L558-L573
+[address-mut]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L39-L61
+[array-id]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L1721-L1739
+[array-length]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L311-L371
+[array-new]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2903-L2952
+[asm-external-range]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L185-L198
+[asm-identifier-json]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L80-L86
+[asm-json-src]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L196-L209
+[asm-resolver]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/ReferencesResolver.cpp#L219-L314
+[asm-typechecker]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L689-L708
+[asmjsonconverter-35]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L35-L193
+[assignment-tokens]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L89-L101
+[ast-1303]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L1304
+[ast-1423]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L1424-L1587
+[ast-286]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.cpp#L286-L296
+[ast-322]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.cpp#L322-L433
+[ast-494]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.cpp#L494-L521
+[ast-522]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.cpp#L522-L537
+[ast-781]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L781-L800
+[ast-907]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L907-L960
+[astjsonexporter-121]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L121-L128
+[astjsonexporter-496]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L495-L496
+[astjsonexporter-521]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L520-L521
+[astjsonexporter-578]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L574-L579
+[astjsonexporter-597]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L593-L594
+[astjsonexporter-958]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L954-L965
+[binary-tokens]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L106-L130
+[c3]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/NameAndTypeResolver.cpp#L419-L442
+[c3-merge]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/NameAndTypeResolver.cpp#L445-L492
+[call-arity]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2380-L2408
+[call-kinds]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L1093-L1105
+[call-option]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2816-L2897
+[call-options-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2787-L2802
+[catch]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L997-L1063
+[common-82]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/codegen/ir/Common.cpp#L82-L90
+[compilerstack-1572]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/CompilerStack.cpp#L1559-L1586
+[conditional-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1309-L1370
+[contract-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L293-L315
+[contract-kinds]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L1077-L1090
+[contract-metatype]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4375-L4388
+[contract-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L434-L476
+[modifier-body]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L964-L973
+[conversion]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1791-L1808
+[create-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3118-L3139
+[declarationtypechecker-166]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L166-L196
+[declarationtypechecker-375]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L375-L541
+[declarationtypechecker-528]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L528-L535
+[denom-check]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3789-L3837
+[denom-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L2059-L2070
+[denom-tokens]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L198-L207
+[deprecated-globals]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3725-L3770
+[enum-metatype]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4398-L4404
+[enum-size]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L63-L74
+[export-bytecode]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libevmasm/LinkerObject.cpp#L49-L65
+[fun-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L434-L446
+[function-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L465-L494
+[function-members]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3488-L3582
+[function-mobile]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3603-L3623
+[function-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L218-L230
+[getter-override]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/OverrideChecker.cpp#L546-L557
+[global]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L44-L104
+[global-extra]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L112-L133
+[globalcontext-160]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L160-L166
+[globalcontext-42]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L42-L74
+[globalcontext-84]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L84-L119
+[hex-scanner]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Scanner.cpp#L951-L966
+[index-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3485-L3511
+[inheritance-kind]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L585-L594
+[internal-ids]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L317-L323
+[irgenerator-1079]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/codegen/ir/IRGenerator.cpp#L1067-L1083
+[irgenerator-125]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/codegen/ir/IRGenerator.cpp#L125-L156
+[irgenerator-139]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/codegen/ir/IRGenerator.cpp#L139-L148
+[layout]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/StorageLayout.cpp#L66-L87
+[layout-slot]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/StorageLayout.cpp#L49-L59
+[library-ctor]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L414-L421
+[library-fallback]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1948-L1953
+[library-receive]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/ContractLevelChecker.cpp#L195-L210
+[library-state]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/ContractLevelChecker.cpp#L513-L523
+[literal-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/TypeProvider.cpp#L342-L358
+[locations]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L1058-L1074
+[magic-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.h#L1626-L1730
+[minus-token]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L116
+[modifier-kinds]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L547-L560
+[mutability]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTEnums.h#L37-L59
+[nonempty-enum]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L769-L786
+[nonempty-struct]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/SyntaxChecker.cpp#L491-L496
+[number-separators]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/SyntaxChecker.cpp#L277-L304
+[objectparser-205]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/ObjectParser.cpp#L205-L215
+[operators]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3973-L3987
+[parser-1616]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L1592-L1646
+[parser-2447]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L2423-L2444
+[parser-462]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L462-L467
+[parser-54]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L54-L80
+[parser-918]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L918-L927
+[public-override]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/OverrideChecker.cpp#L494-L502
+[return-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L785-L791
+[return-resolve]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/ReferencesResolver.cpp#L228-L233
+[scope-38]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Scope.cpp#L38-L75
+[scopefiller-118]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/ScopeFiller.cpp#L118-L160
+[scoper-46]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/Scoper.cpp#L46-L56
+[selector]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3771-L3781
+[selector-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L564-L594
+[sol-statements]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L1610-L2047
+[solidity-literal]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L1015-L1034
+[solidity-literal-kind]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L1108-L1124
+[sources]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/StandardCompiler.cpp#L1570-L1578
+[src]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L121-L127
+[storagelayout-38]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/StorageLayout.cpp#L38-L64
+[storagelayout-76]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/interface/StorageLayout.cpp#L76-L87
+[struct-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L390-L401
+[this-global]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/GlobalContext.cpp#L149-L165
+[throw]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/SyntaxChecker.cpp#L266-L273
+[transient]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L892-L903
+[try-call]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L932-L960
+[try-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L724-L739
+[try-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L1473-L1504
+[tuple-type]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1540-L1545
+[type-arity]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L189-L199
+[typechecker-1196]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1141-L1160
+[typechecker-138]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L136-L183
+[typechecker-1865]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L1803-L1808
+[typechecker-2194]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2119-L2198
+[typechecker-2280]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2205-L2253
+[typechecker-2455]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2380-L2525
+[typechecker-2546]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2471-L2522
+[typechecker-2572]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2497-L2521
+[typechecker-2762]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2639-L2665
+[typechecker-2915]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2786-L2801
+[typechecker-2960]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2831-L2896
+[typechecker-3047]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L2910-L2919
+[typechecker-3310]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3171-L3174
+[typechecker-3938]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L3780-L3782
+[typechecker-496]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L471-L481
+[typechecker-507]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L482-L490
+[typechecker-619]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/TypeChecker.cpp#L593-L605
+[types-2129]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2149-L2161
+[types-2150]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2170-L2192
+[types-223]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L247-L250
+[types-228]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L252-L266
+[types-2368]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2388-L2402
+[types-2637]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2748-L2751
+[types-264]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L288-L296
+[types-2705]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2816-L2819
+[types-2865]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L2976-L3002
+[types-3078]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3167-L3224
+[types-3399]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3488-L3580
+[types-3514]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3603-L3622
+[types-3788]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3877-L3883
+[types-3900]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L3989-L3992
+[types-3937]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4026-L4052
+[types-3986]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4075-L4095
+[types-551]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L558-L563
+[udt]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L165-L195
+[uint256-hex]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolutil/Numeric.h#L137-L141
+[unary]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L1882-L1913
+[unary-tokens]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L132-L139
+[unary-traits]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/liblangutil/Token.h#L304-L305
+[unit-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L92-L159
+[using]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L1023-L1073
+[using-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L352-L386
+[var-mutability]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/analysis/DeclarationTypeChecker.cpp#L381-L397
+[var-override]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/parsing/Parser.cpp#L813-L869
+[user-defined-type-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L614-L621
+[variable-export]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/ASTJsonExporter.cpp#L504-L521
+[visibility]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/AST.h#L227-L249
+[wrap]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libsolidity/ast/Types.cpp#L4109-L4134
+[yul-bool]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Utilities.cpp#L197-L215
+[yul-default]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmParser.cpp#L364-L384
+[yul-format]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Utilities.cpp#L133-L149
+[yul-forms]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/ASTForward.h#L56-L63
+[yul-literal]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L54-L77
+[yul-literal-parser]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmParser.cpp#L576-L603
+[yul-number]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Utilities.cpp#L179-L196
+[yul-object-types]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Object.h#L50-L113
+[yul-objects]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/Object.cpp#L74-L115
+[yul-src]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L196-L207
+[yul-switch]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmJsonConverter.cpp#L152-L168
+[yul-switch-optim]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/optimiser/ControlFlowSimplifier.cpp#L48-L76
 
-[yul-call-analyzer]: https://github.com/ethereum/solidity/blob/ce47f2c8e97779e7df8b844648d3c14f6e4af292/libyul/AsmAnalysis.cpp#L340-L425
+[yul-call-analyzer]: https://github.com/ethereum/solidity/blob/e1c1dafd1e6d72a1381810a75912492fea602ea1/libyul/AsmAnalysis.cpp#L340-L425

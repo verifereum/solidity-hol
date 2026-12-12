@@ -49,7 +49,7 @@ class ExporterTests(unittest.TestCase):
                 exporter.write_json_atomic(profiles / optimized, drift)
                 with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
                     yul_exporter.build_yul_artifact(solc, {}, optimized_profile)
-                fallback = exporter.read_json(ROOT / "testdata/frontend/expected/stack_depth.json")
+                fallback = exporter.read_json(ROOT / "testdata/differential/profile-specific/solc09_stack_depth_expected.json")
                 compile_json.reset_mock()
                 compile_json.side_effect = [exporter.CompilationError(fallback["unoptimizedFailure"]["errors"])]
                 with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
@@ -143,7 +143,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.39+commit.00000000.Linux.g++",
+                "Version: 0.9.0+commit.00000000.Linux.g++",
                 {},
             )
             result = self.run_exporter(solc, directory / "artifact.json")
@@ -155,7 +155,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.39+commit.ce47f2c8.Linux.g++",
+                "Version: 0.9.0+commit.e1c1dafd.Linux.g++",
                 {
                     "errors": [
                         {
@@ -174,7 +174,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.39+commit.ce47f2c8.Linux.g++",
+                "Version: 0.9.0+commit.e1c1dafd.Linux.g++",
                 {"contracts": {}, "sources": {}},
             )
             first = directory / "first.json"
@@ -184,7 +184,7 @@ class ExporterTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
 
     def test_stack_depth_fallback_retains_profile_errors_sources_and_remappings(self) -> None:
-        fixture = exporter.read_json(ROOT / "testdata/frontend/expected/stack_depth.json")
+        fixture = exporter.read_json(ROOT / "testdata/differential/profile-specific/solc09_stack_depth_expected.json")
         failures = fixture["unoptimizedFailure"]["errors"]
         inputs = []
 

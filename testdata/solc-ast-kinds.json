@@ -1,5 +1,5 @@
 {
-  "solc": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+  "solc": "e1c1dafd1e6d72a1381810a75912492fea602ea1",
   "sources": [
     "libsolidity/ast/ASTJsonExporter.cpp",
     "libsolidity/ast/AST.h",

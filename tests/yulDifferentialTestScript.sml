@@ -222,7 +222,6 @@ QED
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../SOLIDITY_PIN",
   "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/differential/shadowed_builtins.sol",
   "../testdata/differential/expected/shadowed_builtins.json",
@@ -246,8 +245,9 @@ val () = let
   val () = write (dir ^ "/suite.json")
     "{\"name\":\"gas_guard\",\"source\":\"testdata/differential/shadowed_builtins.sol\",\"contract\":\"ShadowedBuiltins\",\"artifact\":\"testdata/differential/expected/shadowed_builtins.json\",\"cases\":[{\"name\":\"probe\",\"calldata\":\"0x\",\"gas\":[1],\"expect\":{\"returned\":\"0xdead\"}}]}"
   val () = solidityDifferentialLib.with_results (dir ^ "/results.jsonl") (fn () =>
-    solidityDifferentialLib.run_yul_suite_file
-      {root = "..", suite_file = "tests/" ^ dir ^ "/suite.json", yul_root = dir})
+    solidityDifferentialLib.run_yul_suite_file_for_pin
+      {root = "..", suite_file = "tests/" ^ dir ^ "/suite.json",
+       pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292", yul_root = dir})
   val prefix = "yul-differential-result: "
   val rows = map (JSONParser.parse o JSONParser.openString o
                  (fn line => String.extract (line, size prefix, NONE)))

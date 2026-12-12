@@ -5,7 +5,6 @@ Libs solidityDifferentialLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../../SOLIDITY_PIN",
   "../../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../../testdata/differential/expected/sha256_blockhash.json",
   "../../testdata/differential/sha256_blockhash.sol",
@@ -14,6 +13,6 @@ val () = holbuild_extra_deps [
 fun holbuild_extra_outputs (_ : string list) = ()
 val () = holbuild_extra_outputs ["solidityDifferentialCorpus_sha256_blockhash.results.jsonl"]
 val () = solidityDifferentialLib.with_results "solidityDifferentialCorpus_sha256_blockhash.results.jsonl" (fn () =>
-  solidityDifferentialLib.run_suite_file
+  solidityDifferentialLib.run_suite_file_for_pin
   {root = "../..", suite_file = "testdata/differential/suites/sha256_blockhash.json",
-   fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_sha256_blockhash"})
+   pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292", fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_sha256_blockhash"})

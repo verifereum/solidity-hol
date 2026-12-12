@@ -1,12 +1,98 @@
-# solc 0.9.0 opt-in qualification
+# solc 0.9.0 qualification
 
-Both profiles use via-IR on Osaka, with an optimized retry only after an
-unoptimized stack-depth error. The default and its artifacts remain at
+## Primary switch
+
+The shared guarded-copy core at
+[`742f6af5`](https://github.com/verifereum/solidity-hol/tree/742f6af512dfb179d17e90f2e39d95305042127a)
+resolved 27 of the 29 earlier source disagreements. Qualification used solc
+0.9.0 at `e1c1dafd1e6d72a1381810a75912492fea602ea1`, with via-IR on Osaka.
+
+| Stock source replay | Selected tests | Agree | Not runnable | Disagree | Action timeout |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full source-only | 1,636 | 1,516 | 107 | 2 | 11 |
+| Targeted source, bytecode and upstream | 58 | 44 | 2 | 2 | 10 |
+
+Both runs had zero preparation failures, terminal memory failures or pending
+tests. The full source-only run recorded 4,954 agreeing explicit calls, 407
+not runnable and four disagreeing. In the targeted run the bytecode leg
+agreed with upstream on all 59 completed explicit calls. The source leg
+recorded 53 agreements, four disagreements and two fuel-exhausted calls.
+
+### Operand-stack limit
+
+Paths are relative to the 0.9.0 upstream `test/libsolidity/semanticTests` tree.
+Call indices are zero-based, excluding implicit deployment.
+
+| Test | Calls with verified `StackOverflow` |
+| --- | --- |
+| `structs/copy_recursive_struct_deep_tree_stack_limit_via_ir.sol` | 2 (`f(127)`), 3 (`f(128)`) |
+| `structs/copy_recursive_struct_deep_tree_stack_limit_ssa_cfg.sol` | 2 (`f(169)`), 3 (`f(170)`) |
+
+Both active compilers produce identical bytecode for these inputs. The verified
+EVM stepper records `StackOverflow` on these four calls under both pins.
+They remain in the stock disagreement counts and are outside the source/EVM
+parity gate. Calls 0 and 1 (`f(98)` and `f(99)`) in each test stay in the gate.
+
+### Action timeouts
+
+Each listed 0.9.0 action contains one test with an implicit deployment and
+one explicit call, index 0 (`f()`). The timeout is at the action level and
+supplies no call verdict. The singleton wall caps were 360 seconds for
+source-only and 960 seconds for the targeted run.
+
+| Upstream test | Source-only timeout | Targeted timeout |
+| --- | --- | --- |
+| `structs/copy_recursive_struct_overlap_push_self_parent.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_array_to_array_via_storage_pointer.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_cycle_through_fixed_array.sol` | Yes | |
+| `structs/copy_recursive_struct_overlap_source_contains_target_deep.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_in_tuple.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_mutual_recursion.sol` | Yes | |
+| `structs/copy_recursive_struct_overlap_source_contains_target_via_arithmetic_index.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_via_conditional_index.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_via_function_call_index.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_via_literal_index_mismatch.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_overlap_source_contains_target_via_storage_pointer.sol` | Yes | Yes |
+| `structs/copy_recursive_struct_source_contains_target_at_storage_end.sol` | | Yes |
+
+All ten targeted timeouts reproduced at 0.8.39 with identical inputs and
+bytecode. Nine also timed out in the 360-second source-only action at both
+pins. The at-storage-end case timed out in the 360-second 0.8.39 source
+action and reached evaluator fuel in a 1,260-second 0.9.0 source batch.
+
+### Source evaluator fuel
+
+The following 0.9.0 calls exhausted source evaluator fuel. The first four
+match retained 0.8.39 results with identical inputs, call sequences and
+evaluator limits.
+
+| Upstream test | Replay | Call |
+| --- | --- | --- |
+| `freeFunctions/free_namesake_contract_function.sol` | Source-only | 0 (`f()`) |
+| `operators/userDefined/recursive_operator.sol` | Source-only | 2 (`testUnary(99999999999)`) |
+| `structs/copy_recursive_struct_overlap_source_contains_target_cycle_through_fixed_array.sol` | Targeted | 0 (`f()`) |
+| `structs/copy_recursive_struct_overlap_source_contains_target_mutual_recursion.sol` | Targeted | 0 (`f()`) |
+| `structs/copy_recursive_struct_source_contains_target_at_storage_end.sol` | Source-only | 0 (`f()`) |
+
+The stock source-only totals include all three source-only fuel diagnostics
+and calls 3–7 of `recursive_operator.sol`, which were blocked by call 2.
+For the two targeted fuel diagnostics, bytecode independently produced the
+empty revert expected by upstream.
+
+The named timeouts, fuel diagnostics and blocked calls are inconclusive and
+contribute zero source agreements. The switch qualification covers these
+recorded cases. Any new mismatch or incomplete case outside this set needs
+investigation before it can pass the parity gate.
+
+## Opt-in checkpoint
+
+At the opt-in qualification revision, both profiles used via-IR on Osaka, with an optimized retry only after an
+unoptimized stack-depth error. The default and its artifacts were at
 [`0.8.37`](https://github.com/argotorg/solidity/releases/tag/v0.8.37).
-The opt-in pair uses
+The opt-in pair used
 [`0.9.0`](https://github.com/argotorg/solidity/releases/tag/v0.9.0).
 
-## What changed
+### What changed
 
 The pinned compiler sources give the same syntactic inventories: 58 Solidity
 node kinds, 19 Yul node kinds and 107 kind-valued field entries. The five
@@ -26,7 +112,7 @@ gave 203 version-pragma refusals, one internal-function-pointer equality
 refusal, and 10 successes. The refused inputs remain old-profile cases and
 their artifacts have not been regenerated.
 
-## Intermediate releases
+### Intermediate releases
 
 - [0.8.38](https://github.com/argotorg/solidity/releases/tag/v0.8.38)
   introduced the via-IR dispatch predicate seen in the witness and corrected
@@ -46,7 +132,7 @@ their artifacts have not been regenerated.
   for copy and tuple operations. Experimental Ethdebug and SMTChecker output
   and Amsterdam code-size limits are outside the profile checked here.
 
-## Paired upstream check
+### Paired upstream check
 
 | Upstream suite | Admitted | Skipped | Compilation or preparation failures |
 | --- | ---: | ---: | ---: |
@@ -87,14 +173,14 @@ transitions are:
 No pair at this checkpoint has a bytecode disagreement or a not-runnable
 bytecode verdict. The historical runner did not continue bytecode replay
 after a source-only stop. The current runner does, but that does not
-change the status of the unexecuted cases. The opt-in profile does not
-replace 0.8.37.
+change the status of the unexecuted cases. This checkpoint predates the shared guarded-copy core and the primary switch.
 
-## Reproduce
+### Reproduce
 
 Use two upstream checkouts at the full commits above (`old` and `new`) and
 their matching binaries (`solc_old` and `solc_new`). Run from this repository
-with an empty absolute scratch directory in `out`.
+with an empty absolute scratch directory in `out`, at the opt-in
+revision [`aca2906c`](https://github.com/verifereum/solidity-hol/tree/aca2906cb8dfc904c84b45cd7d2008e7c6bdbce6).
 
 ```sh
 candidate=profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json

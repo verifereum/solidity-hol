@@ -33,6 +33,9 @@ from generate_solidity_programs import generate, parse_seeds
 import run_differential_fuzz as fuzz
 import semantic_tests_coverage as coverage
 
+
+PROGRAM_PROFILE = exporter.ProfileFamily.select(pin="ce47f2c8e97779e7df8b844648d3c14f6e4af292")
+
 # Preparation errors in solidity-hol itself, not in the generator: they fail
 # the run, as they fail the semantic tests' census.
 CORE_ERRORS = (coverage.INVALID_CORE, coverage.MALFORMED_INPUT)
@@ -83,19 +86,33 @@ class Admission:
 
 
 def compile_programs(solc: Path, programs: list[Program]) -> dict[str, str]:
-    """Write each program's source and artifact, reusing an artifact already
-    written for the same source; the compile failures' messages, by name."""
+    """Write each program's source and artifact, reusing a matching compilation.
+    Return compile failure messages by program name."""
     failures = {}
+    unoptimized = exporter.read_json(PROGRAM_PROFILE.unoptimized)
+    optimized = exporter.read_json(PROGRAM_PROFILE.optimized)
     for program in programs:
         text = generate(program.seed)
+        sources = {program.source.name: text}
         if (program.artifact.is_file() and program.source.is_file()
                 and program.source.read_text(encoding="utf-8") == text):
-            continue
+            saved = exporter.read_json(program.artifact)
+            fallback = "unoptimizedFailure" in saved
+            profile = optimized if fallback else unoptimized
+            profile_matches = (
+                saved["profile"] == profile
+                and (not fallback or saved["unoptimizedFailure"]["profile"] == unoptimized)
+            )
+            settings = {**profile["settings"], "outputSelection": exporter.OUTPUT_SELECTION}
+            if (saved["compiler"]["pin"] == PROGRAM_PROFILE.pin and profile_matches
+                    and saved["input"]["settings"] == settings
+                    and saved["input"]["sources"] == {program.source.name: {"content": text}}):
+                continue
         program.source.parent.mkdir(parents=True, exist_ok=True)
         program.source.write_text(text, encoding="utf-8")
         try:
             artifact = exporter.build_artifact_from_sources(
-                solc, {program.source.name: text}, None)
+                solc, sources, PROGRAM_PROFILE.unoptimized)
         except exporter.CompilationError as error:
             failures[program.name] = str(error)
             continue
@@ -113,7 +130,8 @@ def admission_inputs(programs: list[Program], failures: dict[str, str]) -> dict[
                            else p.artifact.read_bytes())
     return {"seeds": [p.seed for p in programs], "programs": fingerprint.hexdigest(),
             # The runner's fingerprint of the sources, with no targets.
-            "sources": fuzz.run_inputs([], 0, 0, 0, sequences=False)["source_hash"]}
+            "sources": fuzz.run_inputs([], 0, 0, 0, sequences=False,
+                                       family=PROGRAM_PROFILE)["source_hash"]}
 
 
 def admit(holbuild: str, output: Path, programs: list[Program],
@@ -131,7 +149,7 @@ def admit(holbuild: str, output: Path, programs: list[Program],
     compiled = [p for p in programs if p.name not in failures]
     hol = coverage.run_hol(holbuild, output / "admission",
                            [(p.name, p.artifact, [(p.source.name, CONTRACT)])
-                            for p in compiled]) if compiled else {}
+                            for p in compiled], family=PROGRAM_PROFILE) if compiled else {}
     admission = Admission()
     for name, message in failures.items():
         admission.rejected[name] = {"category": coverage.COMPILE_FAILURE, "blockers": [message]}
@@ -152,6 +170,7 @@ def markdown(seeds: range, admission: Admission, summary: dict[str, Any] | None)
     lines = ["# Program fuzzing", "",
              f"Seeds {seeds.start}:{seeds.stop}: {len(admission.admitted)} of {len(seeds)} "
              f"programs admitted ({share:.1f}%).", "",
+             f"Compiler profile `{PROGRAM_PROFILE.report_id}`.", "",
              "| Programs | Count |", "| --- | ---: |"]
     lines += [f"| {category} | {n} |" for category, n in admission.counts().items()]
     errors = admission.core_errors()
@@ -202,14 +221,16 @@ def main(argv: list[str] | None = None) -> int:
         # A resumed run whose fuzzing hadn't started (an admission-only run, say)
         # starts it.
         fuzz.check_inputs(fuzz_output, fuzz.run_inputs(targets, args.fuzz_seed, args.candidates,
-                                                       args.k, sequences=False),
+                                                       args.k, sequences=False, family=PROGRAM_PROFILE),
                           resume=args.resume and (fuzz_output / "inputs.json").is_file())
         fuzzer = fuzz.Fuzzer(fuzz_output, seed=args.fuzz_seed, candidates=args.candidates,
                              k=args.k, evaluate=lambda work, entries: fuzz.run_fleet(
-                                 args.holbuild, work, entries))
+                                 args.holbuild, work, entries, family=PROGRAM_PROFILE),
+                             family=PROGRAM_PROFILE)
         summary = fuzzer.run(targets, max_batches=None, shrink_rounds=args.shrink_rounds)
     exporter.write_json_atomic(output / "report.json", {
         "seeds": [args.seeds.start, args.seeds.stop], "counts": admission.counts(),
+        "solidity_pin": PROGRAM_PROFILE.pin, "profile": PROGRAM_PROFILE.report_id,
         "admission": asdict(admission), "fuzz": summary})
     text = markdown(args.seeds, admission, summary)
     (output / "report.md").write_text(text, encoding="utf-8")

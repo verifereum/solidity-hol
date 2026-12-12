@@ -29,9 +29,17 @@ The Yul runner generates its wrappers at runtime under `tests/yul-generated/`.
 Directory discovery requires holbuild 0.12.1 or later, which isolates staged
 inputs per action so removed or renamed suites cannot survive from an older build.
 
-Compile only the feature's artifact with `tools/export_solc_artifacts.py`, using
-the pinned compiler and profile; see `--help` for multi-source inputs. Check the
-feature with the usual commands from [differential-testing.md](differential-testing.md).
+The maintained corpus still uses solc 0.8.39. Compile only the feature's artifact
+with that binary and its explicit profile. See `--help` for multi-source inputs.
+
+```sh
+python3 tools/export_solc_artifacts.py path/to/Contract.sol \
+  --solc /path/to/solc-0.8.39 \
+  --profile profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json \
+  --output path/to/Contract.json
+```
+
+Check the feature with the usual commands from [differential-testing.md](differential-testing.md).
 PR CI checks current sources against each compiler artifact and runs every core
 differential case. Parser tests, report rendering, compiler/profile identity and
 Yul dialect consistency remain in the Python suite.
@@ -55,7 +63,7 @@ single job in a writable checkout at the merged head:
 
 ```sh
 python3 tools/refresh_generated_reports.py /path/to/solidity-tests \
-  --solc /path/to/pinned/solc -j4
+  --solc /path/to/solc-0.9.0 --fixture-solc /path/to/solc-0.8.39 -j4
 ```
 
 The external Solidity checkout must contain `test/libsolidity/semanticTests`
@@ -69,7 +77,7 @@ To update the separate three-way Yul snapshot, run the existing driver on the
 integrated branch:
 
 ```sh
-python3 tools/run_yul_differential.py --solc /path/to/pinned/solc -j4
+python3 tools/run_yul_differential.py --solc /path/to/solc-0.8.39 -j4
 ```
 
 The Yul runner evaluates runtime and creation objects. Deployment comparisons

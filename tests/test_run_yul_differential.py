@@ -19,6 +19,7 @@ SOURCE = "testdata/differential/a.sol"
 CORPUS_ARTIFACT = "testdata/differential/expected/a.json"
 CONTRACT = "A"
 DEPLOYED = "60016000"
+COMPATIBILITY_PIN = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"
 
 
 def corpus(cases=None):
@@ -42,24 +43,32 @@ class FakeRoot:
     """A repository root with one suite, its artifacts, and a fake compiler."""
 
     def __init__(self, directory: Path, deployed: str = DEPLOYED,
-                 ) -> None:
+                 *, compiler_pin: str | None = None) -> None:
         self.root = directory
-        core.exporter.ProfileFamily.select().stage(directory)
+        default = core.exporter.ProfileFamily.select()
+        default.stage(directory)
         data = corpus()
+        family = default
+        if compiler_pin is not None:
+            data["compiler_pin"] = compiler_pin
+            family = core.exporter.ProfileFamily.select(pin=compiler_pin)
+            family.stage(directory)
+        version = core.exporter.read_json(family.unoptimized)["compilerVersion"]
+        self.compiler_version = f"Version: {version}+commit.{family.pin[:8]}.Linux.g++"
         suite = data.pop("suites")[0]
         data["suite_directory"] = "suites"
         self.write(core.CORPUS.as_posix(), json.dumps(data))
         self.write("testdata/differential/suites/a.json", json.dumps(suite))
         self.write(SOURCE, "contract A {}\n")
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(CORPUS_ARTIFACT, json.dumps({
             "format": core.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.39+commit.{pin[:8]}"},
+            "compiler": {"pin": family.pin, "reportedVersion": self.compiler_version},
             "input": {"sources": {SOURCE: {"content": "contract A {}\n"}}},
             "output": {"contracts": {SOURCE: {CONTRACT: {
                 "evm": {"deployedBytecode": {"object": DEPLOYED}}}}}},
         }))
         self.deployed = deployed
+
     def write(self, name: str, text: str) -> None:
         path = self.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,7 +76,6 @@ class FakeRoot:
 
     def fake_solc(self) -> Path:
         """A compiler that answers --version with the pin, and compiles."""
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         output = {"contracts": {SOURCE: {CONTRACT: {
             "irAst": {"nodeType": "YulObject"},
             "evm": {"deployedBytecode": {"object": self.deployed}}}}}}
@@ -77,7 +85,7 @@ class FakeRoot:
             import json
             import sys
             if "--version" in sys.argv:
-                print("Version: 0.8.39+commit.{pin[:8]}.Linux.g++")
+                print({self.compiler_version!r})
             else:
                 json.load(sys.stdin)
                 json.dump({output!r}, sys.stdout)
@@ -158,10 +166,24 @@ class DriverTests(unittest.TestCase):
         self.assertFalse(driver.parse_args(["--solc", "solc"]).force)
         self.assertTrue(driver.parse_args(["--solc", "solc", "--force"]).force)
 
-    def test_agreement_passes(self) -> None:
+    def test_pinned_corpus_agreement_uses_its_compiler_profile(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            status, report = FakeRoot(Path(temporary)).run(all_agree())
-        self.assertEqual(status, 0)
+            fake = FakeRoot(Path(temporary), compiler_pin=COMPATIBILITY_PIN)
+            self.assertNotEqual((fake.root / "SOLIDITY_PIN").read_text().strip(),
+                                COMPATIBILITY_PIN)
+            status, report = fake.run(all_agree())
+            self.assertEqual(status, 0)
+            for stage in driver.ARTIFACT_STAGES:
+                artifact = core.exporter.read_json(fake.root / driver.YUL_ROOT / f"a.{stage}.json")
+                self.assertEqual(artifact["compiler"]["pin"], COMPATIBILITY_PIN)
+                self.assertEqual(artifact["profile"]["settings"]["optimizer"]["enabled"],
+                                 stage == driver.OPTIMIZED)
+            wrapper = (fake.root / core.theories.YUL_DIRECTORY /
+                       "yulDifferentialCorpus_aScript.sml").read_text()
+            self.assertIn(f'pin = "{COMPATIBILITY_PIN}"', wrapper)
+            self.assertIn(f'"../../profiles/{COMPATIBILITY_PIN}/unoptimized.json"', wrapper)
+        self.assertEqual(report["compiler_pin"], COMPATIBILITY_PIN)
+        self.assertEqual(report["profile"], f"{COMPATIBILITY_PIN}/unoptimized")
         self.assertNotIn("--force=theory", report["hol"]["command"])
         self.assertEqual(report["failures"], [])
         self.assertEqual(report["totals"], {"stages_admitted": 3, "stages_expected": 3,
@@ -175,7 +197,8 @@ class DriverTests(unittest.TestCase):
         data = corpus()
         data["suites"][0]["cases"][0]["gas"] = [100]
         report = driver.build_report(core.CORPUS, data, Path("solc"), [],
-                                     {"results": all_agree(), "status": 0, "ran": False})
+                                     {"results": all_agree(), "status": 0, "ran": False},
+                                     family=core.exporter.ProfileFamily.select())
         self.assertEqual(report["totals"]["agreements"], 0)
         self.assertEqual(report["totals"]["case_statuses"], {"inconclusive": 3})
         self.assertEqual(report["kernel_checked"], [])

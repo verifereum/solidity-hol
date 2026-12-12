@@ -189,6 +189,10 @@ def load_corpus(path: Path) -> dict[str, Any]:
                                 for suite in sorted((path.parent / directory).glob("*.json"))]
         except (OSError, json.JSONDecodeError) as error:
             raise CorpusError(f"{path}: {error}") from error
+    if "compiler_pin" in corpus:
+        pin = corpus["compiler_pin"]
+        if not isinstance(pin, str) or exporter.PIN_RE.fullmatch(pin) is None:
+            raise CorpusError("compiler_pin must be a lowercase 40-character SHA")
     check_fuel(corpus.get("fuel"), "fuel")
     suites = corpus.get("suites")
     if not isinstance(suites, list) or not suites:
@@ -338,7 +342,7 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
     These checks do not admit an artifact: solidityPrepareLib enforces the full
     compiler/profile contract again when building the kernel-checked corpus.
     """
-    family = family or exporter.ProfileFamily.select(root=root)
+    family = family or exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
     family.check_optimizer_pair()
     pin = family.pin
     optimized_profile = family.optimized
@@ -480,7 +484,7 @@ def check_staging(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict
 
 def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool, *,
                         family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
-    family = family or exporter.ProfileFamily.select(root=root)
+    family = family or exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
     checks = []
     for path in sorted({c["artifact"] for s in corpus["suites"] for c in compiled_contracts(s)}):
         try:
@@ -783,14 +787,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     args = parse_args(argv)
     corpus_path = args.corpus or CORPUS
-    family = exporter.ProfileFamily.select(args.profile, root=root)
-    if family.optimized_selected:
-        raise SystemExit("--profile must name an unoptimized profile")
     try:
         corpus = load_corpus(root / corpus_path)
     except CorpusError as error:
         print(f"invalid corpus: {error}", file=sys.stderr)
         return 1
+    family = exporter.ProfileFamily.select(args.profile, root=root, pin=corpus.get("compiler_pin"))
+    if family.optimized_selected:
+        raise SystemExit("--profile must name an unoptimized profile")
     if args.write_theories:
         theories.write_wrappers(root, theories.wrappers(root, CORPUS, corpus))
         theories.refresh_rollup(root, corpus)

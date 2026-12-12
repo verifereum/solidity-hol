@@ -44,8 +44,8 @@ class FleetCoverageTests(unittest.TestCase):
                             if arg == "--support"]
                 staged = {path.relative_to(script.parent).as_posix() for path in supports}
                 self.assertEqual(staged, {"manifest.txt", "0.json", "SOLIDITY_PIN",
-                                         "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
-                                         "profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json"})
+                                         "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
+                                         "profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json"})
                 name, path, *targets = (script.parent / "manifest.txt").read_text() \
                     .rstrip("\n").split("\t")
                 self.assertEqual(name, "test.sol")
