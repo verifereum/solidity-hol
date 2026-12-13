@@ -18,6 +18,11 @@ val () = holbuild_extra_deps [
   "../testdata/differential/profile-specific/assembly_msize.sol",
   "../testdata/differential/profile-specific/assembly_msize.json",
   "../testdata/differential/profile-specific/assembly_msize_expected.json",
+  "../testdata/differential/profile-specific/solc09.json",
+  "../testdata/differential/profile-specific/solc09_declarations_expected.json",
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json",
   "../testdata/differential/expected/mutant.json",
   "../testdata/differential/negative/bridge.json",
   "../testdata/differential/negative/memory_size.json",
@@ -27,11 +32,15 @@ val () = holbuild_extra_deps [
   "../testdata/differential/storage.sol", "../SOLIDITY_PIN",
   "../testdata/differential/expected/gas_invalid.json",
   "../testdata/differential/gas_invalid.sol",
-  "../profiles/solc-0.8.37-via-ir-osaka.json"]
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"]
 
 (* Solc rejects msize when the Yul optimizer is enabled. *)
+val () = solidityDifferentialLib.run_corpus_for_pin
+  {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json",
+   pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"}
+
 val () = solidityDifferentialLib.run_corpus
-  {root = "..", corpus = "testdata/differential/profile-specific/assembly_msize.json"}
+  {root = "..", corpus = "testdata/differential/profile-specific/solc09.json"}
 
 (* testdata/differential/mutant.sol: PureCore.add, but wrapping. *)
 Definition mutant_code_def:
@@ -342,13 +351,41 @@ fun reported prefix text fields = List.exists
      List.all (fn field => String.isSubstring field line) fields)
   (String.tokens (fn c => c = #"\n") text)
 
+val () = let
+  val corpus = "testdata/differential/profile-specific/assembly_msize.json"
+  val primary = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
+  val compatibility = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"
+  fun run pin yul_root = solidityDifferentialLib.run_three_way_for_pin
+    {root = "..", corpus = corpus, yul_root = yul_root, pin = pin}
+  val conflict = (run primary ""; false)
+    handle HOL_ERR err => String.isSubstring "differs from profile" (Feedback.message_of err)
+  val () = if conflict then () else raise Fail "three-way corpus pin conflict was not refused"
+  val dir = "yul-stage-pin-test"
+  val stage = dir ^ "/assembly_msize.ir.json"
+  val () = OS.FileSys.mkDir dir
+  val out = TextIO.openOut stage
+  val () = TextIO.output (out,
+    "{\"format\":\"solidity-hol-solc-artifact-v1\",\"compiler\":{\"pin\":\"" ^ primary ^ "\"}}")
+  val () = TextIO.closeOut out
+  val (rejected, report) = printed (fn () =>
+    (run compatibility dir; false) handle HOL_ERR _ => true)
+  val () = OS.FileSys.remove stage
+  val () = OS.FileSys.rmDir dir
+in
+  if rejected andalso reported "yul-differential-result: " report
+      ["\"suite\":\"assembly_msize\"", "\"status\":\"error\"",
+       "compiler pin differs from selected profile"]
+  then () else raise Fail ("three-way stage pin conflict: " ^ report)
+end
+
 (* Exercise the runner, including its reported diagnostics, rather than only
  * differential_verdict: these paths previously hid an input mismatch or
  * replaced UnknownFunction with a generic bridge error. *)
 local
   val (rejected, report) = printed (fn () =>
-    (solidityDifferentialLib.run_suite_file
+    (solidityDifferentialLib.run_suite_file_for_pin
        {root = "..", suite_file = "testdata/differential/negative/bridge.json",
+        pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
         fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_storage"}; false)
     handle HOL_ERR _ => true)
   val reported = reported "differential-result: " report
@@ -390,7 +427,8 @@ local
   val manifest = OS.FileSys.tmpName ()
   val out = TextIO.openOut manifest
   val () = TextIO.output (out, String.concat
-    ["{\"tests\":[{\"test\":\"abort\",",
+    ["{\"compiler_pin\":\"ce47f2c8e97779e7df8b844648d3c14f6e4af292\",",
+     "\"tests\":[{\"test\":\"abort\",",
      "\"artifact\":\"../testdata/differential/expected/gas_invalid.json\",",
      "\"source\":\"testdata/differential/gas_invalid.sol\",",
      "\"contract\":\"GasInvalid\",\"verify_bytecode\":true,\"calls\":[",
@@ -418,7 +456,7 @@ end
 Definition enter_transient_guard_def:
   enter_transient_guard world =
     case input_call corpus_transient_values_unit (NamedCall "enter" []) of
-      INR (data, _) => call_contract 1000 corpus_transient_values_program FEMPTY
+      INR (data, _) => call_contract 1000 corpus_transient_values_program 0 FEMPTY
         (differential_frame 0x2000w 0 data) world
     | INL _ => ContractInvalid "test calldata"
 End
@@ -453,7 +491,7 @@ Definition delegated_library_slot_observations_def:
     let data = [0xB3w; 0x9Fw; 0x04w; 0x39w] ++
                num_to_bytes 32 7 ++ num_to_bytes 32 42 in
     let fr = differential_frame 0x2000w 0 data with self_address := peer_address in
-    let source = call_contract 1000 corpus_library_target_program FEMPTY fr
+    let source = call_contract 1000 corpus_library_target_program 0 FEMPTY fr
                                (differential_world accounts) in
     let evm = run_delegate_call peer_address fr.sender_address fr.call_value
                 fr.code_address data F 10000000 accounts accounts
@@ -484,10 +522,11 @@ val oversized_library_argument = “differential_frame 0x2000w 0
 
 Theorem library_dispatch_lookup_and_decode_order:
   dispatch ((core_program_environment corpus_library_target_program) with
-      procedures := []) corpus_library_target_program ^oversized_library_argument =
+      procedures := []) corpus_library_target_program (runtime_band 0)
+      ^oversized_library_argument =
     DispatchInvalid "unknown procedure" ∧
   dispatch (core_program_environment corpus_library_target_program)
-    corpus_library_target_program
+    corpus_library_target_program (runtime_band 0)
     (^oversized_library_argument with self_address := peer_address) =
     DispatchPanic 65
 Proof

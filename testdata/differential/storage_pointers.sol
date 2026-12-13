@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IArrayPeer {
     function rev(uint256[] calldata a) external pure returns (uint256[] memory);

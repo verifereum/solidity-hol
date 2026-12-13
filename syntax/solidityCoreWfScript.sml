@@ -1710,7 +1710,7 @@ Definition check_core_stmts_def:
     then check_core_stmts env ctx ss else NONE) ∧
   (* A byte sequence may also be copied from literal bytes, with no copy in
      memory first. *)
-  (check_core_stmts env ctx (CopyContentsStmt src dst a b :: ss) =
+  (check_core_stmts env ctx (CopyContentsStmt _ src dst a b :: ss) =
     if (case (src, dst) of
           (LocatedT src_loc ty, LocatedT StorageLoc ty') =>
             copy_convertible (src_loc, ty) (StorageLoc, ty') ∧

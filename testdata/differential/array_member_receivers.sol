@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 library ArrayMemberLib {
     function self(uint256[] storage p) internal pure returns (uint256[] storage) {

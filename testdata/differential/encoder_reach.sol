@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IReachPeer {
     function take(bytes calldata b) external pure returns (uint256);

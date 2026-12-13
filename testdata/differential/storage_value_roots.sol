@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 library Pick {
     function either(mapping(uint256 => uint256) storage a, mapping(uint256 => uint256) storage b, bool c)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 library MappingResults {
     function lone(mapping(uint256 => uint256) storage m) public pure

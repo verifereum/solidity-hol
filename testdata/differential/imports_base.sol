@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Declarations imports.sol takes from another file: a file-level struct, an
 // interface with an event, and an abstract base contract.

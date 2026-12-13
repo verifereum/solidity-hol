@@ -30,6 +30,8 @@ sig
    * root contains SOLIDITY_PIN and the two pinned profiles in profiles/.
    *)
   val read_artifact : {root : string, path : string} -> JSON.value
+  (* The caller selects an opt-in pair in profiles/<pin>/ before reading. *)
+  val read_artifact_for_pin : {root : string, path : string, pin : string} -> JSON.value
 
   (* Checked semantic preparation for an already imported unit. The caller
    * owns compiler/profile provenance when using this lower-level entry point.
@@ -59,5 +61,8 @@ sig
    * (solidityImportLib.import_contract_artifact_unit_blockers). *)
   val prepare_contract_artifact :
     {root : string, path : string, source : string, contract : string option} ->
+    {artifact : JSON.value, prepared : prepared}
+  val prepare_contract_artifact_for_pin :
+    {root : string, path : string, source : string, contract : string option, pin : string} ->
     {artifact : JSON.value, prepared : prepared}
 end

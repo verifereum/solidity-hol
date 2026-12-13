@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // super calls run the next implementation along the deployed contract's
 // linearization: SuperCalls, PickNarrow, PickWide, Three, Two, Digits,

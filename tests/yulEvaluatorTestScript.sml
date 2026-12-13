@@ -31,7 +31,8 @@ Definition yul_test_machine_def:
        immutables := (FEMPTY : string |-> bytes32); memory := FEMPTY;
        memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_def:
@@ -53,7 +54,8 @@ Definition yul_frame_machine_def:
        immutables := (FEMPTY : string |-> bytes32) |+ ("3", 42w);
        memory := FEMPTY; memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_frame_def:
@@ -881,12 +883,13 @@ QED
 Definition yul_call_machine_def:
   yul_call_machine =
     <| accounts :=
-         update_account 0x7cw
+         update_account 0x1234w (empty_account_state with balance := 1)
+         (update_account 0x7cw
            (empty_account_state with
               code := [0x60w; 0x00w; 0x5cw; 0x60w; 0x01w; 0x01w; 0x80w;
                        0x60w; 0x00w; 0x5dw; 0x60w; 0x00w; 0x52w;
                        0x60w; 0x20w; 0x60w; 0x00w; 0xf3w])
-         (update_account 0x7bw (empty_account_state with balance := 2 ** 256)
+         (update_account 0x7bw (empty_account_state with balance := 2 ** 256 - 1)
          (update_account 0x7aw
            (empty_account_state with
               code := [0x60w; 0xaaw; 0x60w; 0x00w; 0x52w;
@@ -898,7 +901,7 @@ Definition yul_call_machine_def:
                  (empty_account_state with
                     code := [0x60w; 0x07w; 0x60w; 0x00w; 0x52w;
                              0x60w; 0x20w; 0x60w; 0x00w; 0xf3w])
-                 empty_accounts))));
+                 empty_accounts)))));
        transient := empty_transient_storage;
        logs := []; self_address := 0x1234w; caller_address := 0x5678w;
        call_value := 0w; call_data := []; return_data := [0xaaw; 0xbbw; 0xccw];
@@ -906,7 +909,8 @@ Definition yul_call_machine_def:
        immutables := (FEMPTY : string |-> bytes32); memory := FEMPTY;
        memory_size := 0; gas_limit := 100000; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
-       original := empty_accounts; to_delete := [] |>
+       original := empty_accounts; to_delete := [];
+       band := no_yul_band |>
 End
 
 Definition run_call_frame_def:
@@ -1083,12 +1087,10 @@ End
 
 val () = cv_auto_trans gas_code_def;
 
-(* call(gas(), 0x7b, 0, 0, 0, 0, 0): the callee's balance is a whole word, so
- * moving the call's value into it is not a number the model has. *)
 Definition overflowing_call_builtin_code_def:
   overflowing_call_builtin_code =
     [YulExprStmt (YulBuiltin YCall
-       [YulBuiltin YGas []; YulLit (LitNumber 0x7bw); YulLit (LitNumber 0w);
+       [YulBuiltin YGas []; YulLit (LitNumber 0x7bw); YulLit (LitNumber 1w);
         YulLit (LitNumber 0w); YulLit (LitNumber 0w);
         YulLit (LitNumber 0w); YulLit (LitNumber 0w)])]
 End
@@ -1250,6 +1252,24 @@ QED
 Theorem a_call_outside_the_model_is_invalid:
   (run_call_frame 20 overflowing_call_builtin_code).completion =
   YulInvalid "call outside the model"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition zero_value_call_preserves_large_balance_def:
+  zero_value_call_preserves_large_balance ⇔
+  case eval_yul_builtin YCall [100000w; 0x7bw; 0w; 0w; 0w; 0w; 0w]
+      (yul_call_machine with accounts :=
+        update_account 0x7bw (empty_account_state with balance := 2 ** 256)
+          yul_call_machine.accounts) of
+    EvalValues vs m => vs = [1w] ∧ (lookup_account 0x7bw m.accounts).balance = 2 ** 256
+  | _ => F
+End
+
+val () = cv_auto_trans zero_value_call_preserves_large_balance_def;
+
+Theorem zero_value_call_preserves_large_recipient_balance:
+  zero_value_call_preserves_large_balance
 Proof
   CONV_TAC cv_eval
 QED
@@ -1554,6 +1574,90 @@ Theorem balance_and_datacopy_bad_arity_fails:
     EvalAbrupt (YulInvalid "bad builtin call") yul_frame_machine ∧
   eval_yul_builtin YDataCopy [0w; 1w] yul_frame_machine =
     EvalAbrupt (YulInvalid "bad builtin call") yul_frame_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* The band [0x80, 0xa0) with a three-byte stream: memoryguard adds the
+ * reserve, a write meeting the band sets violated, and a read takes the band's
+ * bytes from the stream, zero past its end, whatever the memory holds there.
+ *)
+Definition yul_band_machine_def:
+  yul_band_machine =
+    yul_test_machine with band :=
+      <| base := 0x80; reserve := 0x20; stream := [1w; 2w; 3w]; cursor := 0;
+         violated := F |>
+End
+
+val () = cv_auto_trans yul_band_machine_def;
+
+Theorem memoryguard_adds_the_reserve:
+  eval_yul_builtin YMemoryGuard [0x80w] yul_band_machine =
+    EvalValues [0xa0w] yul_band_machine ∧
+  eval_yul_builtin YMemoryGuard [0x80w] yul_test_machine =
+    EvalValues [0x80w] yul_test_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem a_write_meeting_the_band_sets_violated:
+  (case eval_yul_builtin YMStore [0x90w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band with violated := T
+   | _ => F) ∧
+  (case eval_yul_builtin YMStore8 [0x9fw; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band with violated := T
+   | _ => F) ∧
+  (case eval_yul_builtin YMStore [0x60w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F) ∧
+  (case eval_yul_builtin YMStore [0xa0w; 1w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F) ∧
+  (case eval_yul_builtin YCallDataCopy [0x80w; 0w; 0w] yul_band_machine of
+     EvalValues [] m => m.band = yul_band_machine.band | _ => F)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem a_read_takes_band_bytes_from_the_stream:
+  case eval_yul_builtin YReturn [0x7ew; 6w]
+         (yul_band_machine with memory := FEMPTY |+ (0x7f, 0xaaw) |+ (0x80, 0xbbw))
+  of
+    EvalAbrupt (YulReturn bs) m =>
+      bs = [0w; 0xaaw; 1w; 2w; 3w; 0w] ∧
+      m.band = yul_band_machine.band with cursor := 4
+  | _ => F
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem a_second_band_read_resumes_at_the_cursor:
+  SND (yul_memory_region yul_band_machine 0x80 2) = [1w; 2w] ∧
+  SND (yul_memory_region (FST (yul_memory_region yul_band_machine 0x80 2)) 0x9e 2) =
+    [3w; 0w] ∧
+  (FST (yul_memory_region (FST (yul_memory_region yul_band_machine 0x80 2)) 0x9e 2)).band =
+    yul_band_machine.band with cursor := 4
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition one_byte_return_def:
+  one_byte_return =
+    <| call_success := T; call_return := [1w]; call_accounts := empty_accounts;
+       call_transient := empty_transient_storage; call_logs := [];
+       call_original := empty_accounts; call_to_delete := [] |>
+End
+
+val () = cv_auto_trans one_byte_return_def;
+
+(* Only one byte comes back, so only 0x60 is written, but the requested output
+   region [0x60, 0xa0) meets the band. *)
+Theorem a_short_call_return_flags_its_whole_output_region:
+  case finish_yul_call (yul_band_machine with memory := FEMPTY |+ (0x80, 0xbbw))
+         0x60w 0x40w (SOME one_byte_return)
+  of
+    EvalValues vs m =>
+      vs = [1w] ∧ m.band = (yul_band_machine.band with violated := T) ∧
+      yul_mem_read m.memory 0x60 1 = [1w] ∧ yul_mem_read m.memory 0x80 1 = [0xbbw]
+  | _ => F
 Proof
   CONV_TAC cv_eval
 QED

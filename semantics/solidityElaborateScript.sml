@@ -442,11 +442,13 @@ End
 
 (* Assigning a storage byte sequence or array copies contents, converting an
  * array's elements as copy_convertible allows; a literal is copied from its
- * bytes, with no copy in memory first, as the compiler does. Binding a local
- * storage pointer continues to use the ordinary alias-preserving local
- * assignment. *)
+ * bytes, with no copy in memory first, as the compiler does. Assignments
+ * pass guarded, push's argument doesn't: only the compiler's assignments
+ * check whether the target holds a recursive source (copy_to_storage).
+ * Binding a local storage pointer continues to use the ordinary
+ * alias-preserving local assignment. *)
 Definition plain_assignment_def:
-  plain_assignment n target a vt =
+  plain_assignment guarded n target a vt =
     case target of
       ReferenceDestination ref ty =>
         if copy_convertible (StorageLoc, ty) (StorageLoc, ty) then
@@ -467,7 +469,7 @@ Definition plain_assignment_def:
                | _ => LocatedT MemoryLoc ty in
                let dst_ty = LocatedT StorageLoc ty in
                let (ds, dst) = bind_value n1 dst_ty (ReadOperation ty ref) in
-               INL ((cs ++ ds ++ [CopyContentsStmt source_ty dst_ty src dst],
+               INL ((cs ++ ds ++ [CopyContentsStmt guarded source_ty dst_ty src dst],
                      dst, dst_ty), n1 + 1))
         else if is_fixed_point_type ty then INR "store of a fixed-point value"
         else (case coerce n ty a vt of
@@ -696,7 +698,7 @@ Definition tuple_write_def:
     case target of
       ReferenceDestination _ ty =>
         if copy_convertible (StorageLoc, ty) (StorageLoc, ty) then
-          (case plain_assignment n target a vt of
+          (case plain_assignment T n target a vt of
              INL ((ss, _, _), n1) => INL (ss, n1)
            | INR why => INR [(id, why)])
         else if is_fixed_point_type ty then INR [(id, "store of a fixed-point value")]
@@ -705,7 +707,7 @@ Definition tuple_write_def:
              INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
            | INR why => INR [(id, why)])
     | ElementDestination _ _ _ =>
-        (case plain_assignment n target a vt of
+        (case plain_assignment T n target a vt of
            INL ((ss, _, _), n1) => INL (ss, n1)
          | INR why => INR [(id, why)])
     | _ =>
@@ -2329,7 +2331,7 @@ Definition elab_expr_def:
                        if op = NONE then
                          if ¬copy_target_ok ctx.enums ctx.structs target
                          then INR [(info.node_id, "storage copy of this type")] else
-                         (case plain_assignment n3 target ar' vr of
+                         (case plain_assignment T n3 target ar' vr of
                             INL ((cr, a, value_ty), n4) =>
                               if annotation_matches tid (ElabType value_ty) then
                                 INL ((sr ++ sc ++ ls ++ cr, a, ElabType value_ty), n4)
@@ -2404,7 +2406,7 @@ Definition elab_expr_def:
                                  let target = ReferenceDestination (BoundAtom (AstId n2)) element in
                                  if ¬copy_target_ok ctx.enums ctx.structs target
                                  then INR [(info.node_id, "storage copy of this type")] else
-                                 (case plain_assignment (n2 + 1) target a vt of
+                                 (case plain_assignment F (n2 + 1) target a vt of
                                     INL ((cs, _, _), n3) =>
                                       INL ((ss ++ saved ++ sa ++
                                               [DefineStmt (AstId n2) (ReferenceType element)

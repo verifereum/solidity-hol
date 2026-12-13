@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 import {ERC20} from "../yul/openzeppelin/contracts/token/ERC20/ERC20.sol";
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Constants: each reference evaluates the constant's value at the declared
 // type, with checked arithmetic, and a public constant has a getter.

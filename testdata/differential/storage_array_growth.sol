@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Copies into a storage array of static length from a shorter static array:
 // the destination keeps its length and its elements past the source's are

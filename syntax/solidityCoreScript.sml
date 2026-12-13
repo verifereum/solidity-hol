@@ -271,7 +271,7 @@ Datatype:
   | ResetTargetStmt ast_id sol_type
   | WriteScalarStmt ast_id sol_type core_atom
   | BindReferenceStmt ast_id sol_type core_atom
-  | CopyContentsStmt sol_type sol_type core_atom core_atom
+  | CopyContentsStmt bool sol_type sol_type core_atom core_atom
   | IfStmt core_atom (core_stmt list) (core_stmt list)
   | WhileStmt (core_stmt list) core_atom (core_stmt list)
   | ReturnStmt (core_atom list)
@@ -399,7 +399,7 @@ Proof
 QED
 
 Theorem reference_binding_is_not_copying:
-  BindReferenceStmt target ty value ≠ CopyContentsStmt src_ty dst_ty src dst
+  BindReferenceStmt target ty value ≠ CopyContentsStmt guarded src_ty dst_ty src dst
 Proof
   simp[]
 QED

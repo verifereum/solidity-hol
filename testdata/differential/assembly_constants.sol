@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Constants and state variable locations read by inline assembly: integer and
 // bool constants, folded and through another constant, read at the top

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Variables named through the contract declaring them: an immutable read and
 // assigned in base constructor arguments, in its initializer and in a

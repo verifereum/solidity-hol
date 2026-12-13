@@ -149,6 +149,11 @@ class TargetTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_primary_snapshot_requires_the_pinned_corpus_revision(self) -> None:
+        # This repository is a Git checkout at a revision other than the solc pin.
+        with self.assertRaisesRegex(SystemExit, "test corpus revision .* differs from pin"):
+            coverage.main([str(ROOT), "--solc", "unused-solc"])
+
     def test_names_holding_a_separator_skip_the_test_not_the_batch(self) -> None:
         self.assertIsNone(coverage.manifest_skip_reason("t.sol", [("a.sol", "A"), ("b.sol", None)]))
         for name, unit_targets in (("t\t.sol", [("a.sol", "A")]),
@@ -167,7 +172,8 @@ class ManifestTests(unittest.TestCase):
             artifact = {"output": {"sources": {}}}
             seen: list[str] = []
 
-            def run_hol(holbuild: str, work: Path, units: list) -> dict:
+            def run_hol(holbuild: str, work: Path, units: list, *,
+                        family: coverage.exporter.ProfileFamily) -> dict:
                 seen.extend(name for name, _, _ in units)
                 return {name: {"status": coverage.ADMITTED} for name, _, _ in units}
 

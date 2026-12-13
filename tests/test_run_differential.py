@@ -3,8 +3,8 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import textwrap
@@ -42,21 +42,19 @@ class FakeRoot:
 
     def __init__(self, directory: Path, source: str = "contract A {}\n") -> None:
         self.root = directory
-        shutil.copyfile(ROOT / "SOLIDITY_PIN", directory / "SOLIDITY_PIN")
-        (directory / "profiles").mkdir()
-        profile = driver.exporter.DEFAULT_PROFILE
-        shutil.copyfile(profile, directory / "profiles" / profile.name)
-        optimized = driver.exporter.OPTIMIZED_PROFILE
-        shutil.copyfile(optimized, directory / "profiles" / optimized.name)
+        family = driver.exporter.ProfileFamily.select()
+        family.stage(directory)
+        profile = driver.exporter.read_json(family.unoptimized)
+        version = profile["compilerVersion"]
         self.write_corpus(corpus())
         self.write(SOURCE, source)
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
         self.write(ARTIFACT, json.dumps({
             "format": driver.ARTIFACT_FORMAT,
-            "compiler": {"pin": pin, "reportedVersion": f"Version: 0.8.37+commit.{pin[:8]}"},
-            "profile": json.loads(profile.read_text(encoding="utf-8")),
+            "compiler": {"pin": family.pin,
+                         "reportedVersion": f"Version: {version}+commit.{family.pin[:8]}"},
+            "profile": profile,
             "input": {
-                "settings": {**json.loads(profile.read_text(encoding="utf-8"))["settings"],
+                "settings": {**profile["settings"],
                              "outputSelection": driver.exporter.OUTPUT_SELECTION},
                 "sources": {SOURCE: {"content": "contract A {}\n"}},
             },
@@ -193,6 +191,33 @@ class CorpusTests(unittest.TestCase):
         corpus_path = ROOT / "testdata/differential/profile-specific/assembly_msize.json"
         checks = driver.check_artifacts(ROOT, driver.load_corpus(corpus_path))
         self.assertEqual([check for check in checks if check["status"] != "pass"], [])
+
+    def test_primary_corpus_checks_through_cli_without_explicit_profile(self) -> None:
+        primary_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
+        candidate = ROOT / "testdata/differential/profile-specific/solc09.json"
+        solc = os.environ.get("SOLC_090")
+        compiler = ["--solc", solc] if solc else []
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(driver.main([
+                "--no-hol", "--corpus", str(candidate),
+                "--report-dir", temporary, *compiler,
+            ]), 0)
+            report = json.loads((Path(temporary) / "report.json").read_text())
+            self.assertEqual(report["solidity_pin"], primary_pin)
+            self.assertEqual(report["profile"], f"{primary_pin}/unoptimized")
+            if solc:
+                self.assertEqual(sum(c["check"] == "artifact-reproducible"
+                                     for c in report["external_checks"]), 2)
+
+    def test_cli_rejects_profile_conflicting_with_corpus_pin(self) -> None:
+        primary = driver.exporter.ProfileFamily.select(root=ROOT)
+        corpus_path = ROOT / driver.CORPUS
+        pin = driver.load_corpus(corpus_path)["compiler_pin"]
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(SystemExit, f"{pin} differs from profile {primary.pin}"):
+                driver.main(["--no-hol", "--profile", str(primary.unoptimized),
+                             "--corpus", str(corpus_path), "--report-dir", temporary],
+                            root=ROOT)
 
     def test_rejects_duplicate_cases(self) -> None:
         case = {"name": "f", "function": "f", "args": [], "expect": {"panic": 17}}
@@ -401,9 +426,9 @@ class CorpusTests(unittest.TestCase):
             artifact = json.loads(path.read_text(encoding="utf-8"))
             commit = artifact["compiler"]["pin"][:8]
             for version in (f"Version: 0.8.20+commit.{commit}",
-                            "Version: 0.8.37+commit.00000000",
-                            f"Version: 0.8.37+commit.{commit[:4]}",
-                            "Version: 0.8.37", None):
+                            "Version: 0.9.0+commit.00000000",
+                            f"Version: 0.9.0+commit.{commit[:4]}",
+                            "Version: 0.9.0", None):
                 with self.subTest(version=version):
                     artifact["compiler"]["reportedVersion"] = version
                     fake.write(ARTIFACT, json.dumps(artifact))
@@ -477,7 +502,7 @@ class CorpusTests(unittest.TestCase):
             fake = FakeRoot(Path(temporary))
             artifact = json.loads((fake.root / ARTIFACT).read_text())
             default = artifact["profile"]
-            optimized = driver.exporter.read_json(driver.exporter.OPTIMIZED_PROFILE)
+            optimized = driver.exporter.read_json(driver.exporter.ProfileFamily.select().optimized)
             artifact["profile"] = optimized
             artifact["input"]["settings"].update(optimized["settings"])
             stack = {"severity": "error", "type": "YulException",
@@ -499,7 +524,8 @@ class CorpusTests(unittest.TestCase):
                                      [] if accepted else ["artifact-profile"])
             fake.wrappers()
             wrapper = fake.root / "tests/corpus/solidityDifferentialCorpus_aScript.sml"
-            self.assertIn(driver.exporter.OPTIMIZED_PROFILE.name, wrapper.read_text())
+            optimized_path = driver.exporter.ProfileFamily.select(root=fake.root).optimized.relative_to(fake.root)
+            self.assertIn(f'"../../{optimized_path.as_posix()}"', wrapper.read_text())
 
     def test_default_profile_rejects_fallback_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -558,6 +584,8 @@ class DriverTests(unittest.TestCase):
                  "theorem": "a_f_returns", "outcome": RETURNED},
             ], 0))
             self.assertEqual(status, 0)
+            self.assertEqual(report["solidity_pin"], (fake.root / "SOLIDITY_PIN").read_text().strip())
+            self.assertEqual(report["profile"], "e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized")
             self.assertNotIn("--force=theory", report["hol"]["command"])
             self.assertEqual(report["failures"], [])
             self.assertIn({"theorem": "a_f_returns", "suite": "a", "case": "f_returns",

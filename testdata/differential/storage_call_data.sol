@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Storage bytes passed as low-level call data, read where they are. Each
 // function clears what it stored, so only the peer's writes remain.

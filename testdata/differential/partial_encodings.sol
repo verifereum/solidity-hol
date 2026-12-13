@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // What memory each compiled encoder leaves when reading one of its inputs
 // ends the frame: it writes its output in place and reads each input only

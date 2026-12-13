@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // abi.decode of memory bytes into elementary types: one value, several, data
 // made by abi.encode or given by the caller, short data, values outside their

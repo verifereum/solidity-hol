@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inline assembly over memory bytes and strings, which a block reads as
 // their addresses: a signature split into its words, a string's digits

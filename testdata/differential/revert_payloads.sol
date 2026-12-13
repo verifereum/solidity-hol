@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Where each revert writes its payload: solc's revertWithError writes a
 // custom error whose parameters are all value types, and whose encoding fits

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // An external function value with call options, used as a value: its
 // address and selector are those of the function, and the base, then the

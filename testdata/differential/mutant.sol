@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // A deliberately different contract with the signature of PureCore.add
 // (testdata/frontend/pure_core.sol): its addition wraps instead of panicking.

@@ -10,7 +10,8 @@ It is generated with:
 
 ```sh
 tools/export_solc_artifacts.py \
-  --solc /path/to/solc-0.8.37 \
+  --solc /path/to/solc-0.8.39 \
+  --profile profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json \
   --output testdata/frontend/expected/reconnaissance.json \
   testdata/frontend/types.sol \
   testdata/frontend/evaluation_order.sol \
@@ -406,7 +407,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are eleven such cases:
+case, rather than guessing. There are twelve such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
@@ -448,7 +449,14 @@ case, rather than guessing. There are eleven such cases:
 - an `abi.encode` variant, `bytes.concat` or `string.concat` producing a
   payload of 2^64 bytes or more, including any selector. The compiled encoder
   writes the payload before checking the free memory pointer, so it can run
-  out of gas during encoding.
+  out of gas during encoding;
+- a frame that reads or writes the reserved band `[base, base + r)` below the
+  heap, where a build's compiled code keeps values of its own: the heap
+  starts at `base + r`, with `base` 0x80 at runtime and past the immutables'
+  words during creation, and `r` the build's reserved size (0 for the
+  pinned profile). Solidity code, inline assembly, a decoder allocating
+  there and an `abi.decode` failing on input there all count; a frame that
+  runs out of fuel stays out of fuel.
 
 Inline assembly's `call`, `staticcall`, `delegatecall` and `callcode` run the
 callee on Verifereum through `externalCall` as high-level and low-level calls
@@ -465,12 +473,15 @@ or out-of-range evidence rejected. Differential cases check those values
 against the concrete top-frame EVM `GAS` readings. The source state keeps the frame's return
 data buffer: every high-level, try and low-level call sets it to the callee's
 return or revert bytes, and a block starts with it and leaves its own final
-buffer behind. `ecrecover` calls a precompile whose return data the source
-doesn't compute, so after one the buffer is unknown: a block that could read
-it before a call of its own (`returndatasize` or `returndatacopy` not after a
+buffer behind. `ecrecover`, `sha256` and `ripemd160` set the buffer to the
+precompile's exact return bytes. An invalid signature leaves an empty
+buffer, and each hash leaves a 32-byte word.
+
+If the buffer is unknown on entry, an assembly block reading it before a
+call of its own (`returndatasize` or `returndatacopy` not after a
 statement of the block that calls, earlier in the same or an enclosing
 statement list, or in an argument left of a call, since arguments run right
-to left) then fails with an `InvalidCompletion`, and a block that leaves an
+to left) fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its

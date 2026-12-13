@@ -130,6 +130,15 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Theorem zero_value_creation_preserves_large_recipient_balance:
+  create_adapter_summary NONE create_adapter_code 0
+    (update_account (address_for_create 0x1001w 0)
+      (empty_account_state with balance := 2 ** 256) create_adapter_accounts) =
+    SOME (T, [], 1, 1000, 1, 2 ** 256, [0w], 42w, 0w, [])
+Proof
+  CONV_TAC cv_eval
+QED
+
 (* EIP-6780 across adapter calls: a contract created by one call and
  * destroyed by a later call of the same transaction is left pending deletion
  * when the later call is given the original accounts the creation handed

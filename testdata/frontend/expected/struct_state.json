@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/frontend/struct_state.sol": {
-        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity 0.8.37;\n\n// A stored struct can contain a function value beside another scalar.\nlibrary Keys {\n    struct Named {\n        function () external f;\n        uint8 n;\n    }\n}\n\ncontract StructState {\n    Keys.Named named;\n\n    function count() external view returns (uint8) {\n        return named.n;\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: CC0-1.0\npragma solidity ^0.8.37;\n\n// A stored struct can contain a function value beside another scalar.\nlibrary Keys {\n    struct Named {\n        function () external f;\n        uint8 n;\n    }\n}\n\ncontract StructState {\n    Keys.Named named;\n\n    function count() external view returns (uint8) {\n        return named.n;\n    }\n}\n"
       }
     }
   },
@@ -85,11 +85,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601a57600e601e565b60d8610029823960d890f35b6024565b60405190565b5f80fdfe608060405260043610156011575b6096565b60195f356026565b6306661abd03600d57606b565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b60ff1690565b6054906047565b9052565b91906069905f60208501940190604d565b565b346092576078366004603a565b608e608060c5565b6086602c565b918291826058565b0390f35b6032565b5f80fd5b5f90565b60c01c90565b60ff1690565b60b360b791609e565b60a4565b90565b60c2905460aa565b90565b60cb609a565b5060d55f800160ba565b9056"
+              "object": "608060405234601a57600e601e565b60d7610029823960d790f35b6024565b60405190565b5f80fdfe6080604052600336116010575b6095565b60185f356025565b6306661abd03600c57606a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604257565b6035565b60ff1690565b6053906046565b9052565b91906068905f60208501940190604c565b565b3460915760773660046039565b608d607f60c4565b6085602b565b918291826057565b0390f35b6031565b5f80fd5b5f90565b60c01c90565b60ff1690565b60b260b691609d565b60a3565b90565b60c1905460a9565b90565b60ca6099565b5060d45f800160b9565b9056"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "608060405260043610156011575b6096565b60195f356026565b6306661abd03600d57606b565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604357565b6036565b60ff1690565b6054906047565b9052565b91906069905f60208501940190604d565b565b346092576078366004603a565b608e608060c5565b6086602c565b918291826058565b0390f35b6032565b5f80fd5b5f90565b60c01c90565b60ff1690565b60b360b791609e565b60a4565b90565b60c2905460aa565b90565b60cb609a565b5060d55f800160ba565b9056"
+              "object": "6080604052600336116010575b6095565b60185f356025565b6306661abd03600c57606a565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f910312604257565b6035565b60ff1690565b6053906046565b9052565b91906068905f60208501940190604c565b565b3460915760773660046039565b608d607f60c4565b6085602b565b918291826057565b0390f35b6031565b5f80fd5b5f90565b60c01c90565b60ff1690565b60b260b691609d565b60a3565b90565b60c1905460a9565b90565b60ca6099565b5060d45f800160b9565b9056"
             },
             "methodIdentifiers": {
               "count()": "06661abd"
@@ -169,11 +169,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "36:23:0"
+              "src": "36:24:0"
             },
             {
               "abstract": false,
@@ -187,7 +188,7 @@
                 9
               ],
               "name": "Keys",
-              "nameLocation": "140:4:0",
+              "nameLocation": "141:4:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -199,10 +200,10 @@
                       "id": 5,
                       "mutability": "mutable",
                       "name": "f",
-                      "nameLocation": "195:1:0",
+                      "nameLocation": "196:1:0",
                       "nodeType": "VariableDeclaration",
                       "scope": 8,
-                      "src": "174:22:0",
+                      "src": "175:22:0",
                       "stateVariable": false,
                       "storageLocation": "default",
                       "typeDescriptions": {
@@ -216,15 +217,15 @@
                           "id": 2,
                           "nodeType": "ParameterList",
                           "parameters": [],
-                          "src": "183:2:0"
+                          "src": "184:2:0"
                         },
                         "returnParameterTypes": {
                           "id": 3,
                           "nodeType": "ParameterList",
                           "parameters": [],
-                          "src": "195:0:0"
+                          "src": "196:0:0"
                         },
-                        "src": "174:22:0",
+                        "src": "175:22:0",
                         "stateMutability": "nonpayable",
                         "typeDescriptions": {
                           "typeIdentifier": "t_function_external_nonpayable$__$returns$__$",
@@ -239,10 +240,10 @@
                       "id": 7,
                       "mutability": "mutable",
                       "name": "n",
-                      "nameLocation": "212:1:0",
+                      "nameLocation": "213:1:0",
                       "nodeType": "VariableDeclaration",
                       "scope": 8,
-                      "src": "206:7:0",
+                      "src": "207:7:0",
                       "stateVariable": false,
                       "storageLocation": "default",
                       "typeDescriptions": {
@@ -253,7 +254,7 @@
                         "id": 6,
                         "name": "uint8",
                         "nodeType": "ElementaryTypeName",
-                        "src": "206:5:0",
+                        "src": "207:5:0",
                         "typeDescriptions": {
                           "typeIdentifier": "t_uint8",
                           "typeString": "uint8"
@@ -263,15 +264,15 @@
                     }
                   ],
                   "name": "Named",
-                  "nameLocation": "158:5:0",
+                  "nameLocation": "159:5:0",
                   "nodeType": "StructDefinition",
                   "scope": 9,
-                  "src": "151:69:0",
+                  "src": "152:69:0",
                   "visibility": "public"
                 }
               ],
               "scope": 23,
-              "src": "132:90:0",
+              "src": "133:90:0",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -287,7 +288,7 @@
                 22
               ],
               "name": "StructState",
-              "nameLocation": "233:11:0",
+              "nameLocation": "234:11:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -295,10 +296,10 @@
                   "id": 12,
                   "mutability": "mutable",
                   "name": "named",
-                  "nameLocation": "262:5:0",
+                  "nameLocation": "263:5:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 22,
-                  "src": "251:16:0",
+                  "src": "252:16:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -312,15 +313,15 @@
                       "id": 10,
                       "name": "Keys.Named",
                       "nameLocations": [
-                        "251:4:0",
-                        "256:5:0"
+                        "252:4:0",
+                        "257:5:0"
                       ],
                       "nodeType": "IdentifierPath",
                       "referencedDeclaration": 8,
-                      "src": "251:10:0"
+                      "src": "252:10:0"
                     },
                     "referencedDeclaration": 8,
-                    "src": "251:10:0",
+                    "src": "252:10:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_struct$_Named_$8_storage_ptr",
                       "typeString": "struct Keys.Named"
@@ -332,7 +333,7 @@
                   "body": {
                     "id": 20,
                     "nodeType": "Block",
-                    "src": "321:31:0",
+                    "src": "322:31:0",
                     "statements": [
                       {
                         "expression": {
@@ -342,7 +343,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 12,
-                            "src": "338:5:0",
+                            "src": "339:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_struct$_Named_$8_storage",
                               "typeString": "struct Keys.Named storage ref"
@@ -353,11 +354,11 @@
                           "isLValue": true,
                           "isPure": false,
                           "lValueRequested": false,
-                          "memberLocation": "344:1:0",
+                          "memberLocation": "345:1:0",
                           "memberName": "n",
                           "nodeType": "MemberAccess",
                           "referencedDeclaration": 7,
-                          "src": "338:7:0",
+                          "src": "339:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -366,7 +367,7 @@
                         "functionReturnParameters": 16,
                         "id": 19,
                         "nodeType": "Return",
-                        "src": "331:14:0"
+                        "src": "332:14:0"
                       }
                     ]
                   },
@@ -376,13 +377,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "count",
-                  "nameLocation": "283:5:0",
+                  "nameLocation": "284:5:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 13,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "288:2:0"
+                    "src": "289:2:0"
                   },
                   "returnParameters": {
                     "id": 16,
@@ -396,7 +397,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 21,
-                        "src": "314:5:0",
+                        "src": "315:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -407,7 +408,7 @@
                           "id": 14,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "314:5:0",
+                          "src": "315:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -416,29 +417,29 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "313:7:0"
+                    "src": "314:7:0"
                   },
                   "scope": 22,
-                  "src": "274:78:0",
+                  "src": "275:78:0",
                   "stateMutability": "view",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 23,
-              "src": "224:130:0",
+              "src": "225:130:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "36:319:0"
+          "src": "36:320:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

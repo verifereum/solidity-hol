@@ -24,10 +24,17 @@ sig
    *)
   val run_suite_file :
     {root : string, suite_file : string, fuel : IntInf.int, bytecode_theory : string} -> unit
+  val run_suite_file_for_pin :
+    {root : string, suite_file : string, fuel : IntInf.int, bytecode_theory : string,
+     pin : string} -> unit
+
+  val run_yul_suite_file_for_pin :
+    {root : string, suite_file : string, yul_root : string, pin : string} -> unit
   val run_yul_suite_file :
     {root : string, suite_file : string, yul_root : string} -> unit
 
   val run_corpus : {root : string, corpus : string} -> unit
+  val run_corpus_for_pin : {root : string, corpus : string, pin : string} -> unit
   (* Standalone upstream expectation sweep; calls share deployment state.
    * The manifest and result protocol are owned by run_semantic_expectations.py.
    *)
@@ -53,6 +60,8 @@ sig
    * fails, it raises an error after all have run.
    *)
   val run_three_way : {root : string, corpus : string, yul_root : string} -> unit
+  val run_three_way_for_pin :
+    {root : string, corpus : string, yul_root : string, pin : string} -> unit
 
   (* Evaluate a Yul tree's cv encoding, including boolean literal cells. *)
   val yul_encoding_conv : conv

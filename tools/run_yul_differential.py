@@ -28,7 +28,7 @@ The whole run is hundreds of cases times three stages, far too long for CI, so t
 a documented tool. Its report (docs/yul-differential.md and .json by default)
 is committed. Run it with the pinned compiler:
 
-    python3 tools/run_yul_differential.py --solc ~/.local/opt/solc-0.8.37/solc
+    python3 tools/run_yul_differential.py --solc /path/to/solc
 """
 
 from __future__ import annotations
@@ -56,7 +56,6 @@ def display_path(path: Path) -> str:
 YUL_ROOT = Path("testdata/yul/generated")
 RESULT_PREFIX = "yul-differential-result: "
 REPORT_FORMAT = "solidity-hol-yul-differential-report-v1"
-OPTIMIZED_PROFILE = ROOT / "profiles" / "solc-0.8.37-via-ir-osaka-optimized.json"
 
 # The stages of the run, and the artifact each is imported from. The
 # optimizer-off artifact holds both of the stages the compiler defines; the
@@ -65,8 +64,7 @@ IR = "ir"
 IR_OPTIMIZED = "ir-optimized"
 OPTIMIZED = "optimized"
 STAGES = (IR, IR_OPTIMIZED, OPTIMIZED)
-ARTIFACT_STAGES = (("ir", yul_exporter.DEFAULT_PROFILE),
-                   ("optimized", OPTIMIZED_PROFILE))
+ARTIFACT_STAGES = (IR, OPTIMIZED)
 
 AGREEMENT = "agree"
 ADMISSION_FAILURES = ("import-rejected", "import-malformed", "error")
@@ -85,6 +83,7 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
     compile is the same program the corpus's bytecode comes from."""
     checks: list[dict[str, str]] = []
     written: list[str] = []
+    family = exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
     for suite in corpus["suites"]:
         source = suite["source"]
         try:
@@ -97,18 +96,19 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
         sources = {name: (root / name).read_text(encoding="utf-8") for name in names}
         libraries = (corpus_artifact.get("input", {}).get("settings", {}).get("libraries")
                      if corpus_artifact else None)
-        for tag, profile in ARTIFACT_STAGES:
+        for tag in ARTIFACT_STAGES:
+            profile = family.optimized if tag == OPTIMIZED else family.unoptimized
             path = YUL_ROOT / f"{suite['name']}.{tag}.json"
             written.append(path.as_posix())
             try:
                 artifact = yul_exporter.build_yul_artifact(
-                    solc, sources, profile, libraries=libraries)
+                    solc, sources, profile, libraries=libraries, root=root)
             except SystemExit as error:
                 checks.append(core.check("yul-artifact-generated", path.as_posix(), str(error)))
                 continue
             exporter.write_json_atomic(root / path, artifact)
             checks.append(core.check("yul-artifact-generated", path.as_posix(), None))
-            if tag == "ir" and corpus_artifact is not None:
+            if tag == IR and corpus_artifact is not None:
                 fresh_code = deployed_bytecode(artifact, source, suite["contract"])
                 corpus_code = deployed_bytecode(corpus_artifact, source, suite["contract"])
                 if fresh_code is None or corpus_code is None:
@@ -140,7 +140,8 @@ def check_staging(root: Path, written: list[str]) -> dict[str, str]:
 
 
 def build_report(corpus_path: Path, corpus: dict[str, Any], solc: Path,
-                 checks: list[dict[str, str]], hol: dict[str, Any] | None) -> dict[str, Any]:
+                 checks: list[dict[str, str]], hol: dict[str, Any] | None,
+                 *, family: exporter.ProfileFamily) -> dict[str, Any]:
     failures: list[dict[str, Any]] = [
         {"kind": "external-check", **item} for item in checks if item["status"] != "pass"]
     admissions: list[dict[str, Any]] = []
@@ -243,6 +244,8 @@ def build_report(corpus_path: Path, corpus: dict[str, Any], solc: Path,
         "format": REPORT_FORMAT,
         "corpus": corpus_path.as_posix(),
         "solc": display_path(solc),
+        "compiler_pin": family.pin,
+        "profile": family.report_id,
         "hol": None if hol is None else {k: hol[k] for k in ("command", "status", "ran")
                                          if k in hol},
         "stages": list(STAGES),
@@ -271,7 +274,8 @@ def summarise(report: dict[str, Any]) -> str:
              "expectation the core evaluator and the deployed bytecode are held to.",
              "",
              f"- corpus: `{report['corpus']}`",
-             f"- compiler: `{report['solc']}`", ""]
+             f"- compiler: `{report['solc']}`",
+             f"- profile: `{report['profile']}`", ""]
     hol = report["hol"]
     if hol is None:
         lines.append("The HOL corpus was not run (--no-hol).")
@@ -361,7 +365,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                            prefix=RESULT_PREFIX,
                            suite_targets={core.theories.theory_name(suite["name"], "yul") + "Theory":
                                           suite["name"] for suite in corpus["suites"]})
-    report = build_report(core.CORPUS, corpus, args.solc, checks, hol)
+    family = exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
+    report = build_report(core.CORPUS, corpus, args.solc, checks, hol, family=family)
     report_dir = args.report_dir.resolve()
     exporter.write_json_atomic(report_dir / "yul-differential.json", report)
     (report_dir / "yul-differential.md").write_text(summarise(report), encoding="utf-8")

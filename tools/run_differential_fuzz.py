@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict, deque
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from functools import lru_cache
 import hashlib
@@ -38,10 +39,12 @@ from pathlib import Path
 import random
 import re
 import shutil
-import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, Iterator
 
+from export_solc_artifacts import ProfileFamily
+import run_differential as differential
 import run_semantic_expectations as fleet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -338,7 +341,7 @@ class Target:
     and fuel); its cases are ignored. A suite without a peer gets the echo
     peer, so calls to 0x5000 return their arguments."""
 
-    def __init__(self, suite: dict[str, Any], fuel: int):
+    def __init__(self, suite: dict[str, Any], fuel: int, *, artifact_path: Path | None = None):
         self.name = suite["name"]
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", self.name):
             raise SystemExit(f"target name is not an identifier: {self.name!r}")
@@ -346,7 +349,8 @@ class Target:
         self.entry: dict[str, Any] = {
             **{k: suite[k] for k in ("name", "source", "contract", "artifact")},
             "peer": peer, "fuel": suite.get("fuel", fuel)}
-        artifact = json.loads((ROOT / suite["artifact"]).read_text())
+        self.artifact_path = artifact_path if artifact_path is not None else ROOT / suite["artifact"]
+        artifact = json.loads(self.artifact_path.read_text())
         output = artifact["output"]
         contract = output["contracts"][suite["source"]][suite["contract"]]
         evm = contract["evm"]
@@ -834,6 +838,7 @@ def report(manifests: dict[str, dict[str, Any]], results: list[dict[str, Any]]) 
 
 def markdown(summary: dict[str, Any]) -> str:
     lines = ["# Differential fuzzing", "",
+             *([f"Compiler profile `{summary['profile']}`.", ""] if "profile" in summary else []),
              f"{summary['cases']} cases over {summary['contracts']} contracts; "
              f"{summary['confirmed']} confirmed against the bytecode in Verifereum.", "",
              *([f"{summary['sequences']['evaluated']} call sequences, "
@@ -970,23 +975,27 @@ def manifest_targets(path: Path) -> list[Target]:
 
 
 def semantic_targets(solidity: Path, coverage_path: Path, solc: Path, work: Path,
-                     shard: tuple[int, int]) -> list[Target]:
+                     shard: tuple[int, int], family: ProfileFamily, *,
+                     artifact_dir: Path | None = None) -> list[Target]:
     """The contracts of a coverage report's admitted semanticTests (those of
-    this shard), each compiled into work and named st_<test path>."""
+    this shard), compiled into work and recorded under artifact_dir if given."""
     fuel = json.loads(CORPUS.read_text())["fuel"]
     index, count = shard
     # A partially admitted contract is fuzzed too: calls to its unsupported
     # functions end inconclusive, and its report lists them.
     tests = fleet.admitted_tests(solidity, solc, coverage_path,
-                                 (fleet.coverage.ADMITTED, fleet.coverage.PARTIALLY_ADMITTED))[index::count]
+                                 (fleet.coverage.ADMITTED, fleet.coverage.PARTIALLY_ADMITTED),
+                                 family=family)[index::count]
     tests_root = solidity / fleet.coverage.TESTS_DIR
     work.mkdir(parents=True, exist_ok=True)
     targets = []
     for name in tests:
-        entry, _ = fleet.compile_admitted(solc, tests_root, name, work)
-        targets.append(Target({**entry, "artifact": os.path.relpath(entry["artifact"], ROOT),
+        entry, _ = fleet.compile_admitted(solc, tests_root, name, work, profile=family.unoptimized)
+        compiled = Path(entry["artifact"])
+        published = compiled if artifact_dir is None else artifact_dir / compiled.name
+        targets.append(Target({**entry, "artifact": os.path.relpath(published, ROOT),
                                "name": "st_" + re.sub(r"\W", "_", name.removesuffix(".sol"))},
-                              fuel))
+                              fuel, artifact_path=compiled))
     names = [t.name for t in targets]
     if duplicates := sorted({n for n in names if names.count(n) > 1}):
         raise SystemExit(f"semanticTests with the same target name: {', '.join(duplicates)}")
@@ -1000,21 +1009,25 @@ def parse_shard(text: str) -> tuple[int, int]:
     return int(m[1]), int(m[2])
 
 
+def source_hash(targets: list[Target], family: ProfileFamily) -> str:
+    fingerprint = hashlib.sha256()
+    fleet.hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=False)
+    fingerprint.update(family.pin.encode())
+    for path in (family.unoptimized, family.optimized):
+        fingerprint.update(path.read_bytes())
+    for t in targets:
+        fingerprint.update(t.artifact_path.read_bytes())
+        fingerprint.update((ROOT / t.entry["peer"]["artifact"]).read_bytes())
+    return fingerprint.hexdigest()
+
+
 def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
-               sequences: bool) -> dict[str, Any]:
+               sequences: bool, family: ProfileFamily) -> dict[str, Any]:
     """What a run's results depend on: its generation settings, the targets
     with their artifacts, and the runner's and the evaluator's sources."""
-    fingerprint = hashlib.sha256()
-    for name in subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines():
-        path = ROOT / name
-        if path.suffix in (".sml", ".sig", ".py", ".toml") or name == "SOLIDITY_PIN":
-            fingerprint.update(name.encode())
-            fingerprint.update(path.read_bytes())
-    for t in targets:
-        fingerprint.update((ROOT / t.entry["artifact"]).read_bytes())
-        fingerprint.update((ROOT / t.entry["peer"]["artifact"]).read_bytes())
-    return {"source_hash": fingerprint.hexdigest(), "seed": seed, "candidates": candidates,
-            "k": k, "sequences": sequences, "targets": [t.entry for t in targets]}
+    return {"source_hash": source_hash(targets, family), "seed": seed, "candidates": candidates,
+            "k": k, "sequences": sequences, "compiler_pin": family.pin,
+            "targets": [t.entry for t in targets]}
 
 
 def check_inputs(output: Path, inputs: dict[str, Any], *, resume: bool) -> None:
@@ -1036,7 +1049,8 @@ def import_pyrevm() -> Any:
     return pyrevm
 
 
-def run_fleet(holbuild: str, work: Path, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def run_fleet(holbuild: str, work: Path, entries: list[dict[str, Any]], *,
+              family: ProfileFamily) -> list[dict[str, Any]]:
     """Evaluate manifest entries on the fleet under work, one contract per
     action; a failed action (out of memory or time) fails only its contract."""
     def failed(failure: fleet.ActionFailed, batch: list[dict[str, Any]]) -> None:
@@ -1047,7 +1061,7 @@ def run_fleet(holbuild: str, work: Path, entries: list[dict[str, Any]]) -> list[
              "message": failure.reason}) + "\n" for entry in batch))
 
     work.mkdir(parents=True, exist_ok=True)
-    fleet.run_batches(holbuild, work, entries, SCRIPT, failed)
+    fleet.run_batches(holbuild, work, entries, SCRIPT, failed, family=family)
     return batch_records(work)
 
 
@@ -1060,8 +1074,9 @@ class Fuzzer:
     def __init__(self, output: Path, *, seed: int, candidates: int, k: int,
                  evaluate: Callable[[Path, list[dict[str, Any]]], list[dict[str, Any]]],
                  screen: Callable[[Target, Call], Recording] | None = None,
-                 sequences: bool = False):
+                 sequences: bool = False, family: ProfileFamily):
         self.output = output
+        self.family = family
         self.seed = seed
         self.candidates = candidates
         self.k = k
@@ -1189,6 +1204,8 @@ class Fuzzer:
         # A contract with any result is reported, its cases without one as missing.
         evaluated = {r["contract"] for r in results}
         summary = report({n: m for n, m in manifests.items() if n in evaluated}, results)
+        summary["solidity_pin"] = self.family.pin
+        summary["profile"] = self.family.report_id
         summary["unevaluated"] = sorted(manifests.keys() - evaluated)
         # Sent to HOL and nothing came back: unlike a deferred contract, a failure.
         summary["unreported"] = sorted({m["name"] for m in pending} - evaluated)
@@ -1228,6 +1245,7 @@ def main(argv: list[str] | None = None) -> int:
                              "of the Solidity repository at SOLIDITY_PIN")
     parser.add_argument("--coverage", type=Path, help="semanticTests coverage report (JSON)")
     parser.add_argument("--solc", type=Path, help="the pinned solc, for --semantic-tests")
+    parser.add_argument("--profile", type=Path, help="unoptimized profile for external targets")
     parser.add_argument("--shard", type=parse_shard, default=(0, 1), metavar="I/N",
                         help="fuzz only every Nth target from the Ith (counting from 0)")
     parser.add_argument("--sequences", action="store_true",
@@ -1248,22 +1266,35 @@ def main(argv: list[str] | None = None) -> int:
     args.output = args.output.resolve()
     if not args.resume and args.output.exists() and any(args.output.iterdir()):
         raise SystemExit(f"{args.output} is not empty; pass --resume to continue its run")
-    fuzzer = Fuzzer(args.output, seed=args.seed, candidates=args.candidates, k=args.k,
-                    evaluate=lambda work, entries: run_fleet(args.holbuild, work, entries),
-                    sequences=args.sequences)
     if sum(map(bool, (args.targets, args.suite, args.semantic_tests))) > 1:
         raise SystemExit("--targets, --suite and --semantic-tests are exclusive")
+    pin = None if args.targets or args.semantic_tests else differential.load_corpus(CORPUS)["compiler_pin"]
+    family = ProfileFamily.select(args.profile, pin=pin)
+    if family.optimized_selected:
+        raise SystemExit("--profile must name an unoptimized profile")
+    fuzzer = Fuzzer(args.output, seed=args.seed, candidates=args.candidates, k=args.k,
+                    evaluate=lambda work, entries: run_fleet(args.holbuild, work, entries,
+                                                              family=family),
+                    sequences=args.sequences, family=family)
+    if args.semantic_tests and not (args.coverage and args.solc):
+        raise SystemExit("--semantic-tests needs --coverage and --solc")
+    artifacts = args.output / "artifacts"
     if args.semantic_tests:
-        if not (args.coverage and args.solc):
-            raise SystemExit("--semantic-tests needs --coverage and --solc")
-        targets = semantic_targets(args.semantic_tests, args.coverage, args.solc,
-                                   args.output / "artifacts", args.shard)
-    else:
-        targets = manifest_targets(args.targets) if args.targets else suite_targets(args.suite)
-        targets = targets[args.shard[0]::args.shard[1]]
-    check_inputs(args.output, run_inputs(targets, args.seed, args.candidates, args.k,
-                                         sequences=args.sequences),
-                 resume=args.resume)
+        args.output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output) if args.semantic_tests else nullcontext() as staging:
+        if staging is not None:
+            targets = semantic_targets(args.semantic_tests, args.coverage, args.solc,
+                                       Path(staging), args.shard, family, artifact_dir=artifacts)
+        else:
+            targets = manifest_targets(args.targets) if args.targets else suite_targets(args.suite)
+            targets = targets[args.shard[0]::args.shard[1]]
+        check_inputs(args.output, run_inputs(targets, args.seed, args.candidates, args.k,
+                                             sequences=args.sequences, family=family),
+                     resume=args.resume)
+        if staging is not None:
+            artifacts.mkdir(exist_ok=True)
+            for target in targets:
+                target.artifact_path = target.artifact_path.replace(ROOT / target.entry["artifact"])
     summary = fuzzer.run(targets, max_batches=args.max_batches,
                          shrink_rounds=args.shrink_rounds)
     print(markdown(summary))

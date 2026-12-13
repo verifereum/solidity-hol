@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/immutable_kinds.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\n// Immutables of enum and internal function type, assigned in the\n// constructor. The function immutable is called during creation; the enum\n// one is also read at runtime.\ncontract ImmutableKinds {\n    enum Mode {\n        Off,\n        Low,\n        High\n    }\n\n    Mode public immutable mode;\n    function(uint256) internal pure returns (uint256) immutable op;\n    uint256 public created;\n\n    constructor(uint8 m, uint256 x) {\n        mode = Mode(m);\n        op = mode == Mode.High ? triple : increment;\n        created = op(x);\n    }\n\n    function increment(uint256 x) internal pure returns (uint256) {\n        return x + 1;\n    }\n\n    function triple(uint256 x) internal pure returns (uint256) {\n        return 3 * x;\n    }\n\n    function isHigh() external view returns (bool) {\n        return mode == Mode.High;\n    }\n\n    function level() external view returns (uint8) {\n        return uint8(mode);\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\n// Immutables of enum and internal function type, assigned in the\n// constructor. The function immutable is called during creation; the enum\n// one is also read at runtime.\ncontract ImmutableKinds {\n    enum Mode {\n        Off,\n        Low,\n        High\n    }\n\n    Mode public immutable mode;\n    function(uint256) internal pure returns (uint256) immutable op;\n    uint256 public created;\n\n    constructor(uint8 m, uint256 x) {\n        mode = Mode(m);\n        op = mode == Mode.High ? triple : increment;\n        created = op(x);\n    }\n\n    function increment(uint256 x) internal pure returns (uint256) {\n        return x + 1;\n    }\n\n    function triple(uint256 x) internal pure returns (uint256) {\n        return 3 * x;\n    }\n\n    function isHigh() external view returns (bool) {\n        return mode == Mode.High;\n    }\n\n    function level() external view returns (uint8) {\n        return uint8(mode);\n    }\n}\n"
       }
     }
   },
@@ -119,26 +119,26 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "60c06040523461004c5761001a610014610135565b9061021c565b610022610051565b6103056103a7823960805181818160dd0152818161029601526102de015260a05181505061030590f35b610057565b60405190565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906100839061005b565b810190811060018060401b0382111761009b57604052565b610065565b906100b36100ac610051565b9283610079565b565b5f80fd5b60ff1690565b6100c8816100b9565b036100cf57565b5f80fd5b905051906100e0826100bf565b565b90565b6100ee816100e2565b036100f557565b5f80fd5b90505190610106826100e5565b565b9190604083820312610130578061012461012d925f86016100d3565b936020016100f9565b90565b6100b5565b6101536106ac80380380610148816100a0565b928339810190610108565b9091565b634e487b7160e01b5f52602160045260245ffd5b6003111561017557565b610157565b906101848261016b565b565b90565b61019d6101986101a2926100b9565b610186565b61017a565b90565b6101af905161017a565b90565b90565b6101bf90516101b2565b90565b5f1b90565b906101d35f19916101c2565b9181191691161790565b6101f16101ec6101f6926100e2565b610186565b6100e2565b90565b90565b9061021161020c610218926101dd565b6101f9565b82546101c7565b9055565b61026e9161022c61026892610189565b60805261023960806101a5565b61024c610246600261017a565b9161017a565b145f146102705760025b60a05261026360a06101b5565b61037a565b5f6101fc565b565b6001610256565b5f90565b90565b61029261028d6102979261027b565b610186565b6100e2565b90565b634e487b7160e01b5f52601160045260245ffd5b6102bd6102c3919392936100e2565b926100e2565b82018092116102ce57565b61029a565b6102f0906102df610277565b506102ea600161027e565b906102ae565b90565b90565b61030a61030561030f926102f3565b610186565b6100e2565b90565b610321610327919392936100e2565b926100e2565b916103338382026100e2565b92818404149015171561034257565b61029a565b61036390610353610277565b5061035e60036102f6565b610312565b90565b634e487b7160e01b5f52605160045260245ffd5b80600114610396576002036103665761039290610347565b905b565b506103a0906102d3565b9061039456fe60806040526004361015610013575b610283565b61001d5f3561005c565b806313f2f7d214610057578063295a521214610052578063325a19f11461004d57636fd5ae150361000e5761024e565b6101f1565b61015c565b6100a6565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007a57565b61006c565b151590565b61008d9061007f565b9052565b91906100a4905f60208501940190610084565b565b346100d6576100b6366004610070565b6100d26100c161028b565b6100c9610062565b91829182610091565b0390f35b610068565b7f000000000000000000000000000000000000000000000000000000000000000090565b634e487b7160e01b5f52602160045260245ffd5b6003111561011d57565b6100ff565b9061012c82610113565b565b61013790610122565b90565b6101439061012e565b9052565b919061015a905f6020850194019061013a565b565b3461018c5761016c366004610070565b6101886101776100db565b61017f610062565b91829182610147565b0390f35b610068565b1c90565b90565b6101a89060086101ad9302610191565b610195565b90565b906101bb9154610198565b90565b6101c95f5f906101b0565b90565b90565b6101d8906101cc565b9052565b91906101ef905f602085019401906101cf565b565b3461022157610201366004610070565b61021d61020c6101be565b610214610062565b918291826101dc565b0390f35b610068565b60ff1690565b61023590610226565b9052565b919061024c905f6020850194019061022c565b565b3461027e5761025e366004610070565b61027a6102696102d0565b610271610062565b91829182610239565b0390f35b610068565b5f80fd5b5f90565b610293610287565b507f00000000000000000000000000000000000000000000000000000000000000006102c86102c26002610122565b91610122565b1490565b5f90565b6102d86102cc565b506103027f000000000000000000000000000000000000000000000000000000000000000061012e565b9056"
+              "object": "60c06040523461004c5761001a610014610135565b9061021c565b610022610051565b6103046103a7823960805181818160dc0152818161029501526102dd015260a05181505061030490f35b610057565b60405190565b5f80fd5b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b906100839061005b565b810190811060018060401b0382111761009b57604052565b610065565b906100b36100ac610051565b9283610079565b565b5f80fd5b60ff1690565b6100c8816100b9565b036100cf57565b5f80fd5b905051906100e0826100bf565b565b90565b6100ee816100e2565b036100f557565b5f80fd5b90505190610106826100e5565b565b9190604083820312610130578061012461012d925f86016100d3565b936020016100f9565b90565b6100b5565b6101536106ab80380380610148816100a0565b928339810190610108565b9091565b634e487b7160e01b5f52602160045260245ffd5b6003111561017557565b610157565b906101848261016b565b565b90565b61019d6101986101a2926100b9565b610186565b61017a565b90565b6101af905161017a565b90565b90565b6101bf90516101b2565b90565b5f1b90565b906101d35f19916101c2565b9181191691161790565b6101f16101ec6101f6926100e2565b610186565b6100e2565b90565b90565b9061021161020c610218926101dd565b6101f9565b82546101c7565b9055565b61026e9161022c61026892610189565b60805261023960806101a5565b61024c610246600261017a565b9161017a565b145f146102705760025b60a05261026360a06101b5565b61037a565b5f6101fc565b565b6001610256565b5f90565b90565b61029261028d6102979261027b565b610186565b6100e2565b90565b634e487b7160e01b5f52601160045260245ffd5b6102bd6102c3919392936100e2565b926100e2565b82018092116102ce57565b61029a565b6102f0906102df610277565b506102ea600161027e565b906102ae565b90565b90565b61030a61030561030f926102f3565b610186565b6100e2565b90565b610321610327919392936100e2565b926100e2565b916103338382026100e2565b92818404149015171561034257565b61029a565b61036390610353610277565b5061035e60036102f6565b610312565b90565b634e487b7160e01b5f52605160045260245ffd5b80600114610396576002036103665761039290610347565b905b565b506103a0906102d3565b9061039456fe608060405260033611610012575b610282565b61001c5f3561005b565b806313f2f7d214610056578063295a521214610051578063325a19f11461004c57636fd5ae150361000d5761024d565b6101f0565b61015b565b6100a5565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007957565b61006b565b151590565b61008c9061007e565b9052565b91906100a3905f60208501940190610083565b565b346100d5576100b536600461006f565b6100d16100c061028a565b6100c8610061565b91829182610090565b0390f35b610067565b7f000000000000000000000000000000000000000000000000000000000000000090565b634e487b7160e01b5f52602160045260245ffd5b6003111561011c57565b6100fe565b9061012b82610112565b565b61013690610121565b90565b6101429061012d565b9052565b9190610159905f60208501940190610139565b565b3461018b5761016b36600461006f565b6101876101766100da565b61017e610061565b91829182610146565b0390f35b610067565b1c90565b90565b6101a79060086101ac9302610190565b610194565b90565b906101ba9154610197565b90565b6101c85f5f906101af565b90565b90565b6101d7906101cb565b9052565b91906101ee905f602085019401906101ce565b565b346102205761020036600461006f565b61021c61020b6101bd565b610213610061565b918291826101db565b0390f35b610067565b60ff1690565b61023490610225565b9052565b919061024b905f6020850194019061022b565b565b3461027d5761025d36600461006f565b6102796102686102cf565b610270610061565b91829182610238565b0390f35b610067565b5f80fd5b5f90565b610292610286565b507f00000000000000000000000000000000000000000000000000000000000000006102c76102c16002610121565b91610121565b1490565b5f90565b6102d76102cb565b506103017f000000000000000000000000000000000000000000000000000000000000000061012d565b9056"
             },
             "deployedBytecode": {
               "immutableReferences": {
                 "8": [
                   {
                     "length": 32,
-                    "start": 221
+                    "start": 220
                   },
                   {
                     "length": 32,
-                    "start": 662
+                    "start": 661
                   },
                   {
                     "length": 32,
-                    "start": 734
+                    "start": 733
                   }
                 ]
               },
-              "object": "60806040526004361015610013575b610283565b61001d5f3561005c565b806313f2f7d214610057578063295a521214610052578063325a19f11461004d57636fd5ae150361000e5761024e565b6101f1565b61015c565b6100a6565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007a57565b61006c565b151590565b61008d9061007f565b9052565b91906100a4905f60208501940190610084565b565b346100d6576100b6366004610070565b6100d26100c161028b565b6100c9610062565b91829182610091565b0390f35b610068565b7f000000000000000000000000000000000000000000000000000000000000000090565b634e487b7160e01b5f52602160045260245ffd5b6003111561011d57565b6100ff565b9061012c82610113565b565b61013790610122565b90565b6101439061012e565b9052565b919061015a905f6020850194019061013a565b565b3461018c5761016c366004610070565b6101886101776100db565b61017f610062565b91829182610147565b0390f35b610068565b1c90565b90565b6101a89060086101ad9302610191565b610195565b90565b906101bb9154610198565b90565b6101c95f5f906101b0565b90565b90565b6101d8906101cc565b9052565b91906101ef905f602085019401906101cf565b565b3461022157610201366004610070565b61021d61020c6101be565b610214610062565b918291826101dc565b0390f35b610068565b60ff1690565b61023590610226565b9052565b919061024c905f6020850194019061022c565b565b3461027e5761025e366004610070565b61027a6102696102d0565b610271610062565b91829182610239565b0390f35b610068565b5f80fd5b5f90565b610293610287565b507f00000000000000000000000000000000000000000000000000000000000000006102c86102c26002610122565b91610122565b1490565b5f90565b6102d86102cc565b506103027f000000000000000000000000000000000000000000000000000000000000000061012e565b9056"
+              "object": "608060405260033611610012575b610282565b61001c5f3561005b565b806313f2f7d214610056578063295a521214610051578063325a19f11461004c57636fd5ae150361000d5761024d565b6101f0565b61015b565b6100a5565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f91031261007957565b61006b565b151590565b61008c9061007e565b9052565b91906100a3905f60208501940190610083565b565b346100d5576100b536600461006f565b6100d16100c061028a565b6100c8610061565b91829182610090565b0390f35b610067565b7f000000000000000000000000000000000000000000000000000000000000000090565b634e487b7160e01b5f52602160045260245ffd5b6003111561011c57565b6100fe565b9061012b82610112565b565b61013690610121565b90565b6101429061012d565b9052565b9190610159905f60208501940190610139565b565b3461018b5761016b36600461006f565b6101876101766100da565b61017e610061565b91829182610146565b0390f35b610067565b1c90565b90565b6101a79060086101ac9302610190565b610194565b90565b906101ba9154610197565b90565b6101c85f5f906101af565b90565b90565b6101d7906101cb565b9052565b91906101ee905f602085019401906101ce565b565b346102205761020036600461006f565b61021c61020b6101bd565b610213610061565b918291826101db565b0390f35b610067565b60ff1690565b61023490610225565b9052565b919061024b905f6020850194019061022b565b565b3461027d5761025d36600461006f565b6102796102686102cf565b610270610061565b91829182610238565b0390f35b610067565b5f80fd5b5f90565b610292610286565b507f00000000000000000000000000000000000000000000000000000000000000006102c76102c16002610121565b91610121565b1490565b5f90565b6102d76102cb565b506103017f000000000000000000000000000000000000000000000000000000000000000061012d565b9056"
             },
             "methodIdentifiers": {
               "created()": "325a19f1",
@@ -190,11 +190,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:0"
+              "src": "32:24:0"
             },
             {
               "abstract": false,
@@ -212,7 +213,7 @@
                 95
               ],
               "name": "ImmutableKinds",
-              "nameLocation": "239:14:0",
+              "nameLocation": "240:14:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
@@ -222,29 +223,29 @@
                     {
                       "id": 2,
                       "name": "Off",
-                      "nameLocation": "280:3:0",
+                      "nameLocation": "281:3:0",
                       "nodeType": "EnumValue",
-                      "src": "280:3:0"
+                      "src": "281:3:0"
                     },
                     {
                       "id": 3,
                       "name": "Low",
-                      "nameLocation": "293:3:0",
+                      "nameLocation": "294:3:0",
                       "nodeType": "EnumValue",
-                      "src": "293:3:0"
+                      "src": "294:3:0"
                     },
                     {
                       "id": 4,
                       "name": "High",
-                      "nameLocation": "306:4:0",
+                      "nameLocation": "307:4:0",
                       "nodeType": "EnumValue",
-                      "src": "306:4:0"
+                      "src": "307:4:0"
                     }
                   ],
                   "name": "Mode",
-                  "nameLocation": "265:4:0",
+                  "nameLocation": "266:4:0",
                   "nodeType": "EnumDefinition",
-                  "src": "260:56:0"
+                  "src": "261:56:0"
                 },
                 {
                   "constant": false,
@@ -252,10 +253,10 @@
                   "id": 8,
                   "mutability": "immutable",
                   "name": "mode",
-                  "nameLocation": "344:4:0",
+                  "nameLocation": "345:4:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 95,
-                  "src": "322:26:0",
+                  "src": "323:26:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -269,14 +270,14 @@
                       "id": 6,
                       "name": "Mode",
                       "nameLocations": [
-                        "322:4:0"
+                        "323:4:0"
                       ],
                       "nodeType": "IdentifierPath",
                       "referencedDeclaration": 5,
-                      "src": "322:4:0"
+                      "src": "323:4:0"
                     },
                     "referencedDeclaration": 5,
-                    "src": "322:4:0",
+                    "src": "323:4:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_enum$_Mode_$5",
                       "typeString": "enum ImmutableKinds.Mode"
@@ -289,10 +290,10 @@
                   "id": 16,
                   "mutability": "immutable",
                   "name": "op",
-                  "nameLocation": "414:2:0",
+                  "nameLocation": "415:2:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 95,
-                  "src": "354:62:0",
+                  "src": "355:62:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -314,7 +315,7 @@
                           "nameLocation": "-1:-1:-1",
                           "nodeType": "VariableDeclaration",
                           "scope": 15,
-                          "src": "363:7:0",
+                          "src": "364:7:0",
                           "stateVariable": false,
                           "storageLocation": "default",
                           "typeDescriptions": {
@@ -325,7 +326,7 @@
                             "id": 9,
                             "name": "uint256",
                             "nodeType": "ElementaryTypeName",
-                            "src": "363:7:0",
+                            "src": "364:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -334,7 +335,7 @@
                           "visibility": "internal"
                         }
                       ],
-                      "src": "362:9:0"
+                      "src": "363:9:0"
                     },
                     "returnParameterTypes": {
                       "id": 14,
@@ -348,7 +349,7 @@
                           "nameLocation": "-1:-1:-1",
                           "nodeType": "VariableDeclaration",
                           "scope": 15,
-                          "src": "395:7:0",
+                          "src": "396:7:0",
                           "stateVariable": false,
                           "storageLocation": "default",
                           "typeDescriptions": {
@@ -359,7 +360,7 @@
                             "id": 12,
                             "name": "uint256",
                             "nodeType": "ElementaryTypeName",
-                            "src": "395:7:0",
+                            "src": "396:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -368,9 +369,9 @@
                           "visibility": "internal"
                         }
                       ],
-                      "src": "394:9:0"
+                      "src": "395:9:0"
                     },
-                    "src": "354:59:0",
+                    "src": "355:59:0",
                     "stateMutability": "pure",
                     "typeDescriptions": {
                       "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
@@ -386,10 +387,10 @@
                   "id": 18,
                   "mutability": "mutable",
                   "name": "created",
-                  "nameLocation": "437:7:0",
+                  "nameLocation": "438:7:0",
                   "nodeType": "VariableDeclaration",
                   "scope": 95,
-                  "src": "422:22:0",
+                  "src": "423:22:0",
                   "stateVariable": true,
                   "storageLocation": "default",
                   "typeDescriptions": {
@@ -400,7 +401,7 @@
                     "id": 17,
                     "name": "uint256",
                     "nodeType": "ElementaryTypeName",
-                    "src": "422:7:0",
+                    "src": "423:7:0",
                     "typeDescriptions": {
                       "typeIdentifier": "t_uint256",
                       "typeString": "uint256"
@@ -412,7 +413,7 @@
                   "body": {
                     "id": 47,
                     "nodeType": "Block",
-                    "src": "483:109:0",
+                    "src": "484:109:0",
                     "statements": [
                       {
                         "expression": {
@@ -427,7 +428,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 8,
-                            "src": "493:4:0",
+                            "src": "494:4:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_enum$_Mode_$5",
                               "typeString": "enum ImmutableKinds.Mode"
@@ -443,7 +444,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 20,
-                                "src": "505:1:0",
+                                "src": "506:1:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_uint8",
                                   "typeString": "uint8"
@@ -462,7 +463,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 5,
-                              "src": "500:4:0",
+                              "src": "501:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_type$_t_enum$_Mode_$5_$",
                                 "typeString": "type(enum ImmutableKinds.Mode)"
@@ -477,14 +478,14 @@
                             "nameLocations": [],
                             "names": [],
                             "nodeType": "FunctionCall",
-                            "src": "500:7:0",
+                            "src": "501:7:0",
                             "tryCall": false,
                             "typeDescriptions": {
                               "typeIdentifier": "t_enum$_Mode_$5",
                               "typeString": "enum ImmutableKinds.Mode"
                             }
                           },
-                          "src": "493:14:0",
+                          "src": "494:14:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_enum$_Mode_$5",
                             "typeString": "enum ImmutableKinds.Mode"
@@ -492,7 +493,7 @@
                         },
                         "id": 30,
                         "nodeType": "ExpressionStatement",
-                        "src": "493:14:0"
+                        "src": "494:14:0"
                       },
                       {
                         "expression": {
@@ -507,7 +508,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 16,
-                            "src": "517:2:0",
+                            "src": "518:2:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
                               "typeString": "function (uint256) pure returns (uint256)"
@@ -532,7 +533,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 8,
-                                "src": "522:4:0",
+                                "src": "523:4:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Mode_$5",
                                   "typeString": "enum ImmutableKinds.Mode"
@@ -547,7 +548,7 @@
                                   "nodeType": "Identifier",
                                   "overloadedDeclarations": [],
                                   "referencedDeclaration": 5,
-                                  "src": "530:4:0",
+                                  "src": "531:4:0",
                                   "typeDescriptions": {
                                     "typeIdentifier": "t_type$_t_enum$_Mode_$5_$",
                                     "typeString": "type(enum ImmutableKinds.Mode)"
@@ -558,17 +559,17 @@
                                 "isLValue": false,
                                 "isPure": true,
                                 "lValueRequested": false,
-                                "memberLocation": "535:4:0",
+                                "memberLocation": "536:4:0",
                                 "memberName": "High",
                                 "nodeType": "MemberAccess",
                                 "referencedDeclaration": 4,
-                                "src": "530:9:0",
+                                "src": "531:9:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_enum$_Mode_$5",
                                   "typeString": "enum ImmutableKinds.Mode"
                                 }
                               },
-                              "src": "522:17:0",
+                              "src": "523:17:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_bool",
                                 "typeString": "bool"
@@ -580,7 +581,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 60,
-                              "src": "551:9:0",
+                              "src": "552:9:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
                                 "typeString": "function (uint256) pure returns (uint256)"
@@ -592,14 +593,14 @@
                             "isPure": false,
                             "lValueRequested": false,
                             "nodeType": "Conditional",
-                            "src": "522:38:0",
+                            "src": "523:38:0",
                             "trueExpression": {
                               "id": 36,
                               "name": "triple",
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 72,
-                              "src": "542:6:0",
+                              "src": "543:6:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
                                 "typeString": "function (uint256) pure returns (uint256)"
@@ -610,7 +611,7 @@
                               "typeString": "function (uint256) pure returns (uint256)"
                             }
                           },
-                          "src": "517:43:0",
+                          "src": "518:43:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
                             "typeString": "function (uint256) pure returns (uint256)"
@@ -618,7 +619,7 @@
                         },
                         "id": 40,
                         "nodeType": "ExpressionStatement",
-                        "src": "517:43:0"
+                        "src": "518:43:0"
                       },
                       {
                         "expression": {
@@ -633,7 +634,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 18,
-                            "src": "570:7:0",
+                            "src": "571:7:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -649,7 +650,7 @@
                                 "nodeType": "Identifier",
                                 "overloadedDeclarations": [],
                                 "referencedDeclaration": 22,
-                                "src": "583:1:0",
+                                "src": "584:1:0",
                                 "typeDescriptions": {
                                   "typeIdentifier": "t_uint256",
                                   "typeString": "uint256"
@@ -668,7 +669,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 16,
-                              "src": "580:2:0",
+                              "src": "581:2:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_function_internal_pure$_t_uint256_$returns$_t_uint256_$",
                                 "typeString": "function (uint256) pure returns (uint256)"
@@ -683,14 +684,14 @@
                             "nameLocations": [],
                             "names": [],
                             "nodeType": "FunctionCall",
-                            "src": "580:5:0",
+                            "src": "581:5:0",
                             "tryCall": false,
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
                             }
                           },
-                          "src": "570:15:0",
+                          "src": "571:15:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -698,7 +699,7 @@
                         },
                         "id": 46,
                         "nodeType": "ExpressionStatement",
-                        "src": "570:15:0"
+                        "src": "571:15:0"
                       }
                     ]
                   },
@@ -718,10 +719,10 @@
                         "id": 20,
                         "mutability": "mutable",
                         "name": "m",
-                        "nameLocation": "469:1:0",
+                        "nameLocation": "470:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 48,
-                        "src": "463:7:0",
+                        "src": "464:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -732,7 +733,7 @@
                           "id": 19,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "463:5:0",
+                          "src": "464:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -745,10 +746,10 @@
                         "id": 22,
                         "mutability": "mutable",
                         "name": "x",
-                        "nameLocation": "480:1:0",
+                        "nameLocation": "481:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 48,
-                        "src": "472:9:0",
+                        "src": "473:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -759,7 +760,7 @@
                           "id": 21,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "472:7:0",
+                          "src": "473:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -768,16 +769,16 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "462:20:0"
+                    "src": "463:20:0"
                   },
                   "returnParameters": {
                     "id": 24,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "483:0:0"
+                    "src": "484:0:0"
                   },
                   "scope": 95,
-                  "src": "451:141:0",
+                  "src": "452:141:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "public"
@@ -786,7 +787,7 @@
                   "body": {
                     "id": 59,
                     "nodeType": "Block",
-                    "src": "660:29:0",
+                    "src": "661:29:0",
                     "statements": [
                       {
                         "expression": {
@@ -805,7 +806,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 50,
-                            "src": "677:1:0",
+                            "src": "678:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -822,14 +823,14 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "681:1:0",
+                            "src": "682:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_1_by_1",
                               "typeString": "int_const 1"
                             },
                             "value": "1"
                           },
-                          "src": "677:5:0",
+                          "src": "678:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -838,7 +839,7 @@
                         "functionReturnParameters": 54,
                         "id": 58,
                         "nodeType": "Return",
-                        "src": "670:12:0"
+                        "src": "671:12:0"
                       }
                     ]
                   },
@@ -847,7 +848,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "increment",
-                  "nameLocation": "607:9:0",
+                  "nameLocation": "608:9:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 51,
@@ -858,10 +859,10 @@
                         "id": 50,
                         "mutability": "mutable",
                         "name": "x",
-                        "nameLocation": "625:1:0",
+                        "nameLocation": "626:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 60,
-                        "src": "617:9:0",
+                        "src": "618:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -872,7 +873,7 @@
                           "id": 49,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "617:7:0",
+                          "src": "618:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -881,7 +882,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "616:11:0"
+                    "src": "617:11:0"
                   },
                   "returnParameters": {
                     "id": 54,
@@ -895,7 +896,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 60,
-                        "src": "651:7:0",
+                        "src": "652:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -906,7 +907,7 @@
                           "id": 52,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "651:7:0",
+                          "src": "652:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -915,10 +916,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "650:9:0"
+                    "src": "651:9:0"
                   },
                   "scope": 95,
-                  "src": "598:91:0",
+                  "src": "599:91:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
@@ -927,7 +928,7 @@
                   "body": {
                     "id": 71,
                     "nodeType": "Block",
-                    "src": "754:29:0",
+                    "src": "755:29:0",
                     "statements": [
                       {
                         "expression": {
@@ -949,7 +950,7 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "771:1:0",
+                            "src": "772:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_3_by_1",
                               "typeString": "int_const 3"
@@ -964,13 +965,13 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 62,
-                            "src": "775:1:0",
+                            "src": "776:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
                             }
                           },
-                          "src": "771:5:0",
+                          "src": "772:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -979,7 +980,7 @@
                         "functionReturnParameters": 66,
                         "id": 70,
                         "nodeType": "Return",
-                        "src": "764:12:0"
+                        "src": "765:12:0"
                       }
                     ]
                   },
@@ -988,7 +989,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "triple",
-                  "nameLocation": "704:6:0",
+                  "nameLocation": "705:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 63,
@@ -999,10 +1000,10 @@
                         "id": 62,
                         "mutability": "mutable",
                         "name": "x",
-                        "nameLocation": "719:1:0",
+                        "nameLocation": "720:1:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 72,
-                        "src": "711:9:0",
+                        "src": "712:9:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1013,7 +1014,7 @@
                           "id": 61,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "711:7:0",
+                          "src": "712:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -1022,7 +1023,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "710:11:0"
+                    "src": "711:11:0"
                   },
                   "returnParameters": {
                     "id": 66,
@@ -1036,7 +1037,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 72,
-                        "src": "745:7:0",
+                        "src": "746:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1047,7 +1048,7 @@
                           "id": 64,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "745:7:0",
+                          "src": "746:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -1056,10 +1057,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "744:9:0"
+                    "src": "745:9:0"
                   },
                   "scope": 95,
-                  "src": "695:88:0",
+                  "src": "696:88:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
@@ -1068,7 +1069,7 @@
                   "body": {
                     "id": 82,
                     "nodeType": "Block",
-                    "src": "836:41:0",
+                    "src": "837:41:0",
                     "statements": [
                       {
                         "expression": {
@@ -1087,7 +1088,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 8,
-                            "src": "853:4:0",
+                            "src": "854:4:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_enum$_Mode_$5",
                               "typeString": "enum ImmutableKinds.Mode"
@@ -1102,7 +1103,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 5,
-                              "src": "861:4:0",
+                              "src": "862:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_type$_t_enum$_Mode_$5_$",
                                 "typeString": "type(enum ImmutableKinds.Mode)"
@@ -1113,17 +1114,17 @@
                             "isLValue": false,
                             "isPure": true,
                             "lValueRequested": false,
-                            "memberLocation": "866:4:0",
+                            "memberLocation": "867:4:0",
                             "memberName": "High",
                             "nodeType": "MemberAccess",
                             "referencedDeclaration": 4,
-                            "src": "861:9:0",
+                            "src": "862:9:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_enum$_Mode_$5",
                               "typeString": "enum ImmutableKinds.Mode"
                             }
                           },
-                          "src": "853:17:0",
+                          "src": "854:17:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1132,7 +1133,7 @@
                         "functionReturnParameters": 76,
                         "id": 81,
                         "nodeType": "Return",
-                        "src": "846:24:0"
+                        "src": "847:24:0"
                       }
                     ]
                   },
@@ -1142,13 +1143,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "isHigh",
-                  "nameLocation": "798:6:0",
+                  "nameLocation": "799:6:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 73,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "804:2:0"
+                    "src": "805:2:0"
                   },
                   "returnParameters": {
                     "id": 76,
@@ -1162,7 +1163,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 83,
-                        "src": "830:4:0",
+                        "src": "831:4:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1173,7 +1174,7 @@
                           "id": 74,
                           "name": "bool",
                           "nodeType": "ElementaryTypeName",
-                          "src": "830:4:0",
+                          "src": "831:4:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -1182,10 +1183,10 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "829:6:0"
+                    "src": "830:6:0"
                   },
                   "scope": 95,
-                  "src": "789:88:0",
+                  "src": "790:88:0",
                   "stateMutability": "view",
                   "virtual": false,
                   "visibility": "external"
@@ -1194,7 +1195,7 @@
                   "body": {
                     "id": 93,
                     "nodeType": "Block",
-                    "src": "930:35:0",
+                    "src": "931:35:0",
                     "statements": [
                       {
                         "expression": {
@@ -1205,7 +1206,7 @@
                               "nodeType": "Identifier",
                               "overloadedDeclarations": [],
                               "referencedDeclaration": 8,
-                              "src": "953:4:0",
+                              "src": "954:4:0",
                               "typeDescriptions": {
                                 "typeIdentifier": "t_enum$_Mode_$5",
                                 "typeString": "enum ImmutableKinds.Mode"
@@ -1225,7 +1226,7 @@
                             "isPure": true,
                             "lValueRequested": false,
                             "nodeType": "ElementaryTypeNameExpression",
-                            "src": "947:5:0",
+                            "src": "948:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_type$_t_uint8_$",
                               "typeString": "type(uint8)"
@@ -1234,7 +1235,7 @@
                               "id": 88,
                               "name": "uint8",
                               "nodeType": "ElementaryTypeName",
-                              "src": "947:5:0",
+                              "src": "948:5:0",
                               "typeDescriptions": {}
                             }
                           },
@@ -1247,7 +1248,7 @@
                           "nameLocations": [],
                           "names": [],
                           "nodeType": "FunctionCall",
-                          "src": "947:11:0",
+                          "src": "948:11:0",
                           "tryCall": false,
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
@@ -1257,7 +1258,7 @@
                         "functionReturnParameters": 87,
                         "id": 92,
                         "nodeType": "Return",
-                        "src": "940:18:0"
+                        "src": "941:18:0"
                       }
                     ]
                   },
@@ -1267,13 +1268,13 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "level",
-                  "nameLocation": "892:5:0",
+                  "nameLocation": "893:5:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 84,
                     "nodeType": "ParameterList",
                     "parameters": [],
-                    "src": "897:2:0"
+                    "src": "898:2:0"
                   },
                   "returnParameters": {
                     "id": 87,
@@ -1287,7 +1288,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 94,
-                        "src": "923:5:0",
+                        "src": "924:5:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -1298,7 +1299,7 @@
                           "id": 85,
                           "name": "uint8",
                           "nodeType": "ElementaryTypeName",
-                          "src": "923:5:0",
+                          "src": "924:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint8",
                             "typeString": "uint8"
@@ -1307,29 +1308,29 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "922:7:0"
+                    "src": "923:7:0"
                   },
                   "scope": 95,
-                  "src": "883:82:0",
+                  "src": "884:82:0",
                   "stateMutability": "view",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 96,
-              "src": "230:737:0",
+              "src": "231:737:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:936:0"
+          "src": "32:937:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

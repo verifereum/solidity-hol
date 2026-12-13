@@ -29,7 +29,7 @@
       "args": [],
       "expect": {
         "return": [
-          2216
+          2215
         ]
       }
     },
@@ -39,7 +39,7 @@
       "args": [],
       "expect": {
         "return": [
-          "0x177b05fb7ed4b6137ed8e18247d0302d98e65db77c135d7eb2635de2aed5704d"
+          "0xaf300618269dc35ed67940209e249591b3142ed3af821562ee40575214cc1276"
         ]
       }
     },

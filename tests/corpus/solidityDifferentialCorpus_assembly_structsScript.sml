@@ -5,8 +5,7 @@ Libs solidityDifferentialLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../../SOLIDITY_PIN",
-  "../../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../../testdata/differential/assembly_structs.sol",
   "../../testdata/differential/expected/assembly_structs.json",
   "../../testdata/differential/suites/assembly_structs.json"
@@ -14,6 +13,6 @@ val () = holbuild_extra_deps [
 fun holbuild_extra_outputs (_ : string list) = ()
 val () = holbuild_extra_outputs ["solidityDifferentialCorpus_assembly_structs.results.jsonl"]
 val () = solidityDifferentialLib.with_results "solidityDifferentialCorpus_assembly_structs.results.jsonl" (fn () =>
-  solidityDifferentialLib.run_suite_file
+  solidityDifferentialLib.run_suite_file_for_pin
   {root = "../..", suite_file = "testdata/differential/suites/assembly_structs.json",
-   fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_assembly_structs"})
+   pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292", fuel = 1000, bytecode_theory = "solidityBytecodeCorpus_assembly_structs"})

@@ -319,6 +319,19 @@ Definition erc7201_slot_def:
                  (word_1comp 0xffw))
 End
 
+Definition eval_precompile_def:
+  eval_precompile st name address allow_empty decode input =
+    case run_external_call st.frame.self_address address input 0 T external_call_gas
+           st.world.accounts st.world.original st.world.transient st.frame.tx_params of
+      NONE => INR (InvalidCompletion (name ++ " precompile call outside the model"))
+    | SOME r =>
+        if r.call_success ∧
+           (LENGTH r.call_return = 32 ∨ allow_empty ∧ r.call_return = []) then
+          INL (ScalarValue (decode r.call_return),
+               memory_write 0 r.call_return (st with return_data := SOME r.call_return))
+        else INR (InvalidCompletion (name ++ " precompile call failed"))
+End
+
 (* A builtin's value on its operands' values, and the state after it, with
  * the memory the compiler's code uses for it. keccak256 hashes the bytes in
  * place. sha256, ripemd160 and ecrecover use precompile output at scratch 0
@@ -341,15 +354,9 @@ Definition eval_builtin_def:
         let (p, st1) = memory_load 64 st in
         let st2 = memory_write p (hb ++ num_to_bytes 32 (Num vi) ++ rb ++ sb) st1 in
         let st3 = memory_store 0 0 st2 in
-        let input = FST (memory_read p 128 st3) in
-        let result = ecrecover (word_of_bytes_be (TAKE 32 input))
-                       (num_of_be_bytes (TAKE 32 (DROP 32 input)))
-                       (num_of_be_bytes (TAKE 32 (DROP 64 input)))
-                       (num_of_be_bytes (DROP 96 input)) in
-        INL (ScalarValue (AddressValue (case result of SOME a => a | NONE => 0w)),
-             case result of
-               SOME a => memory_store 0 (w2n a) st3
-             | NONE => st3)
+        let (input, st4) = memory_read p 128 st3 in
+        eval_precompile st4 "ecrecover" 1w T
+          (λbs. AddressValue (word_of_bytes_be (DROP 12 bs))) input
     | (CodeLengthBuiltin, [ScalarValue (AddressValue address)]) =>
         INL (ScalarValue (IntegerValue
           (wrap_integer F 256 (&(LENGTH (lookup_account address st.world.accounts).code)))), st)
@@ -361,23 +368,12 @@ Definition eval_builtin_def:
           (w2n (ext_code_hash st.world.accounts address)))), st)
     | (Sha256Builtin, [v]) =>
         (case packed_call_data st v of
-           INL (bs, st1) =>
-             let hash = num_to_bytes 32 (w2n (SHA_256_bytes bs)) in
-             INL (ScalarValue (BytesValue hash), memory_write 0 hash st1)
+           INL (bs, st1) => eval_precompile st1 "sha256" 2w F BytesValue bs
          | INR c => INR c)
     | (Ripemd160Builtin, [v]) =>
         (case packed_call_data st v of
            INL (bs, st1) =>
-             (case run_external_call st1.frame.self_address 3w bs 0 T external_call_gas
-                     st1.world.accounts st1.world.original st1.world.transient
-                     st1.frame.tx_params of
-                SOME r =>
-                  if r.call_success ∧ LENGTH r.call_return = 32 then
-                    INL (ScalarValue (BytesValue (DROP 12 r.call_return)),
-                         memory_write 0 r.call_return
-                           (st1 with return_data := SOME r.call_return))
-                  else INR (InvalidCompletion "ripemd160 precompile did not return a digest")
-              | NONE => INR (InvalidCompletion "ripemd160 precompile call outside the model"))
+             eval_precompile st1 "ripemd160" 3w F (λdata. BytesValue (DROP 12 data)) bs
          | INR c => INR c)
     | (Erc7201Builtin, [ReferenceValue r]) =>
         (case byte_contents st r of
@@ -399,12 +395,6 @@ Definition eval_builtin_def:
              INL (ReferenceValue (MemoryReference p BytesT), memory_write (p + 32) code st1)
          | INR c => INR c)
     | _ => INR (InvalidCompletion "bad builtin operands")
-End
-
-(* Builtins whose precompile call is modelled without retaining returndata.
- * Calls through the external adapter carry their returndata in eval_builtin. *)
-Definition builtin_calls_precompile_def:
-  builtin_calls_precompile b ⇔ b = EcrecoverBuiltin ∨ b = Sha256Builtin
 End
 
 (* A value outcome as an operation's result, the state unchanged. *)
@@ -1128,7 +1118,7 @@ Definition call_external_mode_def:
                    INR c => abrupt_result c st5 gas
                  | INL st6 =>
                  case decode_arguments env words (FST (memory_read p size st6)) 0
-                        (FST (memory_load 64 st6)) of
+                        (FST (memory_load 64 st6)) st6.band of
                    INL rvs =>
                      (case materialize_arguments env rets rvs st6 of
                         INL (values, st7) =>
@@ -1187,7 +1177,7 @@ Definition try_decode_error_def:
              if p + offset = 0 then INL (missing, st3) else
              INL (TupleValue [ScalarValue (BoolValue T);
                     ReferenceValue (MemoryReference (p + offset) StringT)], st3)
-         | INR c => INR c)
+         | INR c => INR (band_fail st2 c))
     | GenericCatch => INR (InvalidCompletion "generic catch decoder")
 End
 
@@ -1294,7 +1284,7 @@ Definition copy_to_memory_def:
     case v of
       ReferenceValue (CalldataReference data n rty) =>
         (case copy_calldata_array env st.frame.call_data rty data n
-                (FST (memory_load 64 st)) of
+                (FST (memory_load 64 st)) st.band of
            INL v' =>
              (case materialize_value env rty v' st of
                 INL r => INL r
@@ -1355,15 +1345,15 @@ Definition allocate_encoding_def:
         entry gas
     else
     let (p, st1) = memory_load 64 st in
-    case finalize_allocation p (32 + n)
-           (memory_store p n (memory_write (p + 32 + n) spill
-              (write_call_data (p + 32) prefix bs st1))) of
-      INR c => abrupt_result c st gas
-    | INL st2 =>
+    let st2 = memory_store p n (memory_write (p + 32 + n) spill
+                (write_call_data (p + 32) prefix bs st1)) in
+    case finalize_allocation p (32 + n) st2 of
+      INR c => abrupt_result (band_fail st2 c) st gas
+    | INL st3 =>
         let element = if ty = SingleType (LocatedT MemoryLoc StringT) then StringT
                       else BytesT in
         normal_result (define_binding x ty
-          (ReferenceValue (MemoryReference p element)) st2) gas
+          (ReferenceValue (MemoryReference p element)) st3) gas
 End
 
 Definition abi_encode_def:
@@ -1501,7 +1491,7 @@ Definition simple_stmt_def:
                   if 2 ** 255 ≤ input_len then abrupt_result (RevertCompletion []) st0 gas else
                   let free = FST (memory_load 64 st0) in
                   let bound = decode_bound r free input_len in
-                  (case decode_input env tys bs input_len bound 0 free of
+                  (case decode_input env tys bs input_len bound 0 free st0.band of
                      INL (vs, reach) =>
                        if bound < reach then
                          abrupt_result (InvalidCompletion
@@ -1525,6 +1515,8 @@ Definition simple_stmt_def:
                          abrupt_result (InvalidCompletion
                            "unsupported: abi.decode input overlapping the free memory pointer")
                            st gas
+                       else if decode_reads_band st0.band r input_len then
+                         abrupt_result (InvalidCompletion "unsupported: reserved memory") st gas
                        else abrupt_result c st0 gas)
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad abi.decode operand") st gas)
@@ -1568,15 +1560,11 @@ Definition simple_stmt_def:
                          value g args) =>
         call_external_mode T env x ty kind selector params rets target value g
           args st gas
-    (* Clear return data after precompile builtins that leave it unknown. *)
     | DefineStmt x ty (BuiltinOperation b args) =>
         (case eval_atoms st.scopes args of
            SOME vs =>
              (case eval_builtin st b vs of
-                INL (v, st') =>
-                  normal_result (define_binding x ty v
-                    (if builtin_calls_precompile b then st' with return_data := NONE
-                     else st')) gas
+                INL (v, st') => normal_result (define_binding x ty v st') gas
               | INR c => abrupt_result c st gas)
          | NONE => abrupt_result (InvalidCompletion "bad builtin operands") st gas)
     | DefineStmt x ty op =>
@@ -1622,7 +1610,7 @@ Definition simple_stmt_def:
         (case write_target env t a st of
            SOME st' => normal_result st' gas
          | NONE => abrupt_result (InvalidCompletion "bad reference binding") st gas)
-    | CopyContentsStmt src_ty _ a b =>
+    | CopyContentsStmt guarded src_ty _ a b =>
         (case (eval_atom st.scopes a, eval_atom st.scopes b) of
            (SOME src, SOME (ReferenceValue dst)) =>
              (case (case src_ty of
@@ -1630,8 +1618,7 @@ Definition simple_stmt_def:
                     | LocatedT _ (StructT s) => SOME (StructT s)
                     | _ => NONE) of
                 SOME cty =>
-                  (* The source is read as the copy reaches it. *)
-                  (case copy_to_storage env (n + LENGTH env.type_declarations) cty src dst
+                  (case copy_to_storage env (n + LENGTH env.type_declarations) guarded cty src dst
                           st.frame.static_context st of
                      (INL _, st1) => normal_result st1 gas
                    | (INR c, st1) => abrupt_result c st1 gas)
@@ -1881,7 +1868,9 @@ Definition assembly_machine_def:
        immutables := FEMPTY; memory := st.memory; memory_size := st.memory_size;
        gas_limit := external_call_gas; gas_observations := []; scopes := [scope];
        transaction_parameters := st.frame.tx_params;
-       original := st.world.original; to_delete := st.world.to_delete |>
+       original := st.world.original; to_delete := st.world.to_delete;
+       band := <| base := st.band.base; reserve := st.band.reserve; stream := [];
+                  cursor := 0; violated := F |> |>
 End
 
 Definition assembly_world_def:
@@ -2025,6 +2014,14 @@ Definition assembly_return_data_def:
     else SOME m.return_data
 End
 
+(* The frame's band after an inline assembly block: flagged when the block
+ * wrote or read the band. *)
+Definition assembly_band_def:
+  assembly_band (st : source_state) (m : yul_machine) =
+    st.band with violated :=
+      (st.band.violated ∨ m.band.violated ∨ m.band.cursor ≠ 0)
+End
+
 (* The frame after an inline assembly block. A halting block leaves the
  * frame its memory, as the halt does in the compiled code. *)
 Definition assembly_result_def:
@@ -2044,17 +2041,22 @@ Definition assembly_result_def:
                normal_result (st with <| scopes := scopes; world := world;
                    memory := r.machine.memory;
                    memory_size := r.machine.memory_size;
-                   return_data := assembly_return_data st r.machine |>) gas
+                   return_data := assembly_return_data st r.machine;
+                   band := assembly_band st r.machine |>) gas
          | INR reason => abrupt_result (InvalidCompletion reason) st gas)
     | YulReturn data =>
         abrupt_result (HaltCompletion data)
           (st with <| world := world; memory := r.machine.memory;
-                      memory_size := r.machine.memory_size |>) gas
+                      memory_size := r.machine.memory_size;
+                      band := assembly_band st r.machine |>) gas
     | YulRevert data =>
         abrupt_result (RevertCompletion data)
           (st with <| memory := r.machine.memory;
-                      memory_size := r.machine.memory_size |>) gas
-    | YulAbort => abrupt_result AbortCompletion st gas
+                      memory_size := r.machine.memory_size;
+                      band := assembly_band st r.machine |>) gas
+    | YulAbort =>
+        abrupt_result AbortCompletion
+          (st with band := assembly_band st r.machine) gas
     | YulInvalid reason => abrupt_result (InvalidCompletion reason) st gas
     | YulOutOfFuel => abrupt_result FuelExhausted st gas
     | _ =>
@@ -2290,6 +2292,7 @@ val () = cv_auto_trans calldata_span_def;
 val () = cv_auto_trans calldata_in_bounds_def;
 val () = cv_auto_trans assembly_calldata_ok_def;
 val () = cv_auto_trans assembly_write_back_def;
+val () = cv_auto_trans assembly_band_def;
 val () = cv_auto_trans assembly_result_def;
 val () = cv_auto_trans assembly_rejection_def;
 val () = cv_auto_trans eval_assembly_def;

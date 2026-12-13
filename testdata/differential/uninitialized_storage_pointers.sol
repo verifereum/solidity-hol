@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Storage-pointer locals declared without a value and assigned before each
 // read: a struct pointer from a mapping inside a loop, and a dynamic array

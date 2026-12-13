@@ -9,7 +9,7 @@ Libs solidityBytecodeLib cv_transLib
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
   "../SOLIDITY_PIN",
-  "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/differential/read_failure_guards.sol",
   "../testdata/differential/expected/read_failure_guards.json",
   "../testdata/differential/fail_closed/read_failure_guards.json"
@@ -50,7 +50,7 @@ Definition source_failure_reason_def:
                     c.case_peer_code c.case_peer_storage c.case_libraries in
         let w = differential_world (transfer_value c.case_sender a c.case_value pre)
                   with original := pre in
-        (case FST (call_contract_frame fuel prog
+        (case FST (call_contract_frame fuel prog 0
                      (FEMPTY |++ MAP (λ(x, s, _). (x, s)) imm) fr w
                      (MAP GasLeftObservation c.case_gas)) of
            ContractInvalid reason => SOME reason

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inline arrays [e0, ..., ek-1]: a fixed-size memory array of the common
 // type of the elements. The compiler allocates the array, then evaluates,

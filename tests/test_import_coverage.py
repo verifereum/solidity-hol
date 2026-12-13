@@ -624,11 +624,12 @@ def summary_numbers(line: str) -> list[tuple[int, str]] | None:
 
 
 def doc_inputs() -> Inputs:
+    pin = PIN.read_text(encoding="utf-8").strip()
     return Inputs(
         kinds=json.loads(KINDS.read_text(encoding="utf-8")),
-        pin=PIN.read_text(encoding="utf-8").strip(),
-        profiles={f"{path.name}@{hashlib.sha256(path.read_bytes()).hexdigest()}"
-                  for path in PROFILES.glob("*.json")},
+        pin=pin,
+        profiles={f"{path.relative_to(PROFILES).as_posix()}@{hashlib.sha256(path.read_bytes()).hexdigest()}"
+                  for path in (PROFILES / pin).glob("*.json")},
         sites=importer_sources(),
         boundary_doc=BOUNDARY_DOC.read_text(encoding="utf-8"),
         report=json.loads(REPORT.read_text(encoding="utf-8")))

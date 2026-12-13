@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // The getters the compiler generates for public state variables: value
 // types, packed and inherited; strings and bytes; one key per mapping and one

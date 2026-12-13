@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Inheritance and virtual dispatch: an interface base declares the event and
 // the external function, an abstract base calls virtual hooks that the

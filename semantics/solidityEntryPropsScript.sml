@@ -13,8 +13,8 @@ Theorem dispatch_accepted_transport:
   entry_context_ok e fr ∧
   lookup_procedure env e.external_procedure = SOME p ∧
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 128 = INL args ⇒
-  dispatch env prog fr = DispatchCall p args CallEntry
+    (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb = INL args ⇒
+  dispatch env prog rb fr = DispatchCall p args CallEntry
 Proof
   rw[dispatch_def] >> fs[]
 QED
@@ -22,11 +22,11 @@ QED
 (* With no receive or fallback, every accepted dispatch is an external entry. *)
 Theorem selected_external_entry_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
-  dispatch env prog fr = DispatchCall p args kind ⇒
+  dispatch env prog rb fr = DispatchCall p args kind ⇒
   ∃entry. MEM entry prog.external_functions ∧
     lookup_procedure env entry.external_procedure = SOME p ∧
     decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-      (DROP 4 fr.call_data) 4 128 =
+      (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb =
       INL args ∧ kind = CallEntry
 Proof
   ‘∀entries sel e. lookup_external sel entries = SOME e ⇒ MEM e entries’ by
@@ -39,29 +39,32 @@ QED
 
 Theorem selected_external_arguments_transport:
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ∧
-  dispatch env prog fr = DispatchCall p args kind ⇒
+  dispatch env prog rb fr = DispatchCall p args kind ⇒
   decode_arguments env (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 128 = INL args ∧ kind = CallEntry
+    (DROP 4 fr.call_data) 4 (rb.base + rb.reserve) rb = INL args ∧ kind = CallEntry
 Proof
   metis_tac[selected_external_entry_transport]
 QED
 
 Theorem call_contract_dispatch_call:
-  dispatch (core_program_environment prog) prog fr = DispatchCall p args kind ⇒
-  call_contract fuel prog imm fr w =
-  run_entry fuel (core_program_environment prog) p args fr w (SOME imm) 0 NONE kind
+  dispatch (core_program_environment prog) prog (runtime_band r) fr =
+    DispatchCall p args kind ⇒
+  call_contract fuel prog r imm fr w =
+  run_entry fuel (core_program_environment prog) p args fr w (SOME imm)
+    (runtime_band r) NONE kind
 Proof
   simp[call_contract_def, call_contract_with_gas_thm, run_entry_def]
 QED
 
 (* The frame form exposes the final memory image as well as the source result. *)
 Theorem call_contract_dispatch_call_frame:
-  dispatch (core_program_environment prog) prog fr = DispatchCall p args kind ⇒
-  call_contract_frame fuel prog imm fr w gas =
+  dispatch (core_program_environment prog) prog (runtime_band r) fr =
+    DispatchCall p args kind ⇒
+  call_contract_frame fuel prog r imm fr w gas =
     (FST (run_entry_frame fuel (core_program_environment prog) p args fr w
-      (SOME imm) 0 NONE kind gas),
+      (SOME imm) (runtime_band r) NONE kind gas),
      SOME (SND (run_entry_frame fuel (core_program_environment prog) p args fr w
-      (SOME imm) 0 NONE kind gas)) )
+      (SOME imm) (runtime_band r) NONE kind gas)) )
 Proof
   simp[call_contract_frame_def, pairTheory.UNCURRY]
 QED
@@ -81,26 +84,29 @@ Theorem call_contract_accepted_transport:
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
   decode_arguments (core_program_environment prog)
     (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 128 = INL args ⇒
-  call_contract fuel prog imm fr w =
-  run_entry fuel (core_program_environment prog) p args fr w (SOME imm) 0 NONE CallEntry
+    (DROP 4 fr.call_data) 4 (128 + r) (runtime_band r) = INL args ⇒
+  call_contract fuel prog r imm fr w =
+  run_entry fuel (core_program_environment prog) p args fr w (SOME imm)
+    (runtime_band r) NONE CallEntry
 Proof
   strip_tac >> irule call_contract_dispatch_call >>
-  metis_tac[dispatch_accepted_transport]
+  irule dispatch_accepted_transport >>
+  gvs[runtime_band_def, ADD_COMM]
 QED
 
 Theorem call_entry_frame_return:
-  entry_memory 0 NONE
+  entry_memory NONE
     <| world := w; frame := fr; immutables := imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME [] |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 gas = r ∧
   finish_source_frame w r.state.world r.completion = FrameSuccess vs w' ∧
   r.unused_gas_evidence = [] ∧
-  entry_output env p CallEntry r.state vs = (INL data, st') ⇒
-  run_entry_frame fuel env p args fr w imm 0 NONE CallEntry gas =
+  entry_output env p CallEntry r.state vs = (INL data, st') ∧
+  ¬st'.band.violated ⇒
+  run_entry_frame fuel env p args fr w imm rb NONE CallEntry gas =
     (ContractReturned data (settle_source_world w'), memory_image st')
 Proof
   strip_tac >> simp[run_entry_frame_def]
@@ -109,15 +115,18 @@ QED
 (* A successful call-entry prologue followed by source evaluation has the
  * same result as the source completion/frame model. *)
 Theorem run_entry_invoke_source:
-  entry_memory 0 NONE
+  entry_memory NONE
     <| world := w; frame := fr; immutables := SOME imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME [] |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 [] = r ∧
-  r.unused_gas_evidence = [] ⇒
-  run_entry fuel env p args fr w (SOME imm) 0 NONE CallEntry =
+  r.unused_gas_evidence = [] ∧
+  (r.completion ≠ FuelExhausted ⇒ ¬r.state.band.violated) ∧
+  (∀vs w'. finish_source_frame w r.state.world r.completion = FrameSuccess vs w' ⇒
+           ¬(SND (entry_output env p CallEntry r.state vs)).band.violated) ⇒
+  run_entry fuel env p args fr w (SOME imm) rb NONE CallEntry =
     (case finish_source_frame w r.state.world r.completion of
        FrameSuccess vs w' =>
          (case FST (entry_output env p CallEntry r.state vs) of
@@ -136,7 +145,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   simp_tac (srw_ss()) [run_entry_def, run_entry_with_gas_def,
     run_entry_frame_def, LET_THM] >>
-  qpat_x_assum ‘entry_memory 0 NONE _ = INL st0’
+  qpat_x_assum ‘entry_memory NONE _ = INL st0’
     (fn h => simp_tac (srw_ss()) [h]) >>
   qpat_x_assum ‘materialize_arguments env (MAP SND p.parameters) args st0 =
                    INL (values,st1)’
@@ -146,15 +155,14 @@ Proof
   qpat_x_assum ‘r.unused_gas_evidence = []’
     (fn h => simp_tac (srw_ss()) [h]) >>
   Cases_on ‘r.completion’ >>
-  simp_tac (srw_ss()) [solidityStateTheory.finish_source_frame_def,
-    pairTheory.UNCURRY]
+  gvs[solidityStateTheory.finish_source_frame_def]
 QED
 
 Theorem call_contract_nonpayable:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
   ¬e.payable ∧ fr.call_value ≠ 0 ⇒
-  call_contract fuel prog imm fr w = ContractReverted [] w
+  call_contract fuel prog r imm fr w = ContractReverted [] w
 Proof
   rw[call_contract_def, call_contract_with_gas_thm, dispatch_def,
      unconsumed_gas_result_def]
@@ -164,7 +172,7 @@ Theorem call_contract_selector_miss:
   (4 ≤ LENGTH fr.call_data ⇒
    lookup_external (TAKE 4 fr.call_data) prog.external_functions = NONE) ∧
   prog.receive_procedure = NONE ∧ prog.fallback_procedure = NONE ⇒
-  call_contract fuel prog imm fr w = ContractReverted [] w
+  call_contract fuel prog r imm fr w = ContractReverted [] w
 Proof
   rw[call_contract_def, call_contract_with_gas_thm, dispatch_def,
      unconsumed_gas_result_def] >>
@@ -179,26 +187,38 @@ Theorem call_contract_accepted_transport_decode_panic:
   lookup_procedure (core_program_environment prog) e.external_procedure = SOME p ∧
   decode_arguments (core_program_environment prog)
     (MAP (external_abi_type o SND) p.parameters)
-    (DROP 4 fr.call_data) 4 128 = INR (PanicCompletion n) ⇒
-  call_contract fuel prog imm fr w = ContractReverted (panic_data n) w
+    (DROP 4 fr.call_data) 4 (128 + r) (runtime_band r) = INR (PanicCompletion n) ⇒
+  call_contract fuel prog r imm fr w = ContractReverted (panic_data n) w
 Proof
   rw[call_contract_def, call_contract_with_gas_thm, dispatch_def,
-     unconsumed_gas_result_def] >> fs[unconsumed_gas_result_def]
+     runtime_band_def, unconsumed_gas_result_def] >>
+  gvs[runtime_band_def, ADD_COMM, unconsumed_gas_result_def]
 QED
 
-(* The call prologue writes the free-memory pointer before argument
- * materialization. From empty memory its size is 96 bytes. *)
+(* The call prologue writes the free-memory pointer, at the heap start,
+ * before argument materialization. From empty memory its size is 96 bytes. *)
 Theorem entry_memory_call:
-  entry_memory 0 NONE st =
+  96 ≤ (st : source_state).band.base ⇒
+  entry_memory NONE st =
     INL (st with <|
-      memory := yul_mem_write st.memory 64 (word_to_bytes_be (128w : bytes32));
+      memory := yul_mem_write st.memory 64
+        (word_to_bytes_be (n2w (st.band.base + st.band.reserve) : bytes32));
       memory_size := MAX st.memory_size 96 |>)
 Proof
-  ‘num_to_bytes 32 128 = word_to_bytes_be (128w : bytes32)’ by
-    EVAL_TAC >>
+  strip_tac >>
+  ‘∀k n. bytes_of_num k (n MOD 256 ** k) = bytes_of_num k n’ by
+    (Induct >> simp[bytes_of_num_def, EXP, dimword_8, MOD_MULT_MOD,
+                    GSYM DIV_MOD_MOD_DIV]) >>
+  ‘∀n. word_to_bytes_be (n2w n : bytes32) = num_to_bytes 32 n’ by
+    (qpat_x_assum ‘∀k n. _’ (qspec_then ‘32’ mp_tac) >>
+     simp[cv_stdTheory.word_to_bytes_be_eq_bytes_of_num, num_to_bytes_def,
+          w2n_n2w, dimword_def]) >>
+  ‘∀n. num_to_bytes 32 n ≠ []’ by
+    (gen_tac >> disch_then (mp_tac o AP_TERM “LENGTH : word8 list -> num”) >>
+     simp[num_to_bytes_length]) >>
   simp[entry_memory_def, memory_store_def, memory_write_def, memory_touch_def,
-       touched_size_def, word_size_def, word_to_bytes_be_def,
-       EVAL “word_to_bytes (128w : bytes32) T = []”]
+       num_to_bytes_length, touched_size_def, word_size_def, band_overlaps_def,
+       NOT_LESS]
 QED
 
 (* Elementary decoded arguments are already scalar values, so the source
@@ -233,7 +253,7 @@ End
 
 Theorem decode_abi_argument_shape:
   abi_scalar_argument_type ty ∧
-  decode_abi_argument env ty bs len bound pos arg_base free reach =
+  decode_abi_argument env ty bs len bound pos arg_base free rb reach =
     INL (v, next, reach') ⇒
   decoded_scalar_argument ty v
 Proof
@@ -248,7 +268,7 @@ QED
 Theorem decode_abi_arguments_shape:
   ∀tys args pos free reach reach'.
     EVERY abi_scalar_argument_type tys ∧
-    decode_abi_arguments env tys bs len bound pos arg_base free reach =
+    decode_abi_arguments env tys bs len bound pos arg_base free rb reach =
       INL (args, reach') ⇒
     LIST_REL decoded_scalar_argument tys args
 Proof
@@ -260,7 +280,7 @@ QED
 
 Theorem decode_arguments_shape:
   EVERY abi_scalar_argument_type tys ∧
-  decode_arguments env tys bs arg_base free = INL args ⇒
+  decode_arguments env tys bs arg_base free rb = INL args ⇒
   LIST_REL decoded_scalar_argument tys args
 Proof
   simp[decode_arguments_def, decode_input_def] >>
@@ -299,7 +319,7 @@ Triviality decode_elementary_word:
   is_elementary_type ty ∧ a = abi_type env 0 ty ∧
   abi_runtime_value ty (dec a word) = SOME (ScalarValue s) ∧
   valid_enc a word ∧ pos + 32 ≤ input_len ∧ input_bytes bs pos 32 = word ⇒
-  decode_abi_argument env ty bs input_len bound pos arg_base free reach =
+  decode_abi_argument env ty bs input_len bound pos arg_base free rb reach =
     INL (ScalarValue s, free, MAX reach (pos + 32))
 Proof
   strip_tac >> Cases_on ‘ty’ >> fs[] >>
@@ -324,7 +344,7 @@ Triviality decode_elementary_arguments:
     ∃reach'.
       decode_abi_arguments env (MAP FST args)
         (prefix ++ FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix)
-        input_len bound (LENGTH prefix) arg_base free reach =
+        input_len bound (LENGTH prefix) arg_base free rb reach =
       INL (MAP (λ(ty,a,s). ScalarValue s) args, reach')
 Proof
   Induct_on ‘args’ >>
@@ -339,7 +359,7 @@ Proof
     (fs[MULT_CLAUSES] >> decide_tac) >>
   ‘LENGTH prefix + 32 ≤ input_len’ by decide_tac >>
   ‘decode_abi_argument env h0 (prefix ++ (word ++ rest)) input_len bound
-      (LENGTH prefix) arg_base free reach =
+      (LENGTH prefix) arg_base free rb reach =
     INL (ScalarValue h2, free, MAX reach (LENGTH prefix + 32))’ by
     (irule decode_elementary_word >> simp[APPEND_ASSOC, input_bytes_word]) >>
   simp[] >>
@@ -363,7 +383,7 @@ Theorem decode_arguments_elementary:
   EVERY (λ(ty, a, s). is_elementary_type ty ∧
     has_type (abi_type env 0 ty) a ∧ abi_runtime_value ty a = SOME (ScalarValue s)) args ⇒
   decode_arguments env (MAP FST args)
-    (FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix) arg_base free =
+    (FLAT (MAP (λ(ty,a,s). enc (abi_type env 0 ty) a) args) ++ suffix) arg_base free rb =
   INL (MAP (λ(ty,a,s). ScalarValue s) args)
 Proof
   strip_tac >>
@@ -420,7 +440,8 @@ Theorem memory_write_empty:
   memory_write p [] st = st
 Proof
   simp[solidityStateTheory.source_state_component_equality, memory_write_def,
-       memory_touch_def, touched_size_def, yul_mem_write_def, MAX_0]
+       memory_touch_def, touched_size_def, yul_mem_write_def, band_overlaps_def,
+       MAX_0]
 QED
 
 (* No elementary value reads memory during encoding or writes a spill.
@@ -447,7 +468,7 @@ Proof
      simp[external_abi_type_def, entry_return_values_def, is_elementary_type_def]) >>
   first_x_assum drule >> strip_tac >>
   simp[entry_output_types_def, encoded_runtime_values_def, runtime_abi_values_elementary,
-       encoder_state_def, guard_result_def, encoded_abi_tuple_def, encoded_elementary_parts,
+       encoder_state_def, encoded_abi_tuple_def, encoded_elementary_parts,
        memory_write_empty]
 QED
 

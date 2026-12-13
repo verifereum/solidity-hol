@@ -243,11 +243,52 @@ Definition yul_memory_touch_def:
     m with memory_size := touched_size m.memory_size offset sz
 End
 
+(* Whether sz bytes at p meet the band [lo, lo + reserve), and in how many. *)
+Definition band_overlaps_def:
+  band_overlaps (lo : num) reserve p sz ⇔
+    reserve ≠ 0 ∧ sz ≠ 0 ∧ p < lo + reserve ∧ lo < p + sz
+End
+
+Definition band_overlap_count_def:
+  band_overlap_count (lo : num) reserve p sz =
+    if reserve = 0 then 0 else MIN (p + sz) (lo + reserve) - MAX p lo
+End
+
+(* sz bytes at offset, the band's taken from the stream from cur on. *)
+Definition yul_memory_read_band_def:
+  (yul_memory_read_band m cur offset 0 = []) ∧
+  (yul_memory_read_band m cur offset (SUC k) =
+     if m.band.base ≤ offset ∧ offset < m.band.base + m.band.reserve then
+       (case oEL cur m.band.stream of NONE => 0w | SOME b => b) ::
+       yul_memory_read_band m (cur + 1) (offset + 1) k
+     else
+       yul_memory_byte m offset :: yul_memory_read_band m cur (offset + 1) k)
+End
+
 (* The touched machine and the bytes read from it. *)
 Definition yul_memory_region_def:
   yul_memory_region m offset sz =
     let m' = yul_memory_touch m offset sz in
-      (m', yul_memory_read m' offset sz)
+      (m' with band :=
+         if band_overlaps m'.band.base m'.band.reserve offset sz then
+           m'.band with cursor :=
+             m'.band.cursor +
+             band_overlap_count m'.band.base m'.band.reserve offset sz
+         else m'.band,
+       if band_overlaps m'.band.base m'.band.reserve offset sz then
+         yul_memory_read_band m' m'.band.cursor offset sz
+       else yul_memory_read m' offset sz)
+End
+
+(* Write bs at p after touching n bytes there, flagging a write to the band. *)
+Definition yul_memory_store_def:
+  yul_memory_store m p n bs =
+    let m1 = yul_memory_touch m p n in
+      yul_memory_write
+        (m1 with band :=
+           if band_overlaps m1.band.base m1.band.reserve p n
+           then m1.band with violated := T else m1.band)
+        p bs
 End
 
 Definition yul_mload_def:
@@ -257,7 +298,7 @@ End
 
 Definition yul_mstore_def:
   yul_mstore m offset value =
-    yul_memory_write (yul_memory_touch m offset 32) offset (word_to_bytes_be value)
+    yul_memory_store m offset 32 (word_to_bytes_be value)
 End
 
 (* Storage, straight to the executing account's. *)
@@ -386,9 +427,8 @@ Definition finish_yul_call_def:
                              to_delete := m.to_delete ++ outcome.call_to_delete;
                              return_data := outcome.call_return |> in
           EvalValues [b2w outcome.call_success]
-            (yul_memory_write
-               (yul_memory_touch m2 (w2n output) (w2n output_size))
-               (w2n output) (TAKE (w2n output_size) outcome.call_return))
+            (yul_memory_store m2 (w2n output) (w2n output_size)
+               (TAKE (w2n output_size) outcome.call_return))
 End
 
 Definition yul_call_with_result_def:
@@ -465,9 +505,8 @@ Definition yul_return_data_copy_def:
       EvalAbrupt (YulInvalid "return data out of bounds") m
     else
       EvalValues []
-        (yul_memory_write
-           (yul_memory_touch m (w2n dest) (w2n size))
-           (w2n dest) (TAKE (w2n size) (DROP (w2n source) m.return_data)))
+        (yul_memory_store m (w2n dest) (w2n size)
+           (TAKE (w2n size) (DROP (w2n source) m.return_data)))
 End
 
 (* addmod and mulmod as the EVM computes them (verifereum's step_modop): the
@@ -559,8 +598,7 @@ Definition eval_yul_builtin_def:
           EvalValues [word_of_bytes_be bs] m'
     | (YMStore, [p; v]) => EvalValues [] (yul_mstore m (w2n p) v)
     | (YMStore8, [p; v]) =>
-        EvalValues [] (yul_memory_write (yul_memory_touch m (w2n p) 1)
-          (w2n p) [(n2w (w2n v) : byte)])
+        EvalValues [] (yul_memory_store m (w2n p) 1 [(n2w (w2n v) : byte)])
     | (YMSize, []) => EvalValues [n2w m.memory_size] m
     | (YMCopy, [d; s; l]) =>
         (* both ranges are touched, whichever of them reaches further, and the
@@ -568,8 +606,7 @@ Definition eval_yul_builtin_def:
          * the EVM's MCOPY does *)
         let (m', bs) = yul_memory_region m (w2n s) (w2n l) in
           EvalValues []
-            (yul_memory_write (yul_memory_touch m' (w2n d) (w2n l))
-               (w2n d) bs)
+            (yul_memory_store m' (w2n d) (w2n l) bs)
     | (YSLoad, [s]) => EvalValues [yul_sload m s] m
     | (YSStore, [s; v]) => EvalValues [] (yul_sstore m s v)
     | (YTLoad, [s]) => EvalValues [yul_tload m s] m
@@ -581,10 +618,12 @@ Definition eval_yul_builtin_def:
     | (YCallDataSize, []) => EvalValues [n2w (LENGTH m.call_data)] m
     | (YCallDataCopy, [dst; src; sz]) =>
         EvalValues []
-          (yul_memory_write (yul_memory_touch m (w2n dst) (w2n sz))
-            (w2n dst) (take_pad_0 (w2n sz) (DROP (w2n src) m.call_data)))
+          (yul_memory_store m (w2n dst) (w2n sz)
+             (take_pad_0 (w2n sz) (DROP (w2n src) m.call_data)))
     | (YCallValue, []) => EvalValues [m.call_value] m
-    | (YMemoryGuard, [x]) => EvalValues [x] m
+    | (YMemoryGuard, [x]) =>
+        EvalValues
+          [if m.band.reserve = 0 then x else x + n2w m.band.reserve] m
     | (YCaller, []) => EvalValues [n2w (w2n m.caller_address)] m
     | (YAddress, []) => EvalValues [n2w (w2n m.self_address)] m
     | (YSelfBalance, []) =>
@@ -656,8 +695,7 @@ Definition eval_yul_builtin_def:
     | (YExtCodeHash, [a]) => EvalValues [ext_code_hash m.accounts (w2w a)] m
     | (YExtCodeCopy, [a; dst; src; sz]) =>
         EvalValues []
-          (yul_memory_write (yul_memory_touch m (w2n dst) (w2n sz))
-             (w2n dst)
+          (yul_memory_store m (w2n dst) (w2n sz)
              (take_pad_0 (w2n sz)
                 (DROP (w2n src) (lookup_account (w2w a) m.accounts).code)))
     | (YReturnDataSize, []) =>
@@ -689,12 +727,12 @@ Definition eval_yul_builtin_def:
     | (YCodeSize, []) => EvalValues [n2w (LENGTH m.code)] m
     | (YCodeCopy, [dst; src; sz]) =>
         EvalValues []
-          (yul_memory_write (yul_memory_touch m (w2n dst) (w2n sz))
-             (w2n dst) (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
+          (yul_memory_store m (w2n dst) (w2n sz)
+             (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
     | (YDataCopy, [dst; src; sz]) =>
         EvalValues []
-          (yul_memory_write (yul_memory_touch m (w2n dst) (w2n sz))
-             (w2n dst) (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
+          (yul_memory_store m (w2n dst) (w2n sz)
+             (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
     | (YDataSize, _) => EvalAbrupt (YulInvalid "object-level builtin") m
     | (YDataOffset, _) => EvalAbrupt (YulInvalid "object-level builtin") m
     | (YSetImmutable, _) => EvalAbrupt (YulInvalid "object-level builtin") m

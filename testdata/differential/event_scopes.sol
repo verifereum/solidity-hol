@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Each path below emits an event that no other code refers to, so the event
 // reaches the contract only through that path.

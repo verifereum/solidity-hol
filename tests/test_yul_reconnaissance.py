@@ -240,9 +240,9 @@ class GeneratedArtifactTests(unittest.TestCase):
 
     def test_records_the_pin_profile_and_selection_it_was_made_with(self) -> None:
         artifact = json.loads(ARTIFACT.read_text(encoding="utf-8"))
-        pin = (ROOT / "SOLIDITY_PIN").read_text(encoding="ascii").strip()
+        pin = json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"]
         profile = json.loads(
-            (ROOT / recon.DEFAULT_PROFILE).read_text(encoding="utf-8")
+            recon.ProfileFamily.select(pin=pin).unoptimized.read_text(encoding="utf-8")
         )
         version = profile["compilerVersion"]
         self.assertEqual(artifact["compiler"]["pin"], pin)
@@ -321,7 +321,7 @@ class DriverTests(unittest.TestCase):
         """A solc that answers with `ir`, and with `irOptimized` that differs
         from it only when the request turns the optimizer on."""
         path = directory / "solc"
-        version = "Version: 0.8.37+commit.f401782d.Linux.g++"
+        version = "Version: 0.8.39+commit.ce47f2c8.Linux.g++"
         path.write_text(
             textwrap.dedent(
                 f"""\
@@ -353,10 +353,10 @@ class DriverTests(unittest.TestCase):
             original = recon.fixture_sources
             recon.fixture_sources = lambda: [ROOT / "testdata" / "frontend" / "types.sol"]
             try:
-                artifact = recon.build_artifact(solc, recon.DEFAULT_PROFILE)
+                artifact = recon.build_artifact(solc, None)
             finally:
                 recon.fixture_sources = original
-        self.assertEqual(artifact["compiler"]["pin"], (ROOT / "SOLIDITY_PIN").read_text().strip())
+        self.assertEqual(artifact["compiler"]["pin"], json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"])
         for stage in ("ir", "ir-optimized-off"):
             summary = artifact["summary"][stage]
             self.assertEqual(summary["builtins"]["mstore"]["runtime"], 0)
@@ -382,7 +382,7 @@ class DriverTests(unittest.TestCase):
             solc.chmod(0o755)
             artifacts = recon.compile_fixture(
                 solc, ROOT / "testdata" / "differential" / "udvt_types.sol",
-                recon.DEFAULT_PROFILE, False,
+                recon.ProfileFamily.select().unoptimized, False,
             )
         self.assertEqual(artifacts, {})
 

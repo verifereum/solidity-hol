@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // codesize and codecopy read the code of the account the frame runs: the
 // contract's own, or a library's when its public function is reached by

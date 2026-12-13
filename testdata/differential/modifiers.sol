@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Modifiers: invocations in order, arguments over the function's parameters,
 // arguments evaluated when their modifier is reached and each converted and

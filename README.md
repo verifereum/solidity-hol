@@ -16,7 +16,7 @@ iterations independently of EVM gas.
 `solidityPrepareLib.prepare_artifact` is the checked entry point for artifact
 consumers. It checks the artifact format, compiler version/commit, profile and
 Standard JSON settings against `SOLIDITY_PIN` and
-`profiles/solc-0.8.37-via-ir-osaka.json`, accepting the optimized variant only
+`profiles/<SOLIDITY_PIN>/unoptimized.json`, accepting the optimized variant only
 with recorded unoptimized stack-depth failures (see [profiles.md](docs/profiles.md)).
 It then imports and validates the source,
 elaborates it, and checks the complete `wf_core_program` with `cv_eval`.
@@ -91,10 +91,9 @@ high-level calls (`delegatecall` in this contract's account), with the
 same fixed gas budget. Bare `gas()` as a call's first argument stands
 for that budget and consumes no observation. Value-position `gas()` and
 source `gasleft()` each consume one explicit gas observation; missing or
-out-of-range evidence fails closed. The block sees the frame's return data as the
-source's calls left it; after an `ecrecover`, whose return data the source
-doesn't compute, `returndatasize`/`returndatacopy` must follow a call the
-block made itself, else the block fails closed. In a
+out-of-range evidence fails closed. The block sees the return data left by
+source calls, including `ecrecover`, `sha256` and `ripemd160`. An invalid
+`ecrecover` signature leaves an empty return buffer. In a
 static frame a block naming `call` or `delegatecall` fails closed. Memory
 expansion gas is not modelled, so a write far past the used memory succeeds
 where the EVM runs out of gas. High-level external calls and

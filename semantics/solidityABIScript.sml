@@ -943,19 +943,6 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
-(* Copy the source v of type src into the storage reference dst; outside a
- * copy onto itself, a static frame can't write storage. The fuel bounds the
- * nesting of the data copied, which a recursive struct makes unbounded. *)
-Definition copy_to_storage_def:
-  copy_to_storage env fuel src v dst static st =
-    case dst of
-      StorageReference PersistentStorage addr slot 0 ty layout =>
-        if static ∧ ¬same_storage v addr slot then
-          (INR (InvalidCompletion "array copy in static frame"), st)
-        else store_storage_value env fuel addr slot layout src ty v st
-    | _ => (INR (InvalidCompletion "bad storage array reference"), st)
-End
-
 
 (* abi.encodePacked, the concatenations and indexed topics write a byte
  * sequence v without padding, and these bytes past its contents bs: a copied
@@ -1293,7 +1280,8 @@ End
  * object can cover the pointer's word, is left unsupported. The fuel bounds
  * the struct nesting. *)
 Definition decode_memory_value_def:
-  (decode_memory_value env (fuel : num) ty bs (total : num) (bound : num) pos free (reach : num) =
+  (decode_memory_value env (fuel : num) ty bs (total : num) (bound : num) pos free
+     (band : source_band) (reach : num) =
     if byte_sequence_type ty ∨ (case ty of ArrayT _ _ => T | _ => F) then
       if pos + 32 > total then INR (RevertCompletion []) else
       let (length, data, size, reach1) =
@@ -1305,6 +1293,8 @@ Definition decode_memory_value_def:
                (n, pos + 32, 32 + 32 * ((n + 31) DIV 32), MAX reach (pos + 32)) in
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65) else
       if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end") else
+      if band_overlaps band.base band.reserve free size then
+        INR (InvalidCompletion "unsupported: reserved memory") else
       case ty of
         ArrayT element _ =>
           if data + length * abi_stride env element > total then
@@ -1313,13 +1303,15 @@ Definition decode_memory_value_def:
             INR (InvalidCompletion "unsupported: abi.decode reading at the free memory pointer")
           else
             (case decode_memory_elements env fuel element bs total bound data 0 length (free + size)
-                    reach1 of
+                    band reach1 of
                INL (vs, next, reach2) => INL (TupleValue vs, next, reach2)
              | INR c => INR c)
       | _ =>
           if data + length > total then INR (RevertCompletion [])
           else if data + length > bound then
             INR (InvalidCompletion "unsupported: abi.decode reading at the free memory pointer")
+          else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
+            INR (InvalidCompletion "unsupported: reserved memory")
           else INL (ScalarValue (BytesValue (input_bytes bs data length)), free + size,
                     MAX reach1 (data + length))
     else case ty of
@@ -1330,14 +1322,19 @@ Definition decode_memory_value_def:
              if pos + head_lengths (abi_types env (LENGTH env.type_declarations) tys) 0 >
                 total
              then INR (RevertCompletion [])
-             else if 2 ** 64 ≤ free + 32 * LENGTH tys then INR (PanicCompletion 65)
-             else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
-             else if fuel = 0 then INR (InvalidCompletion "struct nesting")
              else
-               (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
-                       (free + 32 * LENGTH tys) reach of
-                  INL (vs, next, reach1) => INL (TupleValue vs, next, reach1)
-                | INR c => INR c)
+               let size = 32 * LENGTH tys in
+               let next_free = free + size in
+               if 2 ** 64 ≤ next_free then INR (PanicCompletion 65)
+               else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
+               else if band_overlaps band.base band.reserve free size then
+                 INR (InvalidCompletion "unsupported: reserved memory")
+               else if fuel = 0 then INR (InvalidCompletion "struct nesting")
+               else
+                 (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
+                         next_free band reach of
+                    INL (vs, next, reach1) => INL (TupleValue vs, next, reach1)
+                  | INR c => INR c)
          | NONE => INR (InvalidCompletion "unknown struct"))
     | _ =>
       let a = abi_type env 0 ty in
@@ -1351,34 +1348,35 @@ Definition decode_memory_value_def:
               INR (RevertCompletion [])
             else INL (ScalarValue v, free, MAX reach (pos + 32))
         | _ => INR (InvalidCompletion "bad ABI scalar type")) ∧
-  (decode_memory_elements env fuel element bs total bound data i n free reach =
+  (decode_memory_elements env fuel element bs total bound data i n free band reach =
     if n = 0 then INL ([], free, reach) else
     case decode_memory_part env fuel element bs total bound data
-           (data + i * abi_stride env element) free reach of
+           (data + i * abi_stride env element) free band reach of
       INR c => INR c
     | INL (v, next, reach1) =>
         case decode_memory_elements env fuel element bs total bound data (i + 1) (n - 1) next
-               reach1 of
+               band reach1 of
           INL (vs, last, reach2) => INL (v :: vs, last, reach2)
         | INR c => INR c) ∧
-  (decode_memory_fields env fuel [] bs total bound base src free reach = INL ([], free, reach)) ∧
-  (decode_memory_fields env fuel (ty :: tys) bs total bound base src free reach =
-    case decode_memory_part env fuel ty bs total bound base src free reach of
+  (decode_memory_fields env fuel [] bs total bound base src free band reach =
+    INL ([], free, reach)) ∧
+  (decode_memory_fields env fuel (ty :: tys) bs total bound base src free band reach =
+    case decode_memory_part env fuel ty bs total bound base src free band reach of
       INR c => INR c
     | INL (v, next, reach1) =>
         case decode_memory_fields env fuel tys bs total bound base (src + abi_stride env ty) next
-               reach1 of
+               band reach1 of
           INL (vs, last, reach2) => INL (v :: vs, last, reach2)
         | INR c => INR c) ∧
   (* An element or field whose head is at src: a dynamic one at the offset
    * there from base. *)
-  (decode_memory_part env fuel ty bs total bound base src free reach =
+  (decode_memory_part env fuel ty bs total bound base src free band reach =
     if is_dynamic (abi_type env (LENGTH env.type_declarations) ty) then
       let offset = input_word bs src in
       if 2 ** 64 ≤ offset then INR (RevertCompletion [])
-      else decode_memory_value env fuel ty bs total bound (base + offset) free
+      else decode_memory_value env fuel ty bs total bound (base + offset) free band
              (MAX reach (src + 32))
-    else decode_memory_value env fuel ty bs total bound src free reach)
+    else decode_memory_value env fuel ty bs total bound src free band reach)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
     INL (_, fuel, ty, _) => (fuel, sol_type_size ty, 1)
@@ -1396,11 +1394,15 @@ End
  * for the span and calldatacopy's zero filling; an array is decoded as an ABI
  * argument after its span check, and a struct as an ABI argument is. *)
 Definition copy_calldata_array_def:
-  copy_calldata_array env cd ty data length free =
+  copy_calldata_array env cd ty data length free (band : source_band) =
     if byte_sequence_type ty then
       let size = 32 + 32 * ((length + 31) DIV 32) in
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
+      else if band_overlaps band.base band.reserve free size then
+        INR (InvalidCompletion "unsupported: reserved memory")
       else if LENGTH cd < (data + length) MOD 2 ** 256 then INR (RevertCompletion [])
+      else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
+        INR (InvalidCompletion "unsupported: reserved memory")
       else INL (ScalarValue (BytesValue
              (TAKE length (DROP data cd ++ REPLICATE length 0w))))
     else case ty of
@@ -1408,14 +1410,17 @@ Definition copy_calldata_array_def:
         let size = (if l = NONE then 32 else 0) + 32 * length in
         if 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
         else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
+        else if band_overlaps band.base band.reserve free size then
+          INR (InvalidCompletion "unsupported: reserved memory")
         else if data + length * abi_stride env element > LENGTH cd then
           INR (RevertCompletion [])
         else (case decode_memory_elements env (LENGTH env.type_declarations) element cd
-                     (LENGTH cd) (LENGTH cd) data 0 length (free + size) 0 of
+                     (LENGTH cd) (LENGTH cd) data 0 length (free + size) band 0 of
                 INL (vs, _) => INL (TupleValue vs)
               | INR c => INR c)
     | StructT _ =>
-        (case decode_memory_value env (LENGTH env.type_declarations) ty cd (LENGTH cd) (LENGTH cd) data free 0 of
+        (case decode_memory_value env (LENGTH env.type_declarations) ty cd (LENGTH cd) (LENGTH cd) data free
+                band 0 of
            INL (v, _) => INL v
          | INR c => INR c)
     | _ => INR (InvalidCompletion "bad calldata copy")
@@ -1426,7 +1431,7 @@ End
  * stays in the calldata: a byte sequence or dynamic array with its data in
  * range, any other dynamic value with its heads in range. *)
 Definition decode_abi_argument_def:
-  decode_abi_argument env ty bs (total : num) (bound : num) head base free reach =
+  decode_abi_argument env ty bs (total : num) (bound : num) head base free band reach =
     if head + 32 > total then INR (RevertCompletion []) else
     case ty of
       LocatedT CalldataLoc element =>
@@ -1451,18 +1456,19 @@ Definition decode_abi_argument_def:
                     (calldata_length element) element), free, MAX reach (head + 32))
     | LocatedT MemoryLoc element =>
         decode_memory_part env (LENGTH env.type_declarations) element bs total bound 0 head free
-          reach
-    | _ => decode_memory_value env (LENGTH env.type_declarations) ty bs total bound head free reach
+          band reach
+    | _ => decode_memory_value env (LENGTH env.type_declarations) ty bs total bound head free
+             band reach
 End
 
 Definition decode_abi_arguments_def:
-  (decode_abi_arguments env [] bs total bound head base free reach = INL ([], reach)) ∧
-  (decode_abi_arguments env (ty :: tys) bs total bound head base free reach =
-    case decode_abi_argument env ty bs total bound head base free reach of
+  (decode_abi_arguments env [] bs total bound head base free band reach = INL ([], reach)) ∧
+  (decode_abi_arguments env (ty :: tys) bs total bound head base free band reach =
+    case decode_abi_argument env ty bs total bound head base free band reach of
       INR c => INR c
     | INL (v, next, reach1) =>
         case decode_abi_arguments env tys bs total bound (head + abi_stride env ty) base next
-               reach1 of
+               band reach1 of
           INL (vs, reach2) => INL (v :: vs, reach2)
         | INR c => INR c)
 End
@@ -1473,15 +1479,15 @@ End
  * arguments comes the end of the input it read. Data reaching past bound is
  * left unsupported (decode_memory_value). *)
 Definition decode_input_def:
-  decode_input env tys bs total bound base free =
+  decode_input env tys bs total bound base free band =
     if head_lengths (abi_types env (LENGTH env.type_declarations) tys) 0 > total then
       INR (RevertCompletion [])
-    else decode_abi_arguments env tys bs total bound 0 base free 0
+    else decode_abi_arguments env tys bs total bound 0 base free band 0
 End
 
 Definition decode_arguments_def:
-  decode_arguments env tys bs base free =
-    case decode_input env tys bs (LENGTH bs) (LENGTH bs) base free of
+  decode_arguments env tys bs base free band =
+    case decode_input env tys bs (LENGTH bs) (LENGTH bs) base free band of
       INL (vs, _) => INL vs
     | INR c => INR c
 End
@@ -1524,10 +1530,10 @@ Definition materialize_value_def:
   (materialize_words env [] [] p st = INL st) ∧
   (materialize_words env (ty :: tys) (v :: vs) p st =
     case materialize_value env ty v st of
-      INR c => INR c
+      INR c => INR (band_fail st c)
     | INL (value, st1) =>
         case write_memory_word env ty p value st1 of
-          INR c => INR c
+          INR c => INR (band_fail st1 c)
         | INL st2 => materialize_words env tys vs (p + 32) st2) ∧
   (materialize_words env _ _ p st = INR (InvalidCompletion "bad decoded value"))
 Termination
@@ -1659,6 +1665,125 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
+(* Whether a value of type other can be held in a value of type ty, either
+ * being one (type_reachable) or nested inside one (type_contains), the
+ * compiler's canContainValueOf. The fuel bounds the structs passed: a
+ * reachable type is reachable without revisiting one, so the number of
+ * declarations suffices. *)
+Definition type_reachable_def:
+  (type_reachable env (n : num) other ty ⇔
+    ty = other ∨ type_contains env n other ty) ∧
+  (type_contains env n other (ArrayT element _) ⇔
+    type_reachable env n other element) ∧
+  (type_contains env n other (MappingT _ value) ⇔
+    type_reachable env n other value) ∧
+  (type_contains env n other (StructT id) ⇔
+    if n = 0 then F else
+    case lookup_struct env id of
+      SOME fields => types_reachable env (n - 1) other (MAP SND fields)
+    | NONE => F) ∧
+  (type_contains env n other _ ⇔ F) ∧
+  (types_reachable env n other [] ⇔ F) ∧
+  (types_reachable env n other (ty :: tys) ⇔
+    type_reachable env n other ty ∨ types_reachable env n other tys)
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, n, other, ty) => (n, sol_type_size ty, 1n)
+  | INR (INL (env, n, other, ty)) => (n, sol_type_size ty, 0)
+  | INR (INR (env, n, other, tys)) => (n, list_size sol_type_size tys, 2))’ >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+(* Whether the storage at vslot lies inside the value of type ty at slot,
+ * the compiler's target_contains_source for a source of type src: inside
+ * a struct's slots or an array's data, or inside a field or element whose
+ * type can hold src. Slot arithmetic wraps at the word width. The fuel
+ * drops at each struct and array element, so a forged array length ends. *)
+Definition storage_contains_def:
+  (storage_contains env (fuel : num) accounts addr src ty slot (vslot : bytes32) =
+    case ty of
+      StructT s =>
+        (case (lookup_struct env s, lookup_struct_layout env s) of
+           (SOME fields, SOME l) =>
+             if w2n (vslot - slot) < MAX 1 (l.struct_slots MOD 2 ** 256) then INL T
+             else if fuel = 0 then INR FuelExhausted
+             else storage_contains_fields env (fuel - 1) accounts addr src slot
+                    l.struct_fields fields vslot
+         | _ => INR (InvalidCompletion "missing struct layout"))
+    | ArrayT element _ =>
+        (case fixed_storage_slots env element of
+           NONE => INR (InvalidCompletion "bad array element type")
+         | SOME slots =>
+             let (length, data) = storage_array_data accounts addr slot ty in
+             if w2n (vslot - data) < (length * slots) MOD 2 ** 256 then INL T
+             else storage_contains_elements env fuel accounts addr src element
+                    data slots vslot length)
+    | _ => INR (InvalidCompletion "bad storage copy type")) ∧
+  (storage_contains_elements env fuel accounts addr src element data slots vslot n =
+    if n = 0 then INL F
+    else if fuel = 0 then INR FuelExhausted
+    else case storage_contains env fuel accounts addr src element data vslot of
+      INL F =>
+        storage_contains_elements env (fuel - 1) accounts addr src element
+          (data + n2w slots) slots vslot (n - 1)
+    | r => r) ∧
+  (storage_contains_fields env fuel accounts addr src slot layout [] vslot = INL F) ∧
+  (storage_contains_fields env fuel accounts addr src slot layout ((f, ty) :: fields) vslot =
+    if ¬type_contains env (LENGTH env.type_declarations) src ty then
+      storage_contains_fields env fuel accounts addr src slot layout fields vslot
+    else case ALOOKUP (MAP (λm. (m.state_id, m)) layout) f of
+      NONE => INR (InvalidCompletion "missing field layout")
+    | SOME m =>
+        case storage_contains env fuel accounts addr src ty (slot + m.state_slot) vslot of
+          INL F => storage_contains_fields env fuel accounts addr src slot layout fields vslot
+        | r => r)
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (fuel, sol_type_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+      (fuel, sol_type_size element, 1)
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+      (fuel, list_size (sol_type_size o SND) fields, 1))’ >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+(* Copy the source v of type src into the storage reference dst; outside a
+ * copy onto itself, a static frame can't write storage. A guarded copy (an
+ * assignment) of a storage source whose type can hold itself, into a target
+ * holding it, first reads the source into memory and copies from there,
+ * then resets the free pointer, as the compiler's overlap guard does. The
+ * fuel bounds the nesting of the data copied, which a recursive struct
+ * makes unbounded. *)
+Definition copy_to_storage_def:
+  copy_to_storage env fuel guarded src v dst static st =
+    case dst of
+      StorageReference PersistentStorage addr slot 0 ty layout =>
+        if same_storage v addr slot then (INL (), st)
+        else if static then (INR (InvalidCompletion "array copy in static frame"), st)
+        else
+          (case (case v of
+                   ReferenceValue (StorageReference PersistentStorage a s 0 rty _) =>
+                     if guarded ∧ a = addr ∧ rty = src ∧
+                        type_contains env (LENGTH env.type_declarations) src src
+                     then (case storage_contains env fuel st.world.accounts addr src ty slot s of
+                             INL T => INL (SOME s)
+                           | INL F => INL NONE
+                           | INR c => INR c)
+                     else INL NONE
+                 | _ => INL NONE) of
+             INR c => (INR c, st)
+           | INL NONE => store_storage_value env fuel addr slot layout src ty v st
+           | INL (SOME s) =>
+               let (p, st1) = memory_load 64 st in
+               case materialize_storage env fuel st1.world.accounts addr s src st1 of
+                 INR (c, st2) => (INR c, st2)
+               | INL (tmp, st2) =>
+                   case store_storage_value env fuel addr slot layout src ty tmp st2 of
+                     (INL _, st3) => (INL (), memory_store 64 p st3)
+                   | r => r)
+    | _ => (INR (InvalidCompletion "bad storage array reference"), st)
+End
+
 (* A decoded storage slot refers to the executing account, at offset zero. *)
 Definition call_result_value_def:
   call_result_value self ty v =
@@ -1680,8 +1805,8 @@ Definition materialize_arguments_def:
       INL (value, st1) =>
         (case materialize_arguments env tys vs st1 of
            INL (values, st2) => INL (value :: values, st2)
-         | INR c => INR c)
-    | INR c => INR c) ∧
+         | INR c => INR (band_fail st1 c))
+    | INR c => INR (band_fail st c)) ∧
   (materialize_arguments _ _ _ _ = INR (InvalidCompletion "bad decoded arguments"))
 End
 
@@ -1977,9 +2102,9 @@ val store_scalar_elements_pre_def =
 (* Preconditions hold a storage write's state as a record literal. *)
 Theorem source_state_accounts_case[local]:
   (case st of
-     source_state w a b c d e f g =>
+     source_state w a b c d e f g i =>
        source_state (case w of source_world x y z u t => source_world (h x) y z u t)
-         a b c d e f g) =
+         a b c d e f g i) =
   st with world := st.world with accounts := h st.world.accounts
 Proof
   Cases_on ‘st’ >> rename1 ‘source_state w’ >> Cases_on ‘w’ >>
@@ -2019,8 +2144,6 @@ Proof
   ho_match_mp_tac store_storage_value_ind >> rpt strip_tac >>
   simp[Once store_storage_value_pre_def] >> rw[] >> gvs[source_state_accounts_case]
 QED
-
-val () = cv_auto_trans copy_to_storage_def;
 
 val () = cv_auto_trans packed_bytes_tail_def;
 val () = cv_auto_trans packed_tail_def;
@@ -2127,14 +2250,14 @@ val decode_memory_value_pre_def = cv_auto_trans_pre_rec
 );
 
 Theorem decode_memory_value_pre[cv_pre]:
-  (∀env fuel ty bs total bound pos free reach.
-     decode_memory_value_pre env fuel ty bs total bound pos free reach) ∧
-  (∀env fuel element bs total bound data i n free reach.
-     decode_memory_elements_pre env fuel element bs total bound data i n free reach) ∧
-  (∀env fuel tys bs total bound base src free reach.
-     decode_memory_fields_pre env fuel tys bs total bound base src free reach) ∧
-  (∀env fuel ty bs total bound base src free reach.
-     decode_memory_part_pre env fuel ty bs total bound base src free reach)
+  (∀env fuel ty bs total bound pos free band reach.
+     decode_memory_value_pre env fuel ty bs total bound pos free band reach) ∧
+  (∀env fuel element bs total bound data i n free band reach.
+     decode_memory_elements_pre env fuel element bs total bound data i n free band reach) ∧
+  (∀env fuel tys bs total bound base src free band reach.
+     decode_memory_fields_pre env fuel tys bs total bound base src free band reach) ∧
+  (∀env fuel ty bs total bound base src free band reach.
+     decode_memory_part_pre env fuel ty bs total bound base src free band reach)
 Proof
   ho_match_mp_tac decode_memory_value_ind >> rpt strip_tac >>
   simp[Once decode_memory_value_pre_def] >> rw[] >> gvs[]
@@ -2183,6 +2306,50 @@ Proof
   ho_match_mp_tac materialize_storage_ind >> rpt strip_tac >>
   simp[Once materialize_storage_pre_def] >> rw[] >> gvs[]
 QED
+
+val type_reachable_pre_def = cv_auto_trans_pre_rec
+  "type_reachable_pre type_contains_pre types_reachable_pre" type_reachable_def (
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, n, other, ty) => (cv$c2n n, cv_size ty, 1)
+  | INR (INL (env, n, other, ty)) => (cv$c2n n, cv_size ty, 0)
+  | INR (INR (env, n, other, tys)) => (cv$c2n n, cv_size tys, 2))’ >>
+  cv_termination_tac
+);
+
+Theorem type_reachable_pre[cv_pre]:
+  (∀env n other ty. type_reachable_pre env n other ty) ∧
+  (∀env n other ty. type_contains_pre env n other ty) ∧
+  (∀env n other tys. types_reachable_pre env n other tys)
+Proof
+  ho_match_mp_tac type_reachable_ind >> rpt strip_tac >>
+  simp[Once type_reachable_pre_def] >> rw[] >> gvs[]
+QED
+
+val storage_contains_pre_def = cv_auto_trans_pre_rec
+  "storage_contains_pre storage_contains_elements_pre storage_contains_fields_pre"
+  storage_contains_def (
+  WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (cv$c2n fuel, cv_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+      (cv$c2n fuel, cv_size element, 1)
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+      (cv$c2n fuel, cv_size fields, 1))’ >>
+  cv_termination_tac
+);
+
+Theorem storage_contains_pre[cv_pre]:
+  (∀env fuel accounts addr src ty slot vslot.
+     storage_contains_pre env fuel accounts addr src ty slot vslot) ∧
+  (∀env fuel accounts addr src element data slots vslot n.
+     storage_contains_elements_pre env fuel accounts addr src element data slots vslot n) ∧
+  (∀env fuel accounts addr src slot layout fields vslot.
+     storage_contains_fields_pre env fuel accounts addr src slot layout fields vslot)
+Proof
+  ho_match_mp_tac storage_contains_ind >> rpt strip_tac >>
+  simp[Once storage_contains_pre_def] >> rw[] >> gvs[]
+QED
+
+val () = cv_auto_trans copy_to_storage_def;
 
 val () = cv_auto_trans call_result_value_def;
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // The implementation behind the assembly delegatecall suite's proxy, with the
 // proxy's storage layout: add writes slot 0 of whichever account it runs in.

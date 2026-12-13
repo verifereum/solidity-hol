@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 contract FixedDynamicPeer {
     function total(string[2] calldata a) external pure returns (uint256) {

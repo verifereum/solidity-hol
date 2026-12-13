@@ -16,9 +16,44 @@ SOURCE = ROOT / "testdata" / "frontend" / "types.sol"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import export_solc_artifacts as exporter  # noqa: E402
+import export_solc_yul as yul_exporter  # noqa: E402
 
 
 class ExporterTests(unittest.TestCase):
+    def test_exporters_use_sha_layout(self) -> None:
+        candidate = "e1c1dafd1e6d72a1381810a75912492fea602ea1"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "SOLIDITY_PIN").write_text(candidate + "\n")
+            exporter.ProfileFamily.select(pin=candidate).stage(root)
+            profiles = root / "profiles" / candidate
+            unoptimized, optimized = "unoptimized.json", "optimized.json"
+            with patch.object(exporter, "ROOT", root), \
+                 patch.object(exporter, "compiler_identity", return_value="identity"), \
+                 patch.object(exporter, "compile_standard_json", return_value={}) as compile_json:
+                solc = Path("solc")
+                optimized_profile = profiles / optimized
+                source = exporter.build_artifact_from_sources(solc, {}, None)
+                yul = yul_exporter.build_yul_artifact(solc, {}, optimized_profile)
+                self.assertEqual(source["compiler"]["pin"], candidate)
+                self.assertEqual(yul["compiler"]["pin"], candidate)
+                self.assertEqual(source["profile"], exporter.read_json(profiles / unoptimized))
+                self.assertEqual(yul["profile"], exporter.read_json(profiles / optimized))
+                with self.assertRaises(SystemExit):
+                    exporter.build_artifact_from_sources(solc, {}, optimized_profile)
+
+                drift = exporter.read_json(profiles / optimized)
+                drift["settings"]["optimizer"]["runs"] += 1
+                exporter.write_json_atomic(profiles / optimized, drift)
+                with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
+                    yul_exporter.build_yul_artifact(solc, {}, optimized_profile)
+                fallback = exporter.read_json(ROOT / "testdata/differential/profile-specific/solc09_stack_depth_expected.json")
+                compile_json.reset_mock()
+                compile_json.side_effect = [exporter.CompilationError(fallback["unoptimizedFailure"]["errors"])]
+                with self.assertRaisesRegex(SystemExit, "optimizer.enabled"):
+                    exporter.build_artifact_from_sources(solc, {}, None)
+                self.assertEqual(compile_json.call_count, 1)
+
     def test_links_distinct_libraries_before_recording_bytecode(self) -> None:
         output = {"sources": {
             source: {"ast": {"nodes": [{"nodeType": "ContractDefinition",
@@ -31,7 +66,7 @@ class ExporterTests(unittest.TestCase):
         with patch.object(exporter, "compiler_identity", return_value="test"), \
              patch.object(exporter, "compile_standard_json", side_effect=[output, linked]) as compile_json:
             artifact = exporter.build_artifact_from_sources(
-                Path("solc"), {}, exporter.DEFAULT_PROFILE)
+                Path("solc"), {}, None)
         self.assertEqual(compile_json.call_count, 2)
         self.assertEqual(artifact["input"]["settings"]["libraries"], {
             "a.sol": {"L": "0x000000000000000000000000000000000010000c"},
@@ -46,7 +81,7 @@ class ExporterTests(unittest.TestCase):
              patch.object(exporter, "compile_standard_json", return_value={}) as compile_json:
             artifact = exporter.build_artifact_from_sources(
                 Path("solc"), {"b/C.sol": "contract C {}"},
-                exporter.DEFAULT_PROFILE, remappings=remappings,
+                None, remappings=remappings,
             )
         compiler_input = compile_json.call_args.args[1]
         self.assertEqual(compiler_input["settings"]["remappings"], list(remappings))
@@ -57,7 +92,7 @@ class ExporterTests(unittest.TestCase):
         with patch.object(exporter, "compiler_identity", return_value="test"), \
              patch.object(exporter, "compile_standard_json", return_value={}):
             artifact = exporter.build_artifact_from_sources(
-                Path("solc"), {}, exporter.DEFAULT_PROFILE,
+                Path("solc"), {}, None,
             )
         self.assertEqual(artifact["input"]["settings"], {
             **artifact["profile"]["settings"],
@@ -106,7 +141,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.37+commit.00000000.Linux.g++",
+                "Version: 0.9.0+commit.00000000.Linux.g++",
                 {},
             )
             result = self.run_exporter(solc, directory / "artifact.json")
@@ -118,7 +153,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.37+commit.f401782d.Linux.g++",
+                "Version: 0.9.0+commit.e1c1dafd.Linux.g++",
                 {
                     "errors": [
                         {
@@ -137,7 +172,7 @@ class ExporterTests(unittest.TestCase):
             directory = Path(temporary)
             solc = self.fake_solc(
                 directory,
-                "Version: 0.8.37+commit.f401782d.Linux.g++",
+                "Version: 0.9.0+commit.e1c1dafd.Linux.g++",
                 {"contracts": {}, "sources": {}},
             )
             first = directory / "first.json"
@@ -147,7 +182,7 @@ class ExporterTests(unittest.TestCase):
             self.assertEqual(first.read_bytes(), second.read_bytes())
 
     def test_stack_depth_fallback_retains_profile_errors_sources_and_remappings(self) -> None:
-        fixture = exporter.read_json(ROOT / "testdata/frontend/expected/stack_depth.json")
+        fixture = exporter.read_json(ROOT / "testdata/differential/profile-specific/solc09_stack_depth_expected.json")
         failures = fixture["unoptimizedFailure"]["errors"]
         inputs = []
 
@@ -161,13 +196,13 @@ class ExporterTests(unittest.TestCase):
         with patch.object(exporter, "compiler_identity", return_value="pinned"), \
              patch.object(exporter, "compile_standard_json", side_effect=compile_input):
             artifact = exporter.build_artifact_from_sources(
-                Path("solc"), sources, exporter.DEFAULT_PROFILE, remappings=["alias/=src/"])
+                Path("solc"), sources, None, remappings=["alias/=src/"])
         self.assertEqual(len(inputs), 2)
         self.assertFalse(inputs[0]["settings"]["optimizer"]["enabled"])
         self.assertTrue(inputs[1]["settings"]["optimizer"]["enabled"])
         self.assertEqual(inputs[0]["sources"], inputs[1]["sources"])
         self.assertEqual(inputs[1]["settings"]["remappings"], ["alias/=src/"])
-        self.assertEqual(artifact["profile"], exporter.read_json(exporter.OPTIMIZED_PROFILE))
+        self.assertEqual(artifact["profile"], exporter.read_json(exporter.ProfileFamily.select().optimized))
         self.assertEqual(artifact["input"], inputs[1])
         self.assertEqual(artifact["unoptimizedFailure"], fixture["unoptimizedFailure"])
 
@@ -184,21 +219,21 @@ class ExporterTests(unittest.TestCase):
                               side_effect=exporter.CompilationError(failures)) as compile_json:
                 with self.assertRaises(exporter.CompilationError):
                     exporter.build_artifact_from_sources(
-                        Path("solc"), {"a.sol": "contract A {}"}, exporter.DEFAULT_PROFILE)
+                        Path("solc"), {"a.sol": "contract A {}"}, None)
                 self.assertEqual(compile_json.call_count, 1)
 
     def test_direct_optimized_profile_is_rejected(self) -> None:
         with self.assertRaisesRegex(SystemExit, "must start with.*unoptimized"):
             exporter.build_artifact_from_sources(
-                Path("solc"), {"a.sol": "contract A {}"}, exporter.OPTIMIZED_PROFILE)
+                Path("solc"), {"a.sol": "contract A {}"}, exporter.ProfileFamily.select().optimized)
 
     def test_normally_compiled_artifact_has_no_fallback(self) -> None:
         with patch.object(exporter, "compiler_identity", return_value="pinned"), \
              patch.object(exporter, "compile_standard_json", return_value={}) as compile_json:
             artifact = exporter.build_artifact_from_sources(
-                Path("solc"), {"a.sol": "contract A {}"}, exporter.DEFAULT_PROFILE)
+                Path("solc"), {"a.sol": "contract A {}"}, None)
         self.assertEqual(compile_json.call_count, 1)
-        self.assertEqual(artifact["profile"], exporter.read_json(exporter.DEFAULT_PROFILE))
+        self.assertEqual(artifact["profile"], exporter.read_json(exporter.ProfileFamily.select().unoptimized))
         self.assertNotIn("unoptimizedFailure", artifact)
 
 

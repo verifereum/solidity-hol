@@ -1,7 +1,7 @@
 {
   "compiler": {
-    "pin": "f401782df49be312ea4ef52a2d467cf5183b5906",
-    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.37+commit.f401782d.Linux.g++"
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
   "format": "solidity-hol-solc-artifact-v1",
   "input": {
@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/differential/typed_catches_peer.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.37;\n\ncontract TypedCatchPeer {\n    function run(bytes calldata data, uint256 mode) external returns (uint256) {\n        if (mode == 0) return 7;\n        if (mode == 2) {\n            assembly { return(0, 0) }\n        }\n        assembly {\n            calldatacopy(0, data.offset, data.length)\n            revert(0, data.length)\n        }\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n\ncontract TypedCatchPeer {\n    function run(bytes calldata data, uint256 mode) external returns (uint256) {\n        if (mode == 0) return 7;\n        if (mode == 2) {\n            assembly { return(0, 0) }\n        }\n        assembly {\n            calldatacopy(0, data.offset, data.length)\n            revert(0, data.length)\n        }\n    }\n}\n"
       }
     }
   },
@@ -75,11 +75,11 @@
           ],
           "evm": {
             "bytecode": {
-              "object": "608060405234601c57600e6020565b61021361002b823961021390f35b6026565b60405190565b5f80fdfe60806040526004361015610013575b610152565b61001d5f3561002c565b63194e10ce0361000e5761011c565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f8301121561008a5781359167ffffffffffffffff831161008557602001926001830284011161008057565b61004c565b610048565b610044565b90565b61009b8161008f565b036100a257565b5f80fd5b905035906100b382610092565b565b916040838303126100f5575f83013567ffffffffffffffff81116100f0576100e2836100ed928601610050565b9390946020016100a6565b90565b610040565b61003c565b6101039061008f565b9052565b919061011a905f602085019401906100fa565b565b3461014d576101496101386101323660046100b5565b916101ba565b610140610032565b91829182610107565b0390f35b610038565b5f80fd5b5f90565b90565b90565b61017461016f6101799261015a565b61015d565b61008f565b90565b90565b61019361018e6101989261017c565b61015d565b61008f565b90565b90565b6101b26101ad6101b79261019b565b61015d565b61008f565b90565b9190926101c5610156565b50816101d96101d35f610160565b9161008f565b1461020257506101f26101ec600261019e565b9161008f565b146101fe5781905f375ffd5b5f80f35b92505050610210600761017f565b9056"
+              "object": "608060405234601c57600e6020565b61021261002b823961021290f35b6026565b60405190565b5f80fdfe608060405260033611610012575b610151565b61001c5f3561002b565b63194e10ce0361000d5761011b565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156100895781359167ffffffffffffffff831161008457602001926001830284011161007f57565b61004b565b610047565b610043565b90565b61009a8161008e565b036100a157565b5f80fd5b905035906100b282610091565b565b916040838303126100f4575f83013567ffffffffffffffff81116100ef576100e1836100ec92860161004f565b9390946020016100a5565b90565b61003f565b61003b565b6101029061008e565b9052565b9190610119905f602085019401906100f9565b565b3461014c576101486101376101313660046100b4565b916101b9565b61013f610031565b91829182610106565b0390f35b610037565b5f80fd5b5f90565b90565b90565b61017361016e61017892610159565b61015c565b61008e565b90565b90565b61019261018d6101979261017b565b61015c565b61008e565b90565b90565b6101b16101ac6101b69261019a565b61015c565b61008e565b90565b9190926101c4610155565b50816101d86101d25f61015f565b9161008e565b1461020157506101f16101eb600261019d565b9161008e565b146101fd5781905f375ffd5b5f80f35b9250505061020f600761017e565b9056"
             },
             "deployedBytecode": {
               "immutableReferences": {},
-              "object": "60806040526004361015610013575b610152565b61001d5f3561002c565b63194e10ce0361000e5761011c565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f8301121561008a5781359167ffffffffffffffff831161008557602001926001830284011161008057565b61004c565b610048565b610044565b90565b61009b8161008f565b036100a257565b5f80fd5b905035906100b382610092565b565b916040838303126100f5575f83013567ffffffffffffffff81116100f0576100e2836100ed928601610050565b9390946020016100a6565b90565b610040565b61003c565b6101039061008f565b9052565b919061011a905f602085019401906100fa565b565b3461014d576101496101386101323660046100b5565b916101ba565b610140610032565b91829182610107565b0390f35b610038565b5f80fd5b5f90565b90565b90565b61017461016f6101799261015a565b61015d565b61008f565b90565b90565b61019361018e6101989261017c565b61015d565b61008f565b90565b90565b6101b26101ad6101b79261019b565b61015d565b61008f565b90565b9190926101c5610156565b50816101d96101d35f610160565b9161008f565b1461020257506101f26101ec600261019e565b9161008f565b146101fe5781905f375ffd5b5f80f35b92505050610210600761017f565b9056"
+              "object": "608060405260033611610012575b610151565b61001c5f3561002b565b63194e10ce0361000d5761011b565b60e01c90565b60405190565b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b5f80fd5b909182601f830112156100895781359167ffffffffffffffff831161008457602001926001830284011161007f57565b61004b565b610047565b610043565b90565b61009a8161008e565b036100a157565b5f80fd5b905035906100b282610091565b565b916040838303126100f4575f83013567ffffffffffffffff81116100ef576100e1836100ec92860161004f565b9390946020016100a5565b90565b61003f565b61003b565b6101029061008e565b9052565b9190610119905f602085019401906100f9565b565b3461014c576101486101376101313660046100b4565b916101b9565b61013f610031565b91829182610106565b0390f35b610037565b5f80fd5b5f90565b90565b90565b61017361016e61017892610159565b61015c565b61008e565b90565b90565b61019261018d6101979261017b565b61015c565b61008e565b90565b90565b6101b16101ac6101b69261019a565b61015c565b61008e565b90565b9190926101c4610155565b50816101d86101d25f61015f565b9161008e565b1461020157506101f16101eb600261019d565b9161008e565b146101fd5781905f375ffd5b5f80f35b9250505061020f600761017e565b9056"
             },
             "methodIdentifiers": {
               "run(bytes,uint256)": "194e10ce"
@@ -104,9 +104,9 @@
         "message": "Function state mutability can be restricted to pure",
         "severity": "warning",
         "sourceLocation": {
-          "end": 393,
+          "end": 394,
           "file": "testdata/differential/typed_catches_peer.sol",
-          "start": 87
+          "start": 88
         },
         "type": "Warning"
       }
@@ -128,11 +128,12 @@
               "id": 1,
               "literals": [
                 "solidity",
+                "^",
                 "0.8",
                 ".37"
               ],
               "nodeType": "PragmaDirective",
-              "src": "32:23:0"
+              "src": "32:24:0"
             },
             {
               "abstract": false,
@@ -146,14 +147,14 @@
                 25
               ],
               "name": "TypedCatchPeer",
-              "nameLocation": "66:14:0",
+              "nameLocation": "67:14:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
                   "body": {
                     "id": 23,
                     "nodeType": "Block",
-                    "src": "162:231:0",
+                    "src": "163:231:0",
                     "statements": [
                       {
                         "condition": {
@@ -172,7 +173,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 5,
-                            "src": "176:4:0",
+                            "src": "177:4:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -189,14 +190,14 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "184:1:0",
+                            "src": "185:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_0_by_1",
                               "typeString": "int_const 0"
                             },
                             "value": "0"
                           },
-                          "src": "176:9:0",
+                          "src": "177:9:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -204,7 +205,7 @@
                         },
                         "id": 15,
                         "nodeType": "IfStatement",
-                        "src": "172:23:0",
+                        "src": "173:23:0",
                         "trueBody": {
                           "expression": {
                             "hexValue": "37",
@@ -215,7 +216,7 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "194:1:0",
+                            "src": "195:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_7_by_1",
                               "typeString": "int_const 7"
@@ -225,7 +226,7 @@
                           "functionReturnParameters": 9,
                           "id": 14,
                           "nodeType": "Return",
-                          "src": "187:8:0"
+                          "src": "188:8:0"
                         }
                       },
                       {
@@ -245,7 +246,7 @@
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
                             "referencedDeclaration": 5,
-                            "src": "209:4:0",
+                            "src": "210:4:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_uint256",
                               "typeString": "uint256"
@@ -262,14 +263,14 @@
                             "kind": "number",
                             "lValueRequested": false,
                             "nodeType": "Literal",
-                            "src": "217:1:0",
+                            "src": "218:1:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_rational_2_by_1",
                               "typeString": "int_const 2"
                             },
                             "value": "2"
                           },
-                          "src": "209:9:0",
+                          "src": "210:9:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bool",
                             "typeString": "bool"
@@ -277,51 +278,51 @@
                         },
                         "id": 21,
                         "nodeType": "IfStatement",
-                        "src": "205:64:0",
+                        "src": "206:64:0",
                         "trueBody": {
                           "id": 20,
                           "nodeType": "Block",
-                          "src": "220:49:0",
+                          "src": "221:49:0",
                           "statements": [
                             {
                               "AST": {
-                                "nativeSrc": "243:16:0",
+                                "nativeSrc": "244:16:0",
                                 "nodeType": "YulBlock",
-                                "src": "243:16:0",
+                                "src": "244:16:0",
                                 "statements": [
                                   {
                                     "expression": {
                                       "arguments": [
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "252:1:0",
+                                          "nativeSrc": "253:1:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "252:1:0",
+                                          "src": "253:1:0",
                                           "type": "",
                                           "value": "0"
                                         },
                                         {
                                           "kind": "number",
-                                          "nativeSrc": "255:1:0",
+                                          "nativeSrc": "256:1:0",
                                           "nodeType": "YulLiteral",
-                                          "src": "255:1:0",
+                                          "src": "256:1:0",
                                           "type": "",
                                           "value": "0"
                                         }
                                       ],
                                       "functionName": {
                                         "name": "return",
-                                        "nativeSrc": "245:6:0",
+                                        "nativeSrc": "246:6:0",
                                         "nodeType": "YulIdentifier",
-                                        "src": "245:6:0"
+                                        "src": "246:6:0"
                                       },
-                                      "nativeSrc": "245:12:0",
+                                      "nativeSrc": "246:12:0",
                                       "nodeType": "YulFunctionCall",
-                                      "src": "245:12:0"
+                                      "src": "246:12:0"
                                     },
-                                    "nativeSrc": "245:12:0",
+                                    "nativeSrc": "246:12:0",
                                     "nodeType": "YulExpressionStatement",
-                                    "src": "245:12:0"
+                                    "src": "246:12:0"
                                   }
                                 ]
                               },
@@ -329,86 +330,86 @@
                               "externalReferences": [],
                               "id": 19,
                               "nodeType": "InlineAssembly",
-                              "src": "234:25:0"
+                              "src": "235:25:0"
                             }
                           ]
                         }
                       },
                       {
                         "AST": {
-                          "nativeSrc": "287:100:0",
+                          "nativeSrc": "288:100:0",
                           "nodeType": "YulBlock",
-                          "src": "287:100:0",
+                          "src": "288:100:0",
                           "statements": [
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "314:1:0",
+                                    "nativeSrc": "315:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "314:1:0",
+                                    "src": "315:1:0",
                                     "type": "",
                                     "value": "0"
                                   },
                                   {
                                     "name": "data.offset",
-                                    "nativeSrc": "317:11:0",
+                                    "nativeSrc": "318:11:0",
                                     "nodeType": "YulIdentifier",
-                                    "src": "317:11:0"
+                                    "src": "318:11:0"
                                   },
                                   {
                                     "name": "data.length",
-                                    "nativeSrc": "330:11:0",
+                                    "nativeSrc": "331:11:0",
                                     "nodeType": "YulIdentifier",
-                                    "src": "330:11:0"
+                                    "src": "331:11:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "calldatacopy",
-                                  "nativeSrc": "301:12:0",
+                                  "nativeSrc": "302:12:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "301:12:0"
+                                  "src": "302:12:0"
                                 },
-                                "nativeSrc": "301:41:0",
+                                "nativeSrc": "302:41:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "301:41:0"
+                                "src": "302:41:0"
                               },
-                              "nativeSrc": "301:41:0",
+                              "nativeSrc": "302:41:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "301:41:0"
+                              "src": "302:41:0"
                             },
                             {
                               "expression": {
                                 "arguments": [
                                   {
                                     "kind": "number",
-                                    "nativeSrc": "362:1:0",
+                                    "nativeSrc": "363:1:0",
                                     "nodeType": "YulLiteral",
-                                    "src": "362:1:0",
+                                    "src": "363:1:0",
                                     "type": "",
                                     "value": "0"
                                   },
                                   {
                                     "name": "data.length",
-                                    "nativeSrc": "365:11:0",
+                                    "nativeSrc": "366:11:0",
                                     "nodeType": "YulIdentifier",
-                                    "src": "365:11:0"
+                                    "src": "366:11:0"
                                   }
                                 ],
                                 "functionName": {
                                   "name": "revert",
-                                  "nativeSrc": "355:6:0",
+                                  "nativeSrc": "356:6:0",
                                   "nodeType": "YulIdentifier",
-                                  "src": "355:6:0"
+                                  "src": "356:6:0"
                                 },
-                                "nativeSrc": "355:22:0",
+                                "nativeSrc": "356:22:0",
                                 "nodeType": "YulFunctionCall",
-                                "src": "355:22:0"
+                                "src": "356:22:0"
                               },
-                              "nativeSrc": "355:22:0",
+                              "nativeSrc": "356:22:0",
                               "nodeType": "YulExpressionStatement",
-                              "src": "355:22:0"
+                              "src": "356:22:0"
                             }
                           ]
                         },
@@ -418,7 +419,7 @@
                             "declaration": 3,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "330:11:0",
+                            "src": "331:11:0",
                             "suffix": "length",
                             "valueSize": 1
                           },
@@ -426,7 +427,7 @@
                             "declaration": 3,
                             "isOffset": false,
                             "isSlot": false,
-                            "src": "365:11:0",
+                            "src": "366:11:0",
                             "suffix": "length",
                             "valueSize": 1
                           },
@@ -434,14 +435,14 @@
                             "declaration": 3,
                             "isOffset": true,
                             "isSlot": false,
-                            "src": "317:11:0",
+                            "src": "318:11:0",
                             "suffix": "offset",
                             "valueSize": 1
                           }
                         ],
                         "id": 22,
                         "nodeType": "InlineAssembly",
-                        "src": "278:109:0"
+                        "src": "279:109:0"
                       }
                     ]
                   },
@@ -451,7 +452,7 @@
                   "kind": "function",
                   "modifiers": [],
                   "name": "run",
-                  "nameLocation": "96:3:0",
+                  "nameLocation": "97:3:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
                     "id": 6,
@@ -462,10 +463,10 @@
                         "id": 3,
                         "mutability": "mutable",
                         "name": "data",
-                        "nameLocation": "115:4:0",
+                        "nameLocation": "116:4:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 24,
-                        "src": "100:19:0",
+                        "src": "101:19:0",
                         "stateVariable": false,
                         "storageLocation": "calldata",
                         "typeDescriptions": {
@@ -476,7 +477,7 @@
                           "id": 2,
                           "name": "bytes",
                           "nodeType": "ElementaryTypeName",
-                          "src": "100:5:0",
+                          "src": "101:5:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_bytes_storage_ptr",
                             "typeString": "bytes"
@@ -489,10 +490,10 @@
                         "id": 5,
                         "mutability": "mutable",
                         "name": "mode",
-                        "nameLocation": "129:4:0",
+                        "nameLocation": "130:4:0",
                         "nodeType": "VariableDeclaration",
                         "scope": 24,
-                        "src": "121:12:0",
+                        "src": "122:12:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -503,7 +504,7 @@
                           "id": 4,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "121:7:0",
+                          "src": "122:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -512,7 +513,7 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "99:35:0"
+                    "src": "100:35:0"
                   },
                   "returnParameters": {
                     "id": 9,
@@ -526,7 +527,7 @@
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
                         "scope": 24,
-                        "src": "153:7:0",
+                        "src": "154:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -537,7 +538,7 @@
                           "id": 7,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "153:7:0",
+                          "src": "154:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -546,29 +547,29 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "152:9:0"
+                    "src": "153:9:0"
                   },
                   "scope": 25,
-                  "src": "87:306:0",
+                  "src": "88:306:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "external"
                 }
               ],
               "scope": 26,
-              "src": "57:338:0",
+              "src": "58:338:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:364:0"
+          "src": "32:365:0"
         },
         "id": 0
       }
     }
   },
   "profile": {
-    "compilerVersion": "0.8.37",
+    "compilerVersion": "0.8.39",
     "settings": {
       "debug": {
         "revertStrings": "default"

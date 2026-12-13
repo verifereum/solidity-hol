@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: CC0-1.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Storage pointers passed to a base constructor: the derived contract's state
 // is written through them before its own constructor body runs.

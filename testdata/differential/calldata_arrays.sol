@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface Reverser {
     function rev(uint256[] calldata a) external pure returns (uint256[] memory);

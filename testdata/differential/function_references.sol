@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // Internal function values whose parameters and returns are storage
 // pointers, memory and calldata references; modifiers around functions

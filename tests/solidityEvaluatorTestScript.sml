@@ -26,7 +26,7 @@ Definition initial_state_def:
     scopes := [];
     memory := FEMPTY |+ (0x5F, 0x80w); memory_size := 96;
     immutables := SOME FEMPTY;
-    targets := FEMPTY; return_data := SOME []
+    targets := FEMPTY; return_data := SOME []; band := no_source_band
   |>
 End
 
@@ -569,7 +569,7 @@ End
 Definition run_halt_def:
   run_halt kind =
     run_entry 20 (asm_env []) halt_proc [] initial_state.frame
-      initial_state.world (SOME FEMPTY) 0 NONE kind
+      initial_state.world (SOME FEMPTY) (runtime_band 0) NONE kind
 End
 
 val () = cv_auto_trans asm_env_def;
@@ -1241,7 +1241,7 @@ QED
 Definition creation_halt_def:
   creation_halt code =
     case run_entry 20 (asm_env code) (asm_proc code) [ScalarValue (IntegerValue 7)]
-           initial_state.frame initial_state.world (SOME FEMPTY) 0 NONE
+           initial_state.frame initial_state.world (SOME FEMPTY) (runtime_band 0) NONE
            CreationEntry of
       ContractReturned data _ => INL data
     | ContractAborted w => if w = initial_state.world then INR "aborted"
@@ -1804,19 +1804,15 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* After an ecrecover the source does not know the return data: a block that
- * could read it before a call of its own fails closed, also after a block
- * that made no call or a call that returned nothing; a call that returned
- * bytes makes it known again. *)
-Theorem asm_return_data_unknown:
+Theorem asm_return_data_after_invalid_signature:
   run_rd [rd_ecrecover] [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_high; rd_ecrecover] [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_no_call; rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5002w; rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 0)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5000w ++ rd_size] =
     ReturnCompletion [ScalarValue (IntegerValue 32)] ∧
   run_rd [rd_ecrecover] [rd_call 0x5000w; rd_size] =
@@ -1825,9 +1821,6 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* sha256, which the compiler computes by calling the precompile at address
- * 2, leaves return data unknown as ecrecover does; blockhash, an opcode,
- * keeps what the last call left. *)
 Definition rd_sha256_def:
   rd_sha256 =
     [DefineStmt (AstId 137) (SingleType (LocatedT MemoryLoc BytesT))
@@ -1846,11 +1839,71 @@ val () = List.app cv_auto_trans [rd_sha256_def, rd_blockhash_def];
 
 Theorem asm_return_data_precompile_builtins:
   run_rd (rd_high :: rd_sha256) [rd_size] =
-    InvalidCompletion "assembly reads return data the source does not know" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 32)] ∧
   run_rd [rd_high; rd_blockhash] [rd_size] =
     ReturnCompletion [ScalarValue (IntegerValue 32)]
 Proof
   CONV_TAC cv_eval
+QED
+
+Definition precompile_matches_staticcall_def:
+  precompile_matches_staticcall op operands address input ⇔
+    case eval_builtin initial_state op operands of
+      INL (ScalarValue v, st) =>
+        let output = case v of AddressValue a => num_to_bytes 32 (w2n a)
+                            | BytesValue bs => bs
+                            | _ => [] in
+        let yul = assembly_machine (memory_write 128 input initial_state) FEMPTY in
+        LENGTH output = 32 ∧ st.return_data = SOME output ∧
+        FST (memory_read 0 32 st) = output ∧
+        (case eval_yul_builtin YStaticCall
+                [n2w external_call_gas; address; 128w; n2w (LENGTH input); 0w; 32w]
+                yul of
+           EvalValues flags m =>
+             flags = [1w] ∧ m.return_data = output ∧ yul_memory_read m 0 32 = output
+         | _ => F)
+    | _ => F
+End
+
+val () = cv_auto_trans precompile_matches_staticcall_def;
+
+val ecrecover_test_hash = “num_to_bytes 32
+  0xf3c3c80a6ce82e6e50d5e400f8b7a2d0820cdae210c873010a31afdc79e4ffe0”;
+val ecrecover_test_r = “num_to_bytes 32
+  0x5b026f31da313e9db0bdccee7f7511a270471b67ded2b2a1676ebdbf63ab5009”;
+val ecrecover_test_s = “num_to_bytes 32
+  0x2493e94447364420ba87d6281274fd012852c0297fe1459102fd2757cd04c201”;
+
+Theorem source_precompiles_match_staticcall:
+  precompile_matches_staticcall EcrecoverBuiltin
+    [ScalarValue (BytesValue ^ecrecover_test_hash); ScalarValue (IntegerValue 27);
+     ScalarValue (BytesValue ^ecrecover_test_r); ScalarValue (BytesValue ^ecrecover_test_s)]
+    1w (^ecrecover_test_hash ++ num_to_bytes 32 27 ++ ^ecrecover_test_r ++ ^ecrecover_test_s) ∧
+  precompile_matches_staticcall Sha256Builtin
+    [ScalarValue (BytesValue [0x61w; 0x62w; 0x63w])] 2w [0x61w; 0x62w; 0x63w]
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem sha256_builtin_fails_closed_out_of_gas:
+  LENGTH input = 26666529 ⇒
+  eval_builtin initial_state Sha256Builtin [ScalarValue (BytesValue input)] =
+    INR (InvalidCompletion "sha256 precompile call failed")
+Proof
+  strip_tac >>
+  ‘fIN (2w : address) precompile_addresses’ by CONV_TAC cv_eval >>
+  simp[eval_builtin_def, packed_call_data_def, LET_THM, solidityMemoryTheory.memory_load_def,
+       solidityMemoryTheory.memory_read_def, pairTheory.UNCURRY, eval_precompile_def,
+       solidityMemoryTheory.memory_write_def, solidityMemoryTheory.memory_touch_def,
+       externalCallTheory.run_external_call_def,
+       externalCallTheory.external_call_state_def, externalCallTheory.external_call_result_def,
+       vfmExecutionTheory.dispatch_precompiles_def, vfmExecutionTheory.precompile_sha2_256_def,
+       vfmExecutionTheory.get_call_data_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.consume_gas_def, vfmExecutionTheory.return_def,
+       vfmExecutionTheory.ignore_bind_def, vfmExecutionTheory.bind_def,
+       vfmExecutionTheory.assert_def, vfmContextTheory.initial_msg_params_def,
+       external_call_gas_def, vfmConstantsTheory.word_size_def] >>
+  EVAL_TAC
 QED
 
 (* The static rule admits return data reads before a call of the block's own,
@@ -2150,7 +2203,7 @@ val () = cv_auto_trans abort_code_def;
 
 Theorem invalid_restores_complete_world:
   run_entry 20 (asm_env abort_code) (asm_proc abort_code)
-    [ScalarValue (IntegerValue 7)] initial_state.frame initial_state.world (SOME FEMPTY) 0 NONE CallEntry =
+    [ScalarValue (IntegerValue 7)] initial_state.frame initial_state.world (SOME FEMPTY) (runtime_band 0) NONE CallEntry =
     ContractAborted initial_state.world
 Proof
   CONV_TAC cv_eval
@@ -2158,7 +2211,7 @@ QED
 
 Theorem unused_observation_fails_on_halt:
   run_entry_with_gas 20 (asm_env []) halt_proc [] initial_state.frame
-    initial_state.world (SOME FEMPTY) 0 NONE CallEntry [GasLeftObservation 1] =
+    initial_state.world (SOME FEMPTY) (runtime_band 0) NONE CallEntry [GasLeftObservation 1] =
     ContractInvalid "unconsumed gas observation"
 Proof
   CONV_TAC cv_eval
@@ -2274,7 +2327,7 @@ Definition run_aggregate_copy_def:
                   binding_value := ReferenceValue dst |>)] in
     let st = FOLDL (λs (a, w). memory_store a w s) st0 mem_writes in
     (simple_stmt 10 static_copy_env
-       (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+       (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
           (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
        st []).completion
 End
@@ -2332,7 +2385,7 @@ Definition oversized_copy_def:
         |+ (2, <| binding_type := SingleType (LocatedT StorageLoc ty);
                   binding_value := ReferenceValue (static_copy_dst 0w ty) |>)] in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+              (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (memory_store 0x200 (2 ** 64) st with memory_size := st.memory_size)
               [] in
@@ -2364,7 +2417,7 @@ Definition oversized_nested_copy_def:
     let seeded = memory_store 0x300 (2 ** 64) (memory_store 0x220 0x300
                    (memory_store 0x200 (2 ** 64) st)) in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
+              (CopyContentsStmt T (LocatedT MemoryLoc ty) (LocatedT StorageLoc ty)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (seeded with memory_size := st.memory_size) [] in
     (r.completion, r.state.memory_size)
@@ -2374,6 +2427,69 @@ val () = cv_auto_trans oversized_nested_copy_def;
 
 Theorem oversized_nested_copy_reaches_first_element:
   oversized_nested_copy = (PanicCompletion 65, 0x320)
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* A recursive struct Node { uint x; Node[] children; uint y; } at slot 0:
+ * copies whose data has no end run out of fuel. *)
+Definition recursive_copy_env_def:
+  recursive_copy_env = core_program_environment <|
+    unsupported_procedures := []; procedures := [];
+    struct_layouts := [<|
+      struct_id := AstId 601;
+      struct_fields := [
+        <| state_id := AstId 602; state_backend := PersistentStorage; state_type := u256;
+           state_slot := 0w; state_offset := 0 |>;
+        <| state_id := AstId 603; state_backend := PersistentStorage;
+           state_type := ArrayT (StructT (AstId 601)) NONE;
+           state_slot := 1w; state_offset := 0 |>;
+        <| state_id := AstId 604; state_backend := PersistentStorage; state_type := u256;
+           state_slot := 2w; state_offset := 0 |>
+      ];
+      struct_slots := 3 |>];
+    function_ids := []; creation_function_ids := [];
+    type_declarations := [
+      (AstId 601, StructDeclaration [(AstId 602, u256);
+                                     (AstId 603, ArrayT (StructT (AstId 601)) NONE);
+                                     (AstId 604, u256)])];
+    state_variables := []; immutables := [];
+    entry_procedure := AstId 0;
+    external_functions := []; receive_procedure := NONE;
+    fallback_procedure := NONE; creation_procedure := NONE |>
+End
+
+(* An assignment of the Node at src to the Node at dst over storage where
+ * slot 1, the root's children length, holds length. *)
+Definition recursive_copy_def:
+  recursive_copy length src dst =
+    let node = StructT (AstId 601);
+        st = initial_state with <|
+          world := initial_state.world with accounts :=
+            update_account 0w (empty_account_state with
+              storage := update_storage 1w (n2w length) empty_storage) empty_accounts;
+          scopes := [FEMPTY
+            |+ (1, <| binding_type := SingleType (LocatedT StorageLoc node);
+                      binding_value := ReferenceValue (static_copy_dst src node) |>)
+            |+ (2, <| binding_type := SingleType (LocatedT StorageLoc node);
+                      binding_value := ReferenceValue (static_copy_dst dst node) |>)] |> in
+    (simple_stmt 10 recursive_copy_env
+       (CopyContentsStmt T (LocatedT StorageLoc node) (LocatedT StorageLoc node)
+          (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
+       st []).completion
+End
+
+val () = cv_auto_trans recursive_copy_env_def;
+val () = cv_auto_trans recursive_copy_def;
+
+(* root.children[0] = root: the target is disjoint from the root, which
+ * holds it, so the direct copy reaches the target again at every level.
+ * A forged 2^255 children length wraps the root's data span to 2^255
+ * slots, so a source below the data is outside it and the walk visits
+ * every element. *)
+Theorem recursive_copy_without_end_exhausts_fuel:
+  recursive_copy 1 0w (mapping_slot [] 1w) = FuelExhausted ∧
+  recursive_copy (2 ** 255) (mapping_slot [] 1w - 1w) 0w = FuelExhausted
 Proof
   CONV_TAC cv_eval
 QED
@@ -2404,7 +2520,7 @@ Definition bad_tag_byte_copy_def:
         |+ (2, <| binding_type := SingleType (LocatedT StorageLoc BytesT);
                   binding_value := ReferenceValue (static_copy_dst 0w BytesT) |>)] |> in
     let r = simple_stmt 10 static_copy_env
-              (CopyContentsStmt (LocatedT MemoryLoc BytesT) (LocatedT StorageLoc BytesT)
+              (CopyContentsStmt T (LocatedT MemoryLoc BytesT) (LocatedT StorageLoc BytesT)
                  (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
               (memory_store 0x200 40 st with memory_size := st.memory_size) [] in
     (r.completion, r.state.memory_size)
@@ -2804,14 +2920,14 @@ End
 val () = cv_auto_trans bad_param_program_def;
 
 Theorem entry_decode_invalid_completion_propagates:
-  dispatch (core_program_environment bad_param_program) bad_param_program
+  dispatch (core_program_environment bad_param_program) bad_param_program (runtime_band 0)
     (initial_state.frame with call_data := [0x01w; 0x02w; 0x03w; 0x04w] ++ REPLICATE 32 0w) =
     DispatchInvalid "unknown struct" ∧
-  call_contract 10 bad_param_program FEMPTY
+  call_contract 10 bad_param_program 0 FEMPTY
     (initial_state.frame with call_data := [0x01w; 0x02w; 0x03w; 0x04w] ++ REPLICATE 32 0w)
     initial_state.world =
     ContractInvalid "unknown struct" ∧
-  deploy_contract 10 bad_param_program
+  deploy_contract 10 bad_param_program 0
     (initial_state.frame with call_data := REPLICATE 32 0w)
     initial_state.world =
     ContractInvalid "unknown struct"

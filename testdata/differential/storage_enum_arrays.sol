@@ -1,4 +1,4 @@
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 enum CopyEnum { A, B, C }
 

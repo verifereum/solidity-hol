@@ -11,7 +11,7 @@ Libs
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/frontend/expected/partial.json",
   "../testdata/frontend/expected/propagated_refusals.json",
   "../testdata/frontend/expected/fallback_params.json",
@@ -31,6 +31,18 @@ val () = holbuild_extra_deps [
   "../testdata/frontend/expected/helper_contracts.json"
 ]
 
+val compat_pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292";
+
+fun read_compat {root, path} =
+  solidityPrepareLib.read_artifact_for_pin {root = root, path = path, pin = compat_pin};
+
+fun prepare_compat_contract {root, path, source, contract} =
+  solidityPrepareLib.prepare_contract_artifact_for_pin
+    {root = root, path = path, source = source, contract = contract, pin = compat_pin};
+
+fun prepare_compat {root, path, source} =
+  prepare_compat_contract {root = root, path = path, source = source, contract = NONE};
+
 (* Exercise per-function admission with an unsupported expression in
  * Mid.twice, digest and the fallback. Keep using this fixture when the
  * language features in it become supported. *)
@@ -38,7 +50,7 @@ val prepared =
   let
     val path = "../testdata/frontend/expected/partial.json"
     val source = "testdata/frontend/partial.sol"
-    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val artifact = read_compat {root = "..", path = path}
     val unit = solidityPrepareLib.import_unit artifact source
     val abi_encode = prim_mk_const {Thy = "solidityImport", Name = "SrcAbiEncode"}
     val abi_call = prim_mk_const {Thy = "solidityImport", Name = "AbiCall"}
@@ -149,7 +161,7 @@ val () =
  * (testdata/frontend/dropped_getters.sol). *)
 val () =
   let
-    val functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+    val functions = #functions (#prepared (prepare_compat
       {root = "..", path = "../testdata/frontend/expected/dropped_getters.json",
        source = "testdata/frontend/dropped_getters.sol"}))
     fun reasons name =
@@ -170,7 +182,7 @@ val () =
   let
     val path = "../testdata/frontend/expected/dropped_getters.json"
     val source = "testdata/frontend/dropped_getters.sol"
-    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val artifact = read_compat {root = "..", path = path}
     val unit = solidityPrepareLib.import_unit artifact source
     fun constant name t =
       pairSyntax.is_pair t andalso
@@ -227,7 +239,7 @@ val () =
 val () =
   List.app (fn name =>
     let
-      val {functions, creation, ...} = #prepared (solidityPrepareLib.prepare_artifact
+      val {functions, creation, ...} = #prepared (prepare_compat
         {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
          source = "testdata/frontend/helper_" ^ name ^ ".sol"})
     in
@@ -242,7 +254,7 @@ val () =
 (* type(C).name embeds no code, so that unit keeps two deployable contracts
  * and is refused with that reason (testdata/frontend/helper_name.sol). *)
 val () =
-  (ignore (solidityPrepareLib.prepare_artifact
+  (ignore (prepare_compat
      {root = "..", path = "../testdata/frontend/expected/helper_contracts.json",
       source = "testdata/frontend/helper_name.sol"});
    raise Fail "helper_name: unexpectedly prepared")
@@ -258,7 +270,7 @@ val () = cv_auto_trans partial_program_def;
 
 Definition partial_call_def:
   partial_call data =
-    call_contract 1000 partial_program FEMPTY
+    call_contract 1000 partial_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
@@ -352,7 +364,7 @@ QED
 (* The constructor's assembly stop ends the creation with no data, so the
  * contract deploys empty code. *)
 Theorem partial_creation_deploys_halt:
-  ∃w. deploy_contract 1000 partial_program (differential_frame (n2w 0x1212) 0 [])
+  ∃w. deploy_contract 1000 partial_program 0 (differential_frame (n2w 0x1212) 0 [])
         (differential_world empty_accounts) = ContractReturned [] w
 Proof
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[]
@@ -361,7 +373,7 @@ QED
 (* A fallback taking the calldata as bytes and returning bytes
  * (testdata/frontend/fallback_params.sol) runs beside add: a call reaching
  * it returns the calldata itself as the return data, not ABI encoded. *)
-val fallback_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val fallback_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/fallback_params.json",
    source = "testdata/frontend/fallback_params.sol"});
 
@@ -384,7 +396,7 @@ val () = cv_auto_trans fallback_params_program_def;
 
 Definition fallback_params_call_def:
   fallback_params_call data =
-    call_contract 1000 fallback_params_program FEMPTY
+    call_contract 1000 fallback_params_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
@@ -411,7 +423,7 @@ QED
 
 (* Both constructor bodies elaborate, and so does readString, which the
  * base-constructor argument calls, with its dynamic ABI decoding. *)
-val creation_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val creation_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/creation_argument.json",
    source = "testdata/frontend/creation_argument.sol"});
 
@@ -445,7 +457,7 @@ End
 val () = cv_auto_trans creation_argument_program_def;
 
 Theorem creation_argument_value_runs:
-  ∃w. call_contract 1000 creation_argument_program FEMPTY
+  ∃w. call_contract 1000 creation_argument_program 0 FEMPTY
         (differential_frame (n2w 0x1212) 0
           ^(listSyntax.mk_list (selector "3fa4f245", “:word8”)))
         (differential_world empty_accounts) =
@@ -457,7 +469,7 @@ QED
 (* With every creation procedure supported, a deployment without encoded
  * constructor arguments reverts in their decoding, as solc's does. *)
 Theorem creation_argument_empty_deploy_reverts:
-  ∃w. deploy_contract 1000 creation_argument_program
+  ∃w. deploy_contract 1000 creation_argument_program 0
         (differential_frame (n2w 0x1212) 0 [])
         (differential_world empty_accounts) = ContractReverted [] w
 Proof
@@ -466,7 +478,7 @@ QED
 
 (* Internal function values support local calls, equality and inline
  * assembly references. Calldata structs still require ABI-encodable fields. *)
-val limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val limits_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/function_type_limits.json",
    source = "testdata/frontend/function_type_limits.sol"});
 
@@ -496,7 +508,7 @@ val () = cv_auto_trans limits_program_def;
 
 Definition limits_call_def:
   limits_call data =
-    call_contract 1000 limits_program FEMPTY
+    call_contract 1000 limits_program 0 FEMPTY
       (differential_frame (n2w 0x1212) 0 data)
       (differential_world empty_accounts)
 End
@@ -519,7 +531,7 @@ Proof
 QED
 
 (* These declarations reach layouts that the core does not represent. *)
-val binding_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val binding_limits_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/binding_layout_limits.json",
    source = "testdata/frontend/binding_layout_limits.sol"});
 
@@ -583,7 +595,7 @@ val () =
 
 (* Implicit conversions to fixed-point types, which the compiler accepts in
  * functions it leaves out of its code, reach the conversion refusal. *)
-val fixed_conversions_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val fixed_conversions_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/fixed_point_conversions.json",
    source = "testdata/frontend/fixed_point_conversions.sol"});
 
@@ -609,7 +621,7 @@ val () =
 
 val () =
   let
-    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+    val {prepared, ...} = prepare_compat
       {root = "..", path = "../testdata/frontend/expected/fixed_point_boundaries.json",
        source = "testdata/frontend/fixed_point_boundaries.sol"}
     fun diagnostic line =
@@ -647,7 +659,7 @@ val () =
  * leaving only those functions unsupported. *)
 val fixed_shifts_outcomes =
   map (fn {name, reason, ...} => (name, reason))
-    (#functions (#prepared (solidityPrepareLib.prepare_artifact
+    (#functions (#prepared (prepare_compat
       {root = "..", path = "../testdata/frontend/expected/fixed_point_shifts.json",
        source = "testdata/frontend/fixed_point_shifts.sol"})));
 
@@ -667,7 +679,7 @@ val () =
 
 val () =
   let
-    val {prepared, ...} = solidityPrepareLib.prepare_artifact
+    val {prepared, ...} = prepare_compat
       {root = "..", path = "../testdata/frontend/expected/assembly_library_reference.json",
        source = "testdata/frontend/assembly_library_reference.sol"}
     val outcomes = map (fn {name, reason, ...} => (name, reason)) (#functions prepared)
@@ -686,7 +698,7 @@ val () =
 val () =
   let
     val reasons =
-      (ignore (solidityPrepareLib.prepare_contract_artifact
+      (ignore (prepare_compat_contract
          {root = "..", path = "../testdata/frontend/expected/abstract_selection.json",
           source = "testdata/frontend/abstract_selection.sol",
           contract = SOME "AbstractSelection"});
@@ -700,7 +712,7 @@ val () =
   end;
 
 (* A function value can be called normally and through try/catch. *)
-val external_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val external_limits_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/external_function_limits.json",
    source = "testdata/frontend/external_function_limits.sol"});
 
@@ -722,7 +734,7 @@ val () =
  * baseValue and superValue take it as a value, through its base and through
  * super, and are unsupported because the value names an unsupported
  * function. *)
-val value_limits_prepared = #prepared (solidityPrepareLib.prepare_artifact
+val value_limits_prepared = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/function_value_limits.json",
    source = "testdata/frontend/function_value_limits.sol"});
 
@@ -748,7 +760,7 @@ val () =
     val source = "testdata/frontend/refused_constants.sol"
     val path = "../testdata/frontend/expected/refused_constants.json"
     val {artifact, prepared = {functions, program_def, creation, ...}} =
-      solidityPrepareLib.prepare_artifact {root = "..", path = path, source = source}
+      prepare_compat {root = "..", path = path, source = source}
     val unit = solidityPrepareLib.import_unit artifact source
     fun cv t = rhs (concl (cv_eval t))
     val scalar = [(6, "unsupported type conversion")]
@@ -829,7 +841,7 @@ val () =
 val () =
   let
     val source = "testdata/frontend/propagated_refusals.sol"
-    val artifact = solidityPrepareLib.read_artifact
+    val artifact = read_compat
       {root = "..", path = "../testdata/frontend/expected/propagated_refusals.json"}
     fun prepare name = solidityPrepareLib.prepare_contract_source artifact source (SOME name)
     val {functions, unit_def, ...} = prepare "PropagatedRefusals"
@@ -881,7 +893,7 @@ val () =
 
 val () =
   let
-    val {functions, ...} = #prepared (solidityPrepareLib.prepare_artifact
+    val {functions, ...} = #prepared (prepare_compat
       {root = "..", path = "../testdata/frontend/expected/recursive_calldata.json",
        source = "testdata/frontend/recursive_calldata.sol"})
     val outcomes = map (fn {name, reason, ...} => (name, reason)) functions

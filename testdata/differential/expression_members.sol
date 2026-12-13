@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 interface IExpressionPeer {
     function ping(uint256 value) external;

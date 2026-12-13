@@ -9,7 +9,7 @@ Libs
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
-  "../SOLIDITY_PIN", "../profiles/solc-0.8.37-via-ir-osaka.json",
+  "../SOLIDITY_PIN", "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json",
   "../testdata/frontend/expected/pure_core.json",
   "../testdata/frontend/expected/interface_only.json",
   "../testdata/frontend/expected/qualified_struct_event.json",
@@ -20,12 +20,27 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
-  "../profiles/solc-0.8.37-via-ir-osaka-optimized.json",
+  "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json",
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
   "../testdata/frontend/expected/stack_depth.json",
   "../testdata/frontend/expected/failed_modifier_invoker.json"
 ]
 
-val checked_artifact = solidityPrepareLib.prepare_artifact
+val compat_pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292";
+
+fun read_compat {root, path} =
+  solidityPrepareLib.read_artifact_for_pin {root = root, path = path, pin = compat_pin};
+
+fun prepare_compat_contract {root, path, source, contract} =
+  solidityPrepareLib.prepare_contract_artifact_for_pin
+    {root = root, path = path, source = source, contract = contract, pin = compat_pin};
+
+fun prepare_compat {root, path, source} =
+  prepare_compat_contract {root = root, path = path, source = source, contract = NONE};
+
+val checked_artifact = prepare_compat
   {root = "..", path = "../testdata/frontend/expected/pure_core.json",
    source = "testdata/frontend/pure_core.sol"};
 val prepared = #prepared checked_artifact;
@@ -44,7 +59,7 @@ QED
 
 (* A library event with a struct parameter, emitted by its qualified name,
  * elaborates beside an unrelated function. *)
-val qualified_event_artifact = solidityPrepareLib.prepare_artifact
+val qualified_event_artifact = prepare_compat
   {root = "..", path = "../testdata/frontend/expected/qualified_struct_event.json",
    source = "testdata/frontend/qualified_struct_event.sol"};
 val qualified_event_functions = #functions (#prepared qualified_event_artifact);
@@ -60,7 +75,7 @@ val () =
 val () =
   let
     val source = "testdata/frontend/dropped_struct_bindings.sol"
-    val artifact = solidityPrepareLib.read_artifact
+    val artifact = read_compat
       {root = "..", path = "../testdata/frontend/expected/dropped_struct_bindings.json"}
     val nodes = map JSONUtil.SEL ["output", "sources", source, "ast", "nodes"]
     fun field decl index =
@@ -180,7 +195,7 @@ val () = rejects solidityPrepareLib.InvalidCore
   (fn () => ignore (solidityPrepareLib.prepare_unit “invalid_generated_layout”));
 
 fun rejects_unselected source path matches =
-  (ignore (solidityPrepareLib.prepare_artifact
+  (ignore (prepare_compat
      {root = "..", path = path, source = source});
    raise Fail (source ^ ": preparation unexpectedly accepted unselected input"))
   handle solidityPrepareLib.PreparationError
@@ -196,7 +211,7 @@ val () =
   let
     val source = "testdata/differential/contract_selection.sol"
     val path = "../testdata/differential/expected/contract_selection.json"
-    val artifact = solidityPrepareLib.read_artifact {root = "..", path = path}
+    val artifact = read_compat {root = "..", path = path}
     val unselected = solidityPrepareLib.import_unit artifact source
     (* The combined preparation error also gets this reason from the
      * per-contract failure scan. Check the unit-level guard directly. *)
@@ -208,7 +223,7 @@ val () =
     fun check_target name =
       let
         val {unit, program, functions, creation, ...} =
-          #prepared (solidityPrepareLib.prepare_contract_artifact
+          #prepared (prepare_compat_contract
             {root = "..", path = path, source = source, contract = SOME name})
         val names = rhs (concl (EVAL
           “MAP (λc. c.contract_name) (^unit).unit_contracts”))
@@ -235,7 +250,7 @@ val () =
 fun edited_unit name =
   rhs (concl (DB.fetch "solidityImportTest" (name ^ "_def")));
 
-val external_library = #prepared (solidityPrepareLib.prepare_artifact
+val external_library = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/external_library.json",
    source = "testdata/frontend/external_library.sol"});
 val external_library_reasons =
@@ -251,7 +266,7 @@ val () =
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
 (* A library call can return a mapping alone or among several results. *)
-val mapping_results = #prepared (solidityPrepareLib.prepare_artifact
+val mapping_results = #prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
    source = "testdata/frontend/library_mapping_results.sol"});
 val mapping_results_reasons =
@@ -291,7 +306,7 @@ val () = rejects solidityPrepareLib.SourceRejected
 (* Compiled unsupported functions invoking modifiers are elaborated for their
  * reasons with every invoked modifier imported: each reports its own reason,
  * never an unknown modifier. *)
-val failed_invoker_functions = #functions (#prepared (solidityPrepareLib.prepare_artifact
+val failed_invoker_functions = #functions (#prepared (prepare_compat
   {root = "..", path = "../testdata/frontend/expected/failed_modifier_invoker.json",
    source = "testdata/frontend/failed_modifier_invoker.sol"}));
 fun failed_invoker_reason name =
@@ -330,7 +345,7 @@ val () = TextIO.output (bad_artifact_stream,
   "{\"format\":\"solidity-hol-solc-artifact-v1\",\"compiler\":{\"pin\":\"wrong\"}}");
 val () = TextIO.closeOut bad_artifact_stream;
 val () = (rejects solidityPrepareLib.MalformedInput
-  (fn () => ignore (solidityPrepareLib.read_artifact
+  (fn () => ignore (read_compat
     {root = "..", path = bad_artifact_path})))
   handle e => (OS.FileSys.remove bad_artifact_path; raise e);
 val () = OS.FileSys.remove bad_artifact_path;
@@ -352,7 +367,7 @@ fun with_extra_settings extra check =
       Substring.string settings_prefix ^ settings_marker ^ extra ^
       Substring.string (Substring.triml (size settings_marker) settings_suffix))
     val () = TextIO.closeOut stream
-    val () = check (fn () => solidityPrepareLib.read_artifact {root = "..", path = path})
+    val () = check (fn () => read_compat {root = "..", path = path})
       handle e => (OS.FileSys.remove path; raise e)
   in
     OS.FileSys.remove path
@@ -379,7 +394,7 @@ val () = List.app (fn extra => with_extra_settings extra
 (* The source exporter reached this profile only after solc's unoptimized
  * 17-argument ABI/code generator failed with a stack-depth diagnostic. *)
 val fallback_path = "../testdata/frontend/expected/stack_depth.json";
-val fallback = solidityPrepareLib.prepare_artifact
+val fallback = prepare_compat
   {root = "..", path = fallback_path, source = "testdata/frontend/stack_depth.sol"};
 val () = case #functions (#prepared fallback) of
     [{name = "sum", reason = NONE, ...}] => ()
@@ -395,7 +410,7 @@ fun with_artifact_text text check =
     val stream = TextIO.openOut path
     val () = TextIO.output (stream, text)
     val () = TextIO.closeOut stream
-    val () = check (fn () => solidityPrepareLib.read_artifact {root = "..", path = path})
+    val () = check path
       handle e => (OS.FileSys.remove path; raise e)
   in
     OS.FileSys.remove path
@@ -413,7 +428,8 @@ fun replace_text old replacement text =
  * recorded stack-depth failure. *)
 val () = with_artifact_text
   (replace_text "\"enabled\": false" "\"enabled\": true" artifact_text)
-  (fn read => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read ())));
+  (fn path => rejects solidityPrepareLib.MalformedInput
+     (fn () => ignore (read_compat {root = "..", path = path})));
 
 val fallback_stream = TextIO.openIn fallback_path;
 val fallback_text = TextIO.inputAll fallback_stream;
@@ -421,10 +437,57 @@ val () = TextIO.closeIn fallback_stream;
 val (without_failure, _) = Substring.position ",\n  \"unoptimizedFailure\""
   (Substring.full fallback_text);
 val () = List.app (fn text => with_artifact_text text
-    (fn read => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read ()))))
+    (fn path => rejects solidityPrepareLib.MalformedInput
+      (fn () => ignore (read_compat {root = "..", path = path}))))
   [Substring.string without_failure ^ "\n}\n",
    replace_text "\"type\": \"YulException\"" "\"type\": \"ParserError\"" fallback_text,
    replace_text "too deep in the stack" "unrelated compilation error" fallback_text];
+
+val candidate_fallback =
+  "../testdata/differential/profile-specific/solc09_stack_depth_expected.json";
+val candidate_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1";
+val primary_fallback = solidityPrepareLib.prepare_artifact
+  {root = "..", path = candidate_fallback,
+   source = "testdata/differential/profile-specific/solc09_stack_depth.sol"};
+val () = case #functions (#prepared primary_fallback) of
+    [{name = "product", reason = NONE, ...}] => ()
+  | _ => raise Fail "primary stack-depth fallback did not admit product";
+val () = rejects solidityPrepareLib.MalformedInput (fn () =>
+  ignore (read_compat {root = "..", path = candidate_fallback}));
+val () = rejects solidityPrepareLib.MalformedInput (fn () =>
+  ignore (solidityPrepareLib.read_artifact {root = "..", path = fallback_path}));
+val () = let
+  val root = "sha-profile-root"
+  val dir = "profiles/" ^ candidate_pin
+  fun open_dir path = OS.FileSys.mkDir (OS.Path.concat (root, path))
+  fun write path text =
+    let val out = TextIO.openOut (OS.Path.concat (root, path))
+    in TextIO.output (out, text) before TextIO.closeOut out end
+  fun stage name =
+    let val path = dir ^ "/" ^ name
+        val input = TextIO.openIn ("../" ^ path)
+    in write path (TextIO.inputAll input before TextIO.closeIn input) end
+  val () = OS.FileSys.mkDir root
+  val () = List.app open_dir ["profiles", dir]
+  val () = write "SOLIDITY_PIN" (candidate_pin ^ "\n")
+  val () = List.app stage ["unoptimized.json", "optimized.json"]
+  val () = ignore (solidityPrepareLib.read_artifact {root = root, path = candidate_fallback})
+  val () = rejects solidityPrepareLib.MalformedInput
+    (fn () => ignore (solidityPrepareLib.read_artifact {root = root, path = fallback_path}))
+  val () = List.app (OS.FileSys.remove o (fn path => OS.Path.concat (root, path)))
+    ["SOLIDITY_PIN", dir ^ "/unoptimized.json", dir ^ "/optimized.json"]
+  val () = List.app OS.FileSys.rmDir [OS.Path.concat (root, dir), root ^ "/profiles", root]
+in () end;
+
+val candidate_stream = TextIO.openIn candidate_fallback;
+val candidate_text = TextIO.inputAll candidate_stream before TextIO.closeIn candidate_stream;
+val (candidate_prefix, candidate_suffix) =
+  Substring.position "\"unoptimizedFailure\"" (Substring.full candidate_text);
+val () = if Substring.isEmpty candidate_suffix then raise Fail "no candidate fallback" else ();
+val () = with_artifact_text
+  (Substring.string candidate_prefix ^
+   replace_text "0.9.0" "0.8.39" (Substring.string candidate_suffix))
+  (fn path => rejects solidityPrepareLib.MalformedInput (fn () => ignore (solidityPrepareLib.read_artifact {root = "..", path = path})));
 
 (* A factory with a realistically sized child initcode must pass the same
  * preparation checks, with every byte retained in the resulting program. *)
@@ -478,7 +541,7 @@ val () = if List.exists (fn code => unfold_code code ~~ expected_code) prepared_
  * included (contract_qualified_variables.sol). With an initializer the
  * elaborator rejects, the functions still elaborate but the creation has no
  * procedure: preparation says why, so the unit is not taken as admitted. *)
-val qualified = #prepared (solidityPrepareLib.prepare_artifact
+val qualified = #prepared (prepare_compat
   {root = "..", path = "../testdata/differential/expected/contract_qualified_variables.json",
    source = "testdata/differential/contract_qualified_variables.sol"});
 val () =

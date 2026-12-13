@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.37;
+pragma solidity ^0.8.37;
 
 // abi.encodeWithSignature of a signature computed at run time, and
 // abi.encodePacked of arrays of static arrays. A signature that is not a

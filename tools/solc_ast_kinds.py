@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from export_solc_artifacts import ProfileFamily
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "testdata" / "solc-ast-kinds.json"
 
@@ -146,22 +148,27 @@ def extract(read):
     }
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--solc", type=Path, required=True,
-                        help="a git checkout of solc that has the SOLIDITY_PIN commit")
+                        help="a git checkout containing the selected Solidity commit")
+    parser.add_argument("--profile", type=Path, help="compiler profile to extract")
+    parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
-    pin = (ROOT / "SOLIDITY_PIN").read_text().strip()
+    family = ProfileFamily.select(args.profile)
+    if family.opt_in_pin and args.output.resolve() == OUTPUT.resolve():
+        parser.error("an opt-in profile needs a separate --output")
+    pin = family.pin
 
-    def read(path):
+    def read(path: str) -> str:
         return subprocess.run(["git", "-C", str(args.solc), "show", f"{pin}:{path}"],
                               check=True, capture_output=True, text=True).stdout
 
     data = {"solc": pin,
             "sources": [EXPORTER, AST, ENUMS, TOKENS, YUL, YUL_OBJECT, TYPE_CHECKER],
             **extract(read)}
-    OUTPUT.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(f"{OUTPUT.relative_to(ROOT)}: {len(data['node_kinds'])} node kinds, "
+    args.output.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(f"{args.output}: {len(data['node_kinds'])} node kinds, "
           f"{len(data['yul_node_kinds'])} Yul node kinds, "
           f"{sum(map(len, data['attributes'].values()))} attribute values")
 
