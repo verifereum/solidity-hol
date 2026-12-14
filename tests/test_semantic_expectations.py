@@ -65,7 +65,7 @@ class ExpectationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             (work / "manifest.json").write_text("{}")
-            retained = work / "artifact.json"
+            retained = work / "retained.json"
             retained.write_text("original")
             upstream = work / "upstream"
             source = upstream / census.TESTS_DIR / "test.sol"

@@ -25,11 +25,9 @@ class ExporterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "SOLIDITY_PIN").write_text(candidate + "\n")
+            exporter.ProfileFamily.select(pin=candidate).stage(root)
             profiles = root / "profiles" / candidate
-            profiles.mkdir(parents=True)
             unoptimized, optimized = "unoptimized.json", "optimized.json"
-            for name in (unoptimized, optimized):
-                (profiles / name).write_bytes((ROOT / "profiles" / candidate / name).read_bytes())
             with patch.object(exporter, "ROOT", root), \
                  patch.object(exporter, "compiler_identity", return_value="identity"), \
                  patch.object(exporter, "compile_standard_json", return_value={}) as compile_json:

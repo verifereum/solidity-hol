@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict, deque
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from functools import lru_cache
 import hashlib
@@ -39,6 +40,7 @@ import random
 import re
 import shutil
 import sys
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, Iterator
 
 from export_solc_artifacts import ProfileFamily
@@ -339,7 +341,7 @@ class Target:
     and fuel); its cases are ignored. A suite without a peer gets the echo
     peer, so calls to 0x5000 return their arguments."""
 
-    def __init__(self, suite: dict[str, Any], fuel: int):
+    def __init__(self, suite: dict[str, Any], fuel: int, *, artifact_path: Path | None = None):
         self.name = suite["name"]
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", self.name):
             raise SystemExit(f"target name is not an identifier: {self.name!r}")
@@ -347,7 +349,8 @@ class Target:
         self.entry: dict[str, Any] = {
             **{k: suite[k] for k in ("name", "source", "contract", "artifact")},
             "peer": peer, "fuel": suite.get("fuel", fuel)}
-        artifact = json.loads((ROOT / suite["artifact"]).read_text())
+        self.artifact_path = artifact_path if artifact_path is not None else ROOT / suite["artifact"]
+        artifact = json.loads(self.artifact_path.read_text())
         output = artifact["output"]
         contract = output["contracts"][suite["source"]][suite["contract"]]
         evm = contract["evm"]
@@ -972,9 +975,10 @@ def manifest_targets(path: Path) -> list[Target]:
 
 
 def semantic_targets(solidity: Path, coverage_path: Path, solc: Path, work: Path,
-                     shard: tuple[int, int], family: ProfileFamily) -> list[Target]:
+                     shard: tuple[int, int], family: ProfileFamily, *,
+                     artifact_dir: Path | None = None) -> list[Target]:
     """The contracts of a coverage report's admitted semanticTests (those of
-    this shard), each compiled into work and named st_<test path>."""
+    this shard), compiled into work and recorded under artifact_dir if given."""
     fuel = json.loads(CORPUS.read_text())["fuel"]
     index, count = shard
     # A partially admitted contract is fuzzed too: calls to its unsupported
@@ -987,9 +991,11 @@ def semantic_targets(solidity: Path, coverage_path: Path, solc: Path, work: Path
     targets = []
     for name in tests:
         entry, _ = fleet.compile_admitted(solc, tests_root, name, work, profile=family.unoptimized)
-        targets.append(Target({**entry, "artifact": os.path.relpath(entry["artifact"], ROOT),
+        compiled = Path(entry["artifact"])
+        published = compiled if artifact_dir is None else artifact_dir / compiled.name
+        targets.append(Target({**entry, "artifact": os.path.relpath(published, ROOT),
                                "name": "st_" + re.sub(r"\W", "_", name.removesuffix(".sol"))},
-                              fuel))
+                              fuel, artifact_path=compiled))
     names = [t.name for t in targets]
     if duplicates := sorted({n for n in names if names.count(n) > 1}):
         raise SystemExit(f"semanticTests with the same target name: {', '.join(duplicates)}")
@@ -1003,19 +1009,23 @@ def parse_shard(text: str) -> tuple[int, int]:
     return int(m[1]), int(m[2])
 
 
-def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
-               sequences: bool, family: ProfileFamily) -> dict[str, Any]:
-    """What a run's results depend on: its generation settings, the targets
-    with their artifacts, and the runner's and the evaluator's sources."""
+def source_hash(targets: list[Target], family: ProfileFamily) -> str:
     fingerprint = hashlib.sha256()
     fleet.hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=False)
     fingerprint.update(family.pin.encode())
     for path in (family.unoptimized, family.optimized):
         fingerprint.update(path.read_bytes())
     for t in targets:
-        fingerprint.update((ROOT / t.entry["artifact"]).read_bytes())
+        fingerprint.update(t.artifact_path.read_bytes())
         fingerprint.update((ROOT / t.entry["peer"]["artifact"]).read_bytes())
-    return {"source_hash": fingerprint.hexdigest(), "seed": seed, "candidates": candidates,
+    return fingerprint.hexdigest()
+
+
+def run_inputs(targets: list[Target], seed: int, candidates: int, k: int, *,
+               sequences: bool, family: ProfileFamily) -> dict[str, Any]:
+    """What a run's results depend on: its generation settings, the targets
+    with their artifacts, and the runner's and the evaluator's sources."""
+    return {"source_hash": source_hash(targets, family), "seed": seed, "candidates": candidates,
             "k": k, "sequences": sequences, "compiler_pin": family.pin,
             "targets": [t.entry for t in targets]}
 
@@ -1266,17 +1276,25 @@ def main(argv: list[str] | None = None) -> int:
                     evaluate=lambda work, entries: run_fleet(args.holbuild, work, entries,
                                                               family=family),
                     sequences=args.sequences, family=family)
+    if args.semantic_tests and not (args.coverage and args.solc):
+        raise SystemExit("--semantic-tests needs --coverage and --solc")
+    artifacts = args.output / "artifacts"
     if args.semantic_tests:
-        if not (args.coverage and args.solc):
-            raise SystemExit("--semantic-tests needs --coverage and --solc")
-        targets = semantic_targets(args.semantic_tests, args.coverage, args.solc,
-                                   args.output / "artifacts", args.shard, family)
-    else:
-        targets = manifest_targets(args.targets) if args.targets else suite_targets(args.suite)
-        targets = targets[args.shard[0]::args.shard[1]]
-    check_inputs(args.output, run_inputs(targets, args.seed, args.candidates, args.k,
-                                         sequences=args.sequences, family=family),
-                 resume=args.resume)
+        args.output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output) if args.semantic_tests else nullcontext() as staging:
+        if staging is not None:
+            targets = semantic_targets(args.semantic_tests, args.coverage, args.solc,
+                                       Path(staging), args.shard, family, artifact_dir=artifacts)
+        else:
+            targets = manifest_targets(args.targets) if args.targets else suite_targets(args.suite)
+            targets = targets[args.shard[0]::args.shard[1]]
+        check_inputs(args.output, run_inputs(targets, args.seed, args.candidates, args.k,
+                                             sequences=args.sequences, family=family),
+                     resume=args.resume)
+        if staging is not None:
+            artifacts.mkdir(exist_ok=True)
+            for target in targets:
+                target.artifact_path = target.artifact_path.replace(ROOT / target.entry["artifact"])
     summary = fuzzer.run(targets, max_batches=args.max_batches,
                          shrink_rounds=args.shrink_rounds)
     print(markdown(summary))

@@ -524,7 +524,8 @@ class CorpusTests(unittest.TestCase):
                                      [] if accepted else ["artifact-profile"])
             fake.wrappers()
             wrapper = fake.root / "tests/corpus/solidityDifferentialCorpus_aScript.sml"
-            self.assertIn(driver.exporter.ProfileFamily.select().optimized.name, wrapper.read_text())
+            optimized_path = driver.exporter.ProfileFamily.select(root=fake.root).optimized.relative_to(fake.root)
+            self.assertIn(f'"../../{optimized_path.as_posix()}"', wrapper.read_text())
 
     def test_default_profile_rejects_fallback_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

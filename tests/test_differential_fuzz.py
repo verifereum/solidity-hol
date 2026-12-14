@@ -442,6 +442,36 @@ class FuzzerTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "cannot resume"):
                 fuzz.check_inputs(self.output, changed, resume=True)
 
+    def test_refused_semantic_tests_resume_preserves_compiler_artifacts(self) -> None:
+        suite = target().entry
+        original = (ROOT / suite["artifact"]).read_bytes()
+        stored = self.output / "artifacts" / "retained.json"
+        inputs = self.output / "inputs.json"
+        command = ["--output", str(self.output), "--semantic-tests", "upstream",
+                   "--coverage", "census.json", "--solc", "solc"]
+        alternate = ["--profile", str(PROFILE.unoptimized)]
+
+        def compile_admitted(_solc: Path, _root: Path, name: str, work: Path, *,
+                             profile: Path) -> tuple[dict[str, str], dict[str, str]]:
+            artifact = work / stored.name
+            artifact.write_bytes(original if profile == PROFILE.unoptimized else original + b"\n")
+            return dict(test=name, artifact=str(artifact), source=suite["source"],
+                        contract=suite["contract"]), {}
+
+        with patch.object(fuzz.fleet, "admitted_tests", return_value=["test.sol"]), \
+                patch.object(fuzz.fleet, "compile_admitted", side_effect=compile_admitted), \
+                patch.object(fuzz.Fuzzer, "run", return_value=fuzz.report({}, [])) as run:
+            self.assertEqual(fuzz.main([*command, *alternate]), 0)
+            saved_inputs = inputs.read_bytes()
+            [entry] = json.loads(saved_inputs)["targets"]
+            self.assertEqual((ROOT / entry["artifact"]).resolve(), stored)
+            self.assertEqual(fuzz.main([*command, *alternate, "--resume"]), 0)
+            with self.assertRaisesRegex(SystemExit, "cannot resume"):
+                fuzz.main([*command, "--resume"])
+            self.assertEqual(run.call_count, 2)
+        self.assertEqual(stored.read_bytes(), original)
+        self.assertEqual(inputs.read_bytes(), saved_inputs)
+
     def test_either_profile_file_invalidates_resume(self) -> None:
         root = self.output / "inputs"
         PROFILE.stage(root)

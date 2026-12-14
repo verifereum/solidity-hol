@@ -10,11 +10,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import export_solc_artifacts as exporter
 import export_solc_yul as yul_exporter  # noqa: E402
 
 SOURCE = "testdata/differential/shadowed_builtins.sol"
-OPTIMIZER_OFF = ROOT / "profiles" / "ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json"
-OPTIMIZER_ON = ROOT / "profiles" / "ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json"
+PROFILE = exporter.ProfileFamily.select(pin="ce47f2c8e97779e7df8b844648d3c14f6e4af292")
+OPTIMIZER_OFF = PROFILE.unoptimized
+OPTIMIZER_ON = PROFILE.optimized
 
 
 class ExportTests(unittest.TestCase):

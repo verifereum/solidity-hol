@@ -179,9 +179,11 @@ build any committed suite directly, for example:
 holbuild -j4 build solidityDifferentialCorpus_storageTheory
 ```
 
-The artifact goes through `solidityPrepareLib.prepare_artifact`, which checks
-the pinned compiler/profile/settings contract, validates and elaborates the
-source, and checks the full core program. The evaluator executes that core;
+The maintained suites use solc 0.8.39 at `ce47f2c8`. Their wrappers call
+`solidityDifferentialLib.run_suite_file_for_pin`, which calls
+`solidityPrepareLib.prepare_contract_artifact_for_pin` to check the artifact's
+compiler, profile and settings, validate and elaborate the source, and check
+the full core program. The evaluator executes that core;
 Verifereum executes the recorded bytecode. This comparison does not certify
 the compiler or its artifact producer.
 
@@ -208,7 +210,7 @@ python3 tools/run_differential.py -j2 \
 holbuild -j8 build --skip-checkpoints --skip-proof-steps solidityHolTheory
 ```
 
-Pass `--solc /path/to/pinned/solc` to reproduce the compiler artifacts as well.
+Pass `--solc /path/to/solc-0.8.39` to reproduce the maintained compiler artifacts.
 The upstream `semanticTests` acceptance report is a separate preparation check;
 it does not execute those tests' call expectations. The separate
 [expectation runner](semantic-expectations-runner.md) executes admitted tests
