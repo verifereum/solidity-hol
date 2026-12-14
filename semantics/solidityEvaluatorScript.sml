@@ -999,7 +999,7 @@ Definition call_create_def:
          | (INL (data, spill), st1) =>
              let st2 = memory_write (p + LENGTH code + LENGTH data) spill
                          (memory_write p (code ++ data) st1) in
-             if IS_SOME st2.call_outcomes then
+             if IS_SOME st.call_outcomes then
                abrupt_result (InvalidCompletion "creation with supplied call outcomes") st2 gas
              else case run_create_call st.frame.self_address salt (code ++ data)
                     (Num v) external_call_gas st2.world.accounts
