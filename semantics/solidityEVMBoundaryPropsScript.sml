@@ -326,3 +326,25 @@ Proof
   >> FIRST [drule external_result_projects_world >> simp[],
             RULE_ASSUM_TAC (CONV_RULE EVAL) >> EVAL_TAC >> fs[]]
 QED
+
+Theorem select_source_call_replay:
+  select_source_call kind target data value limit fr w (SOME tape) hist =
+    INL (r,left,hist') ⇒
+  (∃rest site. left = SOME rest ∧ hist' = site::hist) ∧
+  (EVERY (λsite. concrete_source_call site.caller site.caller_world site.request =
+                SOME site.outcome) hist' ⇒
+   (∀fr' hist0.
+      concrete_source_call fr' w (CallRequest kind target data value (SOME limit)) =
+      concrete_source_call fr w (CallRequest kind target data value (SOME limit)) ⇒
+      select_source_call kind target data value limit fr' w NONE hist0 =
+        INL (r,NONE,hist0)) ∧
+   (¬r.call_success ⇒
+    r.call_accounts = w.accounts ∧ r.call_transient = w.transient ∧
+    r.call_original = w.original ∧ r.call_logs = [] ∧ r.call_to_delete = []))
+Proof
+  Cases_on `tape` >> simp[select_source_call_def] >>
+  rename1 `source_call_admitted kind fr w head` >>
+  Cases_on `source_call_admitted kind fr w head` >> gvs[] >>
+  rw[] >>
+  metis_tac[concrete_source_call_failed_world]
+QED

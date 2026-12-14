@@ -133,11 +133,11 @@ Theorem yul_related_read_band[local]:
   ∀n p cur m1 m2. yul_agrees_outside_band lo reserve m1 m2 ⇒
     yul_memory_read_band m1 cur p n = yul_memory_read_band m2 cur p n
 Proof
-  Induct >> simp[yul_memory_read_band_def] >> rpt strip_tac >>
+  rpt gen_tac >> strip_tac >>
   drule yul_agrees_components >> strip_tac >>
-  qpat_x_assum ‘∀p cur m1 m2. _’ drule >> strip_tac >>
-  Cases_on ‘band_overlaps m2.band.base m2.band.reserve p 1’ >>
-  gvs[band_overlaps_byte, yul_memory_byte_def, memory_agrees_outside_band_def]
+  irule yulEvaluatorPropsTheory.yul_memory_read_band_agrees >>
+  gvs[band_overlaps_byte, yul_memory_byte_def, memory_agrees_outside_band_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem yul_related_memory_region[local]:
@@ -1840,14 +1840,6 @@ Proof
   rpt strip_tac >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
 QED
 
-Theorem operand_cases_constant[local,simp]:
-  list_CASE xs x (λh t. x) = x ∧
-  runtime_value_CASE v (λs. x) (λr. x) (λvs. x) = x ∧
-  scalar_CASE z (λb. x) (λi. x) (λa. x) (λbs. x) (λf. x) (λa sel. x) = x
-Proof
-  Cases_on ‘xs’ >> Cases_on ‘v’ >> Cases_on ‘z’ >> simp[]
-QED
-
 Theorem packed_precompile_band_value[local]:
   source_band_inputs st1 st2 ⇒
   source_band_value st1
@@ -1872,8 +1864,8 @@ Proof
         [ScalarValue (BytesValue hb); ScalarValue (IntegerValue vi);
          ScalarValue (BytesValue rb); ScalarValue (BytesValue sb)]’ >>
      gvs[ecrecover_band_value, ecrecover_bad_operands]) >>
-  Cases_on ‘vs’ >> simp[eval_builtin_def] >>
-  Cases_on ‘t’ >> simp[packed_precompile_band_value]
+  Cases_on ‘vs’ >> simp[eval_builtin_def, solidityCoreTheory.operand_cases_constant] >>
+  Cases_on ‘t’ >> simp[packed_precompile_band_value, solidityCoreTheory.operand_cases_constant]
   >~ [‘byte_contents st1 _’] >-
    (Cases_on ‘h’ >> simp[] >>
     ho_match_mp_tac source_band_value_then >>

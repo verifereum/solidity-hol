@@ -51,6 +51,14 @@ Datatype:
   | TupleValue (runtime_value list)
 End
 
+Theorem operand_cases_constant:
+  list_CASE xs x (λh t. x) = x ∧
+  runtime_value_CASE v (λs. x) (λr. x) (λvs. x) = x ∧
+  scalar_CASE z (λb. x) (λi. x) (λa. x) (λbs. x) (λf. x) (λa sel. x) = x
+Proof
+  Cases_on `xs` >> Cases_on `v` >> Cases_on `z` >> simp[]
+QED
+
 (* Operands are pure: effects and intermediate results have already been named.
  * Types belong to operations/bindings, not integer payloads. SingleType
  * includes located reference values; ReferenceType denotes a captured lvalue,

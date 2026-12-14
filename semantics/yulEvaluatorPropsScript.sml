@@ -15,7 +15,8 @@
  *)
 Theory yulEvaluatorProps
 Ancestors
-  yulEvaluator
+  yulEvaluator solidityCoreWf solidityEVMBoundaryProps[qualified,ignore_grammar]
+  rich_list[qualified,ignore_grammar]
 
 Definition yul_running_def:
   (yul_running (EvalValues vs m) ⇔ T) ∧
@@ -969,4 +970,634 @@ Proof
     [`fuel`, `yul_env code`, `code`, `yul_push_scope m`] mp_tac) >>
   simp[GSYM run_yul_def, yul_push_scope_def] >>
   strip_tac >> gvs[run_yul_def, yulStateTheory.yul_machine_component_equality]
+QED
+
+(* Replay retains the supplied caller and extends the history even if a step
+   fails. Only an admitted completion with a checked history is compared. *)
+Overload erase_yul_calls[local] =
+  Term `λ(m : yul_machine). m with <|call_input := NONE; call_trace := []|>`
+
+Overload yul_caller_matches[local] =
+  Term `λ(fr : source_frame) (m : yul_machine).
+     m.self_address = fr.self_address ∧ m.caller_address = fr.sender_address ∧
+     w2n m.call_value = fr.call_value ∧ m.transaction_parameters = fr.tx_params`
+
+Overload yul_call_bookkeeping[local] =
+  Term `λfr hist (m : yul_machine).
+     (∃rest. m.call_input = SOME (fr,rest)) ∧
+     yul_caller_matches fr m ∧ (∃new. m.call_trace = new ++ hist)`
+
+Overload yul_call_history_ok[local] =
+  Term `EVERY (λsite. concrete_source_call site.caller site.caller_world site.request =
+                 SOME site.outcome)`
+
+Overload yul_result_replays[local] =
+  Term `λfr hist (r : yul_result) (s : yul_result).
+     yul_call_bookkeeping fr hist r.machine ∧
+     (yul_call_history_ok r.machine.call_trace ∧
+      (∀why. r.completion ≠ YulInvalid why) ⇒
+      s = r with machine := erase_yul_calls r.machine)`
+
+Overload yul_expr_replays[local] =
+  Term `λfr hist r s.
+     case r of
+       EvalValues vs m => yul_call_bookkeeping fr hist m ∧
+         (yul_call_history_ok m.call_trace ⇒ s = EvalValues vs (erase_yul_calls m))
+     | EvalAbrupt c m => yul_call_bookkeeping fr hist m ∧
+         (yul_call_history_ok m.call_trace ∧ (∀why. c ≠ YulInvalid why) ⇒
+          s = EvalAbrupt c (erase_yul_calls m))`
+
+Overload selector_replays[local] =
+  Term `∀kind target data value limit fr w tape hist r left hist'.
+     select_source_call kind target data value limit fr w (SOME tape) hist =
+       INL (r,left,hist') ⇒
+     (∃rest site. left = SOME rest ∧ hist' = site::hist) ∧
+     (yul_call_history_ok hist' ⇒
+      (∀fr' hist0.
+         concrete_source_call fr' w (CallRequest kind target data value (SOME limit)) =
+         concrete_source_call fr w (CallRequest kind target data value (SOME limit)) ⇒
+         select_source_call kind target data value limit fr' w NONE hist0 =
+           INL (r,NONE,hist0)) ∧
+      (¬r.call_success ⇒
+       r.call_accounts = w.accounts ∧ r.call_transient = w.transient ∧
+       r.call_original = w.original ∧ r.call_logs = [] ∧ r.call_to_delete = []))`
+
+Theorem yul_memory_read_band_agrees:
+  ∀sz m1 m2 cur p.
+    m1.band.base = m2.band.base ∧ m1.band.reserve = m2.band.reserve ∧
+    m1.band.stream = m2.band.stream ∧
+    (∀a. ¬(m1.band.base ≤ a ∧ a < m1.band.base + m1.band.reserve) ⇒
+         yul_memory_byte m1 a = yul_memory_byte m2 a) ⇒
+    yul_memory_read_band m1 cur p sz = yul_memory_read_band m2 cur p sz
+Proof
+  Induct >- simp[yul_memory_read_band_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `m1.band.base ≤ p ∧ p < m1.band.base + m1.band.reserve` >>
+  simp[yul_memory_read_band_def]
+QED
+
+Triviality yul_memory_region_call_fields:
+  yul_memory_region (erase_yul_calls m) p sz =
+    (erase_yul_calls (FST (yul_memory_region m p sz)), SND (yul_memory_region m p sz)) ∧
+  (FST (yul_memory_region m p sz)).call_input = m.call_input ∧
+  (FST (yul_memory_region m p sz)).call_trace = m.call_trace ∧
+  (FST (yul_memory_region m p sz)).accounts = m.accounts ∧
+  (FST (yul_memory_region m p sz)).transient = m.transient ∧
+  (FST (yul_memory_region m p sz)).logs = m.logs ∧
+  (FST (yul_memory_region m p sz)).original = m.original ∧
+  (FST (yul_memory_region m p sz)).to_delete = m.to_delete ∧
+  (FST (yul_memory_region m p sz)).gas_limit = m.gas_limit ∧
+  (FST (yul_memory_region m p sz)).call_data = m.call_data ∧
+  (FST (yul_memory_region m p sz)).self_address = m.self_address ∧
+  (FST (yul_memory_region m p sz)).caller_address = m.caller_address ∧
+  (FST (yul_memory_region m p sz)).call_value = m.call_value ∧
+  (FST (yul_memory_region m p sz)).transaction_parameters = m.transaction_parameters
+Proof
+  simp[yul_memory_region_def, yul_memory_touch_def, yul_memory_read_mem,
+       yulStateTheory.yul_machine_component_equality] >>
+  IF_CASES_TAC >> simp[] >> irule yul_memory_read_band_agrees >>
+  simp[yul_memory_byte_def]
+QED
+
+Triviality yul_memory_store_call_fields:
+  yul_memory_store (erase_yul_calls m) p sz bs =
+    erase_yul_calls (yul_memory_store m p sz bs) ∧
+  (yul_memory_store m p sz bs).call_input = m.call_input ∧
+  (yul_memory_store m p sz bs).call_trace = m.call_trace ∧
+  (yul_memory_store m p sz bs).self_address = m.self_address ∧
+  (yul_memory_store m p sz bs).caller_address = m.caller_address ∧
+  (yul_memory_store m p sz bs).call_value = m.call_value ∧
+  (yul_memory_store m p sz bs).transaction_parameters = m.transaction_parameters
+Proof
+  simp[yul_memory_store_def, yul_memory_touch_def, yul_memory_write_mem,
+       yulStateTheory.yul_machine_component_equality]
+QED
+
+Triviality finish_yul_call_replays:
+  yul_call_bookkeeping fr hist m ⇒
+  ∀out sz r. ∃m'. finish_yul_call m out sz (SOME r) = EvalValues [b2w r.call_success] m' ∧
+    yul_call_bookkeeping fr hist m' ∧ m'.call_trace = m.call_trace ∧
+    ((¬r.call_success ⇒
+      r.call_accounts = m.accounts ∧ r.call_transient = m.transient ∧
+      r.call_original = m.original ∧ r.call_logs = [] ∧ r.call_to_delete = []) ⇒
+     finish_yul_call (erase_yul_calls m) out sz (SOME r) =
+       EvalValues [b2w r.call_success] (erase_yul_calls m'))
+Proof
+  strip_tac >> rpt gen_tac >> Cases_on `r.call_success` >>
+  gvs[finish_yul_call_def, yul_memory_store_call_fields] >>
+  simp[yul_memory_store_def, yul_memory_touch_def, yul_memory_write_mem,
+       yulStateTheory.yul_machine_component_equality]
+QED
+
+Triviality yul_call_replays:
+  selector_replays ∧ (fr.static_context ⇒ static) ∧ (delegate ⇒ ¬static) ∧
+  (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
+  yul_expr_replays fr m.call_trace
+    (yul_call m static delegate gas target value inp isz out osz)
+    (yul_call (erase_yul_calls m) static delegate gas target value inp isz out osz)
+Proof
+  strip_tac >>
+  simp[yul_call_with_result_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit fr w _ _` >>
+  qmatch_goalsub_abbrev_tac `sum_CASE sel _ _` >>
+  Cases_on `sel` >> gvs[]
+  >- (rename1 `INL triple` >> PairCases_on `triple` >> gvs[] >>
+      qpat_x_assum `selector_replays` (drule_then strip_assume_tac) >>
+      gvs[] >> rename1 `INL (r,SOME rest,site::m.call_trace)` >>
+      qmatch_goalsub_abbrev_tac `finish_yul_call next out osz (SOME r)` >>
+      `yul_call_bookkeeping fr m.call_trace next` suffices_by
+        (disch_then (mp_tac o MATCH_MP finish_yul_call_replays) >>
+         disch_then (qspecl_then [`out`, `osz`, `r`] strip_assume_tac) >>
+         `m'.call_trace = site::m.call_trace` by
+           gvs[Abbr `next`, yul_memory_region_call_fields] >>
+         simp[] >> strip_tac >>
+         qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit caller w NONE []` >>
+         `concrete_source_call caller w (CallRequest kind (w2w target) data (w2n value) (SOME limit)) =
+          concrete_source_call fr w (CallRequest kind (w2w target) data (w2n value) (SOME limit))` by
+           (Cases_on `delegate` >> Cases_on `static` >> Cases_on `fr.static_context` >>
+            gvs[Abbr `kind`, Abbr `caller`, solidityStateTheory.concrete_source_call_def]) >>
+         simp[] >>
+         qpat_x_assum `_ ⇒ finish_yul_call (erase_yul_calls next) _ _ _ = _` mp_tac >>
+         simp[Abbr `next`, Abbr `w`, yul_memory_region_call_fields]) >>
+      simp[Abbr `next`, yul_memory_region_call_fields] >> qexists `[]` >> simp[]) >>
+  simp[yul_memory_region_call_fields] >> qexists `[]` >> simp[]
+QED
+
+Triviality eval_yul_builtin_replays:
+  selector_replays ⇒
+  ∀fr op m vs. (fr.static_context ⇒ op ≠ YCall ∧ op ≠ YDelegateCall) ∧
+  (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
+  yul_expr_replays fr m.call_trace (eval_yul_builtin op vs m)
+    (eval_yul_builtin op vs (erase_yul_calls m))
+Proof
+  rpt strip_tac >> Cases_on `op` >>~-
+  ([`eval_yul_builtin _ _ _`],
+   once_rewrite_tac[eval_yul_builtin_def] >>
+   CONV_TAC (DEPTH_CONV BETA_CONV) >>
+   CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+   simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
+        yul_memory_store_call_fields, yul_sload_def, yul_sstore_def,
+        yul_tload_def, yul_tstore_def, yul_return_data_copy_def,
+        yul_call_code_def, yul_create_def, yul_self_destruct_def,
+        pairTheory.UNCURRY, GSYM rich_listTheory.IS_SUFFIX_APPEND,
+        rich_listTheory.IS_SUFFIX_REFL] >>~-
+   ([`yul_call (erase_yul_calls _) _ _ _ _ _ _ _ _ _`],
+    rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
+         gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
+    irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_call_replays) >>
+    simp[] >> first_assum ACCEPT_TAC) >>
+   rpt (BasicProvers.TOP_CASE_TAC >>
+        gvs[pairTheory.UNCURRY, yul_memory_store_call_fields,
+            yul_memory_region_call_fields, rich_listTheory.IS_SUFFIX_REFL]))
+QED
+
+Triviality yul_mstore_foldl_call_fields:
+  ∀offs m p v.
+    FOLDL (λst off. yul_mstore st (off + p) v) (erase_yul_calls m) offs =
+      erase_yul_calls (FOLDL (λst off. yul_mstore st (off + p) v) m offs) ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).call_input = m.call_input ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).call_trace = m.call_trace ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).self_address = m.self_address ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).caller_address = m.caller_address ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).call_value = m.call_value ∧
+    (FOLDL (λst off. yul_mstore st (off + p) v) m offs).transaction_parameters =
+      m.transaction_parameters
+Proof
+  Induct >> gs[yul_mstore_def, yul_memory_store_call_fields]
+QED
+
+Triviality eval_yul_builtin_call_replays:
+  selector_replays ∧
+  (fr.static_context ⇒ op ≠ YCall ∧ op ≠ YDelegateCall) ∧
+  m.call_input = SOME (fr,tape) ∧ yul_caller_matches fr m ⇒
+  yul_expr_replays fr m.call_trace (eval_yul_builtin_call op args vs m)
+    (eval_yul_builtin_call op args vs (erase_yul_calls m))
+Proof
+  strip_tac >>
+  Cases_on `yul_call_budget op args` >> simp[eval_yul_builtin_call_def] >>
+  Cases_on `op` >>~-
+  ([`yul_expr_replays _ _ _ _`],
+   simp[GSYM rich_listTheory.IS_SUFFIX_APPEND, rich_listTheory.IS_SUFFIX_REFL] >>
+   rpt (BasicProvers.TOP_CASE_TAC >>
+        gvs[yul_set_immutable_def, SIMP_RULE (srw_ss()) [] yul_mstore_foldl_call_fields,
+            GSYM rich_listTheory.IS_SUFFIX_APPEND, rich_listTheory.IS_SUFFIX_REFL]) >>~-
+   ([`eval_yul_builtin _ _ _`],
+    qpat_assum `selector_replays` (fn selector =>
+      qpat_assum `eval_yul_builtin _ _ m = _` (fn eq =>
+        let val (_, [b, ws, st]) = strip_comb (lhs (concl eq))
+        in mp_tac (SPECL [b, st, ws] (Q.SPEC `fr`
+                      (MATCH_MP eval_yul_builtin_replays selector)))
+        end)) >>
+    simp[GSYM rich_listTheory.IS_SUFFIX_APPEND]))
+QED
+
+Triviality checked_builtin_value_args:
+  assembly_exprs_ok bad args ⇒ assembly_exprs_ok bad (yul_builtin_value_args b args)
+Proof
+  Cases_on `yul_call_budget b args`
+  >- (Cases_on `args` >> simp[yul_builtin_value_args_def, assembly_expr_ok_def]) >>
+  Cases_on `b` >>~-
+  ([`yul_builtin_value_args _ _`],
+   simp[yul_builtin_value_args_def] >>
+   rpt (BasicProvers.TOP_CASE_TAC >> gvs[assembly_expr_ok_def]))
+QED
+
+Triviality checked_yul_env_lookup:
+  ∀code name fd. assembly_stmts_ok bad code ∧ FLOOKUP (yul_env code) name = SOME fd ⇒
+    assembly_stmts_ok bad fd.function_body
+Proof
+  Induct >> simp[yulASTTheory.yul_env_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+  Cases >> simp[yulASTTheory.yul_env_def, assembly_stmt_ok_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rw[] >> gvs[] >> first_x_assum drule >> simp[]
+QED
+
+Triviality yul_scope_erase_calls:
+  yul_push_scope (erase_yul_calls m) = erase_yul_calls (yul_push_scope m) ∧
+  yul_pop_scope (erase_yul_calls m) = erase_yul_calls (yul_pop_scope m) ∧
+  yul_push_frame params vals names (erase_yul_calls m) =
+    erase_yul_calls (yul_push_frame params vals names m)
+Proof
+  simp[yul_push_scope_def, yul_pop_scope_def, yul_push_frame_def]
+QED
+
+Triviality yul_scope_call_fields:
+  ((yul_push_scope m).call_input = m.call_input ∧
+   (yul_push_scope m).self_address = m.self_address ∧
+   (yul_push_scope m).caller_address = m.caller_address ∧
+   (yul_push_scope m).call_value = m.call_value ∧
+   (yul_push_scope m).transaction_parameters = m.transaction_parameters ∧
+   (yul_push_scope m).call_trace = m.call_trace) ∧
+  ((yul_pop_scope m).call_input = m.call_input ∧
+   (yul_pop_scope m).self_address = m.self_address ∧
+   (yul_pop_scope m).caller_address = m.caller_address ∧
+   (yul_pop_scope m).call_value = m.call_value ∧
+   (yul_pop_scope m).transaction_parameters = m.transaction_parameters ∧
+   (yul_pop_scope m).call_trace = m.call_trace) ∧
+  ((yul_push_frame params vals names m).call_input = m.call_input ∧
+   (yul_push_frame params vals names m).self_address = m.self_address ∧
+   (yul_push_frame params vals names m).caller_address = m.caller_address ∧
+   (yul_push_frame params vals names m).call_value = m.call_value ∧
+   (yul_push_frame params vals names m).transaction_parameters = m.transaction_parameters ∧
+   (yul_push_frame params vals names m).call_trace = m.call_trace)
+Proof
+  simp[yul_push_scope_def, yul_pop_scope_def, yul_push_frame_def]
+QED
+
+Triviality yul_binding_call_fields:
+  ((yul_bind names vs m).machine.call_input = m.call_input ∧
+   yul_caller_matches fr (yul_bind names vs m).machine = yul_caller_matches fr m ∧
+   (yul_bind names vs m).machine.call_trace = m.call_trace ∧
+   yul_bind names vs (erase_yul_calls m) =
+     (yul_bind names vs m) with machine := erase_yul_calls (yul_bind names vs m).machine) ∧
+  ((yul_assign names vs m).machine.call_input = m.call_input ∧
+   yul_caller_matches fr (yul_assign names vs m).machine = yul_caller_matches fr m ∧
+   (yul_assign names vs m).machine.call_trace = m.call_trace ∧
+   yul_assign names vs (erase_yul_calls m) =
+     (yul_assign names vs m) with machine := erase_yul_calls (yul_assign names vs m).machine)
+Proof
+  simp[yul_bind_def, yul_assign_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >>
+       gvs[yul_normal_def, yul_abrupt_def, yul_invalid_def])
+QED
+
+Overload yul_replay_input[local] =
+  Term `λfr bad fns m.
+    yul_call_bookkeeping fr m.call_trace m ∧
+    (fr.static_context ⇒ ∀name fd. FLOOKUP fns name = SOME fd ⇒
+       assembly_stmts_ok bad fd.function_body)`
+
+local
+  val yul_replay_fields = LIST_CONJ [yul_binding_call_fields, yul_pop_result_def,
+                                   yul_scope_call_fields, yul_scope_erase_calls]
+  fun split_yul_eval expr =
+    qpat_x_assum `_ ⇒ yul_expr_replays _ _ _ _` mp_tac >>
+    (impl_tac >- metis_tac[checked_builtin_value_args]) >>
+    Cases_on expr >> simp[yul_replay_fields] >> strip_tac >> simp[yul_replay_fields]
+  val split_yul_expression =
+    rename1 `eval_yul_expr n fns e m` >> split_yul_eval `eval_yul_expr n fns e m`
+  val take_single_value =
+    rename1 `eval_yul_expr _ _ _ _ = EvalValues vals mid` >>
+    Cases_on `vals` >> gvs[yul_replay_fields] >>
+    rename1 `EvalValues (v::tail) mid` >>
+    Cases_on `tail` >> gvs[yul_replay_fields]
+  val take_result_ih =
+    qpat_x_assum `(_ ⇒ ∀name fd. _ ⇒ _) ⇒ _` mp_tac >>
+    (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac
+  (* The final history contains the histories of the earlier subruns. *)
+  val end_result_sequence =
+    simp[yul_replay_fields] >>
+    strip_tac >>
+    qpat_x_assum `yul_call_history_ok _` mp_tac >> simp[yul_replay_fields] >>
+    strip_tac >> simp[yul_replay_fields]
+in
+Triviality eval_yul_call_replay:
+  ∀fr bad. selector_replays ∧ (fr.static_context ⇒ MEM YCall bad ∧ MEM YDelegateCall bad) ⇒
+  (∀n fns ss m. yul_replay_input fr bad fns m ∧
+                (fr.static_context ⇒ assembly_stmts_ok bad ss) ⇒
+    yul_result_replays fr m.call_trace (eval_yul_block n fns ss m)
+      (eval_yul_block n fns ss (erase_yul_calls m))) ∧
+  (∀n fns s m. yul_replay_input fr bad fns m ∧
+               (fr.static_context ⇒ assembly_stmt_ok bad s) ⇒
+    yul_result_replays fr m.call_trace (eval_yul_stmt n fns s m)
+      (eval_yul_stmt n fns s (erase_yul_calls m))) ∧
+  (∀n fns e m. yul_replay_input fr bad fns m ∧
+               (fr.static_context ⇒ assembly_expr_ok bad e ∨ assembly_stmt_ok bad (YulExprStmt e)) ⇒
+    yul_expr_replays fr m.call_trace (eval_yul_expr n fns e m)
+      (eval_yul_expr n fns e (erase_yul_calls m))) ∧
+  (∀n fns es m. yul_replay_input fr bad fns m ∧
+                (fr.static_context ⇒ assembly_exprs_ok bad es) ⇒
+    yul_expr_replays fr m.call_trace (eval_yul_args n fns es m)
+      (eval_yul_args n fns es (erase_yul_calls m))) ∧
+  (∀n fns cond post body m. yul_replay_input fr bad fns m ∧
+      (fr.static_context ⇒ assembly_expr_ok bad cond ∧ assembly_stmts_ok bad post ∧
+                           assembly_stmts_ok bad body) ⇒
+    yul_result_replays fr m.call_trace (eval_yul_loop n fns cond post body m)
+      (eval_yul_loop n fns cond post body (erase_yul_calls m))) ∧
+  (∀n fns v cases default m. yul_replay_input fr bad fns m ∧
+      (fr.static_context ⇒ assembly_cases_ok bad cases ∧ assembly_stmts_ok bad default) ⇒
+    yul_result_replays fr m.call_trace (eval_yul_cases n fns v cases default m)
+      (eval_yul_cases n fns v cases default (erase_yul_calls m))) ∧
+  (∀n fns name args m. yul_replay_input fr bad fns m ⇒
+    yul_expr_replays fr m.call_trace (invoke_yul n fns name args m)
+      (invoke_yul n fns name args (erase_yul_calls m)))
+Proof
+  ntac 2 gen_tac >> strip_tac >> ho_match_mp_tac eval_yul_block_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt disch_tac >>
+  once_rewrite_tac[eval_yul_block_def] >>
+  gvs[LET_THM, assembly_stmt_ok_def, assembly_expr_ok_def,
+      yul_scope_call_fields, yul_scope_erase_calls,
+      yul_normal_def, yul_abrupt_def, yul_invalid_def]
+  >~ [`if (eval_yul_stmt _ _ _ _).completion = YulNormal then _ else _`] >-
+    (qpat_x_assum `_ ⇒ yul_result_replays _ _ (eval_yul_stmt _ _ _ _) _` mp_tac >>
+     (impl_tac >- metis_tac[]) >> simp[] >> strip_tac >>
+     Cases_on `(eval_yul_stmt n fns s m).completion = YulNormal` >> simp[] >>
+     qpat_x_assum `_ ⇒ _ ⇒ yul_result_replays _ _ (eval_yul_block _ _ _ _) _` mp_tac >>
+     simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+     conj_tac >- (simp[] >> metis_tac[listTheory.APPEND_ASSOC]) >>
+     strip_tac >>
+     `yul_call_history_ok (eval_yul_stmt n fns s m).machine.call_trace` by
+       (qpat_x_assum `yul_call_history_ok (eval_yul_block _ _ _ _).machine.call_trace` mp_tac >> simp[]) >>
+     simp[])
+  >~ [`(yul_pop_result (eval_yul_block _ _ _ (yul_push_scope _))).machine`] >-
+   (qpat_x_assum `_ ⇒ yul_result_replays _ _ _ _` mp_tac >>
+    (impl_tac >- first_assum ACCEPT_TAC) >>
+    simp[yul_pop_result_def, yul_scope_call_fields, yul_scope_erase_calls])
+  >~ [`yul_bind _ (REPLICATE _ 0w) _`] >-
+    (rename1 `option_CASE value (yul_bind _ _ _) _` >>
+     Cases_on `value` >> gvs[assembly_stmt_ok_def, yul_binding_call_fields] >>
+     split_yul_expression)
+  >~ [`yul_assign _ _ _`] >- split_yul_expression
+  >~ [`yul_expr_result_CASE (eval_yul_expr _ _ _ _) (λvs m. <|completion := YulNormal; machine := m|>) _`] >-
+    split_yul_expression
+  >~ [`yul_expr_result_CASE (eval_yul_expr n fns e m) _ _`, `"condition is not one value"`] >-
+    (split_yul_expression >> take_single_value >>
+     Cases_on `v = 0w` >> gvs[yul_replay_fields] >>
+     take_result_ih >> end_result_sequence)
+  >~ [`"case value is not one value"`] >-
+    (split_yul_expression >> take_single_value >> take_result_ih >> end_result_sequence)
+  >~ [`if (eval_yul_block _ _ _ (yul_push_scope _)).completion = YulNormal then _ else _`,
+      `eval_yul_loop _ _ _ _ _ _`] >-
+    (rename1 `eval_yul_block n fns init (yul_push_scope m)` >>
+     qpat_x_assum `_ ⇒ yul_result_replays _ _ (eval_yul_block _ _ _ _) _` mp_tac >>
+     (impl_tac >- metis_tac[]) >> simp[] >> strip_tac >>
+     Cases_on `(eval_yul_block n fns init (yul_push_scope m)).completion = YulNormal` >>
+     simp[yul_replay_fields] >>
+     qpat_x_assum `_ ⇒ _ ⇒ yul_result_replays _ _ (eval_yul_loop _ _ _ _ _ _) _` mp_tac >>
+     simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> end_result_sequence)
+  >~ [`yul_lookup _ _`] >-
+    (rename1 `yul_lookup x m.scopes` >> Cases_on `yul_lookup x m.scopes` >> simp[])
+  >~ [`"literal out of range"`] >-
+    (rename1 `yul_literal_value lit` >> Cases_on `yul_literal_value lit` >> simp[])
+  >~ [`"case value out of range"`] >-
+    (rename1 `yul_literal_value lit` >> Cases_on `yul_literal_value lit` >> gvs[] >>
+     rename1 `yul_literal_value lit = SOME w` >>
+     rename1 `w = v` >> Cases_on `w = v` >> gvs[yul_replay_fields] >>
+     take_result_ih >> simp[yul_replay_fields])
+  >~ [`eval_yul_builtin_call _ _ _ _`] >-
+    (rename1 `eval_yul_args n fns (yul_builtin_value_args b args) m` >>
+     split_yul_eval `eval_yul_args n fns (yul_builtin_value_args b args) m` >>
+     rename1 `eval_yul_args _ _ _ m = EvalValues vs mid` >>
+     `yul_expr_replays fr mid.call_trace (eval_yul_builtin_call b args vs mid)
+        (eval_yul_builtin_call b args vs (erase_yul_calls mid))` suffices_by
+       (Cases_on `eval_yul_builtin_call b args vs mid` >> simp[] >>
+        strip_tac >> end_result_sequence) >>
+     irule eval_yul_builtin_call_replays >> simp[] >> metis_tac[])
+  >~ [`invoke_yul (_ - 1) _ _ _ _`] >-
+    (rename1 `eval_yul_args n fns args m` >> Cases_on `n = 0` >> gvs[] >>
+     split_yul_eval `eval_yul_args n fns args m` >>
+     rename1 `eval_yul_args _ _ _ m = EvalValues vs mid` >> gvs[] >> take_result_ih >>
+     rename1 `invoke_yul (n - 1) fns name vs mid` >>
+     Cases_on `invoke_yul (n - 1) fns name vs mid` >> gvs[] >> end_result_sequence)
+  >~ [`"argument is not one value"`] >-
+    (rename1 `eval_yul_args n fns args m` >> split_yul_eval `eval_yul_args n fns args m` >>
+     rename1 `eval_yul_args _ _ _ m = EvalValues vs mid` >> gvs[] >> take_result_ih >>
+     rename1 `eval_yul_expr n fns e mid` >>
+     Cases_on `eval_yul_expr n fns e mid` >> gvs[]
+     >- (rename1 `eval_yul_expr n fns e mid = EvalValues ws final` >>
+         Cases_on `ws` >> gvs[] >>
+         rename1 `eval_yul_expr n fns e mid = EvalValues (v::tail) final` >>
+         Cases_on `tail` >> gvs[] >> end_result_sequence) >>
+     end_result_sequence)
+  >~ [`"unknown function"`] >-
+    (rename1 `FLOOKUP fns name` >> rename1 `if n = 0 then _ else _` >>
+     Cases_on `n = 0` >> gvs[] >> Cases_on `FLOOKUP fns name` >> gvs[] >>
+     rename1 `FLOOKUP fns name = SOME fd` >>
+     rename1 `LENGTH fd.function_params = LENGTH args` >>
+     Cases_on `LENGTH fd.function_params = LENGTH args` >> gvs[] >>
+     qpat_x_assum `_ ⇒ yul_result_replays _ _ _ _` mp_tac >>
+     (impl_tac >- metis_tac[]) >> simp[] >> strip_tac >>
+     qabbrev_tac `r = eval_yul_block (n - 1) fns fd.function_body
+                        (yul_push_frame fd.function_params args fd.function_results m)` >>
+     Cases_on `r.completion = YulNormal ∨ r.completion = YulLeave` >> simp[] >>
+     `∀why. r.completion ≠ YulInvalid why` by metis_tac[yulStateTheory.yul_completion_distinct] >>
+     Cases_on `yul_lookup_names fd.function_results r.machine.scopes` >> simp[])
+  >~ [`(yul_pop_result (eval_yul_block _ _ _ (yul_push_scope _))).machine`,
+      `"break or continue in loop post"`] >-
+    (split_yul_expression >> take_single_value >>
+     Cases_on `v = 0w` >> gvs[yul_replay_fields] >>
+     take_result_ih >>
+     qmatch_goalsub_abbrev_tac `if rb.completion = YulBreak then _ else _` >>
+     Cases_on `rb.completion = YulBreak` >> gs[yul_replay_fields] >>
+     Cases_on `rb.completion = YulNormal ∨ rb.completion = YulContinue` >> gs[yul_replay_fields] >>~-
+     ([`yul_result_replays _ _
+          (if _ then <|completion := YulInvalid "break or continue in loop post"; machine := _|> else _) _`],
+         take_result_ih >>
+         qmatch_goalsub_abbrev_tac `if rp.completion = YulBreak ∨ rp.completion = YulContinue then _ else _` >>
+         Cases_on `rp.completion = YulBreak ∨ rp.completion = YulContinue` >>
+         gs[yul_replay_fields] >>
+         Cases_on `rp.completion = YulNormal`
+         >- (gs[yul_replay_fields] >> Cases_on `n = 0`
+             >- (gvs[] >>
+                 qpat_assum `Abbrev (rb = _)` (assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+                 qpat_assum `Abbrev (rp = _)` (assume_tac o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+                 gs[yul_replay_fields] >> end_result_sequence) >>
+             gs[yul_replay_fields] >> take_result_ih >> end_result_sequence) >>
+         gs[yul_replay_fields] >> end_result_sequence) >>
+     end_result_sequence) >>
+  qpat_x_assum `_ ⇒ yul_result_replays _ _ _ _` mp_tac >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  simp[yul_replay_fields]
+QED
+end
+
+Theorem run_yul_call_replay:
+  selector_replays ∧
+  (fr.static_context ⇒ MEM YCall bad ∧ MEM YDelegateCall bad) ∧
+  (fr.static_context ⇒ assembly_stmts_ok bad code) ∧
+  m.call_input = SOME (fr,tape) ∧ yul_caller_matches fr m ⇒
+  yul_result_replays fr m.call_trace (run_yul n code m)
+    (run_yul n code (erase_yul_calls m))
+Proof
+  strip_tac >>
+  simp[run_yul_def, GSYM yul_push_scope_def, yul_scope_erase_calls] >>
+  qspecl_then [`fr`, `bad`] mp_tac eval_yul_call_replay >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then (qspecl_then [`n`, `yul_env code`, `code`, `yul_push_scope m`] mp_tac) >>
+  simp[yul_scope_call_fields] >> metis_tac[checked_yul_env_lookup]
+QED
+
+(* Bookkeeping does not depend on whether the supplied caller matches the
+   machine context, or on whether the execution completes normally. *)
+Overload yul_calls_retained[local] =
+  Term `λfr hist (m : yul_machine).
+          OPTION_MAP FST m.call_input = SOME fr ∧
+          rich_list$IS_SUFFIX m.call_trace hist`
+
+Overload yul_expr_machine[local] =
+  Term `λr. case r of EvalValues vs m => m | EvalAbrupt c m => m`
+
+Triviality finish_yul_call_fields:
+  (yul_expr_machine (finish_yul_call m out sz r)).call_input = m.call_input ∧
+  (yul_expr_machine (finish_yul_call m out sz r)).call_trace = m.call_trace
+Proof
+  Cases_on `r` >> simp[finish_yul_call_def] >>
+  IF_CASES_TAC >> simp[yul_memory_store_call_fields]
+QED
+
+Triviality yul_call_retains_calls:
+  IS_SOME m.call_input ⇒
+  OPTION_MAP FST (yul_expr_machine
+    (yul_call m static delegate gas target value inp isz out osz)).call_input =
+    OPTION_MAP FST m.call_input ∧
+  (∀hist. rich_list$IS_SUFFIX m.call_trace hist ⇒
+    rich_list$IS_SUFFIX (yul_expr_machine
+      (yul_call m static delegate gas target value inp isz out osz)).call_trace hist)
+Proof
+  Cases_on `m.call_input` >> simp[] >>
+  rename1 `m.call_input = SOME input` >> PairCases_on `input` >>
+  simp[yul_call_with_result_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
+  Cases_on `selected`
+  >- (rename1 `INL triple` >> PairCases_on `triple` >> gvs[] >>
+      drule_then strip_assume_tac solidityEVMBoundaryPropsTheory.select_source_call_replay >>
+      gvs[finish_yul_call_fields, rich_listTheory.IS_SUFFIX_CONS]) >>
+  simp[yul_memory_region_call_fields]
+QED
+
+Triviality eval_yul_builtin_retains_calls:
+  IS_SOME m.call_input ⇒
+  OPTION_MAP FST (yul_expr_machine (eval_yul_builtin op vs m)).call_input =
+    OPTION_MAP FST m.call_input ∧
+  (∀hist. rich_list$IS_SUFFIX m.call_trace hist ⇒
+    rich_list$IS_SUFFIX (yul_expr_machine (eval_yul_builtin op vs m)).call_trace hist)
+Proof
+  strip_tac >> Cases_on `op` >>~-
+  ([`eval_yul_builtin _ _ _`],
+   once_rewrite_tac[eval_yul_builtin_def] >>
+   CONV_TAC (DEPTH_CONV BETA_CONV) >>
+   CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+   simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
+        yul_memory_store_call_fields, yul_sstore_def, yul_tstore_def,
+        yul_return_data_copy_def, yul_call_code_def, yul_create_def,
+        yul_self_destruct_def, pairTheory.UNCURRY, yul_call_retains_calls,
+        Excl "OPTION_MAP_EQ_SOME"] >>
+   Cases_on `m.call_input` >> gvs[Excl "OPTION_MAP_EQ_SOME"] >>
+   rpt (BasicProvers.CASE_TAC >>
+        gvs[pairTheory.UNCURRY, yul_memory_store_call_fields,
+            yul_memory_region_call_fields, yul_call_retains_calls,
+            Excl "OPTION_MAP_EQ_SOME"]))
+QED
+
+Triviality eval_yul_builtin_call_retains_calls:
+  ∀op args vs m. IS_SOME m.call_input ⇒
+    OPTION_MAP FST (yul_expr_machine (eval_yul_builtin_call op args vs m)).call_input =
+      OPTION_MAP FST m.call_input ∧
+    (∀hist. rich_list$IS_SUFFIX m.call_trace hist ⇒
+      rich_list$IS_SUFFIX
+        (yul_expr_machine (eval_yul_builtin_call op args vs m)).call_trace hist)
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `yul_call_budget op args`
+  >- simp[eval_yul_builtin_call_def, eval_yul_builtin_retains_calls] >>
+  Cases_on `op` >>~-
+  ([`eval_yul_builtin_call _ _ _ _`],
+   simp[eval_yul_builtin_call_def, eval_yul_builtin_retains_calls] >>
+   rpt (BasicProvers.CASE_TAC >>
+        gvs[yul_set_immutable_def, yul_mstore_foldl_call_fields,
+            eval_yul_builtin_retains_calls]))
+QED
+
+local
+  val yul_retention_fields = LIST_CONJ
+    [yul_binding_call_fields, yul_pop_result_def, yul_scope_call_fields,
+     yul_normal_def, yul_abrupt_def, yul_invalid_def]
+in
+Triviality eval_yul_retains_calls:
+  ∀fr hist.
+  (∀n fns ss m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (eval_yul_block n fns ss m).machine) ∧
+  (∀n fns s m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (eval_yul_stmt n fns s m).machine) ∧
+  (∀n fns e m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (yul_expr_machine (eval_yul_expr n fns e m))) ∧
+  (∀n fns es m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (yul_expr_machine (eval_yul_args n fns es m))) ∧
+  (∀n fns c post body m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (eval_yul_loop n fns c post body m).machine) ∧
+  (∀n fns v cases default m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (eval_yul_cases n fns v cases default m).machine) ∧
+  (∀n fns name args m. yul_calls_retained fr hist m ⇒
+    yul_calls_retained fr hist (yul_expr_machine (invoke_yul n fns name args m)))
+Proof
+  ntac 2 gen_tac >> ho_match_mp_tac eval_yul_block_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt disch_tac >>
+  once_rewrite_tac[eval_yul_block_def] >>
+  gvs[yul_retention_fields, eval_yul_builtin_call_retains_calls]
+  >~ [`"break or continue in loop post"`] >-
+    (rename1 `eval_yul_expr n fns c m` >>
+     Cases_on `eval_yul_expr n fns c m` >> gvs[yul_retention_fields] >>
+     rename1 `eval_yul_expr n fns c m = EvalValues vals mid` >>
+     Cases_on `vals` >> gvs[yul_retention_fields] >>
+     rename1 `EvalValues (v::vs) mid` >>
+     Cases_on `vs` >> gvs[yul_retention_fields] >>
+     Cases_on `v = 0w` >> gvs[yul_retention_fields] >>
+     qmatch_goalsub_abbrev_tac `if rb.completion = YulBreak then _ else _` >>
+     Cases_on `rb.completion = YulBreak` >> gvs[yul_retention_fields] >>
+     Cases_on `rb.completion = YulNormal ∨ rb.completion = YulContinue` >>
+     gvs[yul_retention_fields] >>
+     qmatch_goalsub_abbrev_tac `if rp.completion = YulBreak ∨ rp.completion = YulContinue then _ else _` >>
+     Cases_on `rp.completion = YulBreak ∨ rp.completion = YulContinue` >>
+     gvs[yul_retention_fields] >>
+     Cases_on `rp.completion = YulNormal` >> gvs[yul_retention_fields] >>
+     Cases_on `n = 0` >> gvs[yul_retention_fields]) >>
+  rpt (BasicProvers.CASE_TAC >>
+       gvs[yul_retention_fields, eval_yul_builtin_call_retains_calls]) >>
+  rename1 `eval_yul_builtin_call b args vs mid = _` >>
+  qspecl_then [`b`,`args`,`vs`,`mid`] mp_tac eval_yul_builtin_call_retains_calls >>
+  simp[]
+QED
+end
+
+Theorem run_yul_retains_calls:
+  ∀n code m fr tape. m.call_input = SOME (fr,tape) ⇒
+    (∃pre. (run_yul n code m).machine.call_trace = pre ++ m.call_trace) ∧
+    (∃rest. (run_yul n code m).machine.call_input = SOME (fr,rest))
+Proof
+  rpt strip_tac >>
+  qspecl_then [`fr`, `m.call_trace`] (mp_tac o CONJUNCT1) eval_yul_retains_calls >>
+  disch_then (qspecl_then [`n`, `yul_env code`, `code`, `yul_push_scope m`] mp_tac) >>
+  simp[GSYM run_yul_def, yul_push_scope_def, rich_listTheory.IS_SUFFIX_APPEND,
+       rich_listTheory.IS_SUFFIX_REFL] >>
+  Cases_on `(run_yul n code m).machine.call_input` >> gvs[] >>
+  rename1 `_ = SOME pair` >> PairCases_on `pair` >> simp[]
 QED
