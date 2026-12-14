@@ -94,11 +94,43 @@ Proof
   gvs[runtime_band_def, ADD_COMM]
 QED
 
+Theorem run_entry_frame_return_settled[local]:
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm rb copy kind
+                gas outcomes F)) = ContractReturned data out ⇒ out.to_delete = []
+Proof
+  PURE_REWRITE_TAC [run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [pairTheory.FST] >>
+  qmatch_goalsub_abbrev_tac ‘finish_source_frame w r.state.world r.completion’ >>
+  pop_assum kall_tac >>
+  qabbrev_tac ‘fin = finish_source_frame w r.state.world r.completion’ >>
+  pop_assum kall_tac >>
+  qmatch_goalsub_abbrev_tac ‘contract_result_CASE raw _ _ _ _ _ _’ >>
+  Cases_on ‘raw’ >> simp[CaseEq "bool"] >>
+  strip_tac >>
+  qpat_x_assum ‘Abbrev (ContractReturned _ _ = _)’ mp_tac >>
+  simp[markerTheory.Abbrev_def, CaseEq "bool", CaseEq "frame_observation",
+       CaseEq "sum", CaseEq "option", CaseEq "source_completion"] >>
+  strip_tac >> gvs[settle_source_world_def]
+QED
+
+Theorem call_contract_with_outcomes_settled:
+  call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes F =
+    (ContractReturned data out,sites) ⇒ out.to_delete = []
+Proof
+  simp[call_contract_with_outcomes_def] >>
+  Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
+  simp[unconsumed_call_result_def, unconsumed_gas_result_def] >>
+  rpt (COND_CASES_TAC >> simp[]) >>
+  metis_tac[run_entry_frame_return_settled]
+QED
+
 Theorem call_entry_frame_return:
   entry_memory NONE
     <| world := w; frame := fr; immutables := imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb;
+       call_outcomes := NONE; call_trace := [] |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 gas = r ∧
@@ -109,7 +141,7 @@ Theorem call_entry_frame_return:
   run_entry_frame fuel env p args fr w imm rb NONE CallEntry gas =
     (ContractReturned data (settle_source_world w'), memory_image st')
 Proof
-  strip_tac >> simp[run_entry_frame_def]
+  strip_tac >> simp[run_entry_frame_def, run_entry_frame_with_calls_def]
 QED
 
 (* A successful call-entry prologue followed by source evaluation has the
@@ -118,7 +150,8 @@ Theorem run_entry_invoke_source:
   entry_memory NONE
     <| world := w; frame := fr; immutables := SOME imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb;
+       call_outcomes := NONE; call_trace := [] |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 [] = r ∧
@@ -142,20 +175,20 @@ Theorem run_entry_invoke_source:
      | FrameInvalid reason => ContractInvalid reason
      | FrameResourceLimit => ContractOutOfFuel)
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp_tac (srw_ss()) [run_entry_def, run_entry_with_gas_def,
-    run_entry_frame_def, LET_THM] >>
-  qpat_x_assum ‘entry_memory NONE _ = INL st0’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘materialize_arguments env (MAP SND p.parameters) args st0 =
-                   INL (values,st1)’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘invoke_source fuel env p.procedure_id values st1 [] = r’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘r.unused_gas_evidence = []’
-    (fn h => simp_tac (srw_ss()) [h]) >>
+  strip_tac >>
+  PURE_REWRITE_TAC [run_entry_def, run_entry_with_gas_def, run_entry_frame_def,
+                    run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  simp_tac bool_ss [pairTheory.FST, optionTheory.option_CLAUSES,
+                    entry_kind_distinct] >>
+  gs[pairTheory.UNCURRY] >>
   Cases_on ‘r.completion’ >>
-  gvs[solidityStateTheory.finish_source_frame_def]
+  simp_tac bool_ss [solidityStateTheory.finish_source_frame_def,
+     solidityCoreTheory.source_completion_case_def,
+     solidityStateTheory.frame_observation_case_def, pairTheory.FST, pairTheory.SND] >>
+  fs[solidityStateTheory.finish_source_frame_def] >>
+  qmatch_goalsub_abbrev_tac ‘contract_result_CASE raw _ _ _ _ _ _’ >>
+  Cases_on ‘raw’ >> simp[markerTheory.Abbrev_def]
 QED
 
 Theorem call_contract_nonpayable:
