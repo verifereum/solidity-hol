@@ -66,7 +66,8 @@ Theorem source_agrees_outside_band_fields[local]:
     st1.world = st2.world ∧ st1.frame = st2.frame ∧
     st1.immutables = st2.immutables ∧ st1.scopes = st2.scopes ∧
     st1.memory_size = st2.memory_size ∧ st1.targets = st2.targets ∧
-    st1.return_data = st2.return_data ∧ st1.band = st2.band
+    st1.return_data = st2.return_data ∧ st1.band = st2.band ∧
+    st1.call_outcomes = st2.call_outcomes ∧ st1.call_trace = st2.call_trace
 Proof
   simp[source_agrees_outside_band_def, source_state_component_equality] >>
   metis_tac[]
@@ -199,7 +200,7 @@ Proof
   strip_tac >> drule yul_agrees_components >> strip_tac >>
   Cases_on ‘result’ >> simp[finish_yul_call_def, yul_expr_results_agree_def] >>
   irule yul_related_memory_store >>
-  gvs[yul_agrees_outside_band_def, yul_machine_component_equality]
+  IF_CASES_TAC >> gvs[yul_agrees_outside_band_def, yul_machine_component_equality]
 QED
 
 Theorem yul_related_call[local,simp]:
@@ -213,9 +214,16 @@ Proof
   drule (Q.GENL [‘p’, ‘n’] yul_related_memory_region) >>
   disch_then (qspecl_then [‘w2n input’, ‘w2n input_size’] strip_assume_tac) >>
   drule yul_agrees_components >> strip_tac >>
-  simp[yul_call_with_result_def, yul_call_code_def] >>
-  simp[pairTheory.UNCURRY, LET_THM] >>
-  gvs[yul_related_finish_call]
+  simp[yul_call_with_result_def, yul_call_code_def, pairTheory.UNCURRY, LET_THM] >>
+  conj_tac
+  >- (BasicProvers.TOP_CASE_TAC >> simp[yul_expr_results_agree_def] >>
+      rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL picked’ >>
+      PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
+      irule yul_related_finish_call >>
+      gvs[yul_agrees_outside_band_def, yul_machine_component_equality]) >>
+  ‘m1.call_input = m2.call_input’ by
+    fs[yul_agrees_outside_band_def, yul_machine_component_equality] >>
+  Cases_on ‘m2.call_input’ >> gvs[yul_expr_results_agree_def, yul_related_finish_call]
 QED
 
 Theorem yul_related_create[local,simp]:
@@ -226,8 +234,8 @@ Proof
   strip_tac >>
   drule (Q.GENL [‘p’, ‘n’] yul_related_memory_region) >>
   disch_then (qspecl_then [‘w2n input’, ‘w2n input_size’] strip_assume_tac) >>
-  drule yul_agrees_components >> strip_tac >>
-  simp[yul_create_def, pairTheory.UNCURRY] >>
+  imp_res_tac yul_agrees_components >>
+  Cases_on ‘m2.call_input’ >> gvs[yul_create_def, pairTheory.UNCURRY, yul_expr_results_agree_def] >>
   BasicProvers.TOP_CASE_TAC >> gvs[yul_expr_results_agree_def] >>
   gvs[yul_agrees_outside_band_def, yul_machine_component_equality]
 QED
@@ -3930,6 +3938,35 @@ Proof
   rw[source_band_inputs_def] >> simp[]
 QED
 
+Theorem source_band_inputs_calls[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs (st1 with <| call_outcomes := outcomes; call_trace := trace |>)
+                     (st2 with <| call_outcomes := outcomes; call_trace := trace |>)
+Proof
+  rw[source_band_inputs_def, source_agrees_outside_band_def,
+     source_state_component_equality] >> fs[]
+QED
+
+Theorem source_band_inputs_call_progress[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs
+    (st1 with <| call_outcomes := outcomes; call_trace := trace |>)
+    (st2 with <| call_outcomes := outcomes; call_trace := trace |>)
+Proof
+  rw[source_band_inputs_def, source_agrees_outside_band_def,
+     source_state_component_equality] >> fs[]
+QED
+
+Theorem source_band_inputs_call_return[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_inputs
+    (st1 with <| return_data := data; call_outcomes := outcomes; call_trace := trace |>)
+    (st2 with <| return_data := data; call_outcomes := outcomes; call_trace := trace |>)
+Proof
+  rw[source_band_inputs_def, source_agrees_outside_band_def,
+     source_state_component_equality] >> fs[]
+QED
+
 Theorem define_binding_band[local,simp]:
   (define_binding x ty v st).band = st.band
 Proof
@@ -3944,7 +3981,9 @@ Proof
   strip_tac >> band_related_tac source_band_results_related >> simp[] >>
   rpt gen_tac >> strip_tac >> simp[call_transfer_def, LET_THM] >> band_fields_tac >>
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
-  simp[source_band_results_normal]
+  simp[source_band_results_normal] >>
+  gvs[source_band_inputs_def, source_agrees_outside_band_def,
+      define_binding_def, source_state_component_equality]
 QED
 
 Theorem self_destruct_stmt_band_results[local,simp]:
@@ -4859,9 +4898,11 @@ Proof
   gvs[LET_THM] >>
   IF_CASES_TAC >> simp[supported_completion_def] >>
   BasicProvers.TOP_CASE_TAC >> gvs[supported_completion_def, LET_THM] >>
-  rename1 ‘_ = SOME r’ >>
-  Cases_on ‘r.call_success’ >> gvs[LET_THM] >>
-  match_mp_tac low_level_result_band_results >> simp[]
+  rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL picked’ >>
+  PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
+  match_mp_tac low_level_result_band_results >> simp[] >>
+  gvs[source_band_inputs_def, source_agrees_outside_band_def,
+      source_state_component_equality]
 QED
 
 Theorem free_pointer_load_flag[local]:
@@ -4873,6 +4914,13 @@ QED
 
 Theorem memory_write_frame[local,simp]:
   (memory_write p bs st).frame = st.frame
+Proof
+  simp[memory_write_def, memory_touch_def]
+QED
+
+Theorem memory_write_call_fields[local,simp]:
+  (memory_write p bs st).call_outcomes = st.call_outcomes ∧
+  (memory_write p bs st).call_trace = st.call_trace
 Proof
   simp[memory_write_def, memory_touch_def]
 QED
@@ -4892,6 +4940,12 @@ Proof
        source_state_component_equality] >> metis_tac[]
 QED
 
+val create_abi_failure_tac =
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure, out)’ >>
+  PairCases_on ‘failure’ >> gvs[] >>
+  drule encoded_runtime_values_abi_outcome >> simp[abi_completion_def] >>
+  Cases_on ‘abi_read_failure failure0’ >> simp[]
+
 val create_encode_tac =
   band_encoded_result_tac >>
   rpt gen_tac >> strip_tac >> rename1 ‘encoded_runtime_values _ _ _ _ = (res, out)’ >> Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
@@ -4902,10 +4956,16 @@ val create_encode_tac =
       rpt gen_tac >> strip_tac >> band_fields_tac >>
       rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, supported_completion_def]) >>
       match_mp_tac source_band_results_normal >> simp[]) >>
-  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure, out)’ >>
-  PairCases_on ‘failure’ >> gvs[] >>
-  drule encoded_runtime_values_abi_outcome >> simp[abi_completion_def] >>
-  Cases_on ‘abi_read_failure failure0’ >> simp[]
+  create_abi_failure_tac
+
+val create_reject_tac =
+  band_encoded_result_tac >>
+  rpt gen_tac >> strip_tac >> rename1 ‘encoded_runtime_values _ _ _ _ = (res, out)’ >>
+  Cases_on ‘res’ >> simp[pairTheory.UNCURRY] >>
+  create_abi_failure_tac
+
+val create_mode_tac =
+  (Cases_on ‘s2.call_outcomes’ >> simp[]) >| [create_encode_tac, create_reject_tac]
 
 Theorem call_create_band_results[local,simp]:
   source_band_inputs st1 st2 ⇒ source_band_results st1
@@ -4929,14 +4989,16 @@ Proof
   ho_match_mp_tac source_band_results_bind_effect >> simp[] >>
   rpt gen_tac >> strip_tac >> rename1 ‘source_band_inputs input1 input2’ >>
   (IF_CASES_TAC >> simp[])
-  >| [create_size_failure_tac, create_encode_tac,
-      create_size_failure_tac, create_encode_tac]
+  >| [create_size_failure_tac, create_mode_tac,
+      create_size_failure_tac, create_mode_tac]
 QED
 
 Theorem write_call_data_fields[local,simp]:
   (write_call_data p selector bs st).world = st.world ∧
   (write_call_data p selector bs st).frame = st.frame ∧
-  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated)
+  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated) ∧
+  (write_call_data p selector bs st).call_outcomes = st.call_outcomes ∧
+  (write_call_data p selector bs st).call_trace = st.call_trace
 Proof
   simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
 QED
@@ -5070,9 +5132,11 @@ val call_return_normalized = (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY, p
         TupleValue (ScalarValue (BoolValue T) :: (vs ++ [ScalarValue (BytesValue [])]))
         else pack_results vs’] call_return_band_results))
 val call_inputs_tac =
+  simp[] >>
   rpt (FIRST (map match_mp_tac
     [memory_write_band_inputs, source_band_inputs_world, call_output_band_inputs,
-     source_band_inputs_return_data, write_call_data_band_inputs, source_band_inputs_binding])) >>
+     source_band_inputs_return_data, source_band_inputs_call_progress,
+     source_band_inputs_call_return, write_call_data_band_inputs, source_band_inputs_binding])) >>
   FIRST_ASSUM ACCEPT_TAC
 
 fun typed_call_allocated_tac (asms, goal) =
@@ -5098,7 +5162,9 @@ val typed_call_success_tac =
   simp[] >> typed_call_allocate_tac
 
 val typed_call_body_tac =
-  rename1 ‘_ = SOME r’ >>
+  rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL picked’ >>
+  PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
+  rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL (r,_,_)’ >>
   Cases_on ‘r.call_success’ >> gvs[LET_THM]
   >- typed_call_success_tac >>
   (Cases_on ‘catching’ >> simp[])
@@ -5112,7 +5178,6 @@ val typed_call_encode_tac =
   Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
   >| [rename1 ‘encoded_runtime_values _ _ _ _ = (INL payload, out)’ >>
       PairCases_on ‘payload’ >> gvs[LET_THM] >>
-      Cases_on ‘kind = ExternalDelegateCall’ >> gvs[] >>
       (IF_CASES_TAC >> simp[supported_completion_def]) >>
       rename1 ‘source_band_inputs out out2’ >>
       band_results_related_pair_tac (Term ‘out2 : source_state’) >> simp[] >>
