@@ -42,7 +42,7 @@ def hash_runner_sources(root: Path, update: Callable[[bytes], None], *,
     for name in subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines():
         path = root / name
         if path.suffix in (".sml", ".sig", ".py", ".toml") or (
-            include_primary_pin and name == "SOLIDITY_PIN"
+            include_primary_pin and name == exporter.PIN_FILE.name
         ):
             update(name.encode())
             update(path.read_bytes())

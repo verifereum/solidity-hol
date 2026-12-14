@@ -2,8 +2,8 @@
 """Reconnaissance: the Yul subset the pinned solc emits, unoptimized and
 optimized.
 
-Compiles every fixture under `testdata/` with the pinned compiler and the
-`SOLIDITY_PIN` profile, asks for the `ir` and `irOptimized`
+Compiles every fixture under `testdata/` with the compiler and profile pinned
+by the differential corpus, asks for the `ir` and `irOptimized`
 artifacts, parses each with the small Yul parser below, and enumerates
 
   * the Yul node kinds that occur,
@@ -53,6 +53,7 @@ from export_solc_artifacts import (  # noqa: E402
     read_json,
     write_json_atomic,
 )
+from run_differential import CORPUS  # noqa: E402
 
 FIXTURE_DIRS = (ROOT / "testdata" / "frontend", ROOT / "testdata" / "differential")
 # Both artifacts are requested in one compile, so each fixture is compiled once
@@ -742,7 +743,8 @@ def fixtures_for_stage(
 
 
 def build_artifact(solc: Path, profile_path: Path | None) -> dict[str, Any]:
-    family = ProfileFamily.select(profile_path)
+    pin = read_json(ROOT / CORPUS)["compiler_pin"] if profile_path is None else None
+    family = ProfileFamily.select(profile_path, pin=pin)
     profile = read_json(family.selected)
     expected_version = profile.get("compilerVersion")
     settings = profile.get("settings")
@@ -870,7 +872,8 @@ def render_markdown(artifact: dict[str, Any]) -> str:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--solc", required=True, type=Path)
-    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--profile", type=Path,
+                        help="fixture compiler profile (defaults to the differential corpus pin)")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--report", type=Path)
     return parser.parse_args()

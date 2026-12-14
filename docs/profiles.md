@@ -18,7 +18,7 @@ The default profile is the unoptimized profile selected by [`SOLIDITY_PIN`](../S
 | EVM revision | Osaka |
 | revert strings | compiler default |
 | bytecode metadata | CBOR trailer disabled and bytecode hash absent |
-| Verifereum | `1b6508cefacfd54f78437fb72d7962503ddbe96c` |
+| Verifereum | [Revision pinned in `holproject.toml`](../holproject.toml) |
 
 The machine-readable settings are in
 [`profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json`](../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json).
@@ -67,13 +67,15 @@ calldata dispatch boundary, and a real unoptimized stack-depth failure followed
 by successful optimized execution. The importer follows declaration IDs and
 does not depend on the expression `isConstant` field removed in 0.9.0.
 
-Reproduce the two primary-profile witnesses in a scratch directory:
+Reproduce the primary-profile compiler artifacts in a scratch directory:
 
 ```sh
 python3 tools/run_differential.py --no-hol \
   --corpus testdata/differential/profile-specific/solc09.json \
   --solc /path/to/solc-0.9.0 --report-dir /path/to/candidate-report
 ```
+
+Check the execution witnesses with `holbuild -j4 build solidityDifferentialTestTheory`.
 
 See the [paired upstream qualification](solc-0.9.0-qualification.md) for
 both pins' census, producer checks and the remaining execution gaps.

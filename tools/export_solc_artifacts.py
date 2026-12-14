@@ -65,11 +65,13 @@ class ProfileFamily:
 
     def check_optimizer_pair(self) -> None:
         initial = read_json(self.unoptimized)
-        if initial["settings"]["optimizer"]["enabled"] is False:
-            initial["settings"]["optimizer"]["enabled"] = True
-            if json_text(initial) == json_text(read_json(self.optimized)):
-                return
-        raise SystemExit("profiles must have optimizer.enabled off/on and no other differences")
+        optimizer = initial["settings"]["optimizer"]
+        error = "profiles must have optimizer.enabled off/on and no other differences"
+        if optimizer["enabled"] is not False:
+            raise SystemExit(error)
+        optimizer["enabled"] = True
+        if json_text(initial) != json_text(read_json(self.optimized)):
+            raise SystemExit(error)
 
     @property
     def opt_in_pin(self) -> str | None:

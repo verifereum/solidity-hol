@@ -108,7 +108,7 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
                 continue
             exporter.write_json_atomic(root / path, artifact)
             checks.append(core.check("yul-artifact-generated", path.as_posix(), None))
-            if tag == "ir" and corpus_artifact is not None:
+            if tag == IR and corpus_artifact is not None:
                 fresh_code = deployed_bytecode(artifact, source, suite["contract"])
                 corpus_code = deployed_bytecode(corpus_artifact, source, suite["contract"])
                 if fresh_code is None or corpus_code is None:
