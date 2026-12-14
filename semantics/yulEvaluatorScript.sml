@@ -420,14 +420,17 @@ Definition finish_yul_call_def:
     case result of
       NONE => EvalAbrupt (YulInvalid "call outside the model") m
     | SOME outcome =>
-        let m2 = m with <| accounts := outcome.call_accounts;
+        let next =
+          if outcome.call_success ∨ m.call_input = NONE then
+            m with <| accounts := outcome.call_accounts;
                              transient := outcome.call_transient;
                              logs := m.logs ++ outcome.call_logs;
                              original := outcome.call_original;
                              to_delete := m.to_delete ++ outcome.call_to_delete;
-                             return_data := outcome.call_return |> in
+                             return_data := outcome.call_return |>
+          else m with return_data := outcome.call_return in
           EvalValues [b2w outcome.call_success]
-            (yul_memory_store m2 (w2n output) (w2n output_size)
+            (yul_memory_store next (w2n output) (w2n output_size)
                (TAKE (w2n output_size) outcome.call_return))
 End
 
@@ -436,16 +439,27 @@ Definition yul_call_with_result_def:
            (callee : bytes32) (value : bytes32) (input : bytes32)
            (input_size : bytes32) (output : bytes32) (output_size : bytes32) =
     let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
-    finish_yul_call m1 output output_size
-      (if delegate then
-          run_delegate_call m1.self_address m1.caller_address
-            (w2n m1.call_value) (w2w callee) args static
-            (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-            m1.transient m1.transaction_parameters
-        else
-          run_external_call m1.self_address (w2w callee) args (w2n value)
-            static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-            m1.transient m1.transaction_parameters)
+    let kind = if delegate then ExternalDelegateCall
+               else if static then ExternalStaticCall else ExternalCall in
+    let limit = MIN (w2n gas) m1.gas_limit in
+    let w : source_world =
+      <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
+         original := m1.original; to_delete := m1.to_delete |> in
+    let fr : source_frame =
+      case m1.call_input of
+        SOME (caller,_) => caller
+      | NONE =>
+          <| self_address := m1.self_address; code_address := m1.self_address;
+             sender_address := m1.caller_address; call_value := w2n m1.call_value;
+             call_data := m1.call_data; static_context := static;
+             tx_params := m1.transaction_parameters |> in
+    case select_source_call kind (w2w callee) args (w2n value) limit fr w
+           (OPTION_MAP SND m1.call_input) m1.call_trace of
+      INR reason => EvalAbrupt (YulInvalid reason) m1
+    | INL (outcome,rest,sites) =>
+        finish_yul_call (m1 with <| call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                                  call_trace := sites |>)
+          output output_size (SOME outcome)
 End
 
 Theorem yul_call_def = REWRITE_RULE [finish_yul_call_def] yul_call_with_result_def
@@ -454,6 +468,9 @@ Definition yul_call_code_def:
   yul_call_code (m : yul_machine) (gas : bytes32) (callee : bytes32)
                 (value : bytes32) (input : bytes32) (input_size : bytes32)
                 (output : bytes32) (output_size : bytes32) =
+    if IS_SOME m.call_input then
+      EvalAbrupt (YulInvalid "callcode with supplied call outcomes") m
+    else
     let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
     finish_yul_call m1 output output_size
       (run_call_code m1.self_address (w2n value) (w2w callee) args
@@ -465,6 +482,9 @@ End
 Definition yul_create_def:
   yul_create (m : yul_machine) salt (value : bytes32)
              (input : bytes32) (size : bytes32) =
+    if IS_SOME m.call_input then
+      EvalAbrupt (YulInvalid "creation with supplied call outcomes") m
+    else
     let (m1, initcode) = yul_memory_region m (w2n input) (w2n size) in
     case run_create_call m1.self_address salt initcode (w2n value) m1.gas_limit
            m1.accounts m1.original m1.transient m1.transaction_parameters of

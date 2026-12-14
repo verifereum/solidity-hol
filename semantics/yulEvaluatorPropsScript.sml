@@ -781,6 +781,35 @@ Proof
        yul_memory_write_mem]
 QED
 
+Theorem yul_call_concrete:
+  m.call_input = NONE ⇒
+  yul_call (m : yul_machine) (static : bool) (delegate : bool) (gas : bytes32)
+           (callee : bytes32) (value : bytes32) (input : bytes32)
+           (input_size : bytes32) (output : bytes32) (output_size : bytes32) =
+    let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
+    finish_yul_call m1 output output_size
+      (if delegate then
+          run_delegate_call m1.self_address m1.caller_address
+            (w2n m1.call_value) (w2w callee) args static
+            (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+            m1.transient m1.transaction_parameters
+        else
+          run_external_call m1.self_address (w2w callee) args (w2n value)
+            static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+            m1.transient m1.transaction_parameters)
+Proof
+  strip_tac >>
+  ‘(FST (yul_memory_region m (w2n input) (w2n input_size))).call_input = NONE’
+    by simp[yul_memory_region_def, yul_memory_touch_def] >>
+  Cases_on ‘delegate’ >> Cases_on ‘static’ >>
+  simp[yul_call_with_result_def, pairTheory.UNCURRY,
+       solidityStateTheory.select_source_call_def, solidityStateTheory.concrete_source_call_def] >>
+  qmatch_goalsub_abbrev_tac ‘option_CASE result _ _’ >>
+  Cases_on ‘result’ >> simp[finish_yul_call_def, pairTheory.UNCURRY] >>
+  simp[yul_memory_store_def, yul_memory_touch_def, yul_memory_write_mem,
+       yulStateTheory.yul_machine_component_equality]
+QED
+
 Triviality yul_external_zero_reserve:
   (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
    expr_band_replaced m.band b

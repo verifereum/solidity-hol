@@ -26,7 +26,8 @@ Definition initial_state_def:
     scopes := [];
     memory := FEMPTY |+ (0x5F, 0x80w); memory_size := 96;
     immutables := SOME FEMPTY;
-    targets := FEMPTY; return_data := SOME []; band := no_source_band
+    targets := FEMPTY; return_data := SOME []; band := no_source_band;
+    call_outcomes := NONE; call_trace := []
   |>
 End
 
@@ -2935,3 +2936,112 @@ Proof
   CONV_TAC cv_eval
 QED
 
+
+Definition supplied_result_def:
+  supplied_result = <|
+    call_success := T; call_return := [];
+    call_accounts := call_state.world.accounts;
+    call_transient := initial_state.world.transient; call_logs := [];
+    call_original := initial_state.world.original; call_to_delete := []
+  |>
+End
+
+Definition mixed_calls_def:
+  mixed_calls outcomes =
+    let asm =
+      [YulLet ["status"] (SOME (ycall (ylit 0x5001w) 0w 0w 0w 3w));
+       YulExprStmt (YulBuiltin YMStore8 [ylit 2w; YulName "status"]);
+       YulExprStmt (YulBuiltin YReturn [ylit 0w; ylit 3w])] in
+    let proc = halt_proc with body := rd_sha256 ++
+      [rd_low; AssemblyStmt asm []] in
+    let env = (asm_env []) with procedures := [(proc.procedure_id, proc)] in
+    run_entry_frame_with_calls 20 env proc [] initial_state.frame
+      initial_state.world (SOME FEMPTY) (runtime_band 0) NONE CallEntry
+      [] (SOME outcomes) F
+End
+
+Definition failed_supplied_result_def:
+  failed_supplied_result = supplied_result with <|
+    call_success := F; call_return := [0xaaw; 0xbbw];
+    call_accounts := empty_accounts;
+    call_transient := update_transient_storage 7w
+      (update_storage 0w 3w empty_storage) empty_transient_storage;
+    call_logs := [<| logger := 7w; topics := []; data := [1w] |>];
+    call_original := call_state.world.accounts; call_to_delete := [7w]
+  |>
+End
+
+val () = List.app cv_auto_trans
+  [supplied_result_def, mixed_calls_def, failed_supplied_result_def];
+
+Theorem supplied_outcomes_flow_through_solidity_and_assembly:
+  case mixed_calls [supplied_result; failed_supplied_result] of
+    ((result, _), sites) =>
+  result = ContractReturned [0xaaw; 0xbbw; 0w]
+    (initial_state.world with accounts := call_state.world.accounts) ∧
+  MAP (λsite. site.request) sites =
+    [CallRequest ExternalCall 0x5000w [] 0 (SOME external_call_gas);
+     CallRequest ExternalCall 0x5001w [] 0 (SOME external_call_gas)] ∧
+  MAP (λsite. site.caller) sites = [initial_state.frame; initial_state.frame] ∧
+  MAP (λsite. site.caller_world) sites =
+    [initial_state.world; initial_state.world with accounts := call_state.world.accounts]
+Proof
+  simp[cv_eval “mixed_calls [supplied_result; failed_supplied_result]”,
+       cv_eval “initial_state.world with accounts := call_state.world.accounts”,
+       cv_eval “initial_state.world”, cv_eval “initial_state.frame”, external_call_gas_def]
+QED
+
+Theorem supplied_outcomes_require_exact_consumption:
+  FST (FST (mixed_calls [supplied_result])) =
+    ContractInvalid "missing call outcome" ∧
+  FST (FST (mixed_calls [supplied_result; supplied_result; supplied_result])) =
+    ContractInvalid "unconsumed call outcome"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition supplied_static_completion_def:
+  supplied_static_completion outcome =
+    (eval_assembly 20 (asm_env [])
+      [YulExprStmt (YulBuiltin YPop [YulBuiltin YStaticCall
+        [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 0w]])]
+      [] (initial_state with call_outcomes := SOME [outcome]) []).completion
+End
+
+val () = cv_auto_trans supplied_static_completion_def;
+
+val unchanged_supplied_result =
+  “supplied_result with call_accounts := empty_accounts”;
+
+Theorem supplied_static_outcomes_check_all_world_fields:
+  supplied_static_completion (^unchanged_supplied_result) = NormalCompletion ∧
+  EVERY (λoutcome. supplied_static_completion outcome =
+    InvalidCompletion "inconsistent static call outcome")
+    [(^unchanged_supplied_result) with call_accounts := call_state.world.accounts;
+     (^unchanged_supplied_result) with call_transient := update_transient_storage 7w
+       (update_storage 0w 3w empty_storage) empty_transient_storage;
+     (^unchanged_supplied_result) with call_original := call_state.world.accounts;
+     (^unchanged_supplied_result) with call_logs := [<| logger := 7w; topics := []; data := [] |>];
+     (^unchanged_supplied_result) with call_to_delete := [7w]]
+Proof
+  simp[] >> rpt conj_tac >>
+  CONV_TAC (LHS_CONV cv_eval) >> simp[]
+QED
+
+val empty_supplied_state = “initial_state with call_outcomes := SOME []”;
+
+Theorem supplied_mode_rejects_creation_and_callcode_at_execution:
+  (simple_stmt 10 (asm_env [])
+     (DefineStmt (AstId 1) (SingleType (ContractT (AstId 3)))
+       (CreateContractOperation [] [] (k 0) NONE [])) ^empty_supplied_state []).completion =
+    InvalidCompletion "creation with supplied call outcomes" ∧
+  (eval_assembly 20 (asm_env [])
+     [YulExprStmt (YulBuiltin YPop [YulBuiltin YCreate [ylit 0w; ylit 0w; ylit 0w]])]
+     [] ^empty_supplied_state []).completion = InvalidCompletion "creation with supplied call outcomes" ∧
+  (eval_assembly 20 (asm_env [])
+     [YulExprStmt (YulBuiltin YPop [YulBuiltin YCallCode
+       [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 0w; ylit 0w]])]
+     [] ^empty_supplied_state []).completion = InvalidCompletion "callcode with supplied call outcomes"
+Proof
+  CONV_TAC cv_eval
+QED

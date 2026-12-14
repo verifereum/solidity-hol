@@ -999,7 +999,9 @@ Definition call_create_def:
          | (INL (data, spill), st1) =>
              let st2 = memory_write (p + LENGTH code + LENGTH data) spill
                          (memory_write p (code ++ data) st1) in
-             case run_create_call st.frame.self_address salt (code ++ data)
+             if IS_SOME st2.call_outcomes then
+               abrupt_result (InvalidCompletion "creation with supplied call outcomes") st2 gas
+             else case run_create_call st.frame.self_address salt (code ++ data)
                     (Num v) external_call_gas st2.world.accounts
                     st2.world.original st2.world.transient
                     st2.frame.tx_params of
@@ -1073,25 +1075,17 @@ Definition call_external_mode_def:
            if static ∧ v ≠ 0 then
              abrupt_result (InvalidCompletion "value in static frame") st gas
            else
-             case (if kind = ExternalDelegateCall then
-                     run_delegate_call st.frame.self_address st.frame.sender_address
-                       st.frame.call_value callee (selector ++ data) static limit
-                       st2.world.accounts st2.world.original
-                       st2.world.transient st.frame.tx_params
-                   else
-                     run_external_call st.frame.self_address callee
-                       (selector ++ data) (Num v) static limit
-                       st2.world.accounts st2.world.original
-                       st2.world.transient st.frame.tx_params) of
-               NONE =>
-                 abrupt_result (InvalidCompletion "call outside the model") st gas
-             | SOME r =>
+             case select_source_call kind callee (selector ++ data) (Num v) limit
+                    st2.frame st2.world st2.call_outcomes st2.call_trace of
+               INR reason => abrupt_result (InvalidCompletion reason) st gas
+             | INL (r,rest,sites) =>
                let words = MAP external_abi_type rets in
                let ret_types = abi_types env (LENGTH env.type_declarations) words in
                let dynamic = EXISTS is_dynamic ret_types in
                let out = if dynamic then 0 else head_lengths ret_types 0 in
                let st3 = call_output p out r.call_return
-                           (st2 with return_data := SOME r.call_return) in
+                           (st2 with <| return_data := SOME r.call_return;
+                                        call_outcomes := rest; call_trace := sites |>) in
                if ¬r.call_success then
                  if ¬catching then
                    abrupt_result (RevertCompletion r.call_return)
@@ -1105,12 +1099,7 @@ Definition call_external_mode_def:
                           (TupleValue (values ++
                             [ScalarValue (BytesValue r.call_return)])) st3) gas)
                else
-                 let st4 = st3 with world :=
-                       st3.world with <| accounts := r.call_accounts;
-                          transient := r.call_transient;
-                          logs := st3.world.logs ++ r.call_logs;
-                          original := r.call_original;
-                          to_delete := st3.world.to_delete ++ r.call_to_delete |> in
+                 let st4 = st3 with world := source_call_world st3.world r in
                  let size = if dynamic then LENGTH r.call_return
                             else MIN out (LENGTH r.call_return) in
                  let st5 = if dynamic then memory_write p r.call_return st4 else st4 in
@@ -1192,12 +1181,11 @@ Definition call_transfer_def:
         if st.frame.static_context ∧ v ≠ 0 then
           abrupt_result (InvalidCompletion "value in static frame") st gas
         else
-          (case run_external_call st.frame.self_address callee [] (Num v)
-                 st.frame.static_context (if v = 0 then call_stipend else 0)
-                 st.world.accounts st.world.original
-                 st.world.transient st.frame.tx_params of
-            NONE => abrupt_result (InvalidCompletion "call outside the model") st gas
-          | SOME res =>
+          (case select_source_call ExternalCall callee [] (Num v) (if v = 0 then call_stipend else 0)
+                 st.frame st.world st.call_outcomes st.call_trace of
+            INR reason => abrupt_result (InvalidCompletion reason) st gas
+          | INL (res,rest,sites) =>
+              let st = st with <| call_outcomes := rest; call_trace := sites |> in
               if ¬res.call_success then
                 if revert_on_failure then
                   abrupt_result (RevertCompletion res.call_return)
@@ -1208,11 +1196,7 @@ Definition call_transfer_def:
                        (st with return_data := SOME res.call_return)) gas
               else
                 let st' = st with
-                  <| world := st.world with <| accounts := res.call_accounts;
-                                 transient := res.call_transient;
-                                 logs := st.world.logs ++ res.call_logs;
-                                 original := res.call_original;
-                                 to_delete := st.world.to_delete ++ res.call_to_delete |>;
+                  <| world := source_call_world st.world res;
                      return_data := SOME res.call_return |> in
                 normal_result
                   (define_binding x ty
@@ -1246,27 +1230,13 @@ Definition call_low_level_def:
            if static ∧ v ≠ 0 then
              abrupt_result (InvalidCompletion "value in static frame") st gas
            else
-           case (if kind = ExternalDelegateCall then
-                   run_delegate_call st.frame.self_address st.frame.sender_address
-                     st.frame.call_value callee bs static limit
-                     st0.world.accounts st0.world.original
-                     st0.world.transient st.frame.tx_params
-                 else
-                   run_external_call st.frame.self_address callee bs (Num v)
-                     static limit st0.world.accounts
-                     st0.world.original st0.world.transient
-                     st.frame.tx_params) of
-             NONE => abrupt_result (InvalidCompletion "call outside the model") st gas
-           | SOME res =>
-             let st1 = st0 with return_data := SOME res.call_return in
-             let st2 = if res.call_success then
-                   st1 with world :=
-                     st1.world with <| accounts := res.call_accounts;
-                        transient := res.call_transient;
-                        logs := st1.world.logs ++ res.call_logs;
-                        original := res.call_original;
-                        to_delete := st1.world.to_delete ++ res.call_to_delete |>
-                 else st1 in
+           case select_source_call kind callee bs (Num v) limit
+                  st0.frame st0.world st0.call_outcomes st0.call_trace of
+             INR reason => abrupt_result (InvalidCompletion reason) st gas
+           | INL (res,rest,sites) =>
+             let st2 = st0 with <| return_data := SOME res.call_return;
+                                   call_outcomes := rest; call_trace := sites;
+                                   world := source_call_world st0.world res |> in
              let success = ScalarValue (BoolValue res.call_success) in
              case materialize_revert_data res.call_return st2 of
                INL (v, st3) =>
@@ -1870,7 +1840,9 @@ Definition assembly_machine_def:
        transaction_parameters := st.frame.tx_params;
        original := st.world.original; to_delete := st.world.to_delete;
        band := <| base := st.band.base; reserve := st.band.reserve; stream := [];
-                  cursor := 0; violated := F |> |>
+                  cursor := 0; violated := F |>;
+       call_input := OPTION_MAP (λtape. (st.frame,tape)) st.call_outcomes;
+       call_trace := st.call_trace |>
 End
 
 Definition assembly_world_def:
@@ -2025,7 +1997,9 @@ End
 (* The frame after an inline assembly block. A halting block leaves the
  * frame its memory, as the halt does in the compiled code. *)
 Definition assembly_result_def:
-  assembly_result env refs (st : source_state) (r : yul_result) gas =
+  assembly_result env refs (input : source_state) (r : yul_result) gas =
+    let st = input with <| call_outcomes := OPTION_MAP SND r.machine.call_input;
+                           call_trace := r.machine.call_trace |> in
     let gas = r.machine.gas_observations in
     let world = assembly_world r.machine in
     case r.completion of

@@ -32,7 +32,7 @@ Definition yul_test_machine_def:
        memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band |>
+       band := no_yul_band; call_input := NONE; call_trace := [] |>
 End
 
 Definition run_def:
@@ -55,7 +55,7 @@ Definition yul_frame_machine_def:
        memory := FEMPTY; memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band |>
+       band := no_yul_band; call_input := NONE; call_trace := [] |>
 End
 
 Definition run_frame_def:
@@ -910,7 +910,7 @@ Definition yul_call_machine_def:
        memory_size := 0; gas_limit := 100000; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band |>
+       band := no_yul_band; call_input := NONE; call_trace := [] |>
 End
 
 Definition run_call_frame_def:
