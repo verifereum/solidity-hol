@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from concurrent.futures import Future
 from io import StringIO
 from pathlib import Path
-from threading import Barrier, Event
+from threading import Barrier, Event, Lock
 import json
 import subprocess
 import sys
@@ -163,17 +163,52 @@ class FleetExpectationTests(unittest.TestCase):
         self.assertEqual(runner.completed_tests(self.work), {test["test"] for test in tests})
 
     def test_fatal_batch_stops_dispatch_and_drains_active_batches(self) -> None:
-        tests = self.make_tests(2 * runner.BATCH_SIZE + 1)
+        tests = self.make_tests(3 * runner.BATCH_SIZE + 1)
         run = self.fleet(self.complete)
-        both_running = Barrier(2, timeout=5)
+        first_running = Event()
+        second_starting = Event()
+        third_waiting = Event()
         failure_seen = Event()
+        startup_lock = Lock()
         wait = runner.wait
+        copyfile = runner.shutil.copyfile
+
+        def acquire_startup_lock() -> None:
+            if startup_lock.locked():
+                third_waiting.set()
+            startup_lock.acquire()
+
+        observed_lock = MagicMock(
+            __enter__=MagicMock(side_effect=acquire_startup_lock),
+            __exit__=MagicMock(side_effect=lambda *_: startup_lock.release()),
+        )
+
+        def stage(source: Path, destination: Path) -> Path:
+            if destination == self.work / "batch-0001/0.json":
+                self.assertTrue(first_running.wait(5))
+            if destination == self.work / "batch-0002/0.json":
+                self.assertTrue(second_starting.wait(5))
+            return copyfile(source, destination)
+
+        def start(command: list[str], *, cwd: Path, stdin: int, stdout: TextIO,
+                  stderr: int) -> Action | MagicMock:
+            process = Action(run, command, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr)
+            if Path(stdout.name).parent.name != "batch-0001":
+                return process
+
+            def submit() -> None:
+                second_starting.set()
+                self.assertTrue(failure_seen.wait(5))
+                stdout.write("holbuild: remote batch example\n")
+                stdout.flush()
+
+            return MagicMock(wraps=process, poll=MagicMock(side_effect=submit))
 
         def result(process: Action, log: Path, timeout: float | None) -> int:
-            both_running.wait()
             if log.parent.name == "batch-0000":
+                first_running.set()
+                self.assertTrue(third_waiting.wait(5))
                 return 1
-            self.assertTrue(failure_seen.wait(5))
             return process.wait()
 
         def observe_failure(futures: Iterable[Future[bool]], *, return_when: str
@@ -183,15 +218,22 @@ class FleetExpectationTests(unittest.TestCase):
                 failure_seen.set()
             return finished, active
 
-        with patch.object(runner, "wait_capped", side_effect=result), \
+        with patch.dict(runner.os.environ, CONFIGURED, clear=True), holbuild(run), \
+                patch.object(runner.subprocess, "Popen", side_effect=start), \
+                patch.object(runner, "Lock", side_effect=[observed_lock, Lock()]), \
+                patch.object(runner.shutil, "copyfile", side_effect=stage), \
+                patch.object(runner, "wait_capped", side_effect=result), \
                 patch.object(runner, "wait", side_effect=observe_failure), \
                 patch.object(runner.sys, "stderr", new_callable=StringIO) as progress:
             with self.assertRaises(runner.ActionFailed):
-                self.run_batches(run, tests, CONFIGURED, jobs=2)
+                runner.run_batches("holbuild", self.work, tests, jobs=3)
+        self.assertEqual([Path(c[c.index("--script") + 1]).parent.name
+                          for c in self.commands if "run-action" in c],
+                         ["batch-0000", "batch-0001"])
         self.assertIn(f"Executed {runner.BATCH_SIZE}/{len(tests)} pending tests", progress.getvalue())
-        self.assertFalse((self.work / "batch-0002").exists())
+        self.assertFalse((self.work / "batch-0003").exists())
         self.assertEqual(runner.completed_tests(self.work),
-                         {test["test"] for test in tests[runner.BATCH_SIZE:-1]})
+                         {test["test"] for test in tests[runner.BATCH_SIZE:2 * runner.BATCH_SIZE]})
 
     def test_resume_skips_completed_tests_and_continues_numbering(self) -> None:
         # A local batch interrupted after one test, and a fleet batch that failed.
