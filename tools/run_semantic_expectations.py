@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterator
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field
 import hashlib
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -16,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Lock
 import time
 from typing import Any, Callable
 
@@ -30,9 +34,8 @@ CONTEXT = "solidityDifferentialTheory"
 # Each HOL process bounds the lifetime of preparation/evaluation theorem state.
 BATCH_SIZE = 16
 NO_COORDINATOR = "run-action --remote-only: no coordinator to run on; pass --remote-exec URL"
-# holbuild exits 75 with this when a run ended on the fleet but its outputs didn't
-# fetch; the same batch again has the same run key, so a later try fetches them.
-NOT_FETCHED = "could not fetch the outputs of"
+# Reissuing a finished run uses its original key and fetches the cached outputs.
+NOT_FETCHED = ("could not fetch the outputs of", "could not fetch the results of")
 FETCH_ATTEMPTS = 3
 ACCOUNT = 0x1212121212121212121212121212120000000012
 
@@ -497,9 +500,23 @@ def stage_entry(batch: Path, index: int, entry: dict[str, Any]) -> tuple[dict[st
     return {**staged, "peer": {**entry["peer"], "artifact": peer.name}}, [artifact, peer]
 
 
+def _start_fleet_action(command: list[str], log: Path,
+                        startup_lock: AbstractContextManager[bool] | None) -> subprocess.Popen[bytes]:
+    with startup_lock or nullcontext(), log.open("w", encoding="utf-8") as stream:
+        process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
+                                   stdout=stream, stderr=subprocess.STDOUT)
+        if startup_lock is not None:
+            # holbuild releases the project lock before reporting submission.
+            while process.poll() is None and not re.search(
+                    r"^holbuild: remote batch ", log.read_text(errors="replace"), re.M):
+                time.sleep(0.05)
+    return process
+
+
 def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
                     script: BatchScript = EXPECTATIONS, *,
-                    family: exporter.ProfileFamily | None = None) -> bool:
+                    family: exporter.ProfileFamily | None = None,
+                    startup_lock: AbstractContextManager[bool] | None = None) -> bool:
     """Run one batch as a cached action; False means no coordinator was configured."""
     staged = []
     supports = []
@@ -524,12 +541,11 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
     log = batch / "hol.log"
     seconds = script.seconds(entries) if script.seconds else None
     for attempt in range(1, FETCH_ATTEMPTS + 1):
-        with log.open("w", encoding="utf-8") as stream:
-            process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
-                                       stdout=stream, stderr=subprocess.STDOUT)
-            status = wait_capped(process, log, seconds)
+        process = _start_fleet_action(command, log, startup_lock)
+        status = wait_capped(process, log, seconds)
         action_log = log.read_text(encoding="utf-8", errors="replace")
-        if status != 75 or NOT_FETCHED not in action_log or attempt == FETCH_ATTEMPTS:
+        if (status != 75 or not any(message in action_log for message in NOT_FETCHED)
+                or attempt == FETCH_ATTEMPTS):
             break
         log.replace(batch / f"hol.{attempt}.log")
         print(f"{batch.name}: holbuild could not fetch the action's outputs; "
@@ -572,10 +588,28 @@ def run_local_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
         raise SystemExit(f"HOL run failed: status {status}; see {batch / 'results.jsonl'}")
 
 
+def _run_parallel_batches(offsets: Iterator[int], jobs: int, run_batch: Callable[[int], bool],
+                          report: Callable[[int], None]) -> None:
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        active = {pool.submit(run_batch, offset): offset for offset in islice(offsets, jobs)}
+        while active:
+            finished, _ = wait(active, return_when=FIRST_COMPLETED)
+            for future in finished:
+                failure = future.exception()
+                if failure is not None:
+                    for remaining in as_completed(active):
+                        if remaining.exception() is None:
+                            report(active[remaining])
+                    raise failure
+                report(active.pop(future))
+            for offset in islice(offsets, len(finished)):
+                active[pool.submit(run_batch, offset)] = offset
+
+
 def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
                 script: BatchScript = EXPECTATIONS,
                 failed: Callable[[ActionFailed, list[dict[str, Any]]], None] | None = None, *,
-                family: exporter.ProfileFamily | None = None) -> None:
+                family: exporter.ProfileFamily | None = None, jobs: int = 1) -> None:
     """Run bounded batches on the fleet, or locally without remote configuration.
     A fleet action that fails stops the run, unless `failed` records it for its
     entries and the run goes on."""
@@ -588,29 +622,53 @@ def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
         raise SystemExit("holbuild has no run-action support; upgrade holbuild to use the "
                          "configured remote execution/cache instead of running locally")
     first = 1 + max((int(path.name.split("-")[1]) for path in work.glob("batch-*")), default=-1)
-    # Batches run one after another: each startup/export mutates the same holbuild project.
-    for index, offset in enumerate(range(0, len(pending), script.batch_size), first):
+    offsets = iter(range(0, len(pending), script.batch_size))
+    startup_lock = Lock() if jobs > 1 and fleet else None
+    executed = 0
+
+    def report(offset: int) -> None:
+        nonlocal executed
+        executed += min(script.batch_size, len(pending) - offset)
+        print(f"Executed {executed}/{len(pending)} pending {script.key}",
+              file=sys.stderr, flush=True)
+
+    def run_batch(offset: int) -> bool:
+        index = first + offset // script.batch_size
         entries = pending[offset:offset + script.batch_size]
         batch = work / f"batch-{index:04d}"
         batch.mkdir()
-        try:
-            ran = fleet and run_fleet_batch(holbuild, batch, entries, script, family=family)
-        except ActionFailed as failure:
-            if failed is None:
-                raise
-            failed(failure, entries)
-            ran = True
-        if not ran:
+        if fleet:
+            try:
+                if run_fleet_batch(holbuild, batch, entries, script, family=family,
+                                   startup_lock=startup_lock):
+                    return True
+            except ActionFailed as failure:
+                if failed is None:
+                    raise
+                failed(failure, entries)
+                return True
             if configured:
                 raise SystemExit("the HOL fleet action failed: remote configuration exists but "
                                  "no coordinator was selected")
-            if fleet and offset:
+            if offset:
                 raise SystemExit("the HOL fleet action failed: coordinator disappeared "
                                  "after the first batch")
-            fleet = False
-            run_local_batch(holbuild, batch, entries, script, family=family)
-        print(f"Executed {offset + len(entries)}/{len(pending)} pending {script.key}",
-              file=sys.stderr, flush=True)
+        run_local_batch(holbuild, batch, entries, script, family=family)
+        return False
+
+    if fleet and jobs > 1 and not configured:
+        offset = next(offsets, None)
+        if offset is None:
+            return
+        fleet = run_batch(offset)
+        report(offset)
+    if not fleet or jobs == 1:
+        for offset in offsets:
+            fleet = run_batch(offset)
+            report(offset)
+        return
+
+    _run_parallel_batches(offsets, jobs, run_batch, report)
 
 
 def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
@@ -657,8 +715,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--resume", action="store_true", help="reuse completed tests from the same input and runner sources")
     parser.add_argument("--holbuild", default="holbuild")
     parser.add_argument("--verify-bytecode", action="store_true", help="also execute compiled bytecode for mismatch triage")
-    parser.add_argument("-j", type=int, default=4)
+    parser.add_argument("-j", type=int, default=4,
+                        help="maximum concurrent compiler jobs and fleet batches (default: %(default)s)")
     args = parser.parse_args(argv)
+    if args.j < 1:
+        parser.error("-j must be positive")
     family = exporter.ProfileFamily.select(args.profile)
     if family.optimized_selected:
         parser.error("--profile must name an unoptimized profile")
@@ -714,7 +775,7 @@ def main(argv: list[str] | None = None) -> int:
             exporter.write_json_atomic(manifest, inputs)
     completed = completed_tests(work) if args.resume else set()
     run_batches(args.holbuild, work, [test for test in tests if test["test"] not in completed],
-                family=family)
+                family=family, jobs=args.j)
     executed: dict[str, dict[int, dict[str, Any]]] = {}
     preparations: dict[str, str] = {}
     complete = set()
