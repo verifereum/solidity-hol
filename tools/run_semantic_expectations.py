@@ -7,7 +7,7 @@ import argparse
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import asdict, dataclass, field
 import hashlib
 from itertools import islice
@@ -511,36 +511,49 @@ class _FleetDispatch:
         self.launch_lock = Lock()
         self.failure: BaseException | None = None
 
-    def run(self, run_batch: Callable[[int], bool], offset: int) -> bool:
+    def run(self, run_batch: Callable[[int, _FleetStartup], bool], offset: int) -> bool:
         with self.launch_lock:
             if self.failure is not None:
                 return False
-        try:
-            run_batch(offset)
-        except _FleetDispatchStopped:
-            return False
-        except BaseException as failure:
-            with self.launch_lock:
-                if self.failure is None:
-                    self.failure = failure
-            raise
+        startup = _FleetStartup(self)
+        with startup.stack:
+            try:
+                run_batch(offset, startup)
+            except _FleetDispatchStopped:
+                return False
+            except BaseException as failure:
+                with self.launch_lock:
+                    if self.failure is None:
+                        self.failure = failure
+                raise
         return True
 
 
+@dataclass
+class _FleetStartup:
+    dispatch: _FleetDispatch
+    stack: ExitStack = field(default_factory=ExitStack)
+
+
 def _start_fleet_action(command: list[str], log: Path,
-                        dispatch: _FleetDispatch | None) -> subprocess.Popen[bytes]:
-    startup_lock = dispatch.startup_lock if dispatch else nullcontext()
+                        startup: _FleetStartup | None) -> subprocess.Popen[bytes]:
+    dispatch = startup.dispatch if startup else None
+    if startup is not None:
+        startup.stack.enter_context(startup.dispatch.startup_lock)
     launch_lock = dispatch.launch_lock if dispatch else nullcontext()
-    with startup_lock, log.open("w", encoding="utf-8") as stream:
+    with log.open("w", encoding="utf-8") as stream:
         with launch_lock:
             if dispatch is not None and dispatch.failure is not None:
                 raise _FleetDispatchStopped
             process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
                                        stdout=stream, stderr=subprocess.STDOUT)
-        if dispatch is not None:
+        if startup is not None:
             # holbuild releases the project lock before reporting submission.
-            while process.poll() is None and not re.search(
-                    r"^holbuild: remote batch ", log.read_text(errors="replace"), re.M):
+            # On a pre-submission exit, classify the result before the next launch.
+            while process.poll() is None:
+                if re.search(r"^holbuild: remote batch ", log.read_text(errors="replace"), re.M):
+                    startup.stack.close()
+                    break
                 time.sleep(0.05)
     return process
 
@@ -548,7 +561,7 @@ def _start_fleet_action(command: list[str], log: Path,
 def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
                     script: BatchScript = EXPECTATIONS, *,
                     family: exporter.ProfileFamily | None = None,
-                    dispatch: _FleetDispatch | None = None) -> bool:
+                    startup: _FleetStartup | None = None) -> bool:
     """Run one batch as a cached action; False means no coordinator was configured."""
     staged = []
     supports = []
@@ -573,7 +586,7 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
     log = batch / "hol.log"
     seconds = script.seconds(entries) if script.seconds else None
     for attempt in range(1, FETCH_ATTEMPTS + 1):
-        process = _start_fleet_action(command, log, dispatch)
+        process = _start_fleet_action(command, log, startup)
         status = wait_capped(process, log, seconds)
         action_log = log.read_text(encoding="utf-8", errors="replace")
         if (status != 75 or not any(message in action_log for message in NOT_FETCHED)
@@ -582,6 +595,8 @@ def run_fleet_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
         log.replace(batch / f"hol.{attempt}.log")
         print(f"{batch.name}: holbuild could not fetch the action's outputs; "
               f"trying again ({attempt + 1}/{FETCH_ATTEMPTS})", file=sys.stderr)
+        if startup is not None:
+            startup.stack.close()
     if status is None:
         raise ActionTimedOut(batch, "timeout",
                              f"the HOL fleet action ran past its {seconds:.0f}s cap; see {log}")
@@ -620,7 +635,8 @@ def run_local_batch(holbuild: str, batch: Path, entries: list[dict[str, Any]],
         raise SystemExit(f"HOL run failed: status {status}; see {batch / 'results.jsonl'}")
 
 
-def _run_parallel_batches(offsets: Iterator[int], jobs: int, run_batch: Callable[[int], bool],
+def _run_parallel_batches(offsets: Iterator[int], jobs: int,
+                          run_batch: Callable[[int, _FleetStartup], bool],
                           report: Callable[[int], None], dispatch: _FleetDispatch) -> None:
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         active: dict[Future[bool], int] = {}
@@ -666,7 +682,7 @@ def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
         print(f"Executed {executed}/{len(pending)} pending {script.key}",
               file=sys.stderr, flush=True)
 
-    def run_batch(offset: int) -> bool:
+    def run_batch(offset: int, startup: _FleetStartup | None = None) -> bool:
         index = first + offset // script.batch_size
         entries = pending[offset:offset + script.batch_size]
         batch = work / f"batch-{index:04d}"
@@ -674,7 +690,7 @@ def run_batches(holbuild: str, work: Path, pending: list[dict[str, Any]],
         if fleet:
             try:
                 if run_fleet_batch(holbuild, batch, entries, script, family=family,
-                                   dispatch=dispatch):
+                                   startup=startup):
                     return True
             except ActionFailed as failure:
                 if failed is None:
