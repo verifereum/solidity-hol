@@ -1570,7 +1570,8 @@ Theorem yul_call_eval_values[local]:
   yul_call m static delegate g callee value i isz o_off osz = EvalValues vs m' ⇒
   LENGTH vs = 1
 Proof
-  rw[yulEvaluatorTheory.yul_call_def] >>
+  rw[yulEvaluatorTheory.yul_call_with_result_def,
+     yulEvaluatorTheory.finish_yul_call_def] >>
   pairarg_tac >> gvs[AllCaseEqs()]
 QED
 

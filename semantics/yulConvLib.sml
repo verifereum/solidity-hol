@@ -415,7 +415,8 @@ val guarded_helper_defs = [
   touched_size_def, yul_memory_touch_def, band_overlaps_def,
   band_overlap_count_def, yul_memory_read_band_def, yul_memory_region_def,
   yul_memory_store_def, yul_mload_def, yul_mstore_def,
-  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def, yul_call_def,
+  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def,
+  yul_call_with_result_def,
   yul_call_code_def, finish_yul_call_def, yul_create_def,
   yul_return_data_copy_def, yul_name_of_bytes_def,
   eval_yul_builtin_call_def, yul_set_immutable_def

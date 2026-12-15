@@ -462,8 +462,6 @@ Definition yul_call_with_result_def:
           output output_size (SOME outcome)
 End
 
-Theorem yul_call_def = REWRITE_RULE [finish_yul_call_def] yul_call_with_result_def
-
 Definition yul_call_code_def:
   yul_call_code (m : yul_machine) (gas : bytes32) (callee : bytes32)
                 (value : bytes32) (input : bytes32) (input_size : bytes32)
@@ -1111,8 +1109,8 @@ Proof
   once_rewrite_tac [yul_name_of_bytes_pre_def] >> fs [w2n_byte_lt]
 QED
 
-val () = cv_auto_trans yul_call_def;
 val () = cv_auto_trans finish_yul_call_def;
+val () = cv_auto_trans yul_call_with_result_def;
 val () = cv_auto_trans yul_call_code_def;
 val () = cv_auto_trans yul_create_def;
 val () = cv_auto_trans yul_return_data_copy_def;
