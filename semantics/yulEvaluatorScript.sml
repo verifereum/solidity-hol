@@ -462,6 +462,48 @@ Definition yul_call_with_result_def:
           output output_size (SOME outcome)
 End
 
+Theorem yul_call_def:
+  (m1, args) = yul_memory_region m (w2n input) (w2n input_size) ∧
+  fr = (case m1.call_input of
+          SOME (caller,_) => caller
+        | NONE =>
+            <| self_address := m1.self_address; code_address := m1.self_address;
+               sender_address := m1.caller_address; call_value := w2n m1.call_value;
+               call_data := m1.call_data; static_context := static;
+               tx_params := m1.transaction_parameters |>) ⇒
+  yul_call m static delegate gas callee value input input_size output output_size =
+    case select_source_call
+           (if delegate then ExternalDelegateCall
+            else if static then ExternalStaticCall else ExternalCall)
+           (w2w callee) args (w2n value) (MIN (w2n gas) m1.gas_limit) fr
+           <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
+              original := m1.original; to_delete := m1.to_delete |>
+           (OPTION_MAP SND m1.call_input) m1.call_trace of
+      INR reason => EvalAbrupt (YulInvalid reason) m1
+    | INL (outcome,rest,sites) =>
+        EvalValues [b2w outcome.call_success]
+          (yul_memory_store
+             (if outcome.call_success ∨ rest = NONE then
+                m1 with <| accounts := outcome.call_accounts;
+                           transient := outcome.call_transient;
+                           logs := m1.logs ++ outcome.call_logs;
+                           original := outcome.call_original;
+                           to_delete := m1.to_delete ++ outcome.call_to_delete;
+                           return_data := outcome.call_return;
+                           call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                           call_trace := sites |>
+              else
+                m1 with <| return_data := outcome.call_return;
+                           call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                           call_trace := sites |>)
+             (w2n output) (w2n output_size)
+             (TAKE (w2n output_size) outcome.call_return))
+Proof
+  disch_then (CONJUNCTS_THEN2 (assume_tac o SYM) (assume_tac o SYM)) >>
+  simp[yul_call_with_result_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[finish_yul_call_def])
+QED
+
 Definition yul_call_code_def:
   yul_call_code (m : yul_machine) (gas : bytes32) (callee : bytes32)
                 (value : bytes32) (input : bytes32) (input_size : bytes32)
