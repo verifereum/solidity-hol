@@ -86,7 +86,7 @@ Definition yul_contract_machine_def:
        memory := FEMPTY; memory_size := 0; gas_limit := 10000000; gas_observations := []; scopes := [];
        transaction_parameters := yul_contract_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band |>
+       band := no_yul_band; call_input := NONE; call_trace := [] |>
 End
 
 Definition run_contract_def:

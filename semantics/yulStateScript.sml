@@ -114,7 +114,9 @@ Datatype:
     transaction_parameters : transaction_parameters;
     original : evm_accounts;
     to_delete : address list;
-    band : yul_band
+    band : yul_band;
+    call_input : (source_frame # call_outcome list) option;
+    call_trace : source_call_observation list
   |>
 End
 

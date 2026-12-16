@@ -23,7 +23,9 @@ python3 tools/run_semantic_expectations.py ../solidity-tests \
 ```
 
 The work directory retains compiler artifacts, the ordered-call manifest and
-batch logs. The command writes `sweep-report.json` and `.md` to scratch, preserving
+batch logs. `-j` limits both concurrent solc jobs and concurrent HOL batches
+on the fleet. Standalone local HOL batches still run serially.
+The command writes `sweep-report.json` and `.md` to scratch, preserving
 the archived report at the default output path. Use `--match substring` to limit
 the report to selected tests.
 After an interrupted run, repeat the command with `--resume`. Completed tests

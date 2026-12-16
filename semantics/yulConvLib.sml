@@ -73,6 +73,7 @@ val yul_lookup_names_c =
  * the callee, so it stays folded: a form carries it as the call it is, and a
  * client takes its outcome from a fact about that call, as it takes a callee's
  * from the callee's own theorem. *)
+val yul_call_c = prim_mk_const {Thy = "yulEvaluator", Name = "yul_call"}
 val run_external_call_c =
   prim_mk_const {Thy = "externalCall", Name = "run_external_call"}
 val run_call_code_c =
@@ -414,7 +415,8 @@ val guarded_helper_defs = [
   touched_size_def, yul_memory_touch_def, band_overlaps_def,
   band_overlap_count_def, yul_memory_read_band_def, yul_memory_region_def,
   yul_memory_store_def, yul_mload_def, yul_mstore_def,
-  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def, yul_call_def,
+  yul_sload_def, yul_sstore_def, yul_tload_def, yul_tstore_def,
+  yul_call_with_result_def,
   yul_call_code_def, finish_yul_call_def, yul_create_def,
   yul_return_data_copy_def, yul_name_of_bytes_def,
   eval_yul_builtin_call_def, yul_set_immutable_def
@@ -444,6 +446,17 @@ fun guarded_unfold eqs tm =
     in
       first eqs
     end
+
+fun call_unfold eqs tm =
+  if contains_invoke tm then raise Conv.UNCHANGED
+  else
+    let
+      val law = PART_MATCH (lhs o snd o dest_imp) yul_call_concrete tm
+      val condition = fst (dest_imp (concl law))
+    in
+      MP law (EQT_ELIM (eval_test condition))
+    end
+    handle HOL_ERR _ => guarded_unfold eqs tm
 
 (*---------------------------------------------------------------------------
    Splitting a body on its statements' outcomes.
@@ -1566,7 +1579,9 @@ val eval_compset =
     fun guard ((c, nhyp, eqs), cs) =
       computeLib.add_conv
         (c, nhyp,
-         if same_const c pop_result_c then pop_conv eqs else guarded_unfold eqs)
+         if same_const c pop_result_c then pop_conv eqs
+         else if same_const c yul_call_c then call_unfold eqs
+         else guarded_unfold eqs)
         (computeLib.scrub_const cs c)
     (* The four constants the conversion itself is written for: their clauses
      * are not compiled into the set, and the conversion goes in their place.

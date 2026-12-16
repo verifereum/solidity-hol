@@ -2102,9 +2102,9 @@ val store_scalar_elements_pre_def =
 (* Preconditions hold a storage write's state as a record literal. *)
 Theorem source_state_accounts_case[local]:
   (case st of
-     source_state w a b c d e f g i =>
+     source_state w a b c d e f g i outcomes trace =>
        source_state (case w of source_world x y z u t => source_world (h x) y z u t)
-         a b c d e f g i) =
+         a b c d e f g i outcomes trace) =
   st with world := st.world with accounts := h st.world.accounts
 Proof
   Cases_on ‘st’ >> rename1 ‘source_state w’ >> Cases_on ‘w’ >>

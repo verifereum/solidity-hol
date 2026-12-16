@@ -1,9 +1,14 @@
+from collections.abc import Iterable
+from concurrent.futures import Future
+from io import StringIO
 from pathlib import Path
+from threading import Barrier, Event, Lock
 import json
 import subprocess
 import sys
 import tempfile
-from typing import Any, Callable
+from types import TracebackType
+from typing import Any, Callable, TextIO
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -29,6 +34,23 @@ class Action:
 
     def wait(self) -> int:
         return self.returncode
+
+
+class ObservedStartupLock:
+    def __init__(self) -> None:
+        self.lock = Lock()
+        self.waiting = Event()
+        self.released = Event()
+
+    def __enter__(self) -> None:
+        if not self.lock.acquire(blocking=False):
+            self.waiting.set()
+            self.lock.acquire()
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None,
+                 traceback: TracebackType | None) -> None:
+        self.released.set()
+        self.lock.release()
 
 
 def holbuild(run: Callable[..., Any]) -> Any:
@@ -74,16 +96,16 @@ class FleetExpectationTests(unittest.TestCase):
             text = (write or (lambda d, b: DONE))(outputs, batch)
             kwargs["stdout"].write(text)
             if status is None:
-                exits = runner.NO_COORDINATOR in text or NOT_FETCHED in text
+                exits = runner.NO_COORDINATOR in text or "could not fetch the " in text
                 return subprocess.CompletedProcess(command, 75 if exits else 0)
             return subprocess.CompletedProcess(command, status)
         return run
 
     def run_batches(self, run: Callable[..., Any], tests: list[dict[str, Any]],
-                    environment: dict[str, str] | None = None) -> None:
+                    environment: dict[str, str] | None = None, *, jobs: int = 1) -> None:
         with patch.dict(runner.os.environ, environment or {}, clear=True), \
                 holbuild(run):
-            runner.run_batches("holbuild", self.work, tests)
+            runner.run_batches("holbuild", self.work, tests, jobs=jobs)
 
     def complete(self, outputs: Path, batch: dict[str, Any]) -> str:
         (outputs / "results.jsonl").write_text(
@@ -122,6 +144,142 @@ class FleetExpectationTests(unittest.TestCase):
         self.assertEqual([len(b["tests"]) for b in batches], [16, 16, 1])
         self.assertEqual([t["test"] for b in batches for t in b["tests"]], [t["test"] for t in tests])
         self.assertEqual(runner.completed_tests(self.work), {t["test"] for t in tests})
+
+    def test_fleet_batches_overlap_after_submission(self) -> None:
+        tests = self.make_tests(runner.BATCH_SIZE + 1)
+        run = self.fleet(self.complete)
+        started = Event()
+        submitted = Event()
+        both_running = Barrier(2, timeout=5)
+
+        def start(command: list[str], *, cwd: Path, stdin: int, stdout: TextIO,
+                  stderr: int) -> Action | MagicMock:
+            first_launch = not started.is_set()
+            if first_launch:
+                started.set()
+            else:
+                self.assertTrue(submitted.is_set(), "second client started before submission")
+            process = Action(run, command, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr)
+            if not first_launch:
+                return process
+
+            def submit() -> None:
+                stdout.write("holbuild: remote batch example\n")
+                stdout.flush()
+                submitted.set()
+
+            return MagicMock(wraps=process, poll=MagicMock(side_effect=submit))
+
+        def wait_until_both_run(process: Action, log: Path, timeout: float | None) -> int:
+            both_running.wait()
+            return process.wait()
+
+        with patch.dict(runner.os.environ, CONFIGURED, clear=True), holbuild(run), \
+                patch.object(runner.subprocess, "Popen", side_effect=start), \
+                patch.object(runner, "wait_capped", side_effect=wait_until_both_run):
+            runner.run_batches("holbuild", self.work, tests, jobs=2)
+        self.assertEqual(runner.completed_tests(self.work), {test["test"] for test in tests})
+
+    def test_fatal_batch_stops_dispatch_and_drains_active_batches(self) -> None:
+        tests = self.make_tests(3 * runner.BATCH_SIZE + 1)
+        run = self.fleet(self.complete)
+        first_running = Event()
+        second_starting = Event()
+        failure_seen = Event()
+        startup_lock = ObservedStartupLock()
+        wait = runner.wait
+        copyfile = runner.shutil.copyfile
+
+        def stage(source: Path, destination: Path) -> Path:
+            if destination == self.work / "batch-0001/0.json":
+                self.assertTrue(first_running.wait(5))
+            if destination == self.work / "batch-0002/0.json":
+                self.assertTrue(second_starting.wait(5))
+            return copyfile(source, destination)
+
+        def start(command: list[str], *, cwd: Path, stdin: int, stdout: TextIO,
+                  stderr: int) -> Action | MagicMock:
+            process = Action(run, command, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr)
+            batch = Path(stdout.name).parent.name
+            if batch == "batch-0002":
+                return process
+
+            def submit() -> None:
+                if batch == "batch-0001":
+                    second_starting.set()
+                    self.assertTrue(failure_seen.wait(5))
+                stdout.write("holbuild: remote batch example\n")
+                stdout.flush()
+
+            return MagicMock(wraps=process, poll=MagicMock(side_effect=submit))
+
+        def result(process: Action, log: Path, timeout: float | None) -> int:
+            if log.parent.name == "batch-0000":
+                first_running.set()
+                self.assertTrue(startup_lock.waiting.wait(5))
+                return 1
+            return process.wait()
+
+        def observe_failure(futures: Iterable[Future[bool]], *, return_when: str
+                            ) -> tuple[set[Future[bool]], set[Future[bool]]]:
+            finished, active = wait(futures, return_when=return_when)
+            if any(future.exception() is not None for future in finished):
+                failure_seen.set()
+            return finished, active
+
+        with patch.dict(runner.os.environ, CONFIGURED, clear=True), holbuild(run), \
+                patch.object(runner.subprocess, "Popen", side_effect=start), \
+                patch.object(runner, "Lock", side_effect=[startup_lock, Lock()]), \
+                patch.object(runner.shutil, "copyfile", side_effect=stage), \
+                patch.object(runner, "wait_capped", side_effect=result), \
+                patch.object(runner, "wait", side_effect=observe_failure), \
+                patch.object(runner.sys, "stderr", new_callable=StringIO) as progress:
+            with self.assertRaises(runner.ActionFailed):
+                runner.run_batches("holbuild", self.work, tests, jobs=3)
+        self.assertEqual([Path(c[c.index("--script") + 1]).parent.name
+                          for c in self.commands if "run-action" in c],
+                         ["batch-0000", "batch-0001"])
+        self.assertIn(f"Executed {runner.BATCH_SIZE}/{len(tests)} pending tests", progress.getvalue())
+        self.assertFalse((self.work / "batch-0003").exists())
+        self.assertEqual(runner.completed_tests(self.work),
+                         {test["test"] for test in tests[runner.BATCH_SIZE:2 * runner.BATCH_SIZE]})
+
+    def test_pre_submission_failure_stops_the_waiting_client(self) -> None:
+        tests = self.make_tests(runner.BATCH_SIZE + 1)
+        run = self.fleet(lambda *_: "holbuild: upload failed\n", status=1)
+        startup_lock = ObservedStartupLock()
+        first_log: Path | None = None
+        second_started = Event()
+
+        def start(command: list[str], *, cwd: Path, stdin: int, stdout: TextIO,
+                  stderr: int) -> Action | MagicMock:
+            nonlocal first_log
+            process = Action(run, command, cwd=cwd, stdin=stdin, stdout=stdout, stderr=stderr)
+            if first_log is not None:
+                second_started.set()
+                return process
+            first_log = Path(stdout.name)
+
+            def exit_before_submission() -> int:
+                self.assertTrue(startup_lock.waiting.wait(5))
+                return process.poll()
+
+            return MagicMock(wraps=process, poll=MagicMock(side_effect=exit_before_submission))
+
+        def result(process: Action, log: Path, timeout: float | None) -> int:
+            if log == first_log and startup_lock.released.is_set():
+                self.assertTrue(second_started.wait(5))
+            return process.wait()
+
+        with patch.dict(runner.os.environ, CONFIGURED, clear=True), holbuild(run), \
+                patch.object(runner.subprocess, "Popen", side_effect=start), \
+                patch.object(runner, "Lock", side_effect=[startup_lock, Lock()]), \
+                patch.object(runner, "wait_capped", side_effect=result):
+            with self.assertRaisesRegex(runner.ActionFailed, "upload failed"):
+                runner.run_batches("holbuild", self.work, tests, jobs=2)
+
+        self.assertFalse(second_started.is_set())
+        self.assertEqual(runner.completed_tests(self.work), set())
 
     def test_resume_skips_completed_tests_and_continues_numbering(self) -> None:
         # A local batch interrupted after one test, and a fleet batch that failed.
@@ -170,17 +328,20 @@ class FleetExpectationTests(unittest.TestCase):
 
     def test_a_batch_whose_outputs_did_not_fetch_runs_again(self) -> None:
         attempts = []
+        fetch_error = NOT_FETCHED.replace("fetch the outputs", "fetch the results")
 
         def fetched_second_time(outputs: Path, batch: dict[str, Any]) -> str:
             attempts.append(batch)
-            return self.not_fetched(outputs, batch) if len(attempts) == 1 else self.complete(outputs, batch)
+            if len(attempts) == 1:
+                return DONE.replace(" done", " missing") + fetch_error
+            return self.complete(outputs, batch)
 
-        self.run_batches(self.fleet(fetched_second_time), self.make_tests(1))
+        self.run_batches(self.fleet(fetched_second_time), self.make_tests(1), CONFIGURED, jobs=2)
         self.assertEqual(len(attempts), 2)
         self.assertEqual(attempts[0], attempts[1])
         first, second = [c for c in self.commands if "run-action" in c]
         self.assertEqual(first, second)
-        self.assertIn(NOT_FETCHED, (self.work / "batch-0000" / "hol.1.log").read_text())
+        self.assertIn(fetch_error, (self.work / "batch-0000" / "hol.1.log").read_text())
         self.assertEqual(runner.completed_tests(self.work), {"t0.sol"})
 
     def test_a_batch_whose_outputs_never_fetch_fails_after_its_attempts(self) -> None:
@@ -248,7 +409,7 @@ class FleetExpectationTests(unittest.TestCase):
             kwargs["stdout"].write("".join(record(t["test"], kind="complete") for t in batch))
             return subprocess.CompletedProcess(command, 0)
         tests = self.make_tests(runner.BATCH_SIZE + 1)
-        self.run_batches(run, tests)
+        self.run_batches(run, tests, jobs=4)
         self.assertEqual(len([c for c in self.commands if "run-action" in c]), 1)
         self.assertEqual(len([c for c in self.commands if c[2:3] == ["run"]]), 2)
         self.assertEqual(runner.completed_tests(self.work), {t["test"] for t in tests})
