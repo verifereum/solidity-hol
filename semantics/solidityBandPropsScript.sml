@@ -3930,15 +3930,6 @@ Proof
   rw[source_band_inputs_def] >> simp[]
 QED
 
-Theorem source_band_inputs_calls[local,simp]:
-  source_band_inputs st1 st2 ⇒
-  source_band_inputs (st1 with <| call_outcomes := outcomes; call_trace := trace |>)
-                     (st2 with <| call_outcomes := outcomes; call_trace := trace |>)
-Proof
-  rw[source_band_inputs_def, source_agrees_outside_band_def,
-     source_state_component_equality] >> fs[]
-QED
-
 Theorem source_band_inputs_call_progress[local,simp]:
   source_band_inputs st1 st2 ⇒
   source_band_inputs
