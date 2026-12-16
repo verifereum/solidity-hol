@@ -2,7 +2,7 @@
 Theory solidityEntryProps
 Ancestors
   solidityEntry solidityEvaluator solidityABI solidityCoreWf solidityMemory solidityScalar
-  yulEvaluator vfmConstants contractABI arithmetic list byte words
+  yulEvaluator vfmConstants contractABI arithmetic list byte words solidityEvaluatorProps rich_list
 Libs
   wordsLib
 
@@ -94,11 +94,43 @@ Proof
   gvs[runtime_band_def, ADD_COMM]
 QED
 
+Theorem run_entry_frame_return_settled[local]:
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm rb copy kind
+                gas outcomes F)) = ContractReturned data out ⇒ out.to_delete = []
+Proof
+  PURE_REWRITE_TAC [run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [pairTheory.FST] >>
+  qmatch_goalsub_abbrev_tac ‘finish_source_frame w r.state.world r.completion’ >>
+  pop_assum kall_tac >>
+  qabbrev_tac ‘fin = finish_source_frame w r.state.world r.completion’ >>
+  pop_assum kall_tac >>
+  qmatch_goalsub_abbrev_tac ‘contract_result_CASE raw _ _ _ _ _ _’ >>
+  Cases_on ‘raw’ >> simp[CaseEq "bool"] >>
+  strip_tac >>
+  qpat_x_assum ‘Abbrev (ContractReturned _ _ = _)’ mp_tac >>
+  simp[markerTheory.Abbrev_def, CaseEq "bool", CaseEq "frame_observation",
+       CaseEq "sum", CaseEq "option", CaseEq "source_completion"] >>
+  strip_tac >> gvs[settle_source_world_def]
+QED
+
+Theorem call_contract_with_outcomes_settled:
+  call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes F =
+    (ContractReturned data out,sites) ⇒ out.to_delete = []
+Proof
+  simp[call_contract_with_outcomes_def] >>
+  Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
+  simp[unconsumed_call_result_def, unconsumed_gas_result_def] >>
+  rpt (COND_CASES_TAC >> simp[]) >>
+  metis_tac[run_entry_frame_return_settled]
+QED
+
 Theorem call_entry_frame_return:
   entry_memory NONE
     <| world := w; frame := fr; immutables := imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb;
+       call_outcomes := NONE; call_trace := [] |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 gas = r ∧
@@ -109,7 +141,7 @@ Theorem call_entry_frame_return:
   run_entry_frame fuel env p args fr w imm rb NONE CallEntry gas =
     (ContractReturned data (settle_source_world w'), memory_image st')
 Proof
-  strip_tac >> simp[run_entry_frame_def]
+  strip_tac >> simp[run_entry_frame_def, run_entry_frame_with_calls_def]
 QED
 
 (* A successful call-entry prologue followed by source evaluation has the
@@ -118,7 +150,8 @@ Theorem run_entry_invoke_source:
   entry_memory NONE
     <| world := w; frame := fr; immutables := SOME imm; scopes := [];
        memory := FEMPTY; memory_size := 0;
-       targets := FEMPTY; return_data := SOME []; band := rb |> = INL st0 ∧
+       targets := FEMPTY; return_data := SOME []; band := rb;
+       call_outcomes := NONE; call_trace := [] |> = INL st0 ∧
   materialize_arguments env (MAP SND p.parameters) args st0 =
     INL (values, st1) ∧
   invoke_source fuel env p.procedure_id values st1 [] = r ∧
@@ -142,20 +175,20 @@ Theorem run_entry_invoke_source:
      | FrameInvalid reason => ContractInvalid reason
      | FrameResourceLimit => ContractOutOfFuel)
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp_tac (srw_ss()) [run_entry_def, run_entry_with_gas_def,
-    run_entry_frame_def, LET_THM] >>
-  qpat_x_assum ‘entry_memory NONE _ = INL st0’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘materialize_arguments env (MAP SND p.parameters) args st0 =
-                   INL (values,st1)’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘invoke_source fuel env p.procedure_id values st1 [] = r’
-    (fn h => simp_tac (srw_ss()) [h]) >>
-  qpat_x_assum ‘r.unused_gas_evidence = []’
-    (fn h => simp_tac (srw_ss()) [h]) >>
+  strip_tac >>
+  PURE_REWRITE_TAC [run_entry_def, run_entry_with_gas_def, run_entry_frame_def,
+                    run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  simp_tac bool_ss [pairTheory.FST, optionTheory.option_CLAUSES,
+                    entry_kind_distinct] >>
+  gs[pairTheory.UNCURRY] >>
   Cases_on ‘r.completion’ >>
-  gvs[solidityStateTheory.finish_source_frame_def]
+  simp_tac bool_ss [solidityStateTheory.finish_source_frame_def,
+     solidityCoreTheory.source_completion_case_def,
+     solidityStateTheory.frame_observation_case_def, pairTheory.FST, pairTheory.SND] >>
+  fs[solidityStateTheory.finish_source_frame_def] >>
+  qmatch_goalsub_abbrev_tac ‘contract_result_CASE raw _ _ _ _ _ _’ >>
+  Cases_on ‘raw’ >> simp[markerTheory.Abbrev_def]
 QED
 
 Theorem call_contract_nonpayable:
@@ -539,4 +572,200 @@ Theorem abi_fixed_bytes_word:
   enc (Bytes (SOME n)) (BytesV bs) = bs ++ REPLICATE (32 - n) 0w
 Proof
   rw[abi_runtime_value_def, abi_value_def, TAKE_LENGTH_TOO_LONG, dimword_def]
+QED
+
+Overload entry_erase_calls[local] =
+  Term `λ(st : source_state). st with <|call_outcomes := NONE; call_trace := []|>`
+
+Overload entry_erase_result_calls[local] =
+  Term `λ(r : source_result). r with state := entry_erase_calls r.state`
+
+Overload entry_call_history_ok[local] =
+  Term `EVERY (λsite. concrete_source_call site.caller site.caller_world site.request =
+                    SOME site.outcome)`
+
+Triviality entry_output_call_transport:
+  entry_output env p kind (entry_erase_calls st) vs =
+    (I ## entry_erase_calls) (entry_output env p kind st vs)
+Proof
+  simp[entry_output_def, entry_output_types_def, pairTheory.UNCURRY] >>
+  Cases_on `kind = FallbackEntry` >> simp[]
+  >- (Cases_on `vs` >- simp[fallback_output_def] >>
+      rename1 `fallback_output st (v::vs)` >> Cases_on `vs`
+      >- (Cases_on `v` >> simp[fallback_output_def] >>
+          simp[SIMP_RULE bool_ss [combinTheory.I_THM] byte_contents_transport,
+               completion_memory_transport] >>
+          rename1 `byte_contents st ref` >> Cases_on `byte_contents st ref`
+          >- (rename1 `byte_contents _ _ = INL contents` >> PairCases_on `contents` >>
+              gvs[pairTheory.UNCURRY, pairTheory.PAIR_MAP]) >>
+          gvs[pairTheory.PAIR_MAP]) >>
+      Cases_on `v` >> simp[fallback_output_def]) >>
+  Cases_on `entry_return_values st.frame.self_address (MAP SND p.return_bindings) vs` >> simp[] >>
+  simp[SIMP_RULE bool_ss [combinTheory.I_THM] encoded_runtime_values_transport] >>
+  rename1 `entry_return_values _ _ _ = SOME values` >>
+  Cases_on `encoded_runtime_values env st (MAP external_abi_type (MAP SND p.return_bindings)) values` >>
+  rename1 `encoded_runtime_values _ _ _ _ = (payload,st1)` >>
+  Cases_on `payload`
+  >- (rename1 `encoded_runtime_values _ _ _ _ = (INL encoding,_)` >>
+      PairCases_on `encoding` >>
+      simp[pairTheory.UNCURRY, pairTheory.PAIR_MAP, LET_THM,
+           memory_state_transport, memory_base_transport]) >>
+  rename1 `encoded_runtime_values _ _ _ _ = (INR failure,_)` >>
+  PairCases_on `failure` >>
+  simp[pairTheory.UNCURRY, pairTheory.PAIR_MAP, LET_THM, completion_memory_transport,
+       memory_state_transport, apply_writes_transport]
+QED
+
+Triviality memory_immutables_call_transport:
+  ∀bindings env a st.
+    memory_immutables env a bindings (entry_erase_calls st) = memory_immutables env a bindings st
+Proof
+  Induct >> simp[memory_immutables_def] >> rpt gen_tac >>
+  rename1 `memory_immutables _ _ (binding::_) _` >> PairCases_on `binding` >>
+  simp[memory_immutables_def, LET_THM, memory_state_transport]
+QED
+
+Overload entry_invoke[local] =
+  Term `λenv tys args f gas st.
+    case entry_memory NONE st of
+      INR c => abrupt_result c st gas
+    | INL st0 =>
+      case materialize_arguments env tys args st0 of
+        INL (values,st1) => f values st1
+      | INR c => abrupt_result c st0 gas`
+
+Triviality entry_invoke_call_replay:
+  (∀vs st tape. st.call_outcomes = SOME tape ∧ st.frame.call_value < 2 ** 256 ∧
+      entry_call_history_ok (f vs st).state.call_trace ∧
+      (∀why. (f vs st).completion ≠ InvalidCompletion why) ⇒
+      f vs (entry_erase_calls st) = entry_erase_result_calls (f vs st)) ∧
+  st.call_outcomes = SOME tape ∧ st.frame.call_value < 2 ** 256 ∧
+  entry_invoke env tys args f gas st = r ∧ entry_call_history_ok r.state.call_trace ∧
+  (∀why. r.completion ≠ InvalidCompletion why) ⇒
+  entry_invoke env tys args f gas (entry_erase_calls st) = entry_erase_result_calls r
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >> disch_tac >>
+  gvs[entry_memory_def, LET_THM, memory_state_transport] >>
+  qmatch_asmsub_abbrev_tac `materialize_arguments env tys args st0` >>
+  `st0.call_outcomes = SOME tape ∧ st0.frame = st.frame` by
+    simp[Abbr `st0`, SIMP_RULE bool_ss [combinTheory.I_THM] memory_state_transport] >>
+  Cases_on `materialize_arguments env tys args st0`
+  >- (rename1 `materialize_arguments _ _ _ _ = INL materialized` >>
+      PairCases_on `materialized` >>
+      rename1 `materialize_arguments _ _ _ _ = INL (vs,st1)` >>
+      `st1.frame = st0.frame ∧ st1.call_outcomes = st0.call_outcomes` by
+        (qspec_then `env` (qspecl_then [`tys`,`args`,`st0`,`NONE`,`[]`] mp_tac)
+            materialize_arguments_transport >> simp[]) >>
+      gvs[materialize_arguments_transport, pairTheory.PAIR_MAP] >> metis_tac[]) >>
+  gvs[materialize_arguments_transport, abrupt_result_def, completion_memory_transport]
+QED
+
+Overload entry_invocation_replays[local] =
+  Term `λ(f : source_state -> source_result). ∀st tape.
+    st.call_outcomes = SOME tape ⇒
+    (f st).state.frame = st.frame ∧
+    (∃pre rest. (f st).state.call_trace = pre ++ st.call_trace ∧
+                (f st).state.call_outcomes = SOME rest) ∧
+    (entry_call_history_ok (f st).state.call_trace ∧
+     (∀why. (f st).completion ≠ InvalidCompletion why) ∧
+     st.frame.call_value < 2 ** 256 ⇒
+     f (entry_erase_calls st) = entry_erase_result_calls (f st))`
+
+Triviality entry_tape_filter:
+  (case res of
+     ContractInvalid _ => res
+   | ContractOutOfFuel => res
+   | _ => if unread then ContractInvalid "unconsumed call outcome" else res) =
+  (if unread ∧ (∀why. res ≠ ContractInvalid why) ∧ res ≠ ContractOutOfFuel
+   then ContractInvalid "unconsumed call outcome" else res)
+Proof
+  Cases_on `res` >> simp[]
+QED
+
+Triviality entry_list_error_none:
+  (∀why. c ≠ InvalidCompletion why) ∧ c ≠ FuelExhausted ⇒
+  (case c of
+     FuelExhausted => SOME ContractOutOfFuel
+   | InvalidCompletion why => SOME (ContractInvalid why)
+   | _ => NONE) = NONE
+Proof
+  Cases_on `c` >> simp[]
+QED
+
+(* Supplying the adapter's observations does not change a completed frame. *)
+
+Theorem run_entry_frame_call_replay[local]:
+  (∀n env fid vs gas. entry_invocation_replays (λst. invoke_source n env fid vs st gas)) ∧
+  fr.call_value < 2 ** 256 ∧
+  run_entry_frame_with_calls fuel env p args fr w (SOME imm) rb NONE
+    kind gas (SOME outcomes) F = ((result,image),sites) ∧
+  entry_call_history_ok sites ∧
+  (∃data out. result = ContractReturned data out ∨ result = ContractReverted data out ∨
+              result = ContractAborted out) ⇒
+  FST (run_entry_frame fuel env p args fr w (SOME imm) rb NONE kind gas) = result
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >> disch_tac >>
+  qpat_x_assum `run_entry_frame_with_calls _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  PURE_REWRITE_TAC [run_entry_frame_def, run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> PURE_REWRITE_TAC [pairTheory.FST, pairTheory.PAIR_EQ] >>
+  qmatch_goalsub_abbrev_tac `entry_memory NONE st` >>
+  qmatch_goalsub_abbrev_tac `finish_source_frame w raw.state.world raw.completion` >>
+  PURE_REWRITE_TAC [entry_tape_filter, optionTheory.option_CLAUSES, COND_CLAUSES,
+                    AND_CLAUSES] >>
+  qmatch_goalsub_abbrev_tac `(if unread ∧ (∀why. checked ≠ ContractInvalid why) ∧
+      checked ≠ ContractOutOfFuel then ContractInvalid "unconsumed call outcome" else checked)` >>
+  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) assume_tac) >>
+  qmatch_goalsub_abbrev_tac `entry_memory NONE plain` >>
+  qmatch_goalsub_abbrev_tac `finish_source_frame w concrete.state.world concrete.completion` >>
+  qmatch_abbrev_tac `direct = result` >>
+  `∀why. result ≠ ContractInvalid why ∧ result ≠ ContractOutOfFuel` by
+    (qpat_assum `∃data out. _` mp_tac >> rpt strip_tac >> gvs[]) >>
+  `checked = result` by
+    (qpat_assum `(if _ then _ else _) = result` mp_tac >>
+     COND_CASES_TAC >> simp[]) >>
+  pop_assum (mk_asm "checked_result") >>
+  `entry_call_history_ok raw.state.call_trace` by
+    (qpat_x_assum `REVERSE _ = sites` (SUBST_ALL_TAC o SYM) >> fs[EVERY_REVERSE]) >>
+  `(∀why. raw.completion ≠ InvalidCompletion why) ∧ raw.completion ≠ FuelExhausted` by
+    (conj_tac >> rpt strip_tac >>
+     asm_x "checked_result" mp_tac >> simp[Abbr `checked`] >>
+     disch_then (assume_tac o SYM) >> fs[]) >>
+  `concrete = entry_erase_result_calls raw` by
+    (qsuff_tac `entry_invoke env (MAP SND p.parameters) args
+                 (λvalues s. invoke_source fuel env p.procedure_id values s gas)
+                 gas (entry_erase_calls st) = entry_erase_result_calls raw`
+      >- simp[Abbr `plain`, Abbr `st`, Abbr `concrete`] >>
+     qpat_assum `fr.call_value < _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+     irule entry_invoke_call_replay >> simp[Abbr `raw`, Abbr `st`] >>
+     rpt strip_tac >> first_x_assum (drule_then strip_assume_tac) >> gvs[]) >>
+  asm "checked_result" (SUBST1_TAC o SYM) >>
+  simp[Abbr `direct`, Abbr `checked`] >>
+  qmatch_goalsub_abbrev_tac `case err of NONE => _ | SOME failure => failure` >>
+  `err = NONE` by simp[Abbr `err`, entry_list_error_none] >>
+  simp[] >>
+  Cases_on `finish_source_frame w raw.state.world raw.completion` >>
+  simp[entry_output_call_transport, memory_immutables_call_transport, memory_state_transport,
+       pairTheory.PAIR_MAP]
+QED
+
+Theorem call_contract_with_outcomes_agrees:
+  fr.call_value < 2 ** 256 ∧
+  call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes F = (result,sites) ∧
+  outcomes = MAP (λsite. site.outcome) sites ∧
+  EVERY (λsite. concrete_source_call site.caller site.caller_world site.request =
+                SOME site.outcome) sites ∧
+  (∃data out. result = ContractReturned data out ∨ result = ContractReverted data out ∨
+              result = ContractAborted out) ⇒
+  call_contract_with_gas fuel prog reserve imm fr w gas = result
+Proof
+  simp[call_contract_with_outcomes_def, call_contract_with_gas_thm] >>
+  Cases_on `dispatch (core_program_environment prog) prog (runtime_band reserve) fr` >>
+  simp[unconsumed_call_result_def, pairTheory.PAIR_EQ]
+  >- (rpt (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >> disch_tac >>
+      qmatch_asmsub_rename_tac `run_entry_frame_with_calls fuel env p args fr w (SOME imm) rb NONE kind gas (SOME outcomes) F` >>
+      qabbrev_tac `supplied = run_entry_frame_with_calls fuel env p args fr w (SOME imm) rb NONE kind gas (SOME outcomes) F` >>
+      PairCases_on `supplied` >> fs[markerTheory.Abbrev_def] >>
+      gvs[run_entry_with_gas_def] >>
+      irule run_entry_frame_call_replay >> simp[invoke_source_call_replay] >> metis_tac[]) >>
+  strip_tac >> gvs[]
 QED

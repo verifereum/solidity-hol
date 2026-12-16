@@ -216,16 +216,17 @@ End
  * immutables' final values, the words of its reserved memory. A frame that
  * met the band is unsupported, unless it ran out of fuel.
  *)
-Definition run_entry_frame_def:
-  run_entry_frame fuel env p args (fr : source_frame) (w : source_world) imm band
-            copy kind gas =
+Definition run_entry_frame_with_calls_def:
+  run_entry_frame_with_calls fuel env p args (fr : source_frame) (w : source_world) imm band
+            copy kind gas outcomes nested =
     let w0 = if kind = CreationEntry then
                w with original :=
                  update_account fr.self_address empty_account_state w.original
              else w in
     let st = <| world := w0; frame := fr; immutables := imm; scopes := [];
                 memory := FEMPTY; memory_size := 0;
-                targets := FEMPTY; return_data := SOME []; band := band |> in
+                targets := FEMPTY; return_data := SOME []; band := band;
+                call_outcomes := outcomes; call_trace := [] |> in
     let r = case entry_memory copy st of
       INR c => abrupt_result c st gas
     | INL st0 =>
@@ -236,7 +237,16 @@ Definition run_entry_frame_def:
     let out = case fin of
         FrameSuccess vs _ => entry_output env p kind r.state vs
       | _ => (INL [], r.state) in
-    (if r.unused_gas_evidence ≠ [] then
+    let list_error = if IS_SOME outcomes then
+      (case r.completion of
+         FuelExhausted => SOME ContractOutOfFuel
+       | InvalidCompletion reason => SOME (ContractInvalid reason)
+       | _ => NONE)
+      else NONE in
+    let result = case list_error of
+      SOME failure => failure
+    | NONE =>
+    if r.unused_gas_evidence ≠ [] then
       ContractInvalid "unconsumed gas observation"
     else if (SND out).band.violated ∧ r.completion ≠ FuelExhausted then
       ContractInvalid "unsupported: reserved memory"
@@ -253,7 +263,7 @@ Definition run_entry_frame_def:
                else (case memory_immutables env 128 env.immutables r.state of
                   SOME values => ContractCreated values (settle_source_world w')
                 | NONE => ContractInvalid "unsupported: an immutable's word is not one its type holds")
-             else ContractReturned data (settle_source_world w')
+             else ContractReturned data (if nested then w' else settle_source_world w')
          | INR (PanicCompletion code) => ContractReverted (panic_data code) w
          | INR (RevertCompletion data) => ContractReverted data w
          | INR (InvalidCompletion reason) => ContractInvalid reason
@@ -265,11 +275,23 @@ Definition run_entry_frame_def:
            ((case data of h :: _ => w2n h = 0xEF | [] => F) ∨
             max_code_size < LENGTH data)
         then ContractAborted w
-        else ContractReturned data (settle_source_world w')
+        else ContractReturned data (if nested then w' else settle_source_world w')
     | FramePanic code w' => ContractReverted (panic_data code) w'
     | FrameInvalid reason => ContractInvalid reason
-    | FrameResourceLimit => ContractOutOfFuel),
-     memory_image (SND out))
+     | FrameResourceLimit => ContractOutOfFuel) in
+    let result' =
+      case result of
+        ContractInvalid _ => result
+      | ContractOutOfFuel => result
+      | _ => if IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] then
+               ContractInvalid "unconsumed call outcome"
+             else result in
+    ((result', memory_image (SND out)), REVERSE r.state.call_trace)
+End
+
+Definition run_entry_frame_def:
+  run_entry_frame fuel env p args fr w imm band copy kind gas =
+    FST (run_entry_frame_with_calls fuel env p args fr w imm band copy kind gas NONE F)
 End
 
 Definition run_entry_with_gas_def:
@@ -292,6 +314,26 @@ End
 (* The band of a call of the deployed code: r bytes from 0x80. *)
 Definition runtime_band_def:
   runtime_band r : source_band = <| base := 128; reserve := r; violated := F |>
+End
+
+Definition unconsumed_call_result_def:
+  unconsumed_call_result gas outcomes result =
+    (if outcomes = ([] : call_outcome list) then unconsumed_gas_result gas result
+     else ContractInvalid "unconsumed call outcome", [] : source_call_observation list)
+End
+
+Definition call_contract_with_outcomes_def:
+  call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes nested =
+    let env = core_program_environment prog in
+    let band = runtime_band reserve in
+    case dispatch env prog band fr of
+      DispatchRevert => unconsumed_call_result gas outcomes (ContractReverted [] w)
+    | DispatchPanic n => unconsumed_call_result gas outcomes (ContractReverted (panic_data n) w)
+    | DispatchInvalid reason => (ContractInvalid reason, [])
+    | DispatchCall p args kind =>
+        let frame = run_entry_frame_with_calls fuel env p args fr w (SOME imm) band
+                      NONE kind gas (SOME outcomes) nested in
+        (FST (FST frame),SND frame)
 End
 
 (* A call of the deployed contract, whose immutables have the values imm and
@@ -445,10 +487,23 @@ QED
 Theorem call_contract_revert_restores_world:
   call_contract fuel prog r imm fr w = ContractReverted data w' ⇒ w' = w
 Proof
-  rw[call_contract_def, call_contract_with_gas_thm,
-     run_entry_with_gas_def, run_entry_frame_def, entry_output_def,
-     unconsumed_gas_result_def,
-     solidityStateTheory.finish_source_frame_def, AllCaseEqs()] >> simp[]
+  simp[call_contract_def, call_contract_with_gas_thm] >>
+  Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band r) fr’ >>
+  simp[unconsumed_gas_result_def, run_entry_with_gas_def, run_entry_frame_def] >>
+  PURE_REWRITE_TAC [run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  simp_tac bool_ss [pairTheory.FST, optionTheory.IS_SOME_DEF,
+                   optionTheory.option_CLAUSES] >>
+  qmatch_goalsub_abbrev_tac ‘finish_source_frame w res.state.world res.completion’ >>
+  pop_assum kall_tac >>
+  qabbrev_tac ‘fin = finish_source_frame w res.state.world res.completion’ >>
+  qmatch_goalsub_abbrev_tac ‘contract_result_CASE raw _ _ _ _ _ _’ >>
+  Cases_on ‘raw’ >> simp[] >>
+  qpat_x_assum ‘Abbrev (ContractReverted _ _ = _)’ mp_tac >>
+  simp[markerTheory.Abbrev_def, CaseEq "bool", CaseEq "frame_observation",
+       CaseEq "sum", CaseEq "option", CaseEq "source_completion"] >>
+  strip_tac >> gvs[markerTheory.Abbrev_def, solidityStateTheory.finish_source_frame_def,
+                  CaseEq "source_completion"]
 QED
 
 (* An external call of an unsupported function, one the program does not
@@ -491,11 +546,14 @@ Theorem memory_immutables_pre[cv_pre,local]:
 Proof
   Induct_on ‘l’ >> rw[Once memory_immutables_pre_def]
 QED
+val () = cv_auto_trans run_entry_frame_with_calls_def;
 val () = cv_auto_trans run_entry_frame_def;
 val () = cv_auto_trans run_entry_with_gas_def;
 val () = cv_auto_trans run_entry_def;
 val () = cv_auto_trans unconsumed_gas_result_def;
 val () = cv_auto_trans runtime_band_def;
+val () = cv_auto_trans unconsumed_call_result_def;
+val () = cv_auto_trans call_contract_with_outcomes_def;
 val () = cv_auto_trans call_contract_frame_def;
 val () = cv_auto_trans call_contract_with_gas_def;
 val () = cv_auto_trans deploy_contract_frame_def;

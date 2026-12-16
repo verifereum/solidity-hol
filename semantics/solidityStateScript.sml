@@ -3,7 +3,9 @@
  *)
 Theory solidityState
 Ancestors
-  solidityCore finite_map
+  solidityCoreWf finite_map externalCall
+Libs
+  cv_transLib
 
 (* original and to_delete are the transaction's EVM bookkeeping that
  * SELFDESTRUCT needs (EIP-6780): the original accounts are the world at the
@@ -68,6 +70,21 @@ End
  * the source computes no bytes for (the ecrecover precompile).
  *)
 Datatype:
+  bytecode_request
+  = CallRequest external_kind address (byte list) num (num option)
+  | CreateRequest (byte list) num (num option) (bytes32 option)
+End
+
+Datatype:
+  source_call_observation = <|
+    request : bytecode_request;
+    caller : source_frame;
+    caller_world : source_world;
+    outcome : call_outcome
+  |>
+End
+
+Datatype:
   source_state = <|
     world : source_world;
     frame : source_frame;
@@ -77,7 +94,9 @@ Datatype:
     memory_size : num;
     targets : num |-> captured_target;
     return_data : byte list option;
-    band : source_band
+    band : source_band;
+    call_outcomes : call_outcome list option;
+    call_trace : source_call_observation list
   |>
 End
 
@@ -98,15 +117,6 @@ Datatype:
     state : source_state;
     unused_gas_evidence : gas_observation list
   |>
-End
-
-(* Requested gas is a source operand, not an oracle replacement. Available gas
- * and concrete CALL overhead remain adapter/simulation obligations.
- *)
-Datatype:
-  bytecode_request
-  = CallRequest external_kind address (byte list) num (num option)
-  | CreateRequest (byte list) num (num option) (bytes32 option)
 End
 
 Definition project_evm_world_def:
@@ -163,3 +173,74 @@ Theorem source_exhaustion_does_not_commit:
 Proof
   simp[finish_source_frame_def]
 QED
+
+Definition source_call_world_def:
+  source_call_world (w : source_world) result =
+    if result.call_success then
+      w with <| accounts := result.call_accounts;
+                transient := result.call_transient;
+                logs := w.logs ++ result.call_logs;
+                original := result.call_original;
+                to_delete := w.to_delete ++ result.call_to_delete |>
+    else w
+End
+
+Definition source_call_admitted_def:
+  source_call_admitted kind (fr : source_frame) (w : source_world) result ⇔
+    ((kind = ExternalStaticCall ∨ fr.static_context) ∧ result.call_success ⇒
+     result.call_accounts = w.accounts ∧
+     result.call_transient = w.transient ∧
+     result.call_original = w.original ∧
+     result.call_logs = [] ∧ result.call_to_delete = [])
+End
+
+Definition concrete_source_call_def:
+  concrete_source_call (fr : source_frame) (w : source_world) request =
+    case request of
+      CallRequest kind target data value (SOME limit) =>
+        let static = (kind = ExternalStaticCall ∨ fr.static_context) in
+        if kind = ExternalDelegateCall then
+          run_delegate_call fr.self_address fr.sender_address fr.call_value
+            target data static limit w.accounts w.original w.transient fr.tx_params
+        else
+          run_external_call fr.self_address target data value static limit
+            w.accounts w.original w.transient fr.tx_params
+    | _ => NONE
+End
+
+Definition select_source_call_def:
+  select_source_call kind target data value limit (fr : source_frame) w outcomes sites =
+    let request = CallRequest kind target data value (SOME limit) in
+    case outcomes of
+      NONE =>
+        (case concrete_source_call fr w request of
+           NONE => INR "call outside the model"
+         | SOME r => INL (r,NONE,sites))
+    | SOME [] => INR "missing call outcome"
+    | SOME (r::rest) =>
+        if source_call_admitted kind fr w r then
+          INL (r,SOME rest,<| request := request; caller := fr;
+                             caller_world := w; outcome := r |> :: sites)
+        else INR "inconsistent static call outcome"
+End
+
+Theorem source_call_failed_world:
+  ¬result.call_success ⇒ source_call_world w result = w
+Proof
+  simp[source_call_world_def]
+QED
+
+Theorem source_call_static_world:
+  source_call_admitted kind fr w result ∧
+  (kind = ExternalStaticCall ∨ fr.static_context) ⇒
+  source_call_world w result = w
+Proof
+  Cases_on ‘result.call_success’ >>
+  simp[source_call_admitted_def, source_call_world_def, theorem "source_world_component_equality"] >>
+  metis_tac[]
+QED
+
+val () = cv_auto_trans source_call_world_def;
+val () = cv_auto_trans source_call_admitted_def;
+val () = cv_auto_trans concrete_source_call_def;
+val () = cv_auto_trans select_source_call_def;

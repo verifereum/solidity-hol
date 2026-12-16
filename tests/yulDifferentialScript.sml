@@ -120,7 +120,7 @@ Definition yul_differential_machine_def:
          initial_tx_params differential_chain_id
            (test_block_hashes differential_block.number) differential_block
            (differential_tx c.case_sender c.case_value data) 0;
-       band := no_yul_band |>
+       band := no_yul_band; call_input := NONE; call_trace := [] |>
 End
 
 (* The frame is the whole transaction: a stop or a return also carries out

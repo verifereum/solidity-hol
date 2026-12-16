@@ -111,13 +111,22 @@ separate work.
 Memory executes on one byte-addressed memory per frame, shared with inline
 assembly; calldata is read from the frame's call data. Reference rebinding and aggregate copies execute
 (`BindReferenceStmt`, `CopyContentsStmt`). Deployment runs through
-`deploy_contract`; creation and external calls run on Verifereum through the
-provisional adapter (`run_create_call`, `run_external_call`). The concrete
+`deploy_contract`. By default, creation and external calls run on Verifereum
+through the provisional adapter (`run_create_call`, `run_external_call`). The concrete
 CALL/CREATE experiments below do not settle that adapter's obligations for the
 source external-call context, transaction bookkeeping or gas
 ([source-evm-adapter-contract.md](source-evm-adapter-contract.md)); exact
 gas/refund correspondence remains open. Full type safety and whole-language
 coverage are later obligations.
+
+`call_contract_with_outcomes` runs a deployed contract with outcomes supplied
+by the caller. Solidity and inline assembly consume the same list in execution
+order. The result includes the request, caller frame, input world and outcome
+for every consumed call. Missing or unused outcomes invalidate the run. A
+failed call leaves the caller's world as it was and provides its status and
+return data. A successful static call must preserve the world. Precompile
+builtins still execute concretely. A reached creation or assembly `CALLCODE`
+invalidates a run with supplied outcomes.
 
 ## Concrete EVM boundary experiment
 
