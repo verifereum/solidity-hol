@@ -261,7 +261,7 @@ Definition run_entry_frame_with_calls_def:
                   FST (memory_load 64 r.state) < r.state.band.base + r.state.band.reserve
                then ContractInvalid "unsupported: reserved memory"
                else (case memory_immutables env 128 env.immutables r.state of
-                  SOME values => ContractCreated values (settle_source_world w')
+                  SOME values => ContractCreated values (if nested then w' else settle_source_world w')
                 | NONE => ContractInvalid "unsupported: an immutable's word is not one its type holds")
              else ContractReturned data (if nested then w' else settle_source_world w')
          | INR (PanicCompletion code) => ContractReverted (panic_data code) w
