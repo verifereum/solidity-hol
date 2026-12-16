@@ -305,6 +305,19 @@ fun deployed_code_constant name artifact source contract address =
 fun named_immutable_references refs =
   List.filter (fn (key, _) => key <> library_address_key) refs
 
+fun linked_library_terms prefix artifact links =
+  let
+    fun linked_code (source, name, addr) =
+      let
+        val label = prefix ^ "_library_" ^ IntInf.toString addr
+        val address = word_term 160 addr
+      in
+        pairSyntax.mk_pair (address, deployed_code_constant label artifact source name address)
+      end
+  in
+    listSyntax.mk_list (map linked_code links, “:address # byte list”)
+  end
+
 (* Peer code and every library linked by the suite's compiler artifact. *)
 fun fixture_code root prefix s =
   let
@@ -318,16 +331,8 @@ fun fixture_code root prefix s =
     val links = case JSONUtil.findField (field (field artifact "input") "settings") "libraries" of
       NONE => []
     | SOME _ => solidityLinkLib.libraries (field artifact "output")
-    fun linked_code (source, name, addr) =
-      let
-        val label = prefix ^ "_library_" ^ IntInf.toString addr
-        val address = word_term 160 addr
-      in
-        pairSyntax.mk_pair (address, deployed_code_constant label artifact source name address)
-      end
-    val libraries = listSyntax.mk_list (map linked_code links, “:address # byte list”)
   in
-    {peer = peer, libraries = libraries}
+    {peer = peer, libraries = linked_library_terms prefix artifact links}
   end
 
 

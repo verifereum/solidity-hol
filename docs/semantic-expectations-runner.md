@@ -52,6 +52,14 @@ committed world and constructor-produced immutables. Calldata is the signature's
 compiler-recorded selector followed by the expectation's raw bytes. `()` passes
 raw calldata without a selector.
 
+Leading `library: L` or `library: "source":L` directives install the named
+libraries in both replay worlds before the main deployment. An unqualified
+name must be unique in the compilation. Each library deployment advances the
+main contract's CREATE nonce and the block counter. The replay uses the
+[corpus link addresses](differential-testing.md) for library code and
+references, so expectations of literal isoltest library addresses are outside
+this environment.
+
 The expectation format describes bytes, not typed argument values: numeric and
 boolean tokens occupy one word, quoted strings pad on the right, `hex"..."`
 contributes unpadded bytes, and `left(...)`/`right(...)` specify alignment.
@@ -82,7 +90,7 @@ invalid completions and fuel exhaustion are not runnable. The entire expectation
 block is parsed before replay. Unknown tokens, unsupported byte encodings and
 unsupported observations reject that block before any transaction executes.
 The supported subset excludes leading-zero numerals, fixed-point parameters, aligned strings or signed
-literals, strings longer than one word, library directives and non-event side
+literals, strings longer than one word and non-event side
 effects. Recognized unsupported builtins retain their call rows with a reason;
 an unparseable block has a single diagnostic row because its call boundaries
 are unknown. Aligned parameters can continue after a colon, comma or arrow.
