@@ -20,6 +20,7 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/contract_selection.json",
   "../testdata/differential/expected/contract_qualified_variables.json",
   "../testdata/differential/expected/function_values.json",
+  "../testdata/differential/expected/imports.json",
   "../profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/optimized.json",
   "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
   "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json",
@@ -488,6 +489,42 @@ val () = with_artifact_text
   (Substring.string candidate_prefix ^
    replace_text "0.9.0" "0.8.39" (Substring.string candidate_suffix))
   (fn path => rejects solidityPrepareLib.MalformedInput (fn () => ignore (solidityPrepareLib.read_artifact {root = "..", path = path})));
+
+val () = let
+  val target = "testdata/differential/imports.sol"
+  val skipped = "testdata/differential/imports_base.sol"
+  val stream = TextIO.openIn "../testdata/differential/expected/imports.json"
+  val artifact = TextIO.inputAll stream before TextIO.closeIn stream
+  val wildcard = "\"outputSelection\": {\n        \"*\":"
+  val named = "\"outputSelection\": {\n        \"" ^ target ^ "\":"
+  val (header, contracts) = Substring.position "\"contracts\":" (Substring.full artifact)
+  val skipped_entry = "      \"" ^ skipped ^ "\": {"
+  val (kept, removed) = Substring.position (",\n" ^ skipped_entry) contracts
+  val (_, rest) = Substring.position "\n    }," removed
+  val omitted = String.concat (map Substring.string [header, kept, rest])
+  fun mark text = replace_text "{\n  \"compiler\":"
+    ("{\n  \"skippedCodegenSource\": \"" ^ skipped ^ "\",\n  \"compiler\":") text
+  val marked = mark (replace_text wildcard named omitted)
+  fun prepare source path = ignore (prepare_compat {root = "..", path = path, source = source})
+  fun rejects_artifact text = with_artifact_text text (fn path =>
+    rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_compat {root = "..", path = path})))
+  val (_, failure) = Substring.position ",\n  \"unoptimizedFailure\"" (Substring.full fallback_text)
+  val optimized = replace_text "\"enabled\": false" "\"enabled\": true" marked
+  val optimized = String.substring (optimized, 0, size optimized - 3) ^ Substring.string failure
+in
+  with_artifact_text marked (fn path => (
+    prepare target path;
+    rejects solidityPrepareLib.MalformedInput (fn () => prepare skipped path)));
+  List.app rejects_artifact
+    [optimized,
+     mark (replace_text wildcard named artifact),
+     replace_text (skipped_entry ^ "\n        \"ast\":")
+       (skipped_entry ^ "\n        \"missing\":") marked,
+     replace_text ("\"skippedCodegenSource\": \"" ^ skipped ^ "\"")
+       "\"skippedCodegenSource\": \"absent.sol\"" marked,
+     mark omitted,
+     replace_text wildcard named omitted]
+end;
 
 (* A factory with a realistically sized child initcode must pass the same
  * preparation checks, with every byte retained in the resulting program. *)
