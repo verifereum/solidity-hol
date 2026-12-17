@@ -812,6 +812,30 @@ Proof
        yulStateTheory.yul_machine_component_equality]
 QED
 
+Theorem yul_create_concrete:
+  m.call_input = NONE ⇒
+  yul_create (m : yul_machine) salt value input input_size =
+    UNCURRY (λm1 initcode.
+      case run_create_call m1.self_address salt initcode (w2n value)
+             m1.gas_limit m1.accounts m1.original m1.transient
+             m1.transaction_parameters of
+        NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
+      | SOME r =>
+          EvalValues [case r.create_address of NONE => 0w | SOME addr => w2w addr]
+            (m1 with <| accounts := r.create_accounts;
+                        transient := r.create_transient; logs := m1.logs ++ r.create_logs;
+                        original := r.create_original; to_delete := m1.to_delete ++ r.create_to_delete;
+                        return_data := r.create_return |>))
+      (yul_memory_region m (w2n input) (w2n input_size))
+Proof
+  strip_tac >>
+  ‘(FST (yul_memory_region m (w2n input) (w2n input_size))).call_input = NONE’
+    by simp[yul_memory_region_def, yul_memory_touch_def] >>
+  simp[yul_create_def, pairTheory.UNCURRY, solidityStateTheory.select_source_create_def] >>
+  qmatch_goalsub_abbrev_tac ‘option_CASE result _ _’ >>
+  Cases_on ‘result’ >> simp[yulStateTheory.yul_machine_component_equality]
+QED
+
 Triviality yul_external_zero_reserve:
   (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
    expr_band_replaced m.band b
