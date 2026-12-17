@@ -125,6 +125,22 @@ Proof
   metis_tac[run_entry_frame_return_settled]
 QED
 
+Theorem call_contract_with_outcomes_out_of_fuel:
+  FST (call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes nested) =
+    ContractOutOfFuel ⇒
+  call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes nested =
+    (ContractOutOfFuel, [])
+Proof
+  simp[call_contract_with_outcomes_def] >>
+  Cases_on `dispatch (core_program_environment prog) prog (runtime_band reserve) fr` >>
+  simp[unconsumed_call_result_def, unconsumed_gas_result_def, CaseEq "bool"]
+  >- (PURE_REWRITE_TAC [run_entry_frame_with_calls_def, LET_THM] >>
+      CONV_TAC (DEPTH_CONV BETA_CONV) >>
+      PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND, pairTheory.PAIR_EQ] >>
+      qmatch_goalsub_abbrev_tac `if result = ContractOutOfFuel then [] else REVERSE _` >>
+      pop_assum kall_tac >> simp[])
+QED
+
 Theorem call_entry_frame_return:
   entry_memory NONE
     <| world := w; frame := fr; immutables := imm; scopes := [];
@@ -714,7 +730,8 @@ Proof
                     AND_CLAUSES] >>
   qmatch_goalsub_abbrev_tac `(if unread ∧ (∀why. checked ≠ ContractInvalid why) ∧
       checked ≠ ContractOutOfFuel then ContractInvalid "unconsumed call outcome" else checked)` >>
-  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) assume_tac) >>
+  disch_then (CONJUNCTS_THEN2 (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) mp_tac) >>
+  asm_rewrite_tac [] >> disch_tac >>
   qmatch_goalsub_abbrev_tac `entry_memory NONE plain` >>
   qmatch_goalsub_abbrev_tac `finish_source_frame w concrete.state.world concrete.completion` >>
   qmatch_abbrev_tac `direct = result` >>
@@ -725,7 +742,9 @@ Proof
      COND_CASES_TAC >> simp[]) >>
   pop_assum (mk_asm "checked_result") >>
   `entry_call_history_ok raw.state.call_trace` by
-    (qpat_x_assum `REVERSE _ = sites` (SUBST_ALL_TAC o SYM) >> fs[EVERY_REVERSE]) >>
+    (qpat_x_assum `(if result = ContractOutOfFuel then [] else _) = sites`
+       mp_tac >> asm_simp_tac bool_ss [] >> disch_then (SUBST_ALL_TAC o SYM) >>
+     fs[EVERY_REVERSE]) >>
   `(∀why. raw.completion ≠ InvalidCompletion why) ∧ raw.completion ≠ FuelExhausted` by
     (conj_tac >> rpt strip_tac >>
      asm_x "checked_result" mp_tac >> simp[Abbr `checked`] >>

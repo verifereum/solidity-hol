@@ -990,6 +990,34 @@ fun run_three_way_for_pin {root, corpus, yul_root, pin} =
   run_three_way_with (SOME pin) {root = root, corpus = corpus, yul_root = yul_root}
 
 
+fun expectation_libraries artifact test =
+  case JSONUtil.findField test "libraries" of
+    NONE => []
+  | SOME entries =>
+      let
+        val declared = solidityLinkLib.libraries (field artifact "output")
+        fun resolve (entry, seen) =
+          let
+            val name = string_field entry "name"
+            val source = case field entry "source" of
+                JSON.NULL => NONE
+              | value => SOME (JSONUtil.asString value)
+            val label = case source of NONE => name | SOME file => file ^ ":" ^ name
+            fun reject what = raise solidityPrepareLib.PreparationError
+              (solidityPrepareLib.MalformedInput, what ^ " library directive: " ^ label)
+          in
+            case List.filter (fn (file, lib, _) =>
+                   lib = name andalso (source = NONE orelse source = SOME file)) declared of
+              [] => reject "unknown"
+            | [library] =>
+                if List.exists (fn prior => prior = library) seen then reject "duplicate"
+                else library :: seen
+            | _ => reject "ambiguous"
+          end
+      in
+        rev (List.foldl resolve [] (JSONUtil.arrayMap I entries))
+      end
+
 (* The sweep uses the same preparation, bytecode reader, frames and cv evaluator
  * as the maintained corpus. Only transaction sequencing differs. *)
 fun run_expectations {root, manifest} =
@@ -1029,11 +1057,14 @@ fun run_expectations {root, manifest} =
         val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
           {root = root, path = artifact, source = source, contract = SOME contract}
         val () = check_unit_contracts (#prepared checked) contract
+        val libraries = expectation_libraries (#artifact checked) test
+        val library_count = length libraries
+        val nonce = num_term (IntInf.fromInt (1 + library_count))
         val (unit, program) = prepared_constants prefix (#prepared checked)
         val refs = #refs (unit_immutables (#unit (#prepared checked))
                            (#artifact checked) source contract)
         val initial_sender = “0x1212121212121212121212121212120000000012w : address”
-        val address = eval “address_for_create ^initial_sender 1”
+        val address = eval “address_for_create ^initial_sender ^nonce”
         val code = deployed_code_constant (prefix ^ "_code")
                      (#artifact checked) source contract address
         val precompile_accounts = List.foldl (fn (i, accounts) =>
@@ -1045,15 +1076,21 @@ fun run_expectations {root, manifest} =
             “update_account (n2w (w2n ^initial_sender + ^n * 4096))
               (empty_account_state with balance := 2 ** 100) ^accounts”
           end) precompile_accounts (List.tabulate (10, fn i => i))
+        val accounts = if null libraries then accounts else
+          let val code = linked_library_terms prefix (#artifact checked) libraries
+          (* Unfold this concrete list before cv evaluation. The recursive
+           * translation's precondition discharge is local to the corpus. *)
+          in rhs (concl (REWRITE_CONV [seed_libraries_def]
+               “seed_libraries ^code ^accounts”)) end
         val world = ref (keep “differential_world ^accounts”)
         val evm_accounts = ref (keep “update_account ^initial_sender
-          ((lookup_account ^initial_sender ^accounts) with nonce := 1) ^accounts”)
+          ((lookup_account ^initial_sender ^accounts) with nonce := ^nonce) ^accounts”)
         val verify = case JSONUtil.findField test "verify_bytecode" of
           SOME (JSON.BOOL v) => v | _ => false
         val initcode = if verify then
           code_constant (prefix ^ "_initcode") "bytecode"
             (#artifact checked) source contract else bytes_term []
-        val block = ref 0
+        val block = ref library_count
         val imm = ref “FEMPTY : num |-> scalar”
         val stopped = ref (NONE : string option)
         val bytecode_stopped = ref false
@@ -1144,7 +1181,7 @@ fun run_expectations {root, manifest} =
                                 prevRandao := ^fr.tx_params.prevRandao |>”
                            val tx = eval “(differential_tx ^sender ^value
                              (^initcode ++ ^data)) with
-                             <| to := NONE; nonce := 1; gasLimit := 10000000;
+                             <| to := NONE; nonce := ^nonce; gasLimit := 10000000;
                                 gasPrice := 0 |>”
                            val start = keep “run_create (Collect empty_domain) F 1 []
                              ^blk ^(!evm_accounts) ^tx”

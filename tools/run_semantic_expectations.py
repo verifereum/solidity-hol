@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 import export_solc_artifacts as exporter
 import semantic_tests_coverage as coverage
-from isoltest_expectations import Parser, UnsupportedExpectation, decode_string
+from isoltest_expectations import LibraryDirective, Parser, UnsupportedExpectation, decode_string
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "expectation-result: "
@@ -173,16 +173,23 @@ def expectation_source(text: str) -> str:
     return "\n".join(lines)
 
 
-def parse_calls(text: str, methods: dict[str, str]) -> list[Call]:
+@dataclass(frozen=True)
+class ExpectationBlock:
+    libraries: list[LibraryDirective]
+    calls: list[Call]
+
+
+def parse_expectations(text: str, methods: dict[str, str]) -> ExpectationBlock:
     """Validate the entire closed grammar before making any transaction runnable."""
     try:
-        return parse_block(expectation_source(text), methods)
+        return _parse_block(expectation_source(text), methods)
     except (UnsupportedExpectation, RecursionError) as error:
-        return [Call(0, "[unsupported expectation block]", reason=str(error))]
+        return ExpectationBlock([], [Call(0, "[unsupported expectation block]", reason=str(error))])
 
 
-def parse_block(source: str, methods: dict[str, str]) -> list[Call]:
+def _parse_block(source: str, methods: dict[str, str]) -> ExpectationBlock:
     parser = Parser(source)
+    libraries: list[LibraryDirective] = []
     calls: list[Call] = []
     sender = ACCOUNT
     blocked = None
@@ -190,6 +197,11 @@ def parse_block(source: str, methods: dict[str, str]) -> list[Call]:
     while parser.current.kind != "end":
         if parser.current.kind == "newline":
             parser.take()
+            continue
+        if parser.current.text == "library":
+            if calls:
+                raise UnsupportedExpectation("libraries must precede the constructor and all calls")
+            libraries.append(parser.library_directive())
             continue
         start = parser.current.start
         token_start = parser.position
@@ -284,13 +296,14 @@ def parse_block(source: str, methods: dict[str, str]) -> list[Call]:
             call.expected = None
             call.signature = None
     if blocked:
+        libraries.clear()
         for call in calls:
             call.calldata = call.builtin = None
             call.reason = blocked
     elif not calls or not calls[0].deploy:
         calls.insert(0, Call(-1, "constructor() [implicit]", deploy=True,
                              calldata="0x", expected={"returned": "0x"}, implicit=True))
-    return calls
+    return ExpectationBlock(libraries, calls)
 
 
 @dataclass(frozen=True)
@@ -800,8 +813,10 @@ def main(argv: list[str] | None = None) -> int:
     def compile_one(name: str) -> dict[str, Any]:
         entry, artifact = compile_admitted(args.solc, tests_root, name, scratch, profile=family.unoptimized)
         methods = artifact["output"]["contracts"][entry["source"]][entry["contract"]]["evm"]["methodIdentifiers"]
-        calls = parse_calls((tests_root / name).read_text(), methods)
-        return {**entry, "calls": [c.manifest() for c in calls], "verify_bytecode": args.verify_bytecode}
+        block = parse_expectations((tests_root / name).read_text(), methods)
+        if block.libraries:
+            entry["libraries"] = [asdict(library) for library in block.libraries]
+        return {**entry, "calls": [c.manifest() for c in block.calls], "verify_bytecode": args.verify_bytecode}
 
     fingerprint = hashlib.sha256()
     hash_runner_sources(ROOT, fingerprint.update, include_primary_pin=True)
