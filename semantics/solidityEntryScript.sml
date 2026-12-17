@@ -286,7 +286,8 @@ Definition run_entry_frame_with_calls_def:
       | _ => if IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] then
                ContractInvalid "unconsumed call outcome"
              else result in
-    ((result', memory_image (SND out)), REVERSE r.state.call_trace)
+    ((result', memory_image (SND out)),
+     if result' = ContractOutOfFuel then [] else REVERSE r.state.call_trace)
 End
 
 Definition run_entry_frame_def:
