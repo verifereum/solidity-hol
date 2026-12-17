@@ -261,8 +261,11 @@ Theorem yul_related_eval_builtin[local]:
   yul_expr_results_agree lo reserve (eval_yul_builtin op args m1) (eval_yul_builtin op args m2)
 Proof
   strip_tac >> drule yul_agrees_components >> strip_tac >>
-  once_rewrite_tac[eval_yul_builtin_def] >> Cases_on ‘op’ >> simp[] >>
+  once_rewrite_tac[eval_yul_builtin_def] >> Cases_on ‘op’ >>
+  CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+  simp[yul_expr_results_agree_def] >>
   rpt BasicProvers.TOP_CASE_TAC >>
+  PURE_ASM_REWRITE_TAC [yul_expr_results_agree_def, REFL_CLAUSE, AND_CLAUSES] >>
   gvs[yul_expr_results_agree_def, yul_sload_def, yul_tload_def,
       yul_mstore_def, yul_sstore_def, yul_tstore_def, yul_return_data_copy_def,
       yul_self_destruct_def, pairTheory.UNCURRY] >>
