@@ -1406,11 +1406,24 @@ Proof
   qmatch_goalsub_abbrev_tac `if too_large then abrupt_result (PanicCompletion 65) st gas else _` >>
   Cases_on `too_large` >>
   gs (map transport_simps external_call_base_rules) >>
-  Cases_on `FST (encoded_runtime_values env st0 params argv)` >>
-  gs (map transport_simps external_call_base_rules) >>
-  rename1 `_ = INR failed` >> PairCases_on `failed` >>
-  rename1 `_ = INR (completion,writes)` >>
-  Cases_on `abi_read_failure completion` >> gvs (map transport_simps external_call_base_rules)
+  reverse (Cases_on `FST (encoded_runtime_values env st0 params argv)`) >>
+  gs (map transport_simps external_call_base_rules)
+  >- (rename1 `_ = INR failed` >> PairCases_on `failed` >>
+      rename1 `_ = INR (completion,writes)` >>
+      Cases_on `abi_read_failure completion` >> gvs (map transport_simps external_call_base_rules)) >>
+  transport_case_until (fn tm => same_const (fst (strip_comb tm)) ``select_source_create``) true >>
+  gs[invalid_result_literal]
+  >- (drule_then strip_assume_tac solidityEVMBoundaryPropsTheory.select_source_create_replay >>
+      qmatch_asmsub_abbrev_tac `select_source_create _ _ _ _ _ prepared.world (SOME _) _` >>
+      `prepared.frame = st.frame` by
+        simp (Abbr `prepared` :: map transport_simps external_call_base_rules) >>
+      rename1 `select_source_create _ _ _ _ _ _ (SOME _) _ = INL (created_addr,_,_,_,_)` >>
+      Cases_on `created_addr` >> Cases_on `catching` >>
+      gvs (map transport_simps external_call_base_rules) >>
+      simp[normal_result_def, abrupt_result_def, define_binding_def, completion_memory_def,
+           forward_revert_def, solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def] >>
+      simp[solidityMemoryTheory.memory_write_def, solidityMemoryTheory.memory_touch_def]) >>
+  IF_CASES_TAC >> gvs (invalid_result_literal :: map transport_simps external_call_base_rules)
 QED
 
 (* A later result can justify replay of an earlier one: every observation
