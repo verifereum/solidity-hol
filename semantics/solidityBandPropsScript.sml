@@ -214,16 +214,19 @@ Proof
   drule (Q.GENL [‘p’, ‘n’] yul_related_memory_region) >>
   disch_then (qspecl_then [‘w2n input’, ‘w2n input_size’] strip_assume_tac) >>
   drule yul_agrees_components >> strip_tac >>
-  simp[yul_call_with_result_def, yul_call_code_def, pairTheory.UNCURRY, LET_THM] >>
-  conj_tac
-  >- (BasicProvers.TOP_CASE_TAC >> simp[yul_expr_results_agree_def] >>
-      rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL picked’ >>
-      PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
-      irule yul_related_finish_call >>
-      gvs[yul_agrees_outside_band_def, yul_machine_component_equality]) >>
   ‘m1.call_input = m2.call_input’ by
     fs[yul_agrees_outside_band_def, yul_machine_component_equality] >>
-  Cases_on ‘m2.call_input’ >> gvs[yul_expr_results_agree_def, yul_related_finish_call]
+  Cases_on ‘yul_memory_in_bounds (w2n input) (w2n input_size) ∧
+            yul_memory_in_bounds (w2n output) (w2n output_size)’ >>
+  simp[yul_call_with_result_def, yul_call_code_def, pairTheory.UNCURRY, LET_THM]
+  >- (conj_tac
+      >- (BasicProvers.TOP_CASE_TAC >> simp[yul_expr_results_agree_def] >>
+          rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL picked’ >>
+          PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
+          irule yul_related_finish_call >>
+          gvs[yul_agrees_outside_band_def, yul_machine_component_equality]) >>
+      Cases_on ‘m2.call_input’ >> gvs[yul_expr_results_agree_def, yul_related_finish_call]) >>
+  Cases_on ‘m2.call_input’ >> simp[yul_expr_results_agree_def]
 QED
 
 Theorem yul_related_create[local,simp]:
@@ -235,6 +238,7 @@ Proof
   drule (Q.GENL [‘p’, ‘n’] yul_related_memory_region) >>
   disch_then (qspecl_then [‘w2n input’, ‘w2n input_size’] strip_assume_tac) >>
   imp_res_tac yul_agrees_components >>
+  Cases_on ‘yul_memory_in_bounds (w2n input) (w2n input_size)’ >>
   Cases_on ‘m2.call_input’ >> gvs[yul_create_def, pairTheory.UNCURRY, yul_expr_results_agree_def] >>
   BasicProvers.TOP_CASE_TAC >> gvs[yul_expr_results_agree_def] >>
   gvs[yul_agrees_outside_band_def, yul_machine_component_equality]
@@ -256,16 +260,20 @@ Theorem yul_related_eval_builtin[local]:
   yul_expr_results_agree lo reserve (eval_yul_builtin op args m1) (eval_yul_builtin op args m2)
 Proof
   strip_tac >> drule yul_agrees_components >> strip_tac >>
-  once_rewrite_tac[eval_yul_builtin_def] >> Cases_on ‘op’ >> simp[] >>
-  rpt BasicProvers.TOP_CASE_TAC >>
-  gvs[yul_expr_results_agree_def, yul_sload_def, yul_tload_def,
-      yul_mstore_def, yul_sstore_def, yul_tstore_def, yul_return_data_copy_def,
-      yul_self_destruct_def, pairTheory.UNCURRY] >>
-  drule yul_related_region_components >> strip_tac >>
-  gvs[yul_mload_def] >>
-  qpat_x_assum ‘∀p n. _’ kall_tac >>
-  rw[yul_expr_results_agree_def] >>
-  gvs[yul_agrees_outside_band_def, yul_machine_component_equality]
+  Cases_on ‘op’ >>~-
+  ([‘eval_yul_builtin _ _ _’],
+   once_rewrite_tac[eval_yul_builtin_def] >>
+   CONV_TAC (DEPTH_CONV BETA_CONV) >>
+   CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+   rpt BasicProvers.TOP_CASE_TAC >>
+   gvs[yul_expr_results_agree_def, yul_sload_def, yul_tload_def,
+       yul_mstore_def, yul_sstore_def, yul_tstore_def, yul_return_data_copy_def,
+       yul_self_destruct_def, pairTheory.UNCURRY] >>
+   drule yul_related_region_components >> strip_tac >>
+   gvs[yul_mload_def] >>
+   qpat_x_assum ‘∀p n. _’ kall_tac >>
+   rw[yul_expr_results_agree_def] >>
+   gvs[yul_agrees_outside_band_def, yul_machine_component_equality])
 QED
 
 Theorem yul_related_mstores[local]:

@@ -450,6 +450,9 @@ case, rather than guessing. There are twelve such cases:
   payload of 2^64 bytes or more, including any selector. The compiled encoder
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding;
+- a nonempty assembly memory access whose offset plus size is at least 2^64.
+  The evaluator checks the sum before reading or writing memory or running a
+  subcall. Empty regions are allowed at any offset;
 - a frame that reads or writes the reserved band `[base, base + r)` below the
   heap, where a build's compiled code keeps values of its own: the heap
   starts at `base + r`, with `base` 0x80 at runtime and past the immutables'

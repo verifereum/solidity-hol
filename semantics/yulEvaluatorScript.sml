@@ -231,6 +231,10 @@ Definition yul_mem_write_def:
      yul_mem_write (mem |+ (offset, b)) (offset + 1) bs)
 End
 
+Definition yul_memory_in_bounds_def:
+  yul_memory_in_bounds (offset : num) sz ⇔ sz = 0 ∨ offset + sz < 2 ** 64
+End
+
 (* The active memory size after an access of sz bytes at offset: raised to
  * the words covering them, unless sz is zero. *)
 Definition touched_size_def:
@@ -375,6 +379,11 @@ Datatype:
   | EvalAbrupt yul_completion yul_machine
 End
 
+Overload with_yul_memory[local] =
+  “λ(m : yul_machine) regions (result : yul_expr_result).
+     if EVERY (UNCURRY yul_memory_in_bounds) regions then result
+     else EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") m”
+
 (* A message call, as the EVM's CALL, STATICCALL and DELEGATECALL make it.
  *
  * The input region is read out of the caller's memory and touched, then the
@@ -438,28 +447,29 @@ Definition yul_call_with_result_def:
   yul_call (m : yul_machine) (static : bool) (delegate : bool) (gas : bytes32)
            (callee : bytes32) (value : bytes32) (input : bytes32)
            (input_size : bytes32) (output : bytes32) (output_size : bytes32) =
-    let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
-    let kind = if delegate then ExternalDelegateCall
-               else if static then ExternalStaticCall else ExternalCall in
-    let limit = MIN (w2n gas) m1.gas_limit in
-    let w : source_world =
-      <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
-         original := m1.original; to_delete := m1.to_delete |> in
-    let fr : source_frame =
-      case m1.call_input of
-        SOME (caller,_) => caller
-      | NONE =>
-          <| self_address := m1.self_address; code_address := m1.self_address;
-             sender_address := m1.caller_address; call_value := w2n m1.call_value;
-             call_data := m1.call_data; static_context := static;
-             tx_params := m1.transaction_parameters |> in
-    case select_source_call kind (w2w callee) args (w2n value) limit fr w
-           (OPTION_MAP SND m1.call_input) m1.call_trace of
-      INR reason => EvalAbrupt (YulInvalid reason) m1
-    | INL (outcome,rest,sites) =>
-        finish_yul_call (m1 with <| call_input := OPTION_MAP (λtape. (fr,tape)) rest;
-                                  call_trace := sites |>)
-          output output_size (SOME outcome)
+    with_yul_memory m [(w2n input, w2n input_size); (w2n output, w2n output_size)]
+      (let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
+       let kind = if delegate then ExternalDelegateCall
+                  else if static then ExternalStaticCall else ExternalCall in
+       let limit = MIN (w2n gas) m1.gas_limit in
+       let w : source_world =
+         <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
+            original := m1.original; to_delete := m1.to_delete |> in
+       let fr : source_frame =
+         case m1.call_input of
+           SOME (caller,_) => caller
+         | NONE =>
+             <| self_address := m1.self_address; code_address := m1.self_address;
+                sender_address := m1.caller_address; call_value := w2n m1.call_value;
+                call_data := m1.call_data; static_context := static;
+                tx_params := m1.transaction_parameters |> in
+       case select_source_call kind (w2w callee) args (w2n value) limit fr w
+              (OPTION_MAP SND m1.call_input) m1.call_trace of
+         INR reason => EvalAbrupt (YulInvalid reason) m1
+       | INL (outcome,rest,sites) =>
+           finish_yul_call (m1 with <| call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                                     call_trace := sites |>)
+             output output_size (SOME outcome))
 End
 
 Theorem yul_call_def:
@@ -472,32 +482,33 @@ Theorem yul_call_def:
                call_data := m1.call_data; static_context := static;
                tx_params := m1.transaction_parameters |>) ⇒
   yul_call m static delegate gas callee value input input_size output output_size =
-    case select_source_call
-           (if delegate then ExternalDelegateCall
-            else if static then ExternalStaticCall else ExternalCall)
-           (w2w callee) args (w2n value) (MIN (w2n gas) m1.gas_limit) fr
-           <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
-              original := m1.original; to_delete := m1.to_delete |>
-           (OPTION_MAP SND m1.call_input) m1.call_trace of
-      INR reason => EvalAbrupt (YulInvalid reason) m1
-    | INL (outcome,rest,sites) =>
-        EvalValues [b2w outcome.call_success]
-          (yul_memory_store
-             (if outcome.call_success ∨ rest = NONE then
-                m1 with <| accounts := outcome.call_accounts;
-                           transient := outcome.call_transient;
-                           logs := m1.logs ++ outcome.call_logs;
-                           original := outcome.call_original;
-                           to_delete := m1.to_delete ++ outcome.call_to_delete;
-                           return_data := outcome.call_return;
-                           call_input := OPTION_MAP (λtape. (fr,tape)) rest;
-                           call_trace := sites |>
-              else
-                m1 with <| return_data := outcome.call_return;
-                           call_input := OPTION_MAP (λtape. (fr,tape)) rest;
-                           call_trace := sites |>)
-             (w2n output) (w2n output_size)
-             (TAKE (w2n output_size) outcome.call_return))
+    with_yul_memory m [(w2n input, w2n input_size); (w2n output, w2n output_size)]
+      (case select_source_call
+              (if delegate then ExternalDelegateCall
+               else if static then ExternalStaticCall else ExternalCall)
+              (w2w callee) args (w2n value) (MIN (w2n gas) m1.gas_limit) fr
+              <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
+                 original := m1.original; to_delete := m1.to_delete |>
+              (OPTION_MAP SND m1.call_input) m1.call_trace of
+         INR reason => EvalAbrupt (YulInvalid reason) m1
+       | INL (outcome,rest,sites) =>
+           EvalValues [b2w outcome.call_success]
+             (yul_memory_store
+                (if outcome.call_success ∨ rest = NONE then
+                   m1 with <| accounts := outcome.call_accounts;
+                              transient := outcome.call_transient;
+                              logs := m1.logs ++ outcome.call_logs;
+                              original := outcome.call_original;
+                              to_delete := m1.to_delete ++ outcome.call_to_delete;
+                              return_data := outcome.call_return;
+                              call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                              call_trace := sites |>
+                 else
+                   m1 with <| return_data := outcome.call_return;
+                              call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                              call_trace := sites |>)
+                (w2n output) (w2n output_size)
+                (TAKE (w2n output_size) outcome.call_return)))
 Proof
   disch_then (CONJUNCTS_THEN2 (assume_tac o SYM) (assume_tac o SYM)) >>
   simp[yul_call_with_result_def] >>
@@ -511,11 +522,12 @@ Definition yul_call_code_def:
     if IS_SOME m.call_input then
       EvalAbrupt (YulInvalid "callcode with supplied call outcomes") m
     else
-    let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
-    finish_yul_call m1 output output_size
-      (run_call_code m1.self_address (w2n value) (w2w callee) args
-        (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-        m1.transient m1.transaction_parameters)
+      with_yul_memory m [(w2n input, w2n input_size); (w2n output, w2n output_size)]
+        (let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
+         finish_yul_call m1 output output_size
+           (run_call_code m1.self_address (w2n value) (w2w callee) args
+             (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+             m1.transient m1.transaction_parameters))
 End
 
 (* Creation reads initcode from memory and installs the resulting world. *)
@@ -525,18 +537,19 @@ Definition yul_create_def:
     if IS_SOME m.call_input then
       EvalAbrupt (YulInvalid "creation with supplied call outcomes") m
     else
-    let (m1, initcode) = yul_memory_region m (w2n input) (w2n size) in
-    case run_create_call m1.self_address salt initcode (w2n value) m1.gas_limit
-           m1.accounts m1.original m1.transient m1.transaction_parameters of
-      NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
-    | SOME r =>
-        EvalValues [case r.create_address of NONE => 0w | SOME a => w2w a]
-          (m1 with <| accounts := r.create_accounts;
-                      transient := r.create_transient;
-                      logs := m1.logs ++ r.create_logs;
-                      original := r.create_original;
-                      to_delete := m1.to_delete ++ r.create_to_delete;
-                      return_data := r.create_return |>)
+      with_yul_memory m [(w2n input, w2n size)]
+        (let (m1, initcode) = yul_memory_region m (w2n input) (w2n size) in
+         case run_create_call m1.self_address salt initcode (w2n value) m1.gas_limit
+                m1.accounts m1.original m1.transient m1.transaction_parameters of
+           NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
+         | SOME r =>
+             EvalValues [case r.create_address of NONE => 0w | SOME a => w2w a]
+               (m1 with <| accounts := r.create_accounts;
+                           transient := r.create_transient;
+                           logs := m1.logs ++ r.create_logs;
+                           original := r.create_original;
+                           to_delete := m1.to_delete ++ r.create_to_delete;
+                           return_data := r.create_return |>))
 End
 
 (* selfdestruct(beneficiary), as Verifereum's SELFDESTRUCT under EIP-6780:
@@ -564,9 +577,10 @@ Definition yul_return_data_copy_def:
     if w2n source + w2n size > LENGTH m.return_data then
       EvalAbrupt (YulInvalid "return data out of bounds") m
     else
-      EvalValues []
-        (yul_memory_store m (w2n dest) (w2n size)
-           (TAKE (w2n size) (DROP (w2n source) m.return_data)))
+      with_yul_memory m [(w2n dest, w2n size)]
+        (EvalValues []
+           (yul_memory_store m (w2n dest) (w2n size)
+              (TAKE (w2n size) (DROP (w2n source) m.return_data))))
 End
 
 (* addmod and mulmod as the EVM computes them (verifereum's step_modop): the
@@ -651,22 +665,28 @@ Definition eval_yul_builtin_def:
                     else 0w] m
     | (YClz, [x]) => EvalValues [clz_word x] m
     | (YKeccak256, [p; s]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues [word_of_bytes_be (Keccak_256_w64 bs)] m'
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues [word_of_bytes_be (Keccak_256_w64 bs)] m')
     | (YMLoad, [p]) =>
-        let (m', bs) = yul_mload m (w2n p) in
-          EvalValues [word_of_bytes_be bs] m'
-    | (YMStore, [p; v]) => EvalValues [] (yul_mstore m (w2n p) v)
+        with_yul_memory m [(w2n p, 32)]
+          (let (m', bs) = yul_mload m (w2n p) in
+             EvalValues [word_of_bytes_be bs] m')
+    | (YMStore, [p; v]) =>
+        with_yul_memory m [(w2n p, 32)]
+          (EvalValues [] (yul_mstore m (w2n p) v))
     | (YMStore8, [p; v]) =>
-        EvalValues [] (yul_memory_store m (w2n p) 1 [(n2w (w2n v) : byte)])
+        with_yul_memory m [(w2n p, 1)]
+          (EvalValues [] (yul_memory_store m (w2n p) 1 [(n2w (w2n v) : byte)]))
     | (YMSize, []) => EvalValues [n2w m.memory_size] m
     | (YMCopy, [d; s; l]) =>
         (* both ranges are touched, whichever of them reaches further, and the
          * bytes are read before any is written, so overlapping regions copy as
          * the EVM's MCOPY does *)
-        let (m', bs) = yul_memory_region m (w2n s) (w2n l) in
-          EvalValues []
-            (yul_memory_store m' (w2n d) (w2n l) bs)
+        with_yul_memory m [(w2n s, w2n l); (w2n d, w2n l)]
+          (let (m', bs) = yul_memory_region m (w2n s) (w2n l) in
+             EvalValues []
+               (yul_memory_store m' (w2n d) (w2n l) bs))
     | (YSLoad, [s]) => EvalValues [yul_sload m s] m
     | (YSStore, [s; v]) => EvalValues [] (yul_sstore m s v)
     | (YTLoad, [s]) => EvalValues [yul_tload m s] m
@@ -677,9 +697,10 @@ Definition eval_yul_builtin_def:
           m
     | (YCallDataSize, []) => EvalValues [n2w (LENGTH m.call_data)] m
     | (YCallDataCopy, [dst; src; sz]) =>
-        EvalValues []
-          (yul_memory_store m (w2n dst) (w2n sz)
-             (take_pad_0 (w2n sz) (DROP (w2n src) m.call_data)))
+        with_yul_memory m [(w2n dst, w2n sz)]
+          (EvalValues []
+             (yul_memory_store m (w2n dst) (w2n sz)
+                (take_pad_0 (w2n sz) (DROP (w2n src) m.call_data))))
     | (YCallValue, []) => EvalValues [m.call_value] m
     | (YMemoryGuard, [x]) =>
         EvalValues
@@ -711,34 +732,39 @@ Definition eval_yul_builtin_def:
         EvalValues [n2w (w2n m.transaction_parameters.blockCoinBase)] m
     | (YPrevRandao, []) => EvalValues [m.transaction_parameters.prevRandao] m
     | (YLog0, [p; s]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues []
-            (m' with logs := m'.logs ++
-              [<| logger := m'.self_address; topics := []; data := bs |>])
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues []
+               (m' with logs := m'.logs ++
+                 [<| logger := m'.self_address; topics := []; data := bs |>]))
     | (YLog1, [p; s; topic]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues []
-            (m' with logs := m'.logs ++
-              [<| logger := m'.self_address; topics := [topic];
-                  data := bs |>])
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues []
+               (m' with logs := m'.logs ++
+                 [<| logger := m'.self_address; topics := [topic];
+                     data := bs |>]))
     | (YLog2, [p; s; t1; t2]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues []
-            (m' with logs := m'.logs ++
-              [<| logger := m'.self_address; topics := [t1; t2];
-                  data := bs |>])
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues []
+               (m' with logs := m'.logs ++
+                 [<| logger := m'.self_address; topics := [t1; t2];
+                     data := bs |>]))
     | (YLog3, [p; s; t1; t2; t3]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues []
-            (m' with logs := m'.logs ++
-              [<| logger := m'.self_address; topics := [t1; t2; t3];
-                  data := bs |>])
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues []
+               (m' with logs := m'.logs ++
+                 [<| logger := m'.self_address; topics := [t1; t2; t3];
+                     data := bs |>]))
     | (YLog4, [p; s; t1; t2; t3; t4]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalValues []
-            (m' with logs := m'.logs ++
-              [<| logger := m'.self_address; topics := [t1; t2; t3; t4];
-                  data := bs |>])
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalValues []
+               (m' with logs := m'.logs ++
+                 [<| logger := m'.self_address; topics := [t1; t2; t3; t4];
+                     data := bs |>]))
     | (YPop, [_]) => EvalValues [] m
     (* the gas left, as observed: the model charges no gas to compute it *)
     | (YGas, []) =>
@@ -754,10 +780,11 @@ Definition eval_yul_builtin_def:
         EvalValues [n2w (LENGTH (lookup_account (w2w a) m.accounts).code)] m
     | (YExtCodeHash, [a]) => EvalValues [ext_code_hash m.accounts (w2w a)] m
     | (YExtCodeCopy, [a; dst; src; sz]) =>
-        EvalValues []
-          (yul_memory_store m (w2n dst) (w2n sz)
-             (take_pad_0 (w2n sz)
-                (DROP (w2n src) (lookup_account (w2w a) m.accounts).code)))
+        with_yul_memory m [(w2n dst, w2n sz)]
+          (EvalValues []
+             (yul_memory_store m (w2n dst) (w2n sz)
+                (take_pad_0 (w2n sz)
+                   (DROP (w2n src) (lookup_account (w2w a) m.accounts).code))))
     | (YReturnDataSize, []) =>
         EvalValues [n2w (LENGTH m.return_data)] m
     | (YReturnDataCopy, [dst; src; sz]) => yul_return_data_copy m dst src sz
@@ -779,20 +806,24 @@ Definition eval_yul_builtin_def:
     | (YSelfDestruct, [b]) =>
         EvalAbrupt (YulReturn []) (yul_self_destruct m (w2w b))
     | (YReturn, [p; s]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalAbrupt (YulReturn bs) m'
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalAbrupt (YulReturn bs) m')
     | (YRevert, [p; s]) =>
-        let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
-          EvalAbrupt (YulRevert bs) m'
+        with_yul_memory m [(w2n p, w2n s)]
+          (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
+             EvalAbrupt (YulRevert bs) m')
     | (YCodeSize, []) => EvalValues [n2w (LENGTH m.code)] m
     | (YCodeCopy, [dst; src; sz]) =>
-        EvalValues []
-          (yul_memory_store m (w2n dst) (w2n sz)
-             (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
+        with_yul_memory m [(w2n dst, w2n sz)]
+          (EvalValues []
+             (yul_memory_store m (w2n dst) (w2n sz)
+                (take_pad_0 (w2n sz) (DROP (w2n src) m.code))))
     | (YDataCopy, [dst; src; sz]) =>
-        EvalValues []
-          (yul_memory_store m (w2n dst) (w2n sz)
-             (take_pad_0 (w2n sz) (DROP (w2n src) m.code)))
+        with_yul_memory m [(w2n dst, w2n sz)]
+          (EvalValues []
+             (yul_memory_store m (w2n dst) (w2n sz)
+                (take_pad_0 (w2n sz) (DROP (w2n src) m.code))))
     | (YDataSize, _) => EvalAbrupt (YulInvalid "object-level builtin") m
     | (YDataOffset, _) => EvalAbrupt (YulInvalid "object-level builtin") m
     | (YSetImmutable, _) => EvalAbrupt (YulInvalid "object-level builtin") m
@@ -862,7 +893,11 @@ Definition eval_yul_builtin_call_def:
            SOME extent => EvalValues [n2w (FST extent)] m
          | NONE => EvalAbrupt (YulInvalid "unknown object") m)
     | (YSetImmutable, [_; YulLit (LitBytes nm); _], [position; value]) =>
-        EvalValues [] (yul_set_immutable (yul_name_of_bytes nm) position value m)
+        let name = yul_name_of_bytes nm in
+        let offsets = case FLOOKUP m.immutable_offsets name of
+                        NONE => [] | SOME offsets => offsets in
+        with_yul_memory m (MAP (λoff. (w2n position + off, 32)) offsets)
+          (EvalValues [] (yul_set_immutable name position value m))
     | _ => eval_yul_builtin op vs m
 End
 
@@ -1151,6 +1186,7 @@ Proof
   once_rewrite_tac [yul_name_of_bytes_pre_def] >> fs [w2n_byte_lt]
 QED
 
+val () = cv_auto_trans yul_memory_in_bounds_def;
 val () = cv_auto_trans finish_yul_call_def;
 val () = cv_auto_trans yul_call_with_result_def;
 val () = cv_auto_trans yul_call_code_def;

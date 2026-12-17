@@ -1321,6 +1321,47 @@ Proof
   EVAL_TAC
 QED
 
+Theorem wrapped_memory_lengths_are_invalid:
+  (run_call_frame 20
+    [YulExprStmt (YulBuiltin YReturn
+      [YulLit (LitNumber 64w);
+       YulBuiltin YSub [YulBuiltin YReturnDataSize []; YulLit (LitNumber 64w)]])]).completion =
+    YulInvalid "unsupported: memory access at or past 2^64" ∧
+  (run 20
+    [YulExprStmt (YulBuiltin YCallDataCopy
+      [YulLit (LitNumber 0w); YulLit (LitNumber 0w);
+       YulBuiltin YSub [YulBuiltin YCallDataSize []; YulLit (LitNumber 1w)]])]).completion =
+    YulInvalid "unsupported: memory access at or past 2^64"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem call_checks_output_before_touching_input_or_running_callee:
+  eval_yul_builtin YCall [100000w; 0x78w; 0w; 0w; 1w; 0xffffffffffffffffw; 1w]
+    yul_call_machine =
+  EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") yul_call_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem word_access_checks_the_region_end:
+  EVERY (λp.
+    eval_yul_builtin YMLoad [p] yul_test_machine =
+      EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") yul_test_machine ∧
+    eval_yul_builtin YMStore [p; 1w] yul_test_machine =
+      EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") yul_test_machine)
+    [0xffffffffffffffe0w; 0x10000000000000000w; 0x10000000000000001w]
+Proof
+  simp[listTheory.EVERY_DEF] >> CONV_TAC cv_eval
+QED
+
+Theorem empty_return_at_memory_boundary_is_allowed:
+  eval_yul_builtin YReturn [0x10000000000000000w; 0w] yul_test_machine =
+  EvalAbrupt (YulReturn []) yul_test_machine
+Proof
+  CONV_TAC cv_eval
+QED
+
 Definition calldatacopy_code_def:
   calldatacopy_code =
     [YulExprStmt (YulBuiltin YCallDataCopy
