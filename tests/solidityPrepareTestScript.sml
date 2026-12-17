@@ -520,6 +520,10 @@ in
      mark (replace_text wildcard named artifact),
      replace_text (skipped_entry ^ "\n        \"ast\":")
        (skipped_entry ^ "\n        \"missing\":") marked,
+     replace_text "\"exportedSymbols\":" "\"missing\":" marked,
+     replace_text ("\"" ^ target ^ "\"") "\"\"" marked,
+     mark (replace_text wildcard named
+       (Substring.string header ^ "\"contracts\": {" ^ Substring.string rest)),
      replace_text ("\"skippedCodegenSource\": \"" ^ skipped ^ "\"")
        "\"skippedCodegenSource\": \"absent.sol\"" marked,
      mark omitted,

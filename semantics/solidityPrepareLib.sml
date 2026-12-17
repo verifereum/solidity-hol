@@ -174,21 +174,31 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
       | SOME skipped =>
           let
             fun names fields = JSON.OBJECT (map (fn (key, _) => (key, JSON.NULL)) fields)
+            fun has_source fields name = List.exists (fn (key, _) => key = name) fields
             val () = require (json_equal (profile, default_profile))
               "skipped code generation requires the unoptimized profile"
-            val () = require (List.exists (fn (name, _) => name = skipped) input_sources andalso
+            val () = require (has_source input_sources skipped andalso
                               json_equal (names input_sources, names output_sources))
               "skipped code generation requires matching input and output source names"
-            val ast = field (field sources skipped) "ast"
-            val () = require (string_field ast "nodeType" = "SourceUnit")
+            val skipped_output = field sources skipped
+            val ast = field skipped_output "ast"
+            val () = require (string_field ast "nodeType" = "SourceUnit" andalso
+                              string_field ast "absolutePath" = skipped)
               "skipped source requires an analysis AST"
             val _ = JSONUtil.asArray (field ast "nodes")
-            val () = require (not (Option.isSome (JSONUtil.findField (field output "contracts") skipped)))
-              "skipped source has contract outputs"
-            val stock = field output_selection "*"
+            val _ = object (field ast "exportedSymbols")
+            val _ = JSONUtil.asIntInf (field ast "id")
+            val _ = JSONUtil.asIntInf (field skipped_output "id")
             val retained = List.filter (fn (name, _) => name <> skipped) input_sources
-            val () = require (not (null retained) andalso List.all (fn (name, _) => name <> "*") retained)
+            val () = require (List.all (fn (name, _) => name <> "*" andalso name <> "") retained)
               "skipped code generation requires named outputs for remaining sources"
+            val () = require (case List.filter (fn (key, _) => key = "contracts") (object output) of
+                [(_, JSON.OBJECT contracts)] =>
+                  not (null contracts) andalso
+                  json_equal (names contracts,
+                    names (List.filter (fn (name, _) => has_source contracts name) retained))
+              | _ => false) "contract outputs must belong to remaining sources"
+            val stock = field output_selection "*"
           in
             JSON.OBJECT (map (fn (name, _) => (name, stock)) retained)
           end
