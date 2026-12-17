@@ -300,13 +300,14 @@ Definition run_create_call_def:
           transient tx_params
 End
 
-Theorem run_create_call_before_split:
+Theorem run_create_call_unfold:
+  nonce = (lookup_account caller accounts).nonce ∧
+  addr = (case salt of
+            NONE => address_for_create caller nonce
+          | SOME s => address_for_create2 caller s initcode) ∧
+  accounts1 = increment_nonce caller accounts ⇒
   run_create_call caller salt initcode value gas accounts original transient
                   tx_params =
-    let nonce = (lookup_account caller accounts).nonce in
-    let addr = case salt of
-                 NONE => address_for_create caller nonce
-               | SOME s => address_for_create2 caller s initcode in
     if LENGTH initcode > 2 * max_code_size ∨
        value ≠ 0 ∧ caller ≠ addr ∧
        2 ** 256 ≤ (lookup_account addr accounts).balance + value
@@ -316,7 +317,6 @@ Theorem run_create_call_before_split:
                  create_accounts := accounts; create_transient := transient;
                  create_logs := []; create_original := original;
                  create_to_delete := [] |> else
-    let accounts1 = increment_nonce caller accounts in
     if account_already_created (lookup_account addr accounts)
     then SOME <| create_address := NONE; create_return := [];
                  create_accounts := accounts1; create_transient := transient;
@@ -327,7 +327,8 @@ Theorem run_create_call_before_split:
       SOME outcome => create_call_result addr accounts1 original transient outcome
     | NONE => NONE
 Proof
-  simp[run_create_call_def, create_prelude_def, run_create_frame_def, LET_THM] >>
+  strip_tac >>
+  gvs[run_create_call_def, create_prelude_def, run_create_frame_def, LET_THM] >>
   rpt (COND_CASES_TAC >> simp[])
 QED
 

@@ -3046,12 +3046,24 @@ Proof
   CONV_TAC cv_eval
 QED
 
-Theorem supplied_mode_rejects_create2_at_execution:
-  (eval_assembly 20 (asm_env [])
+val supplied_create2 = “eval_assembly 20 (asm_env [])
      [YulExprStmt (YulBuiltin YPop
-       [YulBuiltin YCreate2 [ylit 0w; ylit 0w; ylit 0w; ylit 1w]])]
-     [] ^empty_supplied_state []).completion =
-    InvalidCompletion "creation with supplied call outcomes"
+       [YulBuiltin YCreate2 [ylit 0w; ylit 0w; ylit 0w; ylit 1w]])] []”;
+
+val supplied_create2_success = “(^supplied_create2) (initial_state with
+  call_outcomes := SOME [supplied_result with call_return := [0xaaw]]) []”;
+
+Theorem supplied_mode_create2_consumption:
+  ((^supplied_create2) ^empty_supplied_state []).completion =
+    InvalidCompletion "missing call outcome" ∧
+  (λr. (r.completion, r.state.call_outcomes, r.state.return_data,
+        MAP (λsite. (site.request,
+           (lookup_account site.caller.self_address site.caller_world.accounts).nonce))
+          r.state.call_trace))
+    ^supplied_create2_success =
+    (NormalCompletion, SOME [], SOME [],
+     [(CreateRequest [] 0 (SOME external_call_gas) (SOME 1w), 1)])
 Proof
-  CONV_TAC cv_eval
+  simp[cv_eval “((^supplied_create2) ^empty_supplied_state []).completion”,
+       cv_eval supplied_create2_success] >> EVAL_TAC
 QED

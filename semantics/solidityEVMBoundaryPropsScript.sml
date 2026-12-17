@@ -381,7 +381,6 @@ Proof
   CASE_TAC >> simp[] >> CASE_TAC >> simp[] >>
   rw[AllCaseEqs(), create_result_outcome_def] >>
   drule create_frame_result >> gvs[]
-
 QED
 
 Theorem select_source_call_replay:
