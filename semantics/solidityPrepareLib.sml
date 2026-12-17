@@ -70,6 +70,12 @@ val output_selection = JSON.OBJECT [("*", JSON.OBJECT [
     "evm.bytecode.object", "evm.deployedBytecode.object",
     "evm.deployedBytecode.immutableReferences", "evm.methodIdentifiers"]))])]
 
+fun skipped_codegen_source artifact =
+  case List.filter (fn (key, _) => key = "skippedCodegenSource") (object artifact) of
+    [] => NONE
+  | [(_, JSON.STRING source)] => SOME source
+  | _ => reject MalformedInput "invalid skippedCodegenSource marker"
+
 fun valid_pin pin = size pin = 40 andalso
   CharVector.all (fn c => Char.isDigit c orelse (#"a" <= c andalso c <= #"f")) pin
 
@@ -158,13 +164,53 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
           (fn JSON.STRING entry => String.isSubstring "=" entry | _ => false) entries
       | _ => false)
       "input remappings must be a single array of strings containing '='"
-    val () = require (json_equal (JSON.OBJECT input_settings,
-      JSON.OBJECT (settings @ [("outputSelection", output_selection)])))
-      "input settings differ from pinned profile/output selection"
-    val _ = object (field input "sources")
+    val input_sources = object (field input "sources")
     val output = field artifact "output"
-    val () = require (not (null (object (field output "sources"))))
-      "artifact has no source units"
+    val sources = field output "sources"
+    val output_sources = object sources
+    val expected_selection =
+      case skipped_codegen_source artifact of
+        NONE => output_selection
+      | SOME skipped =>
+          let
+            fun names fields = JSON.OBJECT (map (fn (key, _) => (key, JSON.NULL)) fields)
+            fun has_source fields name = List.exists (fn (key, _) => key = name) fields
+            val () = require (json_equal (profile, default_profile))
+              "skipped code generation requires the unoptimized profile"
+            val () = require (has_source input_sources skipped andalso
+                              json_equal (names input_sources, names output_sources))
+              "skipped code generation requires matching input and output source names"
+            val skipped_output = field sources skipped
+            val ast = field skipped_output "ast"
+            val () = require (string_field ast "nodeType" = "SourceUnit" andalso
+                              string_field ast "absolutePath" = skipped)
+              "skipped source requires an analysis AST"
+            val _ = JSONUtil.asArray (field ast "nodes")
+            val _ = object (field ast "exportedSymbols")
+            val _ = JSONUtil.asIntInf (field ast "id")
+            val _ = JSONUtil.asIntInf (field skipped_output "id")
+            val retained = List.filter (fn (name, _) => name <> skipped) input_sources
+            val () = require (List.all (fn (name, _) => name <> "*" andalso name <> "") retained)
+              "skipped code generation requires named outputs for remaining sources"
+            fun contract_table (_, JSON.OBJECT entries) =
+                  not (null entries) andalso
+                  length (Lib.mk_set (map #1 entries)) = length entries andalso
+                  List.all (fn (_, JSON.OBJECT fields) => not (null fields) | _ => false) entries
+              | contract_table _ = false
+            val () = require (case List.filter (fn (key, _) => key = "contracts") (object output) of
+                [(_, JSON.OBJECT contracts)] =>
+                  not (null contracts) andalso List.all contract_table contracts andalso
+                  json_equal (names contracts,
+                    names (List.filter (fn (name, _) => has_source contracts name) retained))
+              | _ => false) "contract outputs must belong to remaining sources"
+            val stock = field output_selection "*"
+          in
+            JSON.OBJECT (map (fn (name, _) => (name, stock)) retained)
+          end
+    val () = require (json_equal (JSON.OBJECT input_settings,
+      JSON.OBJECT (settings @ [("outputSelection", expected_selection)])))
+      "input settings differ from pinned profile/output selection"
+    val () = require (not (null output_sources)) "artifact has no source units"
     val () = case JSONUtil.findField output "errors" of
       NONE => ()
     | SOME errors => List.app (fn error =>
@@ -639,8 +685,11 @@ fun prepare_unit imported =
 (* A source of an artifact already checked by read_artifact, imported, with
  * the blockers outside its functions. *)
 fun import_unit_blockers artifact source contract =
-  json_input (fn () =>
-    solidityImportLib.import_contract_artifact_unit_blockers artifact source contract)
+  json_input (fn () => (
+    if skipped_codegen_source artifact = SOME source then
+      reject MalformedInput "source skipped code generation"
+    else ();
+    solidityImportLib.import_contract_artifact_unit_blockers artifact source contract))
   handle solidityImportLib.ImportError message => reject UnsupportedImport message
        | solidityImportLib.MalformedInput message => reject MalformedInput message
 

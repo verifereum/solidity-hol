@@ -999,32 +999,27 @@ Definition call_create_def:
          | (INL (data, spill), st1) =>
              let st2 = memory_write (p + LENGTH code + LENGTH data) spill
                          (memory_write p (code ++ data) st1) in
-             if IS_SOME st.call_outcomes then
-               abrupt_result (InvalidCompletion "creation with supplied call outcomes") st2 gas
-             else case run_create_call st.frame.self_address salt (code ++ data)
-                    (Num v) external_call_gas st2.world.accounts
-                    st2.world.original st2.world.transient
-                    st2.frame.tx_params of
-               NONE => abrupt_result (InvalidCompletion "creation outside the model") st gas
-             | SOME r =>
-                 let st3 = st2 with <|
-                   return_data := SOME r.create_return;
-                   world := st2.world with <| accounts := r.create_accounts;
-                               transient := r.create_transient;
-                               logs := st2.world.logs ++ r.create_logs;
-                               original := r.create_original;
-                               to_delete := st2.world.to_delete ++ r.create_to_delete |> |> in
-                 case r.create_address of
+             case select_source_create salt (code ++ data) (Num v)
+                    external_call_gas st2.frame st2.world st2.call_outcomes
+                    st2.call_trace of
+               INR reason =>
+                 abrupt_result (InvalidCompletion reason)
+                   (if reason = "creation outside the model" then st else st2) gas
+             | INL (address,return_bytes,world,outcomes,sites) =>
+                 let st3 = st2 with <| return_data := SOME return_bytes;
+                                       world := world; call_outcomes := outcomes;
+                                       call_trace := sites |> in
+                 case address of
                    NONE =>
                      if catching then
                        normal_result (define_binding x ty
                          (TupleValue [ScalarValue (BoolValue F);
                                       ScalarValue (AddressValue 0w);
-                                      ScalarValue (BytesValue r.create_return)])
+                                      ScalarValue (BytesValue return_bytes)])
                          st3) gas
                      else
-                       abrupt_result (RevertCompletion r.create_return)
-                         (forward_revert r.create_return st3) gas
+                       abrupt_result (RevertCompletion return_bytes)
+                         (forward_revert return_bytes st3) gas
                  | SOME addr => normal_result
                      (define_binding x ty
                        (if catching then
