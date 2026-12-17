@@ -407,7 +407,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are twelve such cases:
+case, rather than guessing. There are thirteen such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
