@@ -11,7 +11,7 @@
  *)
 Theory solidityScalar
 Ancestors
-  solidityCoreWf vfmExecution byte arithmetic integer words
+  solidityCoreWf vfmExecution byte arithmetic expMod integer words
 Libs
   cv_transLib wordsLib intLib
 
@@ -98,14 +98,14 @@ End
 
 (* Exponents range over uint256, so x ** e is never built for a large e:
  * bases 0, 1 and -1 have closed forms, any other base overflows n bits once
- * e ≥ n, and unchecked results use verifereum's square-and-multiply modexp
- * modulo 2 ** n (modexp_exp gives its meaning).
+ * e ≥ n, and unchecked results use binary modular exponentiation
+ * modulo 2 ** n.
  *)
 Definition integer_exponent_def:
   integer_exponent mode signed n (x : int) (e : num) =
     case mode of
       UncheckedArithmetic =>
-        integer_result signed n (&modexp (Num (x % &(2 ** n))) e (2 ** n) 1)
+        integer_result signed n (&exp_mod_binary (Num (x % &(2 ** n))) e (2 ** n))
     | CheckedArithmetic =>
         if x = 0 then arithmetic_result mode signed n (if e = 0 then 1 else 0)
         else if x = 1 then arithmetic_result mode signed n 1
@@ -632,7 +632,7 @@ Proof
 QED
 
 Theorem wrap_integer_modexp:
-  wrap_integer signed n (&modexp (Num (x % &(2 ** n))) e (2 ** n) 1) =
+  wrap_integer signed n (&exp_mod_binary (Num (x % &(2 ** n))) e (2 ** n)) =
   wrap_integer signed n (x ** e)
 Proof
   irule wrap_integer_mod_cong >>
@@ -646,7 +646,7 @@ Proof
   ‘x ** e = (x / &M * &M + &u) ** e’ by metis_tac[INT_DIVISION] >>
   qspec_then ‘e’ strip_assume_tac
     (Q.INST [‘k’ |-> ‘x / &M’] power_congruence) >>
-  simp[modexp_exp, INT_MOD_ADD_MULTIPLES, INT_MOD]
+  simp[exp_mod_binary_eqn, INT_MOD_ADD_MULTIPLES, INT_MOD]
 QED
 
 Theorem large_power_out_of_range:

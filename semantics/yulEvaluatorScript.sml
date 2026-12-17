@@ -534,22 +534,32 @@ End
 Definition yul_create_def:
   yul_create (m : yul_machine) salt (value : bytes32)
              (input : bytes32) (size : bytes32) =
-    if IS_SOME m.call_input then
-      EvalAbrupt (YulInvalid "creation with supplied call outcomes") m
-    else
-      with_yul_memory m [(w2n input, w2n size)]
-        (let (m1, initcode) = yul_memory_region m (w2n input) (w2n size) in
-         case run_create_call m1.self_address salt initcode (w2n value) m1.gas_limit
-                m1.accounts m1.original m1.transient m1.transaction_parameters of
-           NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
-         | SOME r =>
-             EvalValues [case r.create_address of NONE => 0w | SOME a => w2w a]
-               (m1 with <| accounts := r.create_accounts;
-                           transient := r.create_transient;
-                           logs := m1.logs ++ r.create_logs;
-                           original := r.create_original;
-                           to_delete := m1.to_delete ++ r.create_to_delete;
-                           return_data := r.create_return |>))
+    with_yul_memory m [(w2n input, w2n size)]
+      (let (m1, initcode) = yul_memory_region m (w2n input) (w2n size) in
+       let w : source_world =
+         <| accounts := m1.accounts; transient := m1.transient; logs := m1.logs;
+            original := m1.original; to_delete := m1.to_delete |> in
+       let fr : source_frame =
+         case m1.call_input of
+           SOME (caller,_) => caller
+         | NONE =>
+             <| self_address := m1.self_address; code_address := m1.self_address;
+                sender_address := m1.caller_address; call_value := w2n m1.call_value;
+                call_data := m1.call_data; static_context := F;
+                tx_params := m1.transaction_parameters |> in
+       case select_source_create salt initcode (w2n value) m1.gas_limit fr w
+              (OPTION_MAP SND m1.call_input) m1.call_trace of
+         INR reason => EvalAbrupt (YulInvalid reason) m1
+       | INL (address,return_bytes,world,rest,sites) =>
+           EvalValues [case address of NONE => 0w | SOME a => w2w a]
+             (m1 with <| accounts := world.accounts;
+                         transient := world.transient;
+                         logs := world.logs;
+                         original := world.original;
+                         to_delete := world.to_delete;
+                         return_data := return_bytes;
+                         call_input := OPTION_MAP (λtape. (fr,tape)) rest;
+                         call_trace := sites |>))
 End
 
 (* selfdestruct(beneficiary), as Verifereum's SELFDESTRUCT under EIP-6780:

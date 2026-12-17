@@ -817,6 +817,33 @@ Proof
        yulStateTheory.yul_machine_component_equality]
 QED
 
+Theorem yul_create_concrete:
+  m.call_input = NONE ⇒
+  yul_create (m : yul_machine) salt value input input_size =
+    if yul_memory_in_bounds (w2n input) (w2n input_size) then
+      UNCURRY (λm1 initcode.
+        case run_create_call m1.self_address salt initcode (w2n value)
+               m1.gas_limit m1.accounts m1.original m1.transient
+               m1.transaction_parameters of
+          NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
+        | SOME r =>
+            EvalValues [case r.create_address of NONE => 0w | SOME addr => w2w addr]
+              (m1 with <| accounts := r.create_accounts;
+                          transient := r.create_transient; logs := m1.logs ++ r.create_logs;
+                          original := r.create_original; to_delete := m1.to_delete ++ r.create_to_delete;
+                          return_data := r.create_return |>))
+        (yul_memory_region m (w2n input) (w2n input_size))
+    else EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") m
+Proof
+  strip_tac >>
+  ‘(FST (yul_memory_region m (w2n input) (w2n input_size))).call_input = NONE’
+    by simp[yul_memory_region_def, yul_memory_touch_def] >>
+  Cases_on ‘yul_memory_in_bounds (w2n input) (w2n input_size)’ >>
+  simp[yul_create_def, pairTheory.UNCURRY, solidityStateTheory.select_source_create_def] >>
+  qmatch_goalsub_abbrev_tac ‘option_CASE result _ _’ >>
+  Cases_on ‘result’ >> simp[yulStateTheory.yul_machine_component_equality]
+QED
+
 Triviality yul_external_zero_reserve:
   (m.band.reserve = 0 ∧ b.reserve = 0 ⇒
    expr_band_replaced m.band b
@@ -1132,6 +1159,28 @@ Proof
   qexists `[]` >> simp[]
 QED
 
+Triviality yul_create_replays:
+  (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
+  yul_expr_replays fr m.call_trace (yul_create m salt value inp sz)
+    (yul_create (erase_yul_calls m) salt value inp sz)
+Proof
+  strip_tac >> Cases_on `yul_memory_in_bounds (w2n inp) (w2n sz)` >>
+  simp[yul_create_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `select_source_create salt data _ _ fr w _ _` >>
+  qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
+  Cases_on `selected`
+  >- (rename1 `INL picked` >> PairCases_on `picked` >> gvs[] >>
+      drule_then strip_assume_tac solidityEVMBoundaryPropsTheory.select_source_create_replay >>
+      simp[yul_memory_region_call_fields] >>
+      qmatch_goalsub_abbrev_tac `select_source_create salt data _ _ fr' w NONE []` >>
+      `fr'.self_address = fr.self_address ∧ fr'.tx_params = fr.tx_params` by
+        simp[Abbr `fr'`, yul_memory_region_call_fields] >>
+      simp[] >> strip_tac >>
+      first_x_assum drule >> simp[] >>
+      simp[yul_memory_region_call_fields, yulStateTheory.yul_machine_component_equality]) >>
+  simp[yul_memory_region_call_fields] >> qexists_tac `[]` >> simp[]
+QED
+
 Triviality eval_yul_builtin_replays:
   selector_replays ⇒
   ∀fr op m vs. (fr.static_context ⇒ op ≠ YCall ∧ op ≠ YDelegateCall) ∧
@@ -1147,14 +1196,19 @@ Proof
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
         yul_memory_store_call_fields, yul_sload_def, yul_sstore_def,
         yul_tload_def, yul_tstore_def, yul_return_data_copy_def,
-        yul_call_code_def, yul_create_def, yul_self_destruct_def,
+        yul_call_code_def, yul_self_destruct_def,
         pairTheory.UNCURRY, GSYM rich_listTheory.IS_SUFFIX_APPEND,
         rich_listTheory.IS_SUFFIX_REFL] >>~-
    ([`yul_call (erase_yul_calls _) _ _ _ _ _ _ _ _ _`],
     rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
          gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
     irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_call_replays) >>
-    simp[] >> first_assum ACCEPT_TAC) >>
+    simp[] >> first_assum ACCEPT_TAC) >>~-
+   ([`yul_create (erase_yul_calls _) _ _ _ _`],
+    rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
+         gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
+    irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_create_replays) >>
+    simp[]) >>
    rpt (BasicProvers.TOP_CASE_TAC >>
         gvs[pairTheory.UNCURRY, yul_memory_store_call_fields,
             yul_memory_region_call_fields, rich_listTheory.IS_SUFFIX_REFL]))
@@ -1506,6 +1560,25 @@ Proof
   simp[yul_memory_region_call_fields]
 QED
 
+Triviality yul_create_retains_calls:
+  IS_SOME m.call_input ⇒
+  OPTION_MAP FST (yul_expr_machine (yul_create m salt value inp sz)).call_input =
+    OPTION_MAP FST m.call_input ∧
+  (∀hist. rich_list$IS_SUFFIX m.call_trace hist ⇒
+    rich_list$IS_SUFFIX (yul_expr_machine (yul_create m salt value inp sz)).call_trace hist)
+Proof
+  Cases_on `m.call_input` >> simp[] >>
+  rename1 `m.call_input = SOME input` >> PairCases_on `input` >>
+  Cases_on `yul_memory_in_bounds (w2n inp) (w2n sz)` >>
+  simp[yul_create_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
+  Cases_on `selected`
+  >- (rename1 `INL picked` >> PairCases_on `picked` >> gvs[Excl "OPTION_MAP_EQ_SOME"] >>
+      drule_then strip_assume_tac solidityEVMBoundaryPropsTheory.select_source_create_replay >>
+      gvs[] >> metis_tac[GSYM rich_listTheory.IS_SUFFIX_APPEND, rich_listTheory.IS_SUFFIX_TRANS]) >>
+  gvs[yul_memory_region_call_fields, Excl "OPTION_MAP_EQ_SOME"]
+QED
+
 Triviality eval_yul_builtin_retains_calls:
   IS_SOME m.call_input ⇒
   OPTION_MAP FST (yul_expr_machine (eval_yul_builtin op vs m)).call_input =
@@ -1520,13 +1593,13 @@ Proof
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
         yul_memory_store_call_fields, yul_sstore_def, yul_tstore_def,
-        yul_return_data_copy_def, yul_call_code_def, yul_create_def,
-        yul_self_destruct_def, pairTheory.UNCURRY, yul_call_retains_calls,
+        yul_return_data_copy_def, yul_call_code_def,
+        yul_self_destruct_def, pairTheory.UNCURRY, yul_call_retains_calls, yul_create_retains_calls,
         Excl "OPTION_MAP_EQ_SOME"] >>
    Cases_on `m.call_input` >> gvs[Excl "OPTION_MAP_EQ_SOME"] >>
    rpt (BasicProvers.CASE_TAC >>
         gvs[pairTheory.UNCURRY, yul_memory_store_call_fields,
-            yul_memory_region_call_fields, yul_call_retains_calls,
+            yul_memory_region_call_fields, yul_call_retains_calls, yul_create_retains_calls,
             Excl "OPTION_MAP_EQ_SOME"]))
 QED
 

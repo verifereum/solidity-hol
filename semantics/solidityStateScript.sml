@@ -194,6 +194,31 @@ Definition source_call_admitted_def:
      result.call_logs = [] ∧ result.call_to_delete = [])
 End
 
+Definition addressed_create_request_def:
+  addressed_create_request caller accounts request =
+    case request of
+      CreateRequest initcode _ _ (SOME salt) =>
+        SOME (address_for_create2 caller salt initcode)
+    | CreateRequest _ _ _ NONE =>
+        let nonce = (lookup_account caller accounts).nonce in
+        if nonce = 0 then NONE
+        else SOME (address_for_create caller (nonce - 1))
+    | _ => NONE
+End
+
+Definition source_create_address_def:
+  source_create_address (site : source_call_observation) =
+    addressed_create_request site.caller.self_address site.caller_world.accounts site.request
+End
+
+Definition create_result_outcome_def:
+  create_result_outcome r =
+    <| call_success := IS_SOME r.create_address; call_return := r.create_return;
+       call_accounts := r.create_accounts; call_transient := r.create_transient;
+       call_original := r.create_original; call_logs := r.create_logs;
+       call_to_delete := r.create_to_delete |>
+End
+
 Definition concrete_source_call_def:
   concrete_source_call (fr : source_frame) (w : source_world) request =
     case request of
@@ -205,6 +230,13 @@ Definition concrete_source_call_def:
         else
           run_external_call fr.self_address target data value static limit
             w.accounts w.original w.transient fr.tx_params
+    | CreateRequest initcode value (SOME limit) salt =>
+        (case addressed_create_request fr.self_address w.accounts request of
+           NONE => NONE
+         | SOME addr =>
+             OPTION_MAP create_result_outcome
+               (run_create_frame fr.self_address addr initcode value limit
+                 w.accounts w.original w.transient fr.tx_params))
     | _ => NONE
 End
 
@@ -222,6 +254,38 @@ Definition select_source_call_def:
           INL (r,SOME rest,<| request := request; caller := fr;
                              caller_world := w; outcome := r |> :: sites)
         else INR "inconsistent static call outcome"
+End
+
+Definition select_source_create_def:
+  select_source_create salt initcode value limit (fr : source_frame)
+                       (w : source_world) outcomes sites =
+    case outcomes of
+      NONE =>
+        (case run_create_call fr.self_address salt initcode value limit
+                w.accounts w.original w.transient fr.tx_params of
+           NONE => INR "creation outside the model"
+         | SOME r =>
+             INL (r.create_address,r.create_return,
+                  w with <| accounts := r.create_accounts;
+                            transient := r.create_transient;
+                            logs := w.logs ++ r.create_logs;
+                            original := r.create_original;
+                            to_delete := w.to_delete ++ r.create_to_delete |>,
+                  NONE,sites))
+    | SOME tape =>
+        case create_prelude fr.self_address salt initcode value w.accounts of
+          NONE => INR "creation outside the model"
+        | SOME (INL accounts) => INL (NONE,[],w with accounts := accounts,outcomes,sites)
+        | SOME (INR (addr,accounts)) =>
+            case tape of
+              [] => INR "missing call outcome"
+            | r::rest =>
+                let w1 = w with accounts := accounts;
+                    site = <| request := CreateRequest initcode value (SOME limit) salt;
+                              caller := fr; caller_world := w1; outcome := r |> in
+                INL (if r.call_success then SOME addr else NONE,
+                     if r.call_success then [] else r.call_return,
+                     source_call_world w1 r,SOME rest,site::sites)
 End
 
 Theorem source_call_failed_world:
@@ -244,3 +308,5 @@ val () = cv_auto_trans source_call_world_def;
 val () = cv_auto_trans source_call_admitted_def;
 val () = cv_auto_trans concrete_source_call_def;
 val () = cv_auto_trans select_source_call_def;
+
+val () = List.app cv_auto_trans [source_create_address_def, select_source_create_def];
