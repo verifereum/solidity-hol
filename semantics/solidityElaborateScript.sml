@@ -125,9 +125,9 @@ Definition blockers_def:
   (blockers (INR bs) = bs)
 End
 
-Definition after_def:
-  (after n (INL (_, next)) = next) ∧
-  (after n (INR _) = n)
+Definition elab_after_def:
+  (elab_after n (INL (_, next)) = next) ∧
+  (elab_after n (INR _) = n)
 End
 
 Type elab_result = “:((core_stmt list # α) # num) + (num # string) list”;
@@ -847,7 +847,7 @@ Definition tuple_writes_def:
   (tuple_writes n id (NONE :: cs) (_ :: vs) = tuple_writes n id cs vs) ∧
   (tuple_writes n id (SOME (t, target) :: cs) ((a, vt) :: vs) =
     let rest = tuple_writes n id cs vs in
-    finish_tuple_write (tuple_write (after n rest) id t target a vt) rest) ∧
+    finish_tuple_write (tuple_write (elab_after n rest) id t target a vt) rest) ∧
   (tuple_writes n id _ _ = INR [(id, "unsupported tuple assignment")])
 End
 
@@ -2701,12 +2701,12 @@ Definition elab_expr_def:
           (case lhs of
              SrcTupleExpression linfo cs ltid =>
                let r = tuple_assignment_base (elab_values ctx n rhs) in
-               let l = elab_destinations ctx (after n r) cs in
+               let l = elab_destinations ctx (elab_after n r) cs in
                finish_tuple_assignment ctx info.node_id linfo.node_id op r l
            | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
           let r = assignment_snapshot lhs (elab_expr ctx n rhs) in
-          let l = target_access (expr_id lhs) (elab_base ctx (after n r) lhs) in
+          let l = target_access (expr_id lhs) (elab_base ctx (elab_after n r) lhs) in
           assignment ctx info.node_id (expr_id rhs) op tid r l
     | SrcTupleExpression info [SOME e] tid =>
         read_access info.node_id (elab_access ctx n expression)
@@ -3322,7 +3322,7 @@ Definition elab_expr_def:
           (elab_base ctx n root)
     | SrcIndexAccess info root index tid =>
         let phase = index_base info.node_id (expr_id root) (elab_base ctx n root) in
-        let i = elab_expr ctx (after n phase) index in
+        let i = elab_expr ctx (elab_after n phase) index in
         index_access info.node_id (expr_id index) tid phase i
     | SrcFunctionCall info _ (SrcArrayMember _ member root _) [] [] tid =>
         push_access info.node_id (expr_id root) member tid (elab_base ctx n root)
@@ -3352,12 +3352,12 @@ Definition elab_expr_def:
          SrcTupleExpression _ [SOME e'] _ => elab_destinations ctx n (SOME e' :: cs)
        | SrcTupleExpression _ ds _ =>
            let r = nested_tuple_target (elab_destinations ctx n ds) in
-           prepend_tuple_target r (elab_destinations ctx (after n r) cs)
+           prepend_tuple_target r (elab_destinations ctx (elab_after n r) cs)
        | _ => INR [(expr_id e, "unsupported tuple assignment")])
     else
       let r = capture_tuple_target (target_access (expr_id e)
                 (elab_base ctx n e)) in
-      prepend_tuple_target r (elab_destinations ctx (after n r) cs)) ∧
+      prepend_tuple_target r (elab_destinations ctx (elab_after n r) cs)) ∧
   (* Each element of an inline array evaluated, converted to the element
    * type and written to element i of the memory array a before the next. *)
   (elab_inline_elements ctx n a element (i : num) [] = INL ([], n)) ∧
@@ -4937,7 +4937,7 @@ End
  *)
 
 val () = cv_auto_trans blockers_def;
-val () = cv_auto_trans after_def;
+val () = cv_auto_trans elab_after_def;
 val () = cv_auto_trans ensure_def;
 val () = cv_auto_trans reject_def;
 val () = cv_auto_trans unknown_reference_def;
