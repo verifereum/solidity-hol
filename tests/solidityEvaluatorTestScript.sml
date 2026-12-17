@@ -3045,3 +3045,13 @@ Theorem supplied_mode_rejects_creation_and_callcode_at_execution:
 Proof
   CONV_TAC cv_eval
 QED
+
+Theorem supplied_mode_rejects_create2_at_execution:
+  (eval_assembly 20 (asm_env [])
+     [YulExprStmt (YulBuiltin YPop
+       [YulBuiltin YCreate2 [ylit 0w; ylit 0w; ylit 0w; ylit 1w]])]
+     [] ^empty_supplied_state []).completion =
+    InvalidCompletion "creation with supplied call outcomes"
+Proof
+  CONV_TAC cv_eval
+QED
