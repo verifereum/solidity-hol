@@ -507,16 +507,17 @@ val () = let
   val marked = mark (replace_text wildcard named omitted)
   fun with_contracts fields = mark (replace_text wildcard named
     (Substring.string header ^ "\"contracts\": {" ^ fields ^ Substring.string rest))
-  fun prepare source path = ignore (prepare_compat {root = "..", path = path, source = source})
+  fun read path = ignore (read_compat {root = "..", path = path})
   fun rejects_artifact text = with_artifact_text text (fn path =>
-    rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_compat {root = "..", path = path})))
+    rejects solidityPrepareLib.MalformedInput (fn () => read path))
   val (_, failure) = Substring.position ",\n  \"unoptimizedFailure\"" (Substring.full fallback_text)
   val optimized = replace_text "\"enabled\": false" "\"enabled\": true" marked
   val optimized = String.substring (optimized, 0, size optimized - 3) ^ Substring.string failure
 in
   with_artifact_text marked (fn path => (
-    prepare target path;
-    rejects solidityPrepareLib.MalformedInput (fn () => prepare skipped path)));
+    read path;
+    rejects solidityPrepareLib.MalformedInput (fn () =>
+      ignore (prepare_compat {root = "..", path = path, source = skipped}))));
   List.app rejects_artifact
     [optimized,
      mark (replace_text wildcard named artifact),
