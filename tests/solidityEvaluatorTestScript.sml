@@ -3030,18 +3030,40 @@ QED
 
 val empty_supplied_state = “initial_state with call_outcomes := SOME []”;
 
-Theorem supplied_mode_rejects_creation_and_callcode_at_execution:
+Theorem supplied_mode_requires_creation_outcome_and_rejects_callcode:
   (simple_stmt 10 (asm_env [])
      (DefineStmt (AstId 1) (SingleType (ContractT (AstId 3)))
        (CreateContractOperation [] [] (k 0) NONE [])) ^empty_supplied_state []).completion =
-    InvalidCompletion "creation with supplied call outcomes" ∧
+    InvalidCompletion "missing call outcome" ∧
   (eval_assembly 20 (asm_env [])
      [YulExprStmt (YulBuiltin YPop [YulBuiltin YCreate [ylit 0w; ylit 0w; ylit 0w]])]
-     [] ^empty_supplied_state []).completion = InvalidCompletion "creation with supplied call outcomes" ∧
+     [] ^empty_supplied_state []).completion = InvalidCompletion "missing call outcome" ∧
   (eval_assembly 20 (asm_env [])
      [YulExprStmt (YulBuiltin YPop [YulBuiltin YCallCode
        [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 0w; ylit 0w]])]
      [] ^empty_supplied_state []).completion = InvalidCompletion "callcode with supplied call outcomes"
 Proof
   CONV_TAC cv_eval
+QED
+
+val supplied_create2 = “eval_assembly 20 (asm_env [])
+     [YulExprStmt (YulBuiltin YPop
+       [YulBuiltin YCreate2 [ylit 0w; ylit 0w; ylit 0w; ylit 1w]])] []”;
+
+val supplied_create2_success = “(^supplied_create2) (initial_state with
+  call_outcomes := SOME [supplied_result with call_return := [0xaaw]]) []”;
+
+Theorem supplied_mode_create2_consumption:
+  ((^supplied_create2) ^empty_supplied_state []).completion =
+    InvalidCompletion "missing call outcome" ∧
+  (λr. (r.completion, r.state.call_outcomes, r.state.return_data,
+        MAP (λsite. (site.request,
+           (lookup_account site.caller.self_address site.caller_world.accounts).nonce))
+          r.state.call_trace))
+    ^supplied_create2_success =
+    (NormalCompletion, SOME [], SOME [],
+     [(CreateRequest [] 0 (SOME external_call_gas) (SOME 1w), 1)])
+Proof
+  simp[cv_eval “((^supplied_create2) ^empty_supplied_state []).completion”,
+       cv_eval supplied_create2_success] >> EVAL_TAC
 QED

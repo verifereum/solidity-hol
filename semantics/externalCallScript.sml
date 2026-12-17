@@ -259,11 +259,8 @@ Definition create_call_result_def:
     | _ => NONE
 End
 
-(* CREATE/CREATE2's prelude, followed by one concrete initcode frame. Size
- * and recipient overflow leave the model, as at the external-call boundary. *)
-Definition run_create_call_def:
-  run_create_call caller salt initcode value gas accounts original transient
-                  tx_params =
+Definition create_prelude_def:
+  create_prelude caller salt initcode value accounts =
     let nonce = (lookup_account caller accounts).nonce in
     let addr = case salt of
                  NONE => address_for_create caller nonce
@@ -273,11 +270,53 @@ Definition run_create_call_def:
        2 ** 256 ≤ (lookup_account addr accounts).balance + value
     then NONE else
     if (lookup_account caller accounts).balance < value ∨ SUC nonce ≥ 2 ** 64
+    then SOME (INL accounts) else
+    let accounts1 = increment_nonce caller accounts in
+    if account_already_created (lookup_account addr accounts)
+    then SOME (INL accounts1) else SOME (INR (addr,accounts1))
+End
+
+Definition run_create_frame_def:
+  run_create_frame caller addr initcode value gas accounts original transient
+                   tx_params =
+    case run_call (create_call_state caller addr initcode value gas accounts
+                    original transient tx_params) of
+      SOME outcome => create_call_result addr accounts original transient outcome
+    | NONE => NONE
+End
+
+Definition run_create_call_def:
+  run_create_call caller salt initcode value gas accounts original transient
+                  tx_params =
+    case create_prelude caller salt initcode value accounts of
+      NONE => NONE
+    | SOME (INL accounts1) =>
+        SOME <| create_address := NONE; create_return := [];
+                create_accounts := accounts1; create_transient := transient;
+                create_logs := []; create_original := original;
+                create_to_delete := [] |>
+    | SOME (INR (addr,accounts1)) =>
+        run_create_frame caller addr initcode value gas accounts1 original
+          transient tx_params
+End
+
+Theorem run_create_call_unfold:
+  nonce = (lookup_account caller accounts).nonce ∧
+  addr = (case salt of
+            NONE => address_for_create caller nonce
+          | SOME s => address_for_create2 caller s initcode) ∧
+  accounts1 = increment_nonce caller accounts ⇒
+  run_create_call caller salt initcode value gas accounts original transient
+                  tx_params =
+    if LENGTH initcode > 2 * max_code_size ∨
+       value ≠ 0 ∧ caller ≠ addr ∧
+       2 ** 256 ≤ (lookup_account addr accounts).balance + value
+    then NONE else
+    if (lookup_account caller accounts).balance < value ∨ SUC nonce ≥ 2 ** 64
     then SOME <| create_address := NONE; create_return := [];
                  create_accounts := accounts; create_transient := transient;
                  create_logs := []; create_original := original;
                  create_to_delete := [] |> else
-    let accounts1 = increment_nonce caller accounts in
     if account_already_created (lookup_account addr accounts)
     then SOME <| create_address := NONE; create_return := [];
                  create_accounts := accounts1; create_transient := transient;
@@ -287,11 +326,15 @@ Definition run_create_call_def:
                     original transient tx_params) of
       SOME outcome => create_call_result addr accounts1 original transient outcome
     | NONE => NONE
-End
+Proof
+  strip_tac >>
+  gvs[run_create_call_def, create_prelude_def, run_create_frame_def, LET_THM] >>
+  rpt (COND_CASES_TAC >> simp[])
+QED
 
-val () = cv_auto_trans create_call_state_def;
-val () = cv_auto_trans create_call_result_def;
-val () = cv_auto_trans run_create_call_def;
+val () = List.app cv_auto_trans
+  [create_call_state_def, create_call_result_def, create_prelude_def,
+   run_create_frame_def, run_create_call_def];
 val () = cv_auto_trans delegate_call_state_def;
 val () = cv_auto_trans run_delegate_call_def;
 val () = cv_auto_trans run_call_code_def;
