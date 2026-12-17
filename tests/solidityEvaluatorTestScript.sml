@@ -3030,14 +3030,14 @@ QED
 
 val empty_supplied_state = “initial_state with call_outcomes := SOME []”;
 
-Theorem supplied_mode_rejects_creation_and_callcode_at_execution:
+Theorem supplied_mode_requires_creation_outcome_and_rejects_callcode:
   (simple_stmt 10 (asm_env [])
      (DefineStmt (AstId 1) (SingleType (ContractT (AstId 3)))
        (CreateContractOperation [] [] (k 0) NONE [])) ^empty_supplied_state []).completion =
-    InvalidCompletion "creation with supplied call outcomes" ∧
+    InvalidCompletion "missing call outcome" ∧
   (eval_assembly 20 (asm_env [])
      [YulExprStmt (YulBuiltin YPop [YulBuiltin YCreate [ylit 0w; ylit 0w; ylit 0w]])]
-     [] ^empty_supplied_state []).completion = InvalidCompletion "creation with supplied call outcomes" ∧
+     [] ^empty_supplied_state []).completion = InvalidCompletion "missing call outcome" ∧
   (eval_assembly 20 (asm_env [])
      [YulExprStmt (YulBuiltin YPop [YulBuiltin YCallCode
        [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 0w; ylit 0w]])]
