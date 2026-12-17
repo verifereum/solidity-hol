@@ -224,6 +224,51 @@ Definition select_source_call_def:
         else INR "inconsistent static call outcome"
 End
 
+Definition source_create_address_def:
+  source_create_address (site : source_call_observation) =
+    case site.request of
+      CreateRequest initcode _ _ (SOME salt) =>
+        SOME (address_for_create2 site.caller.self_address salt initcode)
+    | CreateRequest _ _ _ NONE =>
+        let nonce = (lookup_account site.caller.self_address
+                      site.caller_world.accounts).nonce in
+        if nonce = 0 then NONE
+        else SOME (address_for_create site.caller.self_address (nonce - 1))
+    | _ => NONE
+End
+
+Definition select_source_create_def:
+  select_source_create salt initcode value limit (fr : source_frame)
+                       (w : source_world) outcomes sites =
+    case outcomes of
+      NONE =>
+        (case run_create_call fr.self_address salt initcode value limit
+                w.accounts w.original w.transient fr.tx_params of
+           NONE => INR "creation outside the model"
+         | SOME r =>
+             INL (r.create_address,r.create_return,
+                  w with <| accounts := r.create_accounts;
+                            transient := r.create_transient;
+                            logs := w.logs ++ r.create_logs;
+                            original := r.create_original;
+                            to_delete := w.to_delete ++ r.create_to_delete |>,
+                  NONE,sites))
+    | SOME tape =>
+        case create_prelude fr.self_address salt initcode value w.accounts of
+          NONE => INR "creation outside the model"
+        | SOME (INL accounts) => INL (NONE,[],w with accounts := accounts,outcomes,sites)
+        | SOME (INR (addr,accounts)) =>
+            case tape of
+              [] => INR "missing call outcome"
+            | r::rest =>
+                let w1 = w with accounts := accounts;
+                    site = <| request := CreateRequest initcode value (SOME limit) salt;
+                              caller := fr; caller_world := w1; outcome := r |> in
+                INL (if r.call_success then SOME addr else NONE,
+                     if r.call_success then [] else r.call_return,
+                     source_call_world w1 r,SOME rest,site::sites)
+End
+
 Theorem source_call_failed_world:
   ¬result.call_success ⇒ source_call_world w result = w
 Proof
@@ -244,3 +289,5 @@ val () = cv_auto_trans source_call_world_def;
 val () = cv_auto_trans source_call_admitted_def;
 val () = cv_auto_trans concrete_source_call_def;
 val () = cv_auto_trans select_source_call_def;
+
+val () = List.app cv_auto_trans [source_create_address_def, select_source_create_def];
