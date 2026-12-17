@@ -4922,15 +4922,6 @@ val create_size_failure_tac =
     qpat_x_assum ‘source_band_inputs s1 s2’
       (mp_tac o REWRITE_RULE [load_eq, pairTheory.SND] o MATCH_MP free_pointer_load_flag)) >> simp[]
 
-Theorem source_band_inputs_world_return_data[local,simp]:
-  source_band_inputs st1 st2 ⇒
-  source_band_inputs (st1 with <|world := w; return_data := d|>)
-                     (st2 with <|world := w; return_data := d|>)
-Proof
-  simp[source_band_inputs_def, source_agrees_outside_band_def,
-       source_state_component_equality] >> metis_tac[]
-QED
-
 Theorem source_band_inputs_creation_result[local,simp]:
   source_band_inputs st1 st2 ⇒
   source_band_inputs
@@ -4959,7 +4950,8 @@ val create_encode_tac =
       rename1 ‘select_source_create _ _ _ _ _ _ _ _ = INL picked’ >>
       PairCases_on ‘picked’ >> simp[pairTheory.UNCURRY] >>
       Cases_on ‘picked0’ >> Cases_on ‘catching’ >>
-      simp[LET_THM] >> match_mp_tac source_band_results_normal >> simp[]) >>
+      simp[LET_THM] >> match_mp_tac source_band_results_normal >>
+      simp[source_band_inputs_creation_result]) >>
   create_abi_failure_tac
 
 Theorem call_create_band_results[local,simp]:
