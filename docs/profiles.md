@@ -152,3 +152,9 @@ recorded AST, including their source filenames. The differential harness install
 their deployed bytecode at those addresses. Arbitrary link assignments are
 outside this profile. All remaining settings match the pinned profile and output
 selection exactly.
+
+An unoptimized artifact can name one input source in `skippedCodegenSource`.
+The source must have an analyzed AST in `output.sources` and no entry in
+`output.contracts`. The `outputSelection` must list the stock outputs by name
+for every remaining input source. Checked preparation rejects the marked source
+as a target.
