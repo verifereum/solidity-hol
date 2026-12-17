@@ -119,6 +119,12 @@ def tokenize(source: str, *, comments: bool = True) -> list[Token]:
 RESERVED = {"true", "false", "ether", "wei", "left", "right", "hex", "FAILURE", "gas", "library"}
 
 
+@dataclass(frozen=True)
+class LibraryDirective:
+    name: str
+    source: str | None
+
+
 class Parser:
     """Structural signatures and byte parameters shared by calls and events."""
 
@@ -153,6 +159,20 @@ class Parser:
         if self.current.kind != "id" or self.current.text in RESERVED:
             raise UnsupportedExpectation(f"expected identifier, got {self.current.text!r}")
         return self.take().text
+
+    def library_directive(self) -> LibraryDirective:
+        self.expect("library")
+        self.expect(":")
+        source = None
+        if self.current.kind == "string":
+            try:
+                source = decode_string(self.take().text[1:-1]).decode()
+            except UnicodeDecodeError as error:
+                raise UnsupportedExpectation("library source name must be UTF-8") from error
+            self.expect(":")
+        else:
+            self.accept(":")
+        return LibraryDirective(self.identifier(), source or None)
 
     def decimal(self) -> str:
         if self.current.kind != "number" or not self.current.text.isdigit():

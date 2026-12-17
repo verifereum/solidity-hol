@@ -113,7 +113,7 @@ class ExpectationTests(unittest.TestCase):
                             else {"not-runnable": 1})
 
     def test_bytecode_replay_reports_its_own_mismatch_and_unavailable_sequence(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->\n// f() ->\n// f() ->', {"f()": "12345678"}).calls
         returned = {"returned": "0x"}
         valid = dict(status="executed", actual=returned, logs=[], expected_logs=[],
                      bytecode=returned, bytecode_logs=[])
@@ -132,7 +132,7 @@ class ExpectationTests(unittest.TestCase):
     def test_evm_failed_deployment_blocks_later_bytecode_calls(self) -> None:
         for declaration, deploy_key in (("", -1), ("// constructor() ->\n", 0)):
             with self.subTest(declaration=declaration):
-                calls = runner.parse_calls('// ----\n' + declaration + '// f() ->', {"f()": "12345678"})
+                calls = runner.parse_expectations('// ----\n' + declaration + '// f() ->', {"f()": "12345678"}).calls
                 executed = {
                     call.index: dict(status="executed", actual={"returned": "0x"},
                                      logs=[], expected_logs=[], bytecode_logs=[],
@@ -144,25 +144,47 @@ class ExpectationTests(unittest.TestCase):
                 self.assertEqual([r["status"] for r in results], ["agree", "agree"])
 
     def test_dynamic_arguments_are_raw_bytes(self) -> None:
-        calls = runner.parse_calls('// ----\n// f(bytes): 0x20, 3, "abc" -> 3', {"f(bytes)": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f(bytes): 0x20, 3, "abc" -> 3', {"f(bytes)": "12345678"}).calls
         self.assertEqual(calls[1].calldata, "0x12345678" + (32).to_bytes(32, "big").hex()
                          + (3).to_bytes(32, "big").hex() + b"abc".ljust(32, b"\0").hex())
 
     def test_panic_and_empty_revert_are_distinct(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() -> FAILURE, hex"4e487b71", 0x32\n// f() -> FAILURE', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() -> FAILURE, hex"4e487b71", 0x32\n// f() -> FAILURE', {"f()": "12345678"}).calls
         self.assertEqual(calls[1].expected, {"reverted": "0x4e487b71" + (50).to_bytes(32, "big").hex()})
         self.assertEqual(calls[2].expected, {"reverted": "0x"})
 
     def test_constructor_and_following_calls_share_value_and_sender(self) -> None:
-        calls = runner.parse_calls('// ----\n// constructor(), 1 ether: 7 ->\n// account: 2 -> 0\n// f(), 3 wei ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// constructor(), 1 ether: 7 ->\n// account: 2 -> 0\n// f(), 3 wei ->', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 3)
         self.assertTrue(calls[0].deploy)
         self.assertEqual(calls[0].value, 10**18)
         self.assertEqual(calls[2].sender, str(runner.ACCOUNT + 8192))
         self.assertEqual(calls[2].value, 3)
 
+    def test_libraries_precede_main_deployment_in_directive_order(self) -> None:
+        block = runner.parse_expectations(
+            '// ----\n// library: L1\n// library: "a.sol":L2\n// library: :L3\n'
+            '// constructor() ->\n// f() -> 7',
+            {"f()": "12345678"},
+        )
+        self.assertEqual([(library.source, library.name) for library in block.libraries],
+                         [(None, "L1"), ("a.sol", "L2"), (None, "L3")])
+        self.assertEqual(len(block.calls), 2)
+        self.assertTrue(block.calls[0].deploy)
+        self.assertEqual(block.calls[1].calldata, "0x12345678")
+
+    def test_library_directives_reject_late_deployment_and_attached_observations(self) -> None:
+        for lines in ('f() ->\n// library: L', 'library: L\n// gas ir: 10',
+                      'library: L\n// ~ emit E()'):
+            with self.subTest(lines=lines):
+                block = runner.parse_expectations('// ----\n// ' + lines, {"f()": "12345678"})
+                self.assertFalse(block.libraries)
+                self.assertEqual(len(block.calls), 1)
+                self.assertIsNone(block.calls[0].calldata)
+                self.assertTrue(block.calls[0].reason)
+
     def test_multiline_expectations_and_quoted_commas(self) -> None:
-        calls = runner.parse_calls('// ----\n// f(): "a,b",\n// 3 ->\n// "a,b" #comment#\n// gas irOptimized: 25', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f(): "a,b",\n// 3 ->\n// "a,b" #comment#\n// gas irOptimized: 25', {"f()": "12345678"}).calls
         self.assertEqual(calls[1].expected, {"returned": "0x" + b"a,b".ljust(32, b"\0").hex()})
         self.assertEqual(calls[1].observations[0]["reason"], "gas is not modeled")
 
@@ -171,8 +193,8 @@ class ExpectationTests(unittest.TestCase):
         for alignment in ("left", "right"):
             with self.subTest(alignment=alignment):
                 token = f"{alignment}(0xFE)"
-                single = runner.parse_calls(f'// ----\n// f1(bytes32): {token} -> {token}', methods)
-                wrapped = runner.parse_calls(f'// ----\n// f1(bytes32):\n// {token}\n// ->\n// {token}', methods)
+                single = runner.parse_expectations(f'// ----\n// f1(bytes32): {token} -> {token}', methods).calls
+                wrapped = runner.parse_expectations(f'// ----\n// f1(bytes32):\n// {token}\n// ->\n// {token}', methods).calls
                 self.assertEqual(len(wrapped), 2)
                 self.assertEqual(wrapped[1].calldata, single[1].calldata)
                 self.assertEqual(wrapped[1].expected, single[1].expected)
@@ -180,44 +202,44 @@ class ExpectationTests(unittest.TestCase):
     def test_uncertain_line_boundaries_make_the_whole_block_unrunnable(self) -> None:
         for suffix in ('left(0xFE)', 'right(0xFE)', '1', 'unknown continuation'):
             with self.subTest(suffix=suffix):
-                calls = runner.parse_calls(f'// ----\n// f() -> 0\n// {suffix}\n// f() ->', {"f()": "12345678"})
+                calls = runner.parse_expectations(f'// ----\n// f() -> 0\n// {suffix}\n// f() ->', {"f()": "12345678"}).calls
                 self.assertEqual(len(calls), 1)
                 self.assertIsNone(calls[0].calldata)
                 self.assertTrue(calls[0].reason)
 
     def test_other_side_effects_are_observations_not_transactions(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->\n// ~ 00001234\n// f() ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->\n// ~ 00001234\n// f() ->', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(c.calldata is None and c.reason == "unsupported side-effect observation" for c in calls))
         self.assertIn("~ 00001234", calls[0].text)
 
     def test_multiline_comments_cannot_create_calls(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() -> # note\n// g() ->\n// h() -> #', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() -> # note\n// g() ->\n// h() -> #', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1].calldata, "0x12345678")
         self.assertEqual(calls[1].expected, {"returned": "0x"})
         self.assertIsNone(calls[1].reason)
 
     def test_adjacent_arrowless_calls_keep_their_own_selectors(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() g()', {"f()": "12345678", "g()": "abcdef01"})
+        calls = runner.parse_expectations('// ----\n// f() g()', {"f()": "12345678", "g()": "abcdef01"}).calls
         self.assertEqual([c.calldata for c in calls[1:]], ["0x12345678", "0xabcdef01"])
         self.assertTrue(all(c.expected == {"returned": "0x"} for c in calls))
 
     def test_signature_whitespace_is_canonical_before_dispatch(self) -> None:
-        calls = runner.parse_calls('// ----\n// constructor( ) ->\n// f(\tuint256): 1 -> 1', {"f(uint256)": "12345678"})
+        calls = runner.parse_expectations('// ----\n// constructor( ) ->\n// f(\tuint256): 1 -> 1', {"f(uint256)": "12345678"}).calls
         self.assertEqual(len(calls), 2)
         self.assertTrue(calls[0].deploy)
         self.assertFalse(calls[0].implicit)
         self.assertEqual(calls[1].calldata, "0x12345678" + (1).to_bytes(32, "big").hex())
 
     def test_newlines_inside_signatures_are_rejected_before_replay(self) -> None:
-        calls = runner.parse_calls('// ----\n// f(\n// uint256): 1 -> 1', {"f(uint256)": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f(\n// uint256): 1 -> 1', {"f(uint256)": "12345678"}).calls
         self.assertEqual(len(calls), 1)
         self.assertIsNone(calls[0].calldata)
         self.assertTrue(calls[0].reason)
 
     def test_constructor_payload_is_ignored_but_logs_are_compared(self) -> None:
-        calls = runner.parse_calls('// ----\n// constructor() -> FAILURE, 1', {})
+        calls = runner.parse_expectations('// ----\n// constructor() -> FAILURE, 1', {}).calls
         self.assertEqual(calls[0].expected, {"reverted": "0x"})
         actual = {0: {"status": "executed", "actual": {"reverted": "0x"}, "logs": [], "expected_logs": []}}
         self.assertEqual(runner.classify(calls, actual)[0]["status"], "agree")
@@ -225,7 +247,7 @@ class ExpectationTests(unittest.TestCase):
         self.assertEqual(runner.classify(calls, actual)[0]["status"], "disagree")
 
     def test_constructor_after_another_call_rejects_before_replay(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->\n// constructor() ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->\n// constructor() ->', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 1)
         self.assertIsNone(calls[0].calldata)
         self.assertEqual(calls[0].reason, "constructor must be the first call")
@@ -239,13 +261,13 @@ class ExpectationTests(unittest.TestCase):
         for line in ('f(uint256): 010 -> 10', 'f(uint256): 10 -> 010',
                      'f(), 010 wei ->', 'f(uint256): 08 -> 8', 'f() -> -010'):
             with self.subTest(line=line):
-                calls = runner.parse_calls('// ----\n// ' + line, {"f(uint256)": "12345678", "f()": "87654321"})
+                calls = runner.parse_expectations('// ----\n// ' + line, {"f(uint256)": "12345678", "f()": "87654321"}).calls
                 self.assertEqual(len(calls), 1)
                 self.assertIsNone(calls[0].calldata)
                 self.assertIn("leading-zero", calls[0].reason or "")
 
     def test_events_keep_indexed_markers(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->\n// ~ emit E(uint256,uint256): #1, 2', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->\n// ~ emit E(uint256,uint256): #1, 2', {"f()": "12345678"}).calls
         self.assertEqual(calls[1].events[0]["topics"], ["0x" + (1).to_bytes(32, "big").hex()])
         self.assertEqual(calls[1].events[0]["data"], "0x" + (2).to_bytes(32, "big").hex())
 
@@ -258,16 +280,16 @@ class ExpectationTests(unittest.TestCase):
         self.assertEqual(runner.encode_bytes("left(0x0001)"), "0x0001" + "00" * 30)
 
     def test_strings_use_isoltest_escapes_and_keep_hashes(self) -> None:
-        calls = runner.parse_calls('// ----\n// f(): "#a#" #comment# -> "#b#"', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f(): "#a#" #comment# -> "#b#"', {"f()": "12345678"}).calls
         self.assertEqual(calls[1].expected, {"returned": "0x" + b"#b#".ljust(32, b"\0").hex()})
         self.assertEqual(runner.decode_string(r"a\x00\0"), b"a\0\0")
 
     def test_consecutive_builtins_are_separate_calls(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() -> 1\n// balance -> 2\n// storageEmpty -> false', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() -> 1\n// balance -> 2\n// storageEmpty -> false', {"f()": "12345678"}).calls
         self.assertEqual([c.builtin for c in calls[1:]], [None, "balance", "storageEmpty"])
 
     def test_out_of_gas_expectation_is_not_executed(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() -> FAILURE # Out-of-gas #', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() -> FAILURE # Out-of-gas #', {"f()": "12345678"}).calls
         self.assertIsNone(calls[1].calldata)
         self.assertEqual(calls[1].reason, "out-of-gas expectation: gas is not modeled")
 
@@ -283,7 +305,7 @@ class ExpectationTests(unittest.TestCase):
         self.assertIn("event observations after builtin", result["reason"])
 
     def test_unsupported_builtin_output_rejects_before_any_replay(self) -> None:
-        calls = runner.parse_calls('// ----\n// account: 2 -> 0.0\n// balance -> 0.0\n// f() ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// account: 2 -> 0.0\n// balance -> 0.0\n// f() ->', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 1)
         self.assertIsNone(calls[0].calldata)
         self.assertIsNone(calls[0].builtin)
@@ -297,7 +319,7 @@ class ExpectationTests(unittest.TestCase):
             runner.result_records(runner.PREFIX + '{"test":\n')
 
     def test_builtin_without_expected_events_observes_previous_transaction_logs(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->\n// balance -> 0\n// f() ->\n// balance -> 0', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->\n// balance -> 0\n// f() ->\n// balance -> 0', {"f()": "12345678"}).calls
         logs = [{"data": "0x"}]
         empty = {"returned": "0x"}
         zero = {"returned": runner.encode_bytes("0")}
@@ -311,13 +333,13 @@ class ExpectationTests(unittest.TestCase):
         self.assertEqual(results[1]["logs"], logs)
 
     def test_unknown_input_is_not_encoded(self) -> None:
-        calls = runner.parse_calls('// ----\n// f(): something -> 1', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f(): something -> 1', {"f()": "12345678"}).calls
         self.assertEqual(len(calls), 1)
         self.assertIsNone(calls[0].calldata)
         self.assertIn("expected byte parameter", calls[0].reason or "")
 
     def test_implicit_deployment_checks_success_without_asserting_logs(self) -> None:
-        calls = runner.parse_calls('// ----\n// f() ->', {"f()": "12345678"})
+        calls = runner.parse_expectations('// ----\n// f() ->', {"f()": "12345678"}).calls
         actual = {-1: {"status": "executed", "actual": {"returned": "0x"},
                        "logs": [{"data": "0x"}], "expected_logs": []},
                   0: {"status": "executed", "actual": {"returned": "0x"},
