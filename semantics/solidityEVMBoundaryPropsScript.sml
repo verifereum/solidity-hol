@@ -312,6 +312,58 @@ Proof
   >> simp[select_source_call_def]
 QED
 
+Triviality create_frame_result:
+  run_create_frame caller addr initcode value limit acc orig trans tx = SOME r ⇒
+  (r.create_address = SOME addr ∧ r.create_return = []) ∨
+  (r.create_address = NONE ∧ r.create_accounts = acc ∧
+   r.create_original = orig ∧ r.create_transient = trans ∧
+   r.create_logs = [] ∧ r.create_to_delete = [])
+Proof
+  rw[run_create_frame_def, AllCaseEqs()] >>
+  PairCases_on ‘outcome’ >>
+  gvs[create_call_result_def, AllCaseEqs()] >>
+  rw[] >> gvs[]
+QED
+
+Theorem create_prelude_address:
+  create_prelude caller salt initcode value acc = SOME (INR (addr,acc1)) ⇒
+  addressed_create_request caller acc1 (CreateRequest initcode value limit salt) = SOME addr
+Proof
+  Cases_on ‘salt’ >>
+  simp[create_prelude_def, LET_THM] >>
+  rpt (COND_CASES_TAC >> simp[addressed_create_request_def, increment_nonce_lookup]) >>
+  strip_tac >> gvs[increment_nonce_lookup]
+QED
+
+Theorem select_source_create_replay:
+  select_source_create salt initcode value limit fr w (SOME tape) hist =
+    INL (addr,data,out,left,hist') ⇒
+  (∃rest prefix. left = SOME rest ∧ hist' = prefix ++ hist) ∧
+  (EVERY (λsite. concrete_source_call site.caller site.caller_world site.request =
+                SOME site.outcome) hist' ⇒
+   ∀fr' hist0. fr'.self_address = fr.self_address ∧ fr'.tx_params = fr.tx_params ⇒
+     select_source_create salt initcode value limit fr' w NONE hist0 =
+       INL (addr,data,out,NONE,hist0))
+Proof
+  Cases_on ‘create_prelude fr.self_address salt initcode value w.accounts’ >>
+  simp[select_source_create_def] >>
+  rename1 ‘_ = SOME prelude’ >> Cases_on ‘prelude’
+  >- (simp[run_create_call_def, source_world_component_equality] >> metis_tac[]) >>
+  rename1 ‘SOME (INR reached)’ >> PairCases_on ‘reached’ >>
+  Cases_on ‘tape’ >> simp[run_create_call_def] >>
+  strip_tac >> gvs[] >>
+  ‘addressed_create_request fr.self_address reached1
+      (CreateRequest initcode value (SOME limit) salt) = SOME reached0’
+    by (drule create_prelude_address >> simp[]) >>
+  simp[concrete_source_call_def] >>
+  Cases_on ‘run_create_frame fr.self_address reached0 initcode value limit
+              reached1 w.original w.transient fr.tx_params’ >>
+  simp[] >> strip_tac >>
+  drule create_frame_result >> strip_tac >>
+  gvs[create_result_outcome_def, source_call_world_def,
+      source_world_component_equality]
+QED
+
 Theorem concrete_source_call_failed_world:
   concrete_source_call fr w request = SOME result ∧ ¬result.call_success ⇒
   result.call_accounts = w.accounts ∧ result.call_transient = w.transient ∧
@@ -319,12 +371,17 @@ Theorem concrete_source_call_failed_world:
   result.call_to_delete = []
 Proof
   Cases_on ‘request’
-  >> simp[concrete_source_call_def]
-  >> CASE_TAC >> simp[]
-  >> rw[externalCallTheory.run_external_call_def, externalCallTheory.run_delegate_call_def,
-        CaseEq "bool", CaseEq "option", externalCallTheory.call_outcome_accessors]
-  >> FIRST [drule external_result_projects_world >> simp[],
-            RULE_ASSUM_TAC (CONV_RULE EVAL) >> EVAL_TAC >> fs[]]
+  >- (simp[concrete_source_call_def] >>
+      CASE_TAC >> simp[] >>
+      rw[run_external_call_def, run_delegate_call_def, CaseEq "bool",
+         CaseEq "option", call_outcome_accessors] >>
+      FIRST [drule external_result_projects_world >> simp[],
+             RULE_ASSUM_TAC (CONV_RULE EVAL) >> EVAL_TAC >> fs[]]) >>
+  simp[concrete_source_call_def] >>
+  CASE_TAC >> simp[] >> CASE_TAC >> simp[] >>
+  rw[AllCaseEqs(), create_result_outcome_def] >>
+  drule create_frame_result >> gvs[]
+
 QED
 
 Theorem select_source_call_replay:
