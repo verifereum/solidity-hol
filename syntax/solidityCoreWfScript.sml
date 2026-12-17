@@ -1080,6 +1080,8 @@ Definition wf_core_operation_def:
                value = ty ∧ wf_abi_atom env ctx (mapping_key_type key) index
            | SOME (ArrayT element _) =>
                element = ty ∧ wf_core_atom env ctx (SingleType (UintT 256)) index
+           | SOME BytesT =>
+               ty = FixedBytesT 1 ∧ wf_core_atom env ctx (SingleType (UintT 256)) index
            | _ => F)
     | _ => F) ∧
   (wf_core_operation env ctx annotation (DefaultMemoryOperation ty) ⇔
