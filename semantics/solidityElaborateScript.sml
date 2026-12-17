@@ -2122,8 +2122,7 @@ Definition access_destination_def:
   (access_destination (BindingAccess x ty) = SOME (LocalDestination x ty)) ∧
   (access_destination (ReferenceAccess ref ty) = SOME (ReferenceDestination ref ty)) ∧
   (access_destination (ImmutableAccess ref ty) = SOME (ImmutableDestination ref ty)) ∧
-  (access_destination (ElementAccess ref i loc ty element id) =
-    SOME (ElementDestination ref i ty)) ∧
+  (access_destination (ElementAccess ref i loc ty element id) = NONE) ∧
   (access_destination (FieldAccess ref loc sid member ty id) =
     SOME (FieldDestination ref (AstId member) ty)) ∧
   (access_destination (ValueAccess a vt) = NONE)
