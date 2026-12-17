@@ -505,6 +505,8 @@ val () = let
   fun mark text = replace_text "{\n  \"compiler\":"
     ("{\n  \"skippedCodegenSource\": \"" ^ skipped ^ "\",\n  \"compiler\":") text
   val marked = mark (replace_text wildcard named omitted)
+  fun with_contracts fields = mark (replace_text wildcard named
+    (Substring.string header ^ "\"contracts\": {" ^ fields ^ Substring.string rest))
   fun prepare source path = ignore (prepare_compat {root = "..", path = path, source = source})
   fun rejects_artifact text = with_artifact_text text (fn path =>
     rejects solidityPrepareLib.MalformedInput (fn () => ignore (read_compat {root = "..", path = path})))
@@ -522,8 +524,10 @@ in
        (skipped_entry ^ "\n        \"missing\":") marked,
      replace_text "\"exportedSymbols\":" "\"missing\":" marked,
      replace_text ("\"" ^ target ^ "\"") "\"\"" marked,
-     mark (replace_text wildcard named
-       (Substring.string header ^ "\"contracts\": {" ^ Substring.string rest)),
+     with_contracts "",
+     with_contracts ("\"" ^ target ^ "\": {}"),
+     with_contracts ("\"" ^ target ^ "\": null"),
+     replace_text "\"Imports\": {" "\"Imports\": {\"abi\": []}, \"Imports\": {" marked,
      replace_text ("\"skippedCodegenSource\": \"" ^ skipped ^ "\"")
        "\"skippedCodegenSource\": \"absent.sol\"" marked,
      mark omitted,

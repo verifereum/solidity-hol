@@ -192,9 +192,14 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
             val retained = List.filter (fn (name, _) => name <> skipped) input_sources
             val () = require (List.all (fn (name, _) => name <> "*" andalso name <> "") retained)
               "skipped code generation requires named outputs for remaining sources"
+            fun contract_table (_, JSON.OBJECT entries) =
+                  not (null entries) andalso
+                  length (Lib.mk_set (map #1 entries)) = length entries andalso
+                  List.all (fn (_, JSON.OBJECT fields) => not (null fields) | _ => false) entries
+              | contract_table _ = false
             val () = require (case List.filter (fn (key, _) => key = "contracts") (object output) of
                 [(_, JSON.OBJECT contracts)] =>
-                  not (null contracts) andalso
+                  not (null contracts) andalso List.all contract_table contracts andalso
                   json_equal (names contracts,
                     names (List.filter (fn (name, _) => has_source contracts name) retained))
               | _ => false) "contract outputs must belong to remaining sources"
