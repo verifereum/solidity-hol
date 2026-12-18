@@ -1193,7 +1193,7 @@ annotations, at the node whose type it computes:
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
   packed storage. Storage objects clear their contents while preserving mapping
-  members. For a memory aggregate, `delete` allocates the default object before
+  members. For a memory aggregate, `delete` computes its default before
   capturing the destination for the write, which performs any element bounds
   check. Aliases to the previous object stay intact. Calldata, local storage
   pointers and direct mapping deletion are rejected;

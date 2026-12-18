@@ -49,10 +49,12 @@ a value, a storage location or an assignment destination. A plain value or
 calldata element or field cannot become an assignment destination.
 
 Assignment, compound assignment, increment and deletion share target capture.
-Deleting a memory aggregate first creates a fresh default object with
-`DefaultMemoryOperation`, then writes its reference to the target. Other
-deletions use `ResetTargetStmt`. Scalar reset writes the default without reading
-the old value and preserves neighboring packed storage.
+Deleting a memory aggregate first binds its default with
+`DefaultMemoryOperation`, then writes the reference to the target. The default
+allocates for structs and fixed-size arrays. Dynamic arrays, bytes and strings
+use the shared zero slot. Other deletions use `ResetTargetStmt`. Scalar reset
+writes the default without reading the old value and preserves neighboring
+packed storage.
 
 The pinned profile evaluates the assignment RHS before capturing a computed
 LHS. Plain assignment to a reference-valued memory element reads that element
