@@ -1685,3 +1685,167 @@ Proof
   Cases_on `(run_yul n code m).machine.call_input` >> gvs[] >>
   rename1 `_ = SOME pair` >> PairCases_on `pair` >> simp[]
 QED
+
+Overload yul_world[local] =
+  Term `λ(m : yul_machine). (m.accounts,m.transient,m.logs,m.original,m.to_delete)`
+
+Triviality yul_staticcall_world:
+  yul_world (yul_expr_machine (yul_call m T F gas target 0w inp isz out osz)) =
+    yul_world m
+Proof
+  Cases_on `yul_memory_in_bounds (w2n inp) (w2n isz) ∧
+            yul_memory_in_bounds (w2n out) (w2n osz)` >>
+  simp[yul_call_with_result_def, pairTheory.UNCURRY, yul_memory_region_call_fields] >>
+  qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
+  Cases_on `selected` >> simp[yul_memory_region_call_fields] >>
+  rename1 `Abbrev (INL triple = _)` >> PairCases_on `triple` >>
+  qpat_x_assum `Abbrev (INL _ = _)`
+    (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule solidityEVMBoundaryPropsTheory.select_source_call_static >> simp[] >>
+  strip_tac >>
+  simp[finish_yul_call_def, yul_memory_store_def, yul_memory_write_mem,
+       yul_memory_touch_def, yul_memory_region_call_fields] >>
+  IF_CASES_TAC >> gvs[yul_memory_region_call_fields]
+QED
+
+Triviality eval_yul_builtin_world:
+  ¬MEM op assembly_state_writes ⇒
+  yul_world (yul_expr_machine (eval_yul_builtin op vs m)) = yul_world m
+Proof
+  Cases_on `op` >>~- ([`eval_yul_builtin _ _ _`],
+    simp[assembly_state_writes_def] >>
+    once_rewrite_tac[eval_yul_builtin_def] >>
+    CONV_TAC (DEPTH_CONV BETA_CONV) >>
+    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
+    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
+         yul_memory_store_def, yul_memory_write_mem, yul_memory_touch_def,
+         yul_return_data_copy_def, pairTheory.UNCURRY] >>
+    rpt (BasicProvers.CASE_TAC >>
+         gvs[yul_staticcall_world, yul_memory_store_def, yul_memory_touch_def,
+             yul_memory_write_mem, yul_memory_region_call_fields, pairTheory.UNCURRY]) >>
+    qpat_x_assum `yul_call _ T F _ _ 0w _ _ _ _ = _`
+      (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”) >>
+    simp[yul_staticcall_world])
+QED
+
+Triviality eval_yul_builtin_call_world:
+  ¬MEM op assembly_state_writes ∧ ¬MEM op assembly_unsupported ⇒
+  yul_world (yul_expr_machine (eval_yul_builtin_call op args vs m)) = yul_world m
+Proof
+  strip_tac >> Cases_on `yul_call_budget op args`
+  >- simp[eval_yul_builtin_call_def, SIMP_RULE (srw_ss()) [] eval_yul_builtin_world] >>
+  Cases_on `op` >>~- ([`eval_yul_builtin_call _ _ _ _`],
+    gvs[assembly_state_writes_def, assembly_unsupported_def] >>
+    simp[eval_yul_builtin_call_def, SIMP_RULE (srw_ss()) [] eval_yul_builtin_world,
+         assembly_state_writes_def] >>
+    rpt (BasicProvers.CASE_TAC >>
+         gvs[SIMP_RULE (srw_ss()) [] eval_yul_builtin_world, assembly_state_writes_def]))
+QED
+
+Triviality yul_scope_world:
+  yul_world (yul_push_scope m) = yul_world m ∧
+  yul_world (yul_pop_scope m) = yul_world m ∧
+  yul_world (yul_pop_result r).machine = yul_world r.machine ∧
+  yul_world (yul_push_frame params vals names m) = yul_world m
+Proof
+  simp[yul_push_scope_def, yul_pop_scope_def, yul_pop_result_def, yul_push_frame_def]
+QED
+
+Triviality yul_result_world:
+  yul_world (yul_normal m).machine = yul_world m ∧
+  yul_world (yul_abrupt c m).machine = yul_world m ∧
+  yul_world (yul_invalid reason m).machine = yul_world m ∧
+  yul_world (yul_bind ns vs m).machine = yul_world m ∧
+  yul_world (yul_assign ns vs m).machine = yul_world m
+Proof
+  simp[yul_normal_def, yul_abrupt_def, yul_invalid_def, yul_bind_def, yul_assign_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[yul_normal_def, yul_abrupt_def, yul_invalid_def])
+QED
+
+local
+  val world_facts = [yul_result_world, yul_scope_world, eval_yul_builtin_call_world]
+  val world_simps = Excl "PAIR_EQ" :: world_facts @
+    map (SIMP_RULE (srw_ss()) []) world_facts
+  fun loop_world_case tac =
+    Q.SELECT_GOALS_LT_THEN [`"break or continue in loop post"`] (tac >> gvs world_simps)
+in
+Triviality eval_yul_world:
+  (∀b. MEM b assembly_state_writes ∨ MEM b assembly_unsupported ⇒ MEM b bad) ⇒
+  ((∀n fns ss m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      assembly_stmts_ok bad ss ⇒
+      yul_world (eval_yul_block n fns ss m).machine = yul_world m) ∧
+   (∀n fns s m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      assembly_stmt_ok bad s ⇒
+      yul_world (eval_yul_stmt n fns s m).machine = yul_world m) ∧
+   (∀n fns e m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      (assembly_expr_ok bad e ∨ assembly_stmt_ok bad (YulExprStmt e)) ⇒
+      yul_world (yul_expr_machine (eval_yul_expr n fns e m)) = yul_world m) ∧
+   (∀n fns es m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      assembly_exprs_ok bad es ⇒
+      yul_world (yul_expr_machine (eval_yul_args n fns es m)) = yul_world m) ∧
+   (∀n fns cond post body m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      assembly_expr_ok bad cond ∧ assembly_stmts_ok bad post ∧
+      assembly_stmts_ok bad body ⇒
+      yul_world (eval_yul_loop n fns cond post body m).machine = yul_world m) ∧
+   (∀n fns v cases default m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
+      assembly_cases_ok bad cases ∧ assembly_stmts_ok bad default ⇒
+      yul_world (eval_yul_cases n fns v cases default m).machine = yul_world m) ∧
+   (∀n fns name args m.
+      (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ⇒
+      yul_world (yul_expr_machine (invoke_yul n fns name args m)) = yul_world m))
+Proof
+  strip_tac >> ho_match_mp_tac eval_yul_block_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >>
+  once_rewrite_tac[eval_yul_block_def] >>
+  gvs (assembly_stmt_ok_def :: assembly_expr_ok_def :: world_simps)
+  THEN_LT loop_world_case
+    (rename1 `eval_yul_expr n fns c m` >> Cases_on `eval_yul_expr n fns c m`)
+  THEN_LT loop_world_case
+    (rename1 `eval_yul_expr n fns c m = EvalValues vals mid` >> Cases_on `vals`)
+  THEN_LT loop_world_case (rename1 `EvalValues (v::vs) mid` >> Cases_on `vs`)
+  THEN_LT loop_world_case (Cases_on `v = 0w`)
+  THEN_LT loop_world_case
+    (qmatch_goalsub_abbrev_tac `if rb.completion = YulBreak then _ else _` >>
+     Cases_on `rb.completion = YulBreak`)
+  THEN_LT loop_world_case (Cases_on `rb.completion = YulNormal ∨ rb.completion = YulContinue`)
+  THEN_LT loop_world_case
+    (qmatch_goalsub_abbrev_tac `if rp.completion = YulBreak ∨ rp.completion = YulContinue then _ else _` >>
+     Cases_on `rp.completion = YulBreak ∨ rp.completion = YulContinue`)
+  THEN_LT loop_world_case (Cases_on `rp.completion = YulNormal`)
+  THEN_LT loop_world_case (Cases_on `n = 0`)
+  >>~- ([`_ = _`],
+   rpt (BasicProvers.CASE_TAC >>
+        gvs (assembly_stmt_ok_def :: assembly_expr_ok_def :: world_simps)) >>
+   rpt (disch_then strip_assume_tac) >>
+   imp_res_tac checked_builtin_value_args >>
+   gvs world_simps >>
+   rpt (qpat_x_assum `eval_yul_builtin_call _ _ _ _ = _`
+     (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”)) >>
+   gvs world_simps >>
+   metis_tac (map (SIMP_RULE (srw_ss()) []) world_facts))
+QED
+end
+
+Theorem run_yul_static_world:
+  assembly_stmts_ok (assembly_unsupported ++ assembly_state_writes ++ extra) code ⇒
+  (run_yul n code m).machine.accounts = m.accounts ∧
+  (run_yul n code m).machine.transient = m.transient ∧
+  (run_yul n code m).machine.logs = m.logs ∧
+  (run_yul n code m).machine.original = m.original ∧
+  (run_yul n code m).machine.to_delete = m.to_delete
+Proof
+  strip_tac >>
+  `∀b. MEM b assembly_state_writes ∨ MEM b assembly_unsupported ⇒
+       MEM b (assembly_unsupported ++ assembly_state_writes ++ extra)` by (rw[] >> simp[]) >>
+  drule eval_yul_world >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then (qspecl_then [`n`,`yul_env code`,`code`,`yul_push_scope m`] mp_tac) >>
+  simp[GSYM run_yul_def, yul_push_scope_def] >>
+  metis_tac[checked_yul_env_lookup]
+QED

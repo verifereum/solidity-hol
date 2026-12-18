@@ -1018,8 +1018,10 @@ QED
 Triviality runtime_abi_value_transport:
   source_triple_transport (λst. runtime_abi_value env reach st ty v)
 Proof
-  transport_start [solidityABITheory.runtime_abi_value_def,
-    array_copy_value_transport, memory_word_transport] >>
+  PURE_REWRITE_TAC [solidityABITheory.runtime_abi_value_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  qabbrev_tac `element = case ty of LocatedT _ t => t | t => t` >>
+  transport_start [array_copy_value_transport, memory_word_transport] >>
   transport_step [array_copy_value_transport, memory_word_transport] >>
   transport_step [array_copy_value_transport, memory_word_transport] >>
   transport_step [array_copy_value_transport, memory_word_transport] >>
@@ -1235,7 +1237,17 @@ val replay_operand_normalize =
   let val norm = SIMP_CONV (srw_ss())
     [pairTheory.UNCURRY, pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF]
   in CONV_TAC (RAND_CONV norm THENC RATOR_CONV (RAND_CONV norm)) end;
-val high_operand_step = transport_case_tac >> simp[invalid_result_literal];
+val replay_operand_cases = map TypeBase.case_def_of
+  [``:α option``, ``:runtime_value``, ``:scalar``];
+val high_operand_step =
+  transport_case_tac >>
+  GEN_REWRITE_TAC (fn rw => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV,rw]))
+    Rewrite.empty_rewrites replay_operand_cases >>
+  TRY (FIRST [
+    qmatch_goalsub_rename_tac `(abrupt_result (InvalidCompletion _) _ _).state`,
+    qmatch_goalsub_rename_tac `<|completion := InvalidCompletion _; state := _;
+                                  unused_gas_evidence := _|>.state`] >>
+       simp[invalid_result_literal]);
 val high_prelude_step = transport_step_with is_source_selector [TransportCase] external_call_base_rules;
 
 Triviality call_world_transport:
@@ -2261,7 +2273,12 @@ val packed_value_step = transport_case_then_if packed_value_rules;
 Triviality packed_value_transport:
   source_triple_transport (λst. packed_value env reach st ty v)
 Proof
-  Cases_on `ty` >> transport_start (solidityABITheory.packed_value_def :: packed_value_rules)
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> rpt gen_tac >>
+  PURE_ONCE_REWRITE_TAC [solidityABITheory.packed_value_def] >>
+  Cases_on `ty` >>
+  GEN_REWRITE_TAC (fn rw => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV,rw]))
+    Rewrite.empty_rewrites [TypeBase.case_def_of ``:sol_type``] >>
+  transport_start packed_value_rules
   >~ [`sol_type_CASE`] >-
    (qmatch_goalsub_rename_tac `sol_type_CASE elem` >> Cases_on `elem` >>
     GEN_REWRITE_TAC (fn rw => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV,rw]))
@@ -2666,4 +2683,767 @@ Proof
   >- (conj_tac >- concrete_selector_replay_tac >>
       ntac 5 gen_tac >> ACCEPT_TAC eval_assembly_call_replay) >>
   simp[]
+QED
+
+Overload frame_world[local] =
+  “λ(s : source_state). (s.frame, s.world)”
+
+Triviality memory_frame_world[simp]:
+  frame_world (SND (memory_load p st)) = frame_world st ∧
+  frame_world (SND (memory_read p n st)) = frame_world st ∧
+  frame_world (memory_touch p n st) = frame_world st ∧
+  (scratch_write hash st).frame = st.frame
+Proof
+  Cases_on ‘hash’ >>
+  simp[solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def,
+       solidityMemoryTheory.memory_touch_def, solidityMemoryTheory.scratch_write_def,
+       solidityMemoryTheory.memory_write_frame]
+QED
+
+val _ = augment_srw_ss [rewrites
+  [REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world,
+   solidityMemoryTheory.memory_write_world, solidityMemoryTheory.memory_write_frame,
+   solidityMemoryTheory.memory_store_frame_world, solidityMemoryTheory.scratch_write_world]];
+
+Theorem abrupt_result_frame_world:
+  (abrupt_result c st gas).state.frame = st.frame ∧
+  (abrupt_result c st gas).state.world = st.world
+Proof
+  Cases_on ‘c’ >> simp[abrupt_result_def, completion_memory_def]
+QED
+
+Triviality result_frame_world[simp]:
+  frame_world (normal_result st gas).state = frame_world st ∧
+  frame_world (define_binding x ty v st) = frame_world st
+Proof
+  simp[normal_result_def, define_binding_def]
+QED
+
+val _ = augment_srw_ss [rewrites
+  [REWRITE_RULE [pairTheory.PAIR_EQ] result_frame_world, abrupt_result_frame_world]];
+
+Triviality allocation_finalized:
+  finalize_allocation p n st = INL out ⇒ frame_world out = frame_world st
+Proof
+  simp[solidityMemoryTheory.finalize_allocation_def, LET_THM] >> COND_CASES_TAC >> simp[]
+QED
+
+Triviality memory_allocated:
+  allocate_memory n st = INL (p,out) ⇒ frame_world out = frame_world st
+Proof
+  simp[solidityMemoryTheory.allocate_memory_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+  imp_res_tac allocation_finalized >> gvs[]
+QED
+
+Triviality byte_array_allocated:
+  allocate_byte_array n st = INL (p,out) ⇒ frame_world out = frame_world st
+Proof
+  simp[solidityMemoryTheory.allocate_byte_array_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+  imp_res_tac memory_allocated >> gvs[]
+QED
+
+Triviality memory_allocation:
+  (finalize_allocation p n st = INL out ⇒ frame_world out = frame_world st) ∧
+  (allocate_memory n st = INL (p,out) ⇒ frame_world out = frame_world st) ∧
+  (allocate_byte_array n st = INL (p,out) ⇒ frame_world out = frame_world st) ∧
+  (new_byte_array bs st = INL (p,out) ⇒ frame_world out = frame_world st) ∧
+  (write_memory_word env ty p v st = INL out ⇒ frame_world out = frame_world st)
+Proof
+  rpt conj_tac
+  >- ACCEPT_TAC allocation_finalized
+  >- ACCEPT_TAC memory_allocated
+  >- ACCEPT_TAC byte_array_allocated
+  >- (simp[solidityMemoryTheory.new_byte_array_def, solidityMemoryTheory.copy_with_cleanup_def] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+      imp_res_tac byte_array_allocated >> gvs[]) >>
+  simp[solidityMemoryTheory.write_memory_word_def] >> CASE_TAC >> simp[] >> strip_tac >> gvs[]
+QED
+
+Triviality zero_value_frame_world:
+  (∀env fuel ty st p out. zero_value env fuel ty st = INL (p,out) ⇒
+     frame_world out = frame_world st) ∧
+  (∀env fuel ty p n st out. zero_elements env fuel ty p n st = INL out ⇒
+     frame_world out = frame_world st) ∧
+  (∀env fuel tys p st out. zero_words env fuel tys p st = INL out ⇒
+     frame_world out = frame_world st)
+Proof
+  ho_match_mp_tac solidityMemoryTheory.zero_value_ind >>
+  rpt strip_tac >>
+  qpat_x_assum ‘_ = INL _’ mp_tac >>
+  simp[Once solidityMemoryTheory.zero_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> imp_res_tac memory_allocation >> gvs[] >> rpt IF_CASES_TAC >> gvs[]
+QED
+
+Triviality new_memory_array_frame_world:
+  new_memory_array env ty n st = INL (p,out) ⇒ frame_world out = frame_world st
+Proof
+  Cases_on ‘ty’ >> simp[solidityMemoryTheory.new_memory_array_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+  imp_res_tac memory_allocation >> imp_res_tac (cj 2 zero_value_frame_world) >> gvs[]
+QED
+
+Triviality materialize_frame_world:
+  (∀env ty v s v1 s1. materialize_value env ty v s = INL (v1,s1) ⇒
+    frame_world s1 = frame_world s) ∧
+  (∀env tys vs p s s1. materialize_words env tys vs p s = INL s1 ⇒
+    frame_world s1 = frame_world s)
+Proof
+  ho_match_mp_tac solidityABITheory.materialize_value_ind >>
+  rpt strip_tac >> qpat_x_assum ‘_ = INL _’ mp_tac >>
+  simp[Once solidityABITheory.materialize_value_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> imp_res_tac memory_allocation >> gvs[] >> rpt IF_CASES_TAC >> gvs[]
+QED
+
+Theorem materialize_arguments_frame_world:
+  ∀tys vs st vs1 st1.
+  materialize_arguments env tys vs st = INL (vs1,st1) ⇒
+    st1.frame = st.frame ∧ st1.world = st.world
+Proof
+  Induct >> Cases_on ‘vs’ >> rw[solidityABITheory.materialize_arguments_def, AllCaseEqs()] >>
+  imp_res_tac (CONJUNCT1 materialize_frame_world) >> first_x_assum drule >> strip_tac >> gvs[]
+QED
+
+fun split_inner_case (asl, goal) =
+  let
+    fun scrutinee tm = #2 (TypeBase.dest_case tm)
+    fun local_case tm =
+      case total scrutinee tm of
+        SOME value => free_in value goal
+      | NONE => false
+    fun first_guard tm =
+      if boolSyntax.is_cond tm then #1 (boolSyntax.dest_cond tm)
+      else
+        let val value = scrutinee tm in
+          case total (find_term local_case) value of
+            SOME inner => first_guard inner
+          | NONE => value
+        end
+  in
+    (Cases_on [ANTIQUOTE (first_guard (find_term local_case goal))] >>
+      PURE_ASM_REWRITE_TAC []) (asl, goal)
+  end
+
+Triviality memory_reads:
+  memory_load p st =
+    (num_of_be_bytes (yul_mem_read st.memory (p MOD 2 ** 256) 32), memory_touch p 32 st) ∧
+  memory_read p n st =
+    (yul_mem_read st.memory (p MOD 2 ** 256) n, memory_touch p n st)
+Proof
+  simp[solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def]
+QED
+
+Triviality stored_copy_frame_world:
+  (∀env fuel accounts addr slot ty st.
+   (case materialize_storage env fuel accounts addr slot ty st of
+      INL (_,out) => frame_world out | INR (_,out) => frame_world out) = frame_world st) ∧
+  (∀env fuel accounts addr data ty i n p st.
+   (case materialize_storage_elements env fuel accounts addr data ty i n p st of
+      INL out => frame_world out | INR (_,out) => frame_world out) = frame_world st) ∧
+  (∀env fuel accounts addr slot layout fields p st.
+   (case materialize_storage_fields env fuel accounts addr slot layout fields p st of
+      INL out => frame_world out | INR (_,out) => frame_world out) = frame_world st)
+Proof
+  ho_match_mp_tac solidityABITheory.materialize_storage_ind >>
+  rpt conj_tac >> rpt gen_tac >> TRY strip_tac >>
+  simp[Once solidityABITheory.materialize_storage_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt ((pairarg_tac ORELSE split_inner_case) >> gvs[LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  imp_res_tac memory_allocation >>
+  gvs[memory_reads]
+QED
+
+Triviality memory_copy_frame_world:
+  (case copy_to_memory env fuel v st of
+   INL (_,out) => frame_world out | INR (_,out) => frame_world out) = frame_world st
+Proof
+  Cases_on ‘v’ >> simp[copy_to_memory_def] >>
+  Cases_on ‘r’ >> simp[copy_to_memory_def] >>
+  rpt (split_inner_case >> gvs[stored_copy_frame_world]) >>
+  imp_res_tac (cj 1 materialize_frame_world) >> gvs[]
+QED
+
+Triviality byte_contents_frame_world:
+  byte_contents st ref = INL (bs,out) ⇒ frame_world out = frame_world st
+Proof
+  Cases_on ‘ref’ >>
+  rw[solidityMemoryTheory.byte_contents_def, solidityMemoryTheory.memory_bytes_def,
+     memory_reads, LET_THM, pairTheory.ELIM_UNCURRY, AllCaseEqs()] >>
+  simp[]
+QED
+
+Triviality read_word_frame_world:
+  read_result (read_memory_word env ty p st) = INL (v,out) ⇒
+  frame_world out = frame_world st
+Proof
+  simp[solidityMemoryTheory.read_result_def, solidityMemoryTheory.read_memory_word_def, pairTheory.ELIM_UNCURRY] >>
+  rpt (split_inner_case >> gvs[solidityMemoryTheory.read_result_def]) >>
+  strip_tac >> gvs[]
+QED
+
+Triviality array_access_frame_world:
+  (memory_array_element ty p i st = INL (q,el,out) ⇒ frame_world out = frame_world st) ∧
+  (memory_byte_element p i st = INL (q,out) ⇒ frame_world out = frame_world st) ∧
+  frame_world (SND (memory_length ty p st)) = frame_world st
+Proof
+  Cases_on ‘ty’ >>
+  rw[solidityMemoryTheory.memory_array_element_def, solidityMemoryTheory.memory_byte_element_def, solidityMemoryTheory.memory_length_def,
+     LET_THM, pairTheory.ELIM_UNCURRY, AllCaseEqs()] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[])
+QED
+
+Triviality navigation_frame_world:
+  navigate_result env ref v st = INL (ans,out) ⇒ frame_world out = frame_world st
+Proof
+  rw[navigate_result_def, AllCaseEqs()] >> simp[]
+QED
+
+Triviality outcome_frame_world:
+  outcome_result st r = INL (v,out) ⇒ frame_world out = frame_world st
+Proof
+  Cases_on ‘r’ >> simp[outcome_result_def]
+QED
+
+Triviality operation_frame_world:
+  eval_operation env st op = INL (v,out) ⇒ frame_world out = frame_world st
+Proof
+  Cases_on ‘op’ >> simp[eval_operation_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  TRY (strip_tac >> drule outcome_frame_world >> simp[] >> NO_TAC) >>
+  rpt (split_inner_case >> gvs[LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  rpt strip_tac >> gvs[] >>
+  imp_res_tac read_word_frame_world >> imp_res_tac array_access_frame_world >>
+  imp_res_tac byte_contents_frame_world >> imp_res_tac navigation_frame_world >>
+  imp_res_tac outcome_frame_world >>
+  gvs[key_preimage_write_def, LET_THM, pairTheory.ELIM_UNCURRY,
+      REWRITE_RULE [pairTheory.PAIR_EQ] (cj 3 array_access_frame_world)]
+QED
+
+fun result_frame_observation n th =
+  let
+    val arg = genvar (type_of (rhs (concl th)))
+    fun state 0 tm = tm
+      | state k tm = state (k - 1) (pairSyntax.mk_snd tm)
+  in BETA_RULE (AP_TERM (mk_abs (arg, “frame_world (^(state n arg))”)) th) end
+
+Triviality memory_bytes_frame_world:
+  frame_world (SND (memory_bytes p st)) = frame_world st
+Proof
+  simp[solidityMemoryTheory.memory_bytes_def, LET_THM, pairTheory.ELIM_UNCURRY]
+QED
+
+Triviality packed_call_data_frame_world:
+  packed_call_data s v = INL (bs,t) ⇒ frame_world t = frame_world s
+Proof
+  Cases_on ‘v’ >> simp[packed_call_data_def, LET_THM, pairTheory.ELIM_UNCURRY]
+  >- (Cases_on ‘s'’ >> rw[LET_THM, pairTheory.ELIM_UNCURRY] >>
+      simp[memory_reads]) >>
+  rename1 ‘byte_contents s refer’ >>
+  Cases_on ‘byte_contents s refer’ >> simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  PairCases_on ‘x’ >> simp[] >>
+  strip_tac >> gvs[] >> drule byte_contents_frame_world >>
+  simp[memory_reads]
+QED
+
+Triviality materialize_revert_frame_world:
+  materialize_revert_data bs s = INL (value,t) ⇒ frame_world t = frame_world s
+Proof
+  rw[materialize_revert_data_def, solidityMemoryTheory.allocate_byte_array_def, AllCaseEqs()] >>
+  imp_res_tac (cj 2 memory_allocation) >>
+  gvs[solidityMemoryTheory.memory_write_def, solidityMemoryTheory.memory_store_def, solidityMemoryTheory.memory_touch_def]
+QED
+
+Triviality memory_access_frame_world[simp]:
+  frame_world (SND (read_memory_word env ty p s)) = frame_world s
+Proof
+  simp[solidityMemoryTheory.read_memory_word_def, pairTheory.ELIM_UNCURRY,
+       REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world]
+QED
+
+val _ = augment_srw_ss [rewrites (map (REWRITE_RULE [pairTheory.PAIR_EQ])
+  [memory_access_frame_world, cj 3 array_access_frame_world])];
+
+Triviality memory_value_frame_world:
+  (∀env fuel ty v reach s. frame_world (SND (SND (memory_value env fuel ty v reach s))) = frame_world s) ∧
+  (∀env fuel ty p n reach s. frame_world (SND (SND (memory_elements env fuel ty p n reach s))) = frame_world s) ∧
+  (∀env fuel tys p reach s. frame_world (SND (SND (memory_fields env fuel tys p reach s))) = frame_world s)
+Proof
+  ho_match_mp_tac solidityABITheory.memory_value_ind >>
+  rpt conj_tac >> rpt gen_tac >> TRY strip_tac >>
+  PURE_ONCE_REWRITE_TAC [solidityABITheory.memory_value_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (split_inner_case >> gvs[REWRITE_RULE [pairTheory.PAIR_EQ] memory_bytes_frame_world, LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  gvs[memory_reads, REWRITE_RULE [pairTheory.PAIR_EQ] memory_access_frame_world] >>
+  rpt (qpat_x_assum ‘read_memory_word _ _ _ _ = _’ (mp_tac o result_frame_observation 1) >>
+       simp[REWRITE_RULE [pairTheory.PAIR_EQ] memory_access_frame_world])
+QED
+
+Triviality array_copy_value_frame_world[simp]:
+  frame_world (SND (SND (array_copy_value env reach s ty r))) = frame_world s
+Proof
+  Cases_on ‘r’ >> simp[solidityABITheory.array_copy_value_def, REWRITE_RULE [pairTheory.PAIR_EQ] memory_value_frame_world] >>
+  rpt (CASE_TAC >> gvs[])
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] array_copy_value_frame_world]];
+
+Triviality runtime_abi_value_frame_world[simp]:
+  frame_world (SND (SND (runtime_abi_value env reach s ty v))) = frame_world s
+Proof
+  PURE_REWRITE_TAC [solidityABITheory.runtime_abi_value_def, LET_THM] >>
+  qabbrev_tac ‘element = case ty of LocatedT _ t => t | t => t’ >>
+  Cases_on ‘v’ >> simp[] >>
+  TRY (rename1 ‘ReferenceValue r’ >> Cases_on ‘r’) >> simp[] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘array_copy_value _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >> simp[]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] runtime_abi_value_frame_world]];
+
+Triviality runtime_abi_values_frame_world[simp]:
+  ∀tys vs s reach. frame_world (SND (SND (runtime_abi_values env reach s tys vs))) = frame_world s
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[solidityABITheory.runtime_abi_values_def, LET_THM] >>
+  rpt strip_tac >> rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘runtime_abi_value _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >> simp[] >>
+  metis_tac[pairTheory.SND]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] runtime_abi_values_frame_world]];
+
+Triviality encoded_runtime_values_frame_world[simp]:
+  frame_world (SND (encoded_runtime_values env s tys vs)) = frame_world s
+Proof
+  simp[solidityABITheory.encoded_runtime_values_def, solidityABITheory.encoder_state_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘runtime_abi_values _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >> simp[]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] encoded_runtime_values_frame_world]];
+
+Triviality signature_selector_frame_world:
+  (case signature_selector env r s of INL (_,t) => frame_world t | INR (_,t) => frame_world t) = frame_world s
+Proof
+  simp[signature_selector_def, LET_THM] >>
+  pairarg_tac >> gvs[] >>
+  rename1 ‘memory_load 64 s = (p,s1)’ >>
+  ‘frame_world s1 = frame_world s’ by metis_tac[REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world, pairTheory.SND] >>
+  ‘(case (case r of MemoryReference _ _ => INL (ReferenceValue r,s1)
+           | _ => copy_to_memory env (LENGTH env.type_declarations) (ReferenceValue r) s1) of
+      INL (_,t) => frame_world t | INR (_,t) => frame_world t) = frame_world s1’ by
+    (Cases_on ‘r’ >> simp[memory_copy_frame_world]) >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  imp_res_tac (cj 1 memory_allocation) >> fs[] >>
+  qpat_x_assum ‘memory_bytes _ _ = _’ (mp_tac o result_frame_observation 1) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] memory_bytes_frame_world] >> strip_tac >> gvs[]
+QED
+
+Triviality packed_value_frame_world:
+  frame_world (SND (SND (packed_value env reach s ty v))) = frame_world s
+Proof
+  Cases_on ‘ty’ >> simp[solidityABITheory.packed_value_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> gvs[]) >>
+  imp_res_tac byte_contents_frame_world >>
+  rpt (qpat_x_assum ‘runtime_abi_value _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2)) >>
+  simp[] >> strip_tac >> gvs[]
+QED
+
+Triviality packed_values_frame_world:
+  ∀tys vs reach s. frame_world (SND (SND (packed_values env reach s tys vs))) = frame_world s
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[solidityABITheory.packed_values_def, LET_THM] >>
+  rpt gen_tac >> rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘packed_value _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] packed_value_frame_world] >>
+  rpt (qpat_x_assum ‘packed_values _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2)) >>
+  rw[] >> gvs[]
+QED
+
+Triviality packed_encoding_frame_world:
+  frame_world (SND (packed_encoding env s tys vs)) = frame_world s
+Proof
+  simp[solidityABITheory.packed_encoding_def, solidityABITheory.encoder_state_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘packed_values _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] packed_values_frame_world]
+QED
+
+Triviality decode_source_frame_world:
+  decode_source s r = INL (bs,len,t) ⇒ frame_world t = frame_world s
+Proof
+  Cases_on ‘r’ >>
+  rw[solidityMemoryTheory.decode_source_def, pairTheory.ELIM_UNCURRY, LET_THM, AllCaseEqs()] >>
+  imp_res_tac byte_contents_frame_world >>
+  fs[] >> metis_tac[REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world, pairTheory.SND]
+QED
+
+Triviality decode_reads_frame_world[simp]:
+  frame_world (decode_reads r reach s) = frame_world s
+Proof
+  Cases_on ‘r’ >> simp[solidityMemoryTheory.decode_reads_def, solidityMemoryTheory.memory_touch_def]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] decode_reads_frame_world]];
+
+Triviality catch_result_frame_world:
+  try_decode_error kind write_selector data s = INL (value,t) ⇒ frame_world t = frame_world s
+Proof
+  Cases_on ‘kind’ >>
+  simp[try_decode_error_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  imp_res_tac (cj 1 memory_allocation) >> fs[] >>
+  metis_tac[REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world, pairTheory.SND,
+            solidityMemoryTheory.memory_write_world, solidityMemoryTheory.memory_write_frame]
+QED
+
+
+Triviality precompile_frame_world:
+  eval_precompile st name addr allow_empty decode input = INL (v,out) ⇒
+  frame_world out = frame_world st
+Proof
+  rw[eval_precompile_def, AllCaseEqs()] >> simp[]
+QED
+
+Triviality builtin_result_frame_world:
+  eval_builtin s b args = INL (v,t) ⇒ frame_world t = frame_world s
+Proof
+  rw[eval_builtin_def, AllCaseEqs(), LET_THM] >>
+  imp_res_tac byte_contents_frame_world >> imp_res_tac packed_call_data_frame_world >>
+  imp_res_tac (cj 3 memory_allocation) >> fs[memory_reads] >>
+  rpt (pairarg_tac >> gvs[AllCaseEqs(), memory_reads]) >>
+  imp_res_tac precompile_frame_world >>
+  gvs[memory_reads, solidityMemoryTheory.memory_store_def]
+QED
+
+Triviality memory_call_helpers[simp]:
+  frame_world (write_call_data p prefix data st) = frame_world st ∧
+  frame_world (call_output p len data st) = frame_world st ∧
+  frame_world (forward_revert data st) = frame_world st
+Proof
+  simp[write_call_data_def, call_output_def, forward_revert_def] >> IF_CASES_TAC >> simp[]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] memory_call_helpers]];
+
+Triviality writes_frame_world[simp]:
+  ∀p writes st. frame_world (apply_writes p writes st) = frame_world st
+Proof
+  gen_tac >> Induct >> simp[solidityABITheory.apply_writes_def] >>
+  gen_tac >> PairCases_on ‘h’ >> simp[solidityABITheory.apply_writes_def] >>
+  fs[]
+QED
+
+val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] writes_frame_world]];
+
+Triviality write_target_static:
+  st.frame.static_context ∧ write_target_value env t v st = SOME out ⇒
+  frame_world out = frame_world st
+Proof
+  simp[write_target_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+  imp_res_tac (cj 5 memory_allocation) >> gvs[]
+QED
+
+Triviality write_atom_static:
+  st.frame.static_context ∧ write_target env t a st = SOME out ⇒
+  frame_world out = frame_world st
+Proof
+  rw[write_target_def, AllCaseEqs()] >> imp_res_tac write_target_static >> gvs[]
+QED
+
+Triviality reset_static:
+  st.frame.static_context ⇒ frame_world (reset_target fuel env t ty st gas).state = frame_world st
+Proof
+  strip_tac >>
+  qabbrev_tac ‘initial_value = case ty of
+    LocatedT MemoryLoc el =>
+      (case zero_value env (LENGTH env.type_declarations) el st of
+         INL (p,st1) => INL (ReferenceValue (MemoryReference p el),st1)
+       | INR c => INR c)
+  | _ => (case default_scalar env ty of
+           SOME v => INL (ScalarValue v,st)
+         | NONE => INR (InvalidCompletion "bad reset type"))’ >>
+  ‘∀v st1. initial_value = INL (v,st1) ⇒ frame_world st1 = frame_world st’ by
+    (unabbrev_all_tac >> Cases_on ‘ty’ >>
+     simp[] >> rpt (split_inner_case >> gvs[]) >>
+     strip_tac >> imp_res_tac (cj 1 zero_value_frame_world) >> gvs[]) >>
+  simp[reset_target_def, LET_THM] >>
+  qpat_x_assum ‘Abbrev (initial_value = _)’ (fn th => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  rpt (split_inner_case >> gvs[]) >>
+  imp_res_tac write_target_static >> gvs[]
+QED
+
+Triviality copy_array_static[simp]:
+  SND (copy_to_storage env fuel overlap_guard ty v dst T st) = st
+Proof
+  Cases_on ‘dst’ >> simp[solidityABITheory.copy_to_storage_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+QED
+
+Triviality copy_raw_bytes_static:
+  frame_world (SND (copy_bytes_to_storage addr slot v T st)) = frame_world st
+Proof
+  Cases_on ‘v’ >> simp[solidityMemoryTheory.copy_bytes_to_storage_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (split_inner_case >> gvs[pairTheory.ELIM_UNCURRY, memory_reads])
+QED
+
+Triviality storage_bytes_static:
+  copy_storage_bytes accounts src dst T = INL accounts' ⇒ accounts' = accounts
+Proof
+  Cases_on ‘src’ >> Cases_on ‘dst’ >> simp[solidityStorageTheory.copy_storage_bytes_def] >>
+  rpt (split_inner_case >> gvs[])
+QED
+
+Triviality copy_bytes_static:
+  st.frame.static_context ⇒ frame_world (SND (copy_byte_contents v dst st)) = frame_world st
+Proof
+  strip_tac >> Cases_on ‘dst’ >> simp[solidityMemoryTheory.copy_byte_contents_def] >>
+  rpt (split_inner_case >> gvs[REWRITE_RULE [pairTheory.PAIR_EQ] copy_raw_bytes_static]) >>
+  imp_res_tac byte_contents_frame_world >> imp_res_tac storage_bytes_static >>
+  gvs[REWRITE_RULE [pairTheory.PAIR_EQ] copy_raw_bytes_static]
+QED
+
+Triviality allocate_encoding_frame_world:
+  frame_world st = frame_world entry ⇒
+  frame_world (allocate_encoding x ty prefix bs spill entry st gas).state = frame_world entry
+Proof
+  strip_tac >> simp[allocate_encoding_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  imp_res_tac (cj 1 memory_allocation) >> gvs[]
+QED
+
+Triviality encoding_selector_frame_world:
+  (case encoding_selector env sel st of INL (_,out) => frame_world out
+   | INR (_,out) => frame_world out) = frame_world st
+Proof
+  simp[encoding_selector_def] >>
+  rpt (split_inner_case >> gvs[signature_selector_frame_world])
+QED
+
+Triviality abi_encode_frame_world:
+  frame_world (abi_encode env x ty sel tys args st gas).state = frame_world st ∧
+  frame_world (abi_encode_packed env x ty tys args st gas).state = frame_world st
+Proof
+  conj_tac >>
+  simp[abi_encode_def, abi_encode_packed_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE split_inner_case) >> gvs[]) >>
+  rpt (qpat_x_assum ‘encoding_selector _ _ _ = _’ (fn eq =>
+    mp_tac (REWRITE_RULE [eq] (PART_MATCH (#2 o TypeBase.dest_case o lhs) encoding_selector_frame_world (lhs (concl eq)))))) >>
+  rpt (qpat_x_assum ‘encoded_runtime_values _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rpt (qpat_x_assum ‘packed_encoding _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rw[REWRITE_RULE [pairTheory.PAIR_EQ] packed_encoding_frame_world] >>
+  gvs[REWRITE_RULE [pairTheory.PAIR_EQ] allocate_encoding_frame_world]
+QED
+
+Triviality static_call_world:
+  fr.static_context ∧ value = 0 ∧
+  select_source_call kind target data value limit fr w outcomes sites =
+    INL (r,rest,sites') ⇒ source_call_world w r = w
+Proof
+  strip_tac >>
+  drule solidityEVMBoundaryPropsTheory.select_source_call_static >> simp[]
+QED
+
+Triviality call_transfer_static:
+  st.frame.static_context ⇒
+  frame_world (call_transfer allow x ty target value st gas).state = frame_world st
+Proof
+  strip_tac >> simp[call_transfer_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  imp_res_tac static_call_world >> gvs[define_binding_def]
+QED
+
+Triviality low_level_static_context:
+  st.frame.static_context ⇒
+  frame_world (call_low_level x ty kind target value g data st gas).state = frame_world st
+Proof
+  strip_tac >> simp[call_low_level_def, LET_THM] >>
+  high_operand_step >> high_operand_step >> high_operand_step >>
+  high_operand_step >> high_operand_step >> high_operand_step >>
+  rpt (BasicProvers.CASE_TAC >> gvs[]) >>
+  imp_res_tac byte_contents_frame_world >>
+  imp_res_tac packed_call_data_frame_world >> gvs[] >>
+  imp_res_tac static_call_world >> gvs[] >>
+  imp_res_tac materialize_revert_frame_world >> gvs[]
+QED
+
+Triviality external_static_context:
+  st.frame.static_context ⇒
+  frame_world (call_external_mode catching env x ty kind selector params rets
+                  target value g args st gas).state = frame_world st
+Proof
+  strip_tac >>
+  simp[call_external_mode_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rpt (qpat_x_assum ‘encoded_runtime_values _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rw[] >> gvs[] >>
+  imp_res_tac static_call_world >> gvs[] >>
+  imp_res_tac materialize_arguments_frame_world >> imp_res_tac allocation_finalized >> gvs[] >>
+  rpt (IF_CASES_TAC >> gvs[])
+QED
+
+Triviality event_part_frame_world:
+  frame_world (SND (SND (event_part env reach st ty v))) = frame_world st
+Proof
+  PURE_REWRITE_TAC [solidityABITheory.event_part_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘runtime_abi_value _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >>
+  simp[]
+QED
+
+Triviality event_parts_frame_world:
+  ∀args reach st. frame_world (SND (SND (SND (event_parts env reach st args)))) = frame_world st
+Proof
+  Induct >> simp[solidityABITheory.event_parts_def] >>
+  gen_tac >> PairCases_on ‘h’ >> simp[solidityABITheory.event_parts_def, LET_THM] >>
+  rpt strip_tac >> rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  qpat_x_assum ‘event_part _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] event_part_frame_world] >>
+  metis_tac[pairTheory.SND]
+QED
+
+Triviality write_at_each_frame_world:
+  ∀temps st. frame_world (SND (write_at_each temps st)) = frame_world st
+Proof
+  Induct >> simp[solidityABITheory.write_at_each_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality event_state_frame_world:
+  event_state st temps reach input = INL out ⇒ frame_world out = frame_world input
+Proof
+  simp[solidityABITheory.event_state_def, solidityABITheory.encoder_state_def, LET_THM] >>
+  rpt (CASE_TAC >> gvs[]) >> rpt (pairarg_tac >> gvs[]) >>
+  rw[] >>
+  qpat_x_assum ‘write_at_each _ _ = _’ (mp_tac o result_frame_observation 1) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] write_at_each_frame_world]
+QED
+
+Triviality event_log_frame_world:
+  frame_world (SND (event_log env st logger topic args)) = frame_world st
+Proof
+  PURE_REWRITE_TAC [solidityABITheory.event_log_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
+  imp_res_tac event_state_frame_world >>
+  qpat_x_assum ‘event_parts _ _ _ _ = _’ (mp_tac o result_frame_observation 3) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] event_parts_frame_world] >>
+  rpt (qpat_x_assum ‘runtime_abi_values _ _ _ _ _ = _’ (mp_tac o result_frame_observation 2)) >>
+  rw[] >> gvs[]
+QED
+
+Triviality operation_result_static:
+  frame_world (case eval_operation env st op of
+      INL (v,out) => normal_result (define_binding x ty v out) gas
+    | INR c => abrupt_result c st gas).state = frame_world st
+Proof
+  Cases_on ‘eval_operation env st op’ >> simp[] >>
+  rename1 ‘INL result’ >> PairCases_on ‘result’ >> gvs[] >> imp_res_tac operation_frame_world >> gvs[]
+QED
+
+Triviality static_simple_stmt:
+  st.frame.static_context ⇒ frame_world (simple_stmt n env cmd st gas).state = frame_world st
+Proof
+  strip_tac >> Cases_on ‘cmd’ >>
+  TRY (rename1 ‘DefineStmt x ty op’ >> Cases_on ‘op’) >>
+  PURE_ONCE_REWRITE_TAC [simple_stmt_def] >>
+  PURE_REWRITE_TAC (map TypeBase.case_def_of
+    [“:core_stmt”]) >> BETA_TAC >>
+  PURE_REWRITE_TAC (map TypeBase.case_def_of
+    [“:core_operation”, “:navigation”]) >> BETA_TAC >>
+  TRY (MATCH_ACCEPT_TAC operation_result_static) >>
+  ASM_SIMP_TAC std_ss [LET_THM, pairTheory.ELIM_UNCURRY,
+    emit_event_def, call_create_def, self_destruct_stmt_def,
+    push_storage_array_def, pop_storage_array_def] >>
+  TRY (irule call_transfer_static >> first_assum ACCEPT_TAC) >>
+  TRY (irule external_static_context >> first_assum ACCEPT_TAC) >>
+  TRY (irule low_level_static_context >> first_assum ACCEPT_TAC) >>
+  simp[reset_static, REWRITE_RULE [pairTheory.PAIR_EQ] abi_encode_frame_world] >>
+  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> simp[LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  imp_res_tac write_atom_static >>
+  imp_res_tac array_access_frame_world >> imp_res_tac builtin_result_frame_world >>
+  imp_res_tac new_memory_array_frame_world >> imp_res_tac (cj 1 zero_value_frame_world) >>
+  imp_res_tac memory_allocation >> imp_res_tac materialize_arguments_frame_world >>
+  imp_res_tac decode_source_frame_world >>
+  imp_res_tac materialize_revert_frame_world >> imp_res_tac catch_result_frame_world >>
+  rpt (qpat_x_assum ‘copy_to_memory _ _ _ _ = _’ (fn eq =>
+    mp_tac (REWRITE_RULE [eq] (PART_MATCH (#2 o TypeBase.dest_case o lhs)
+      memory_copy_frame_world (lhs (concl eq)))))) >>
+  gvs (copy_bytes_static :: map (SIMP_RULE std_ss [pairTheory.PAIR_EQ] o BETA_RULE)
+    [call_transfer_static, external_static_context, low_level_static_context, reset_static]) >>
+  rpt (qpat_x_assum ‘encoded_runtime_values _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rpt (qpat_x_assum ‘event_log _ _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rpt (qpat_x_assum ‘copy_byte_contents _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  rpt (qpat_x_assum ‘copy_to_storage _ _ _ _ _ _ T _ = _’
+    (mp_tac o AP_TERM “SND : (unit + source_completion) # source_state -> source_state”)) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] event_log_frame_world,
+       REWRITE_RULE [pairTheory.PAIR_EQ] copy_bytes_static] >>
+  rw[] >> gvs[] >>
+  imp_res_tac operation_frame_world >> gvs[] >>
+  rename1 ‘eval_atom _ _ = SOME v’ >> Cases_on ‘v’ >> gvs[] >>
+  rpt (BasicProvers.FULL_CASE_TAC >> gvs[]) >>
+  imp_res_tac memory_allocation >> imp_res_tac new_memory_array_frame_world >> gvs[]
+QED
+
+
+Triviality eval_assembly_static_world:
+  st.frame.static_context ⇒
+  (eval_assembly n env code refs st gas).state.frame = st.frame ∧
+  (eval_assembly n env code refs st gas).state.world = st.world
+Proof
+  strip_tac >>
+  simp[eval_assembly_def] >>
+  rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> gvs[]) >>
+  rename1 ‘assembly_inputs env st refs = SOME (scope,literals)’ >>
+  qmatch_goalsub_abbrev_tac ‘assembly_result env refs st result gas’ >>
+  ‘assembly_world result.machine = st.world’ by
+    (mp_tac (Q.INST [‘n’ |-> ‘n’, ‘m’ |-> ‘assembly_machine st scope with gas_observations := gas’,
+       ‘code’ |-> ‘yul_substitute_stmts literals code’,
+       ‘extra’ |-> ‘if (lookup_account st.frame.code_address st.world.accounts).code = []
+                    then [YCodeSize; YCodeCopy] else []’] run_yul_static_world) >>
+     simp[Abbr ‘result’, assembly_world_def, assembly_machine_def,
+          solidityStateTheory.source_world_component_equality, yul_substitute_stmt_checked]) >>
+  Cases_on ‘result.completion’ >>
+  simp[assembly_result_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+QED
+
+Triviality source_evaluation_static:
+  (∀n env ss st gas. st.frame.static_context ⇒
+    frame_world (eval_block n env ss st gas).state = frame_world st) ∧
+  (∀n env s st gas. st.frame.static_context ⇒
+    frame_world (eval_stmt n env s st gas).state = frame_world st) ∧
+  (∀n env pre c bd st gas. st.frame.static_context ⇒
+    frame_world (eval_loop n env pre c bd st gas).state = frame_world st) ∧
+  (∀n env fn_id vs st gas. st.frame.static_context ⇒
+    frame_world (invoke_source n env fn_id vs st gas).state = frame_world st)
+Proof
+  ho_match_mp_tac eval_block_ind >>
+  rpt conj_tac >> rpt gen_tac >> TRY strip_tac >>
+  PURE_ONCE_REWRITE_TAC [eval_block_def] >>
+  simp[LET_THM, pop_result_def, push_scope_def, restore_caller_def,
+       pairTheory.ELIM_UNCURRY] >>
+  ‘∀x ty r. frame_world (bind_call_result x ty r).state = frame_world r.state’ by
+    (rpt gen_tac >> Cases_on ‘r.completion’ >>
+     simp[bind_call_result_def]) >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[pop_result_def, push_scope_def, restore_caller_def, enter_procedure_def]) >>
+  gvs[SIMP_RULE std_ss [pairTheory.PAIR_EQ] (BETA_RULE static_simple_stmt), eval_assembly_static_world] >>
+  metis_tac[]
+QED
+
+
+Theorem invoke_source_static_preserves:
+  st.frame.static_context ⇒
+  (invoke_source n env fn_id vs st gas).state.frame = st.frame ∧
+  (invoke_source n env fn_id vs st gas).state.world = st.world
+Proof
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] (cj 4 source_evaluation_static)]
 QED

@@ -61,6 +61,25 @@ Definition memory_store_def:
   memory_store a (n : num) st = memory_write a (num_to_bytes 32 n) st
 End
 
+Theorem memory_write_world:
+  (memory_write p bs st).world = st.world
+Proof
+  simp[memory_write_def, memory_touch_def]
+QED
+
+Theorem memory_write_frame:
+  (memory_write p bs st).frame = st.frame
+Proof
+  simp[memory_write_def, memory_touch_def]
+QED
+
+Theorem memory_store_frame_world:
+  (memory_store p n st).frame = st.frame ∧
+  (memory_store p n st).world = st.world
+Proof
+  simp[memory_store_def, memory_write_frame, memory_write_world]
+QED
+
 (* Allocation: finalize_allocation moves the free memory pointer from p past
  * size bytes rounded up to a word, Panic(0x41) when the new pointer passes
  * 2^64 - 1 or wraps; allocate_memory allocates at the free memory pointer. *)
@@ -413,6 +432,12 @@ Definition scratch_write_def:
       NONE => st
     | SOME w => memory_write 0 (num_to_bytes 32 (w2n w)) st
 End
+
+Theorem scratch_write_world:
+  (scratch_write w st).world = st.world
+Proof
+  Cases_on ‘w’ >> simp[scratch_write_def, memory_write_world]
+QED
 
 (* The bytes of a byte sequence wherever it is. A calldata one reads zeros
  * past the end of the calldata, as calldatacopy does; its offset and length
