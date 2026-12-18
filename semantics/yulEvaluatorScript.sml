@@ -1218,9 +1218,8 @@ Proof
 QED
 
 val () = cv_auto_trans blob_hash_word_def;
-(* Bound left shifts before computing powers, as in the EVM translation. *)
 val () = cv_auto_trans
-  (REWRITE_RULE [word_lsl_modexp, modular_word_def] eval_yul_builtin_def);
+  (REWRITE_RULE [modular_word_def] eval_yul_builtin_def);
 val () = cv_auto_trans yul_call_budget_def;
 val () = cv_auto_trans yul_builtin_value_args_def;
 Theorem cv_yul_builtin_value_args_size[local]:
