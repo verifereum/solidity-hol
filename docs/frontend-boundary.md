@@ -407,7 +407,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are twelve such cases:
+case, rather than guessing. There are thirteen such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
@@ -450,6 +450,9 @@ case, rather than guessing. There are twelve such cases:
   payload of 2^64 bytes or more, including any selector. The compiled encoder
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding;
+- a nonempty assembly memory access whose offset plus size is at least 2^64.
+  The evaluator checks the sum before reading or writing memory or running a
+  subcall. Empty regions are allowed at any offset;
 - a frame that reads or writes the reserved band `[base, base + r)` below the
   heap, where a build's compiled code keeps values of its own: the heap
   starts at `base + r`, with `base` 0x80 at runtime and past the immutables'
@@ -1192,10 +1195,13 @@ annotations, at the node whose type it computes:
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
-  packed storage; storage objects clear their contents while preserving mapping
-  members. Memory references are rebound to their zero value, leaving aliases
-  to the previous object intact. Calldata, local storage pointers and direct
-  mapping deletion are rejected;
+  packed storage. Storage objects clear their contents while preserving mapping
+  members. For a memory aggregate, `delete` computes its default before
+  capturing the destination for the write, which performs any element bounds
+  check. Aliases to the previous object stay intact. Calldata, local storage
+  pointers and direct mapping deletion are rejected;
+- plain assignment to a reference-valued memory element re-reads the element
+  after the write to produce the assignment expression's result;
 - scalar results match their type annotations. Tuple expressions check
   their constituent expressions, and parentheses around a tuple check
   the `t_tuple$` prefix. A conditional reads the common tuple type

@@ -641,9 +641,15 @@ Theorem tuple_scalar_and_assignment_guards:
        ^two_values "t_uint256") = INR [(31, "tuple used as a value")] ∧
   elab_args ^ctx0 40 30 0 [] [ValueOf (UintT 256)] [^two_values] =
     INR [(31, "tuple used as a value")] ∧
-  elab_expr ^ctx0 40
+  elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
     (SrcAssignment ^(at 30) (SOME SrcAdd) ^two_destinations ^two_values "t_tuple$__$") =
     INR [(30, "unsupported tuple assignment")] ∧
+  elab_expr ^ctx0 40
+    (SrcAssignment ^(at 30) NONE ^(bad_at 31) ^(bad_at 32) "t_uint256") =
+    INR [(31, "bad"); (32, "bad")] ∧
+  elab_expr ^ctx0 40
+    (SrcAssignment ^(at 30) NONE ^(one_at 31) ^(one_at 32) "t_uint256") =
+    INR [(31, "assignment to this target")] ∧
   elab_expr (^ctx0 with variables := [(4, UintT 256)]) 40
     (SrcAssignment ^(at 30) NONE ^two_destinations ^(one_at 32) "t_tuple$__$") =
     INR [(30, "unsupported tuple assignment")]

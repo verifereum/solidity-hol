@@ -41,15 +41,28 @@ encoder; enums keep their declaration identity and encode as `uint8`.
 
 ## Destinations and storage
 
-Elaboration represents an assignment destination as a local binding or an
-already evaluated reference. `elab_destination`, `read_destination` and
-`write_destination` are shared by assignment, compound assignment, increment
-and scalar `delete`. Deletion writes the type's default without reading its
-old value, so it preserves neighboring packed storage.
-Tuple writes use the same helpers and write right to left. The pinned profile evaluates the assignment RHS before
-capturing a computed LHS. Snapshots keep earlier values stable while later
-operands run. Postfix increment preserves its old value; compound assignment
-reads and writes the captured location once.
+`elab_base` dispatches access forms to `elab_access` and wraps other elaborated
+expressions as values. Access paths describe local bindings, storage and
+immutable references, memory or calldata elements and fields, or values.
+`read_access`, `location_access` and `target_access` turn the same access into
+a value, a storage location or an assignment destination. A plain value or
+calldata element or field cannot become an assignment destination.
+
+Assignment, compound assignment, increment and deletion share target capture.
+Deleting a memory aggregate first binds its default with
+`DefaultMemoryOperation`, then writes the reference to the target. The default
+allocates for structs and fixed-size arrays. Dynamic arrays, bytes and strings
+use the shared zero slot. Other deletions use `ResetTargetStmt`. Scalar reset
+writes the default without reading the old value and preserves neighboring
+packed storage.
+
+The pinned profile evaluates the assignment RHS before capturing a computed
+LHS. Plain assignment to a reference-valued memory element reads that element
+after the write to produce the expression result. Tuple assignments evaluate
+RHS components and capture targets in order, then write right to left. Snapshots
+keep earlier values stable while later operands run. Postfix increment
+preserves its old value; compound assignment reads and writes the captured
+location once.
 
 Scalar state variables use `StateReferenceOperation`, `ReadOperation` and
 `CaptureValueStmt`, like navigated storage. There is no second scalar-state
@@ -67,12 +80,13 @@ atoms or change scopes. `solidityEvaluator` owns atom evaluation, bindings,
 captured targets, frame checks and control flow. Its static-frame write rejection
 is deliberate and remains `InvalidCompletion`.
 
-Fixed bytes, dynamic bytes and arrays use `ArrayIndexOperation` with one
-indexed-element typing rule. The elaborator evaluates the base before the
-index and retains that value: fixed bytes are captured scalars, while byte
-sequences and arrays keep their reference identity. Storage uses its packed
-layout; memory and calldata use their existing element readers. All report
-panic `0x32` for an index outside the current bounds.
+Storage array, byte and mapping indices and storage struct fields use
+`NavigateOperation` for both reading and writing. Fixed bytes and memory or
+calldata byte sequences and arrays use `ArrayIndexOperation` for value reads.
+The index phase evaluates and retains the base before the index: fixed bytes
+are captured scalars, while byte sequences and arrays keep their reference
+identity. Storage uses its packed layout; memory and calldata use their
+existing element readers. Bounds failures report panic `0x32`.
 
 ## Evaluator interfaces and validation
 
@@ -103,7 +117,7 @@ acceptance census.
 
 Add a source form through normalized import/validation, ordered elaboration,
 core checking and execution, then test it against the pinned compiler. Extend
-the existing destination and storage interfaces when needed. Keep unsupported
+the existing access, destination and storage interfaces when needed. Keep unsupported
 source and invalid generated core distinguishable. The acceptance census tracks
 which upstream tests prepare; executing upstream semanticTests expectations is
 separate work.

@@ -125,6 +125,38 @@ Definition blockers_def:
   (blockers (INR bs) = bs)
 End
 
+Definition elab_after_def:
+  (elab_after n (INL (_, next)) = next) ∧
+  (elab_after n (INR _) = n)
+End
+
+Type elab_result = “:((core_stmt list # α) # num) + (num # string) list”;
+
+Definition with1_def:
+  with1 (r : α elab_result) f =
+    case r of INL x => f x | INR bs => INR bs
+End
+
+Definition with2_def:
+  with2 (r1 : α elab_result) (r2 : β elab_result) f =
+    case (r1, r2) of
+      (INL x, INL y) => f x y
+    | _ => INR (blockers r1 ++ blockers r2)
+End
+
+Definition with3_def:
+  with3 (r1 : α elab_result) (r2 : β elab_result) (r3 : γ elab_result) f =
+    case (r1, r2, r3) of
+      (INL x, INL y, INL z) => f x y z
+    | _ => INR (blockers r1 ++ blockers r2 ++ blockers r3)
+End
+
+Definition require_def:
+  require checks body =
+    if EVERY FST checks then body
+    else INR (MAP SND (FILTER (λcheck. ¬FST check) checks))
+End
+
 (* The result r of a node's children, with the node's blocker b added when
  * its own check ok fails. *)
 Definition ensure_def:
@@ -367,30 +399,6 @@ Definition destination_type_def:
   (destination_type (FieldDestination _ _ ty) = ty)
 End
 
-(* The variable an identifier annotated with tid names, of that type. *)
-Definition variable_destination_def:
-  variable_destination ctx (n : num) x tid =
-    case ALOOKUP ctx.variables x of
-      SOME ty =>
-        if source_type_matches ty tid then SOME (([], LocalDestination x ty), n)
-        else NONE
-    | NONE =>
-        (case ALOOKUP ctx.state x of
-           SOME ty =>
-             if ¬source_type_matches ty tid then NONE else
-             SOME (([DefineStmt (AstId n) (ReferenceType ty)
-                       (StateReferenceOperation (AstId x))],
-                    ReferenceDestination (BoundAtom (AstId n)) ty), n + 1)
-         | NONE =>
-             case ALOOKUP ctx.immutables x of
-               SOME ty =>
-                 if ¬source_type_matches ty tid then NONE else
-                 SOME (([DefineStmt (AstId n) (ReferenceType ty)
-                           (ImmutableReferenceOperation (AstId x))],
-                        ImmutableDestination (BoundAtom (AstId n)) ty), n + 1)
-             | NONE => NONE)
-End
-
 (* Reading a storage byte sequence, array, mapping or struct yields a reference
  * to it. *)
 Definition read_value_type_def:
@@ -412,19 +420,6 @@ Definition read_destination_def:
       rs, a), n + 2))
 End
 
-(* A captured location is read with its type, retaining aggregate references. *)
-Definition read_location_def:
-  read_location (id : num) result =
-    case result of
-      INL ((ss, ref, ty), n) =>
-        if is_stored_scalar_type ty ∨
-           located_object_shape StorageLoc ty then
-          let (rs, a) = bind_value n (read_value_type ty) (ReadOperation ty ref) in
-          INL ((ss ++ rs, a, ElabType (read_value_type ty)), n + 1)
-        else INR [(id, "read of a value of this type")]
-    | INR bs => INR bs
-End
-
 Definition capture_destination_def:
   (capture_destination t (LocalDestination x _) = [CaptureBindingStmt (AstId t) (AstId x)]) ∧
   (capture_destination t (ElementDestination array index _) =
@@ -435,53 +430,158 @@ Definition capture_destination_def:
   (capture_destination t (ImmutableDestination ref _) = [CaptureValueStmt (AstId t) ref])
 End
 
-Definition write_destination_def:
-  write_destination t target a =
-    capture_destination t target ++ [store_target t (destination_type target) a]
+(* Rule emission threads the next temporary and the statements in evaluation
+ * order. A rule's error type is determined by its caller. *)
+Definition rule_return_def:
+  rule_return x (n : num, ss : core_stmt list) = INL (x, n, ss)
 End
 
-(* Assigning a storage byte sequence or array copies contents, converting an
- * array's elements as copy_convertible allows; a literal is copied from its
- * bytes, with no copy in memory first, as the compiler does. Assignments
- * pass guarded, push's argument doesn't: only the compiler's assignments
- * check whether the target holds a recursive source (copy_to_storage).
- * Binding a local storage pointer continues to use the ordinary
- * alias-preserving local assignment. *)
-Definition plain_assignment_def:
-  plain_assignment guarded n target a vt =
+Definition rule_bind_def:
+  rule_bind f g (n, ss : core_stmt list) =
+    case f (n, ss) of
+      INL (x, next, statements) => g x (next, statements)
+    | INR why => INR why
+End
+
+Definition rule_ignore_def:
+  rule_ignore f g = rule_bind f (λignored. g)
+End
+
+Definition rule_fail_def:
+  rule_fail why (n : num, ss : core_stmt list) = INR why
+End
+
+val () = monadsyntax.declare_monad
+  ("elab_rule", {bind = “rule_bind”, unit = “rule_return”,
+    ignorebind = SOME “rule_ignore”, choice = NONE, fail = NONE, guard = NONE});
+val () = monadsyntax.enable_monad "elab_rule";
+val () = monadsyntax.enable_monadsyntax ();
+
+Definition run_rule_def:
+  run_rule n action =
+    case action (n, []) of
+      INL (x, next, ss) => INL ((ss, x), next)
+    | INR why => INR why
+End
+
+Definition rule_splice_def:
+  rule_splice statements (n : num, ss : core_stmt list) =
+    INL ((), n, ss ++ statements)
+End
+
+Definition rule_reserve_def:
+  rule_reserve (n : num, ss : core_stmt list) = INL (n, n + 1, ss)
+End
+
+Definition rule_bind_at_def:
+  rule_bind_at id ty op =
+    rule_splice [DefineStmt (AstId id) ty op]
+End
+
+Definition rule_fresh_def:
+  rule_fresh ty op = do
+    id <- rule_reserve;
+    rule_bind_at id (SingleType ty) op;
+    return (BoundAtom (AstId id))
+  od
+End
+
+Definition rule_keep_def:
+  rule_keep a vt (n, ss) =
+    let ((saved, value), next) = snapshot n a vt in
+    INL (value, next, ss ++ saved)
+End
+
+Definition rule_coerce_def:
+  rule_coerce ty a vt (n, ss) =
+    case coerce n ty a vt of
+      INL ((cs, value), next) => INL (value, next, ss ++ cs)
+    | INR why => INR why
+End
+
+Definition rule_at_def:
+  rule_at id action state =
+    case action state of
+      INL x => INL x
+    | INR why => INR [(id, why)]
+End
+
+Definition rule_read_def:
+  rule_read target (n, ss) =
+    let ((rs, a), next) = read_destination n target in
+    INL (a, next, ss ++ rs)
+End
+
+Definition rule_capture_def:
+  rule_capture target = do
+    id <- rule_reserve;
+    rule_splice (capture_destination id target);
+    return id
+  od
+End
+
+Definition rule_write_def:
+  rule_write target value = do
+    id <- rule_capture target;
+    rule_splice [store_target id (destination_type target) value]
+  od
+End
+
+Definition rule_assign_converted_def:
+  rule_assign_converted target a vt = do
+    ty <<- destination_type target;
+    value <- rule_coerce ty a vt;
+    rule_write target value;
+    return (value, ty)
+  od
+End
+
+Definition storage_copy_destination_def:
+  storage_copy_destination target ⇔
+    case target of
+      ReferenceDestination _ ty => copy_convertible (StorageLoc, ty) (StorageLoc, ty)
+    | _ => F
+End
+
+Definition assignment_result_type_def:
+  assignment_result_type target =
+    let ty = destination_type target in
+    if storage_copy_destination target then LocatedT StorageLoc ty else ty
+End
+
+Definition assignment_value_def:
+  assignment_value guarded target a vt =
     case target of
       ReferenceDestination ref ty =>
-        if copy_convertible (StorageLoc, ty) (StorageLoc, ty) then
-          let source =
+        if storage_copy_destination target then
+          let allowed =
             case vt of
-              ElabBytesLiteral =>
-                if byte_sequence_type ty then INL (([], a), n)
-                else INR "string literal conversion"
+              ElabBytesLiteral => byte_sequence_type ty
             | ElabType (LocatedT loc element) =>
-                if copy_convertible (loc, element) (StorageLoc, ty) then INL (([], a), n)
-                else INR "storage copy between these types"
-            | _ => INR "storage copy between these types" in
-          (case source of
-             INR why => INR why
-           | INL ((cs, src), n1) =>
-               let source_ty = case vt of
-                 ElabType src_ty => src_ty
-               | _ => LocatedT MemoryLoc ty in
-               let dst_ty = LocatedT StorageLoc ty in
-               let (ds, dst) = bind_value n1 dst_ty (ReadOperation ty ref) in
-               INL ((cs ++ ds ++ [CopyContentsStmt guarded source_ty dst_ty src dst],
-                     dst, dst_ty), n1 + 1))
-        else if is_fixed_point_type ty then INR "store of a fixed-point value"
-        else (case coerce n ty a vt of
-           INL ((cs, value), n1) =>
-             INL ((cs ++ write_destination n1 target value, value, ty), n1 + 1)
-         | INR why => INR why)
-    | _ =>
-        let ty = destination_type target in
-        (case coerce n ty a vt of
-           INL ((cs, value), n1) =>
-             INL ((cs ++ write_destination n1 target value, value, ty), n1 + 1)
-         | INR why => INR why)
+                copy_convertible (loc, element) (StorageLoc, ty)
+            | _ => F in
+          if ¬allowed then rule_fail
+            (if vt = ElabBytesLiteral then "string literal conversion"
+             else "storage copy between these types")
+          else do
+            source_ty <<- (case vt of
+              ElabType src_ty => src_ty
+            | _ => LocatedT MemoryLoc ty);
+            dst_ty <<- LocatedT StorageLoc ty;
+            dst <- rule_fresh dst_ty (ReadOperation ty ref);
+            rule_splice [CopyContentsStmt guarded source_ty dst_ty a dst];
+            return (dst, dst_ty)
+          od
+        else if is_fixed_point_type ty then rule_fail "store of a fixed-point value"
+        else rule_assign_converted target a vt
+    | _ => rule_assign_converted target a vt
+End
+
+(* Push's argument does not require the recursive-source guard of an ordinary
+ * assignment. Local reference assignment preserves aliasing. *)
+Definition plain_assignment_def:
+  plain_assignment guarded n target a vt =
+    run_rule n (assignment_value guarded target a vt)
 End
 
 (* Operators *)
@@ -538,6 +638,13 @@ Definition operation_value_def:
     if IS_SOME (scalar_operator_signature op ty)
     then SOME (bind_value n ty (ScalarOperation ty mode op args))
     else NONE
+End
+
+Definition rule_operation_def:
+  rule_operation id ty mode op args =
+    if IS_SOME (scalar_operator_signature op ty) then
+      rule_fresh ty (ScalarOperation ty mode op args)
+    else rule_fail [(id, "unsupported operator type")]
 End
 
 (* Comparisons of two operands of type ty, by equality and less-than, when
@@ -695,30 +802,25 @@ End
  * operands have run. Other scalar targets were captured left to right. *)
 Definition tuple_write_def:
   tuple_write n (id : num) t target a vt =
-    case target of
-      ReferenceDestination _ ty =>
-        if copy_convertible (StorageLoc, ty) (StorageLoc, ty) then
-          (case plain_assignment T n target a vt of
-             INL ((ss, _, _), n1) => INL (ss, n1)
-           | INR why => INR [(id, why)])
-        else if is_fixed_point_type ty then INR [(id, "store of a fixed-point value")]
-        else
-          (case coerce n ty a vt of
-             INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
-           | INR why => INR [(id, why)])
-    | ElementDestination _ _ _ =>
-        (case plain_assignment T n target a vt of
-           INL ((ss, _, _), n1) => INL (ss, n1)
-         | INR why => INR [(id, why)])
-    | _ =>
-        let ty = destination_type target in
-        (case coerce n ty a vt of
-           INL ((ss, value), n1) => INL (ss ++ [store_target t ty value], n1)
-         | INR why => INR [(id, why)])
+    run_rule n
+      (case t of
+         NONE => do
+           rule_at id (assignment_value T target a vt);
+           return ()
+         od
+       | SOME captured =>
+           let ty = destination_type target in
+           if is_fixed_point_type ty ∧
+              (case target of ReferenceDestination _ _ => T | _ => F)
+           then rule_fail [(id, "store of a fixed-point value")]
+           else do
+             value <- rule_at id (rule_coerce ty a vt);
+             rule_splice [store_target captured ty value]
+           od)
 End
 
 Datatype:
-  tuple_target = TupleHole | TupleTarget num destination
+  tuple_target = TupleHole | TupleTarget (num option) destination
                | TupleTargets (tuple_target list)
 End
 
@@ -730,16 +832,22 @@ Definition tuple_values_def:
   (tuple_values n a vt = NONE)
 End
 
+Definition finish_tuple_write_def:
+  finish_tuple_write here rest =
+    with2 here rest (λ((ss, ()), n) ((ws, ()), n1).
+      run_rule n (do
+        rule_splice ws;
+        rule_splice ss;
+        return ()
+      od))
+End
+
 Definition tuple_writes_def:
-  (tuple_writes n (id : num) [] [] = INL ([], n)) ∧
+  (tuple_writes n (id : num) [] [] = INL (([], ()), n)) ∧
   (tuple_writes n id (NONE :: cs) (_ :: vs) = tuple_writes n id cs vs) ∧
   (tuple_writes n id (SOME (t, target) :: cs) ((a, vt) :: vs) =
-    case tuple_writes n id cs vs of
-      INL (ws, n1) =>
-        (case tuple_write n1 id t target a vt of
-           INL (ss, n2) => INL (ws ++ ss, n2)
-         | INR bs => INR bs)
-    | INR bs => INR (blockers (tuple_write n id t target a vt) ++ bs)) ∧
+    let rest = tuple_writes n id cs vs in
+    finish_tuple_write (tuple_write (elab_after n rest) id t target a vt) rest) ∧
   (tuple_writes n id _ _ = INR [(id, "unsupported tuple assignment")])
 End
 
@@ -1143,45 +1251,6 @@ Definition internal_call_ok_def:
     call_type_ok rets tid
 End
 
-(* An elaborated member access root that is a memory or calldata struct: its
- * prelude, atom, location and struct id. A separate definition, so
- * elab_expr's fallback to elab_location is one case, not one per other root
- * type. *)
-Definition struct_root_def:
-  struct_root (r : ((core_stmt list # core_atom # elab_type) # num) +
-                    (num # string) list) =
-    case r of
-      INL ((ss, ref, ElabType (LocatedT loc (StructT (AstId id)))), n1) =>
-        if loc = StorageLoc then NONE else SOME ((ss, ref, loc, id), n1)
-    | _ => NONE
-End
-
-(* Keep the recursive fallback outside the patterns on elaborated types. *)
-Definition indexed_root_def:
-  indexed_root (r : ((core_stmt list # core_atom # elab_type) # num) +
-                     (num # string) list) =
-    case r of
-      INL ((ss, ref, ElabType ty), n) =>
-        OPTION_MAP (λelement. (ss, ref, ty, element, n)) (indexed_element_type ty)
-    | _ => NONE
-End
-
-Definition bytes_reference_root_def:
-  bytes_reference_root (r : ((core_stmt list # core_atom # elab_type) # num) +
-                             (num # string) list) =
-    case r of
-      INL ((ss, ref, ElabType (LocatedT loc BytesT)), n) => SOME (ss, ref, loc, n)
-    | _ => NONE
-End
-
-Definition memory_reference_root_def:
-  memory_reference_root (r : ((core_stmt list # core_atom # elab_type) # num) +
-                              (num # string) list) =
-    case r of
-      INL ((ss, ref, ElabType (LocatedT MemoryLoc ty)), n) => SOME (ss, ref, ty, n)
-    | _ => NONE
-End
-
 Definition elab_type_declarations_def:
   elab_type_declarations enums structs =
     OPTION_MAP (λds. MAP (λ(id, members). (AstId id, EnumDeclaration members)) enums ++ ds)
@@ -1476,9 +1545,26 @@ Definition finish_delete_def:
     if ¬allowed then INR [(id, "delete of this type or location")] else
     if is_fixed_point_type ty ∧ (case target of ReferenceDestination _ _ => T | _ => F)
     then INR [(id, "store of a fixed-point value")] else
-    INL ((ss ++ capture_destination n target ++
-            [ResetTargetStmt (AstId n) ty],
-          ConstantAtom (BoolValue F), ElabProduct []), n + 1)
+    run_rule n (do
+      rule_splice ss;
+      (case ty of
+         LocatedT MemoryLoc element => do
+           value <- rule_fresh ty (DefaultMemoryOperation element);
+           rule_write target value
+         od
+       | _ => do
+           id <- rule_capture target;
+           rule_splice [ResetTargetStmt (AstId id) ty]
+         od);
+      return (ConstantAtom (BoolValue F), ElabProduct [])
+    od)
+End
+
+Definition delete_access_def:
+  delete_access ctx id tid lhs =
+    with1 lhs (λ((ss, target), n).
+      require [(tid = "t_tuple$__$", (id, "type annotation mismatch"))]
+        (finish_delete ctx id ss target n))
 End
 
 Definition finish_transfer_def:
@@ -1945,17 +2031,23 @@ Definition tuple_copy_targets_ok_def:
 End
 
 Definition finish_tuple_assignment_def:
-  finish_tuple_assignment ctx id lhs_id sr vs ls targets n =
-    let ds = case targets of [TupleTargets ds] => ds | _ => targets in
-    case match_tuple_targets n ds vs of
-      NONE => INR [(id, "unsupported tuple assignment")]
-    | SOME (cs, ds, values, n1) =>
-        if ¬tuple_copy_targets_ok ctx.enums ctx.structs ds
-        then INR [(id, "storage copy of this type")] else
-        case tuple_writes n1 lhs_id ds values of
-          INL (ws, n2) =>
-            INL ((sr ++ ls ++ cs ++ ws, ConstantAtom (BoolValue F), ElabProduct []), n2)
-        | INR bs => INR bs
+  finish_tuple_assignment ctx id lhs_id (op : src_binary_operator option) rhs lhs =
+    with2 lhs rhs (λ((ls, targets), n) ((sr, vs), next).
+      require [(op = NONE, (id, "unsupported tuple assignment"))]
+        (let ds = case targets of [TupleTargets ds] => ds | _ => targets in
+         case match_tuple_targets n ds vs of
+           NONE => INR [(id, "unsupported tuple assignment")]
+         | SOME (cs, ds, values, n1) =>
+             require [(tuple_copy_targets_ok ctx.enums ctx.structs ds,
+                       (id, "storage copy of this type"))]
+               (with1 (tuple_writes n1 lhs_id ds values) (λ((ws, ()), n2).
+                 run_rule n2 (do
+                   rule_splice sr;
+                   rule_splice ls;
+                   rule_splice cs;
+                   rule_splice ws;
+                   return (ConstantAtom (BoolValue F), ElabProduct [])
+                 od)))))
 End
 
 Definition slice_bounds_ok_def:
@@ -2024,18 +2116,405 @@ Definition prepend_elab_arg_def:
     ((ss ++ saved ++ ss', outcome :: os), n)
 End
 
-(* The expressions elab_location takes as locations; a storage root of any
- * other form is a value, which must be a storage reference. *)
-Definition location_form_def:
-  location_form e =
+Datatype:
+  access = BindingAccess num sol_type
+         | ReferenceAccess core_atom sol_type
+         | ImmutableAccess core_atom sol_type
+         | ElementAccess core_atom core_atom data_location sol_type sol_type num
+         | FieldAccess core_atom data_location num num sol_type num
+         | ValueAccess core_atom elab_type
+End
+
+Definition access_destination_def:
+  (access_destination (BindingAccess x ty) = SOME (LocalDestination x ty)) ∧
+  (access_destination (ReferenceAccess ref ty) = SOME (ReferenceDestination ref ty)) ∧
+  (access_destination (ImmutableAccess ref ty) = SOME (ImmutableDestination ref ty)) ∧
+  (access_destination (ElementAccess ref i loc ty element id) = NONE) ∧
+  (access_destination (FieldAccess ref loc sid member ty id) =
+    SOME (FieldDestination ref (AstId member) ty)) ∧
+  (access_destination (ValueAccess a vt) = NONE)
+End
+
+Definition access_type_def:
+  (access_type (ValueAccess a vt) = vt) ∧
+  (access_type (ElementAccess ref i loc ty element id) = ElabType element) ∧
+  (access_type access =
+    case access_destination access of
+      SOME target => ElabType (read_value_type (destination_type target))
+    | NONE => ElabLiteral)
+End
+
+Definition value_access_def:
+  value_access r =
+    case r of
+      INL ((ss, a, vt), next) => INL ((ss, ValueAccess a vt), next)
+    | INR bs => INR bs
+End
+
+Definition read_access_def:
+  read_access id r =
+    with1 r (λ((ss, access), next).
+      case access of
+        ValueAccess a vt => INL ((ss, a, vt), next)
+      | ElementAccess ref i loc container element node =>
+          run_rule next (do
+            rule_splice ss;
+            a <- rule_fresh element (ArrayIndexOperation ref i);
+            return (a, ElabType element)
+          od)
+      | _ =>
+          case access_destination access of
+            SOME target =>
+              let ty = read_value_type (destination_type target) in
+              require [(is_stored_scalar_type ty ∨ located_value_type ty,
+                        (id, "read of a value of this type"))]
+                (run_rule next (do
+                  rule_splice ss;
+                  a <- rule_read target;
+                  return (a, ElabType ty)
+                od))
+          | NONE => INR [(id, "read of a value of this type")])
+End
+
+(* A reference is already a storage place. A storage pointer value is copied
+ * when it is used as a place, before any later operand may rebind it. *)
+Definition location_access_def:
+  location_access id r =
+    with1 r (λ((ss, access), next).
+      case access of
+        ReferenceAccess ref ty => INL ((ss, ref, ty), next)
+      | BindingAccess x (LocatedT StorageLoc ty) =>
+          call_location id (INL ((ss, BoundAtom (AstId x),
+                                  ElabType (LocatedT StorageLoc ty)), next))
+      | ValueAccess a (ElabType (LocatedT StorageLoc ty)) =>
+          call_location id (INL ((ss, a, ElabType (LocatedT StorageLoc ty)), next))
+      | _ => INR [(id, "value used as a storage location")])
+End
+
+Definition target_access_def:
+  target_access id r =
+    with1 r (λ((ss, access), next).
+      case access of
+        FieldAccess ref loc sid member ty node =>
+          require [(loc = MemoryLoc, (node, "write to calldata"))]
+            (run_rule next (do
+              rule_splice ss;
+              root <- rule_keep ref (ElabType (LocatedT MemoryLoc (StructT (AstId sid))));
+              return (FieldDestination root (AstId member) ty)
+            od))
+      | ElementAccess ref i loc ty element node =>
+          require [(loc = MemoryLoc, (node, "write to calldata"))]
+            (INL ((ss, ElementDestination ref i ty), next))
+      | _ =>
+          case access_destination access of
+            SOME target => INL ((ss, target), next)
+          | NONE => INR [(id, "assignment to this target")])
+End
+
+Definition reference_rule_def:
+  reference_rule ty op = do
+    id <- rule_reserve;
+    rule_bind_at id (ReferenceType ty) op;
+    return (ReferenceAccess (BoundAtom (AstId id)) ty)
+  od
+End
+
+Definition identifier_value_def:
+  identifier_value ctx n id x tid =
+    case ALOOKUP ctx.constants x of
+      SOME (RefusedConstant bs) => INR bs
+    | SOME (LiveConstant ty w) =>
+        if ¬source_type_matches ty tid
+        then INR [(id, "type annotation mismatch")] else
+        let proc = if ctx.mode = CheckedArithmetic then x else w in
+        run_rule n (do
+          a <- rule_fresh ty (InternalCallOperation (AstId proc) []);
+          return (ValueAccess a (ElabType ty))
+        od)
+    | NONE =>
+        case ALOOKUP ctx.functions x of
+          SOME callee => value_access (function_value n id callee tid)
+        | NONE => unknown_reference ctx id "unsupported identifier" x
+End
+
+Datatype:
+  variable_binding_kind = LocalBinding | StateBinding | ImmutableBinding
+End
+
+Definition access_binding_def:
+  access_binding ctx x =
+    case ALOOKUP ctx.variables x of
+      SOME ty => SOME (LocalBinding, ty)
+    | NONE =>
+        case ALOOKUP ctx.state x of
+          SOME ty => SOME (StateBinding, ty)
+        | NONE => OPTION_MAP (λty. (ImmutableBinding, ty)) (ALOOKUP ctx.immutables x)
+End
+
+Definition identifier_access_def:
+  identifier_access ctx n id x tid =
+    case access_binding ctx x of
+      NONE => identifier_value ctx n id x tid
+    | SOME (kind, ty) =>
+        if ¬source_type_matches ty tid then INR [(id, "type annotation mismatch")]
+        else run_rule n
+          (case kind of
+             LocalBinding => rule_return (BindingAccess x ty)
+           | StateBinding => reference_rule ty (StateReferenceOperation (AstId x))
+           | ImmutableBinding => do
+               ref <- rule_reserve;
+               rule_bind_at ref (ReferenceType ty) (ImmutableReferenceOperation (AstId x));
+               return (ImmutableAccess (BoundAtom (AstId ref)) ty)
+             od)
+End
+
+Definition member_access_def:
+  member_access ctx id root_id member tid base =
+    with1 base (λ((ss, access), next).
+      case access_type access of
+        ElabType (LocatedT loc (StructT (AstId struct_id))) =>
+          (case source_struct_field ctx.structs struct_id member of
+             NONE => INR [(id, "unsupported struct member")]
+           | SOME fty =>
+               let ty = if loc = StorageLoc then fty else element_type loc fty in
+               require [(source_type_matches ty tid, (id, "type annotation mismatch"))]
+                 (if loc = StorageLoc then
+                    with1 (location_access root_id base) (λ((ss, ref, _), next).
+                      run_rule next (do
+                        rule_splice ss;
+                        reference_rule ty (NavigateOperation ty ref (FieldNavigation (AstId member)))
+                      od))
+                  else
+                    with1 (read_access root_id base) (λ((ss, ref, _), next).
+                      INL ((ss, FieldAccess ref loc struct_id member ty id), next))))
+      | _ => INR [(id, "member access on a non-struct")])
+End
+
+Datatype:
+  index_plan = ValueIndex sol_type
+             | ElementIndex data_location sol_type sol_type
+             | StorageIndex sol_type (sol_type option)
+End
+
+(* Storage navigation consumes a place. Value indexing copies its receiver
+ * here, before the index operand can change a binding. *)
+Definition index_base_def:
+  index_base id root_id base =
+    with1 base (λ((ss, access), next).
+      case access_type access of
+        ElabType (LocatedT StorageLoc _) =>
+          with1 (location_access root_id base) (λ((ss, ref, ty), next).
+            case ty of
+              MappingT key value => INL ((ss, ref, StorageIndex value (SOME key)), next)
+            | ArrayT element len => INL ((ss, ref, StorageIndex element NONE), next)
+            | BytesT => INL ((ss, ref, StorageIndex (FixedBytesT 1) NONE), next)
+            | _ => INR [(id, "index access on this type")])
+      | ElabType ty =>
+          (case indexed_element_type ty of
+             NONE => INR [(id, "index access on this type")]
+           | SOME element =>
+               with1 (read_access root_id base) (λ((ss, atom, vt), next).
+                 let plan = case ty of
+                   LocatedT loc container => ElementIndex loc container element
+                 | _ => ValueIndex element in
+                 run_rule next (do
+                   rule_splice ss;
+                   ref <- rule_keep atom vt;
+                   return (ref, plan)
+                 od)))
+      | _ => INR [(id, "index access on this type")])
+End
+
+Definition index_type_def:
+  (index_type (ValueIndex ty) = ty) ∧
+  (index_type (ElementIndex _ _ element) = element) ∧
+  (index_type (StorageIndex ty _) = ty)
+End
+
+Definition index_key_def:
+  (index_key (StorageIndex ty key) = key) ∧
+  (index_key _ = NONE)
+End
+
+Definition emit_index_def:
+  emit_index id ref plan i state =
+    case plan of
+      ValueIndex ty => (do
+        a <- rule_fresh ty (ArrayIndexOperation ref i);
+        return (ValueAccess a (ElabType ty))
+      od) state
+    | ElementIndex loc ty element =>
+        rule_return (ElementAccess ref i loc ty element id) state
+    | StorageIndex ty key =>
+        reference_rule ty (NavigateOperation ty ref (IndexNavigation i)) state
+End
+
+Definition rule_index_key_def:
+  rule_index_key id key a vt state =
+    case key of
+      NONE => rule_at id (rule_coerce (UintT 256) a vt) state
+    | SOME ty =>
+        let (next, ss) = state in
+        case convert_operand next (EncodedAs (mapping_key_type ty)) a vt of
+          INL ((cs, _, i), n) => INL (i, n, ss ++ cs)
+        | INR why => INR [(id, why)]
+End
+
+Definition index_access_def:
+  index_access id index_id tid phase index =
+    with2 phase index (λ((ss, ref, plan), next) ((si, a, vt), n).
+      let key = index_key plan in
+      let valid_key = case key of SOME ty => ¬is_fixed_point_type ty | NONE => T in
+      require [(source_type_matches (index_type plan) tid, (id, "type annotation mismatch"));
+               (valid_key, (id, "index by a fixed-point key"));
+               (key ≠ NONE ∨ index_value_ok a vt, (index_id, "index of this type"))]
+        (run_rule n (do
+          rule_splice ss;
+          rule_splice si;
+          i <- rule_index_key index_id key a vt;
+          emit_index id ref plan i
+        od)))
+End
+
+Definition group_access_def:
+  group_access id tid base =
+    with1 base (λ((ss, access), next).
+      require [(annotation_matches tid (access_type access), (id, "type annotation mismatch"))]
+        base)
+End
+
+Definition push_access_def:
+  push_access id root_id member tid base =
+    with1 (location_access root_id base) (λ((ss, ref, ty), next).
+      case pushed_element ty of
+        NONE => INR [(id, "unsupported array member call")]
+      | SOME element =>
+          require [(member = "push", (id, "unsupported array member call"));
+                   (source_type_matches element tid, (id, "type annotation mismatch"))]
+            (run_rule next (do
+              rule_splice ss;
+              reference_rule element (ArrayPushOperation T ref)
+            od)))
+End
+
+Definition access_form_def:
+  access_form e =
     case e of
       SrcIdentifier _ _ _ _ => T
     | SrcMemberAccess _ _ _ _ => T
     | SrcIndexAccess _ _ _ _ => T
-    | SrcFunctionCall _ _ (SrcArrayMember _ _ _ _) [] [] _ => T
+    | SrcFunctionCall _ _ (SrcArrayMember _ member _ _) [] [] _ => member = "push"
     | SrcTupleExpression _ [SOME _] _ => T
-    | SrcUnsupportedExpr _ _ _ => T
     | _ => F
+End
+
+Definition assignment_snapshot_def:
+  assignment_snapshot lhs r =
+    with1 r (λ((ss, a, vt), n).
+      run_rule n (do
+        rule_splice ss;
+        value <- if (case lhs of SrcIdentifier _ _ _ _ => T | _ => F)
+                 then return a else rule_keep a vt;
+        return (value, vt)
+      od))
+End
+
+Definition assignment_def:
+  assignment ctx id rhs_id op tid rhs lhs =
+    with2 lhs rhs (λ((ls, target), n) ((sr, a, vt), next).
+      let ty = destination_type target in
+      if op = NONE then
+        require [(copy_target_ok ctx.enums ctx.structs target, (id, "storage copy of this type"));
+                 (annotation_matches tid (ElabType (assignment_result_type target)),
+                  (id, "type annotation mismatch"))]
+          (run_rule n (do
+             rule_splice sr;
+             rule_splice ls;
+             (value, value_ty) <- rule_at rhs_id (assignment_value T target a vt);
+             (* The reference-valued result re-reads the place. Only a memory
+              * element has an address checked against mutable memory again. *)
+             result <- if (case target of
+                            ElementDestination _ _ _ => located_value_type ty
+                          | _ => F)
+                       then rule_read target else return value;
+             return (result, ElabType value_ty)
+           od))
+      else
+        case compound_operator op of
+          NONE => INR [(id, "unsupported compound assignment")]
+        | SOME aop =>
+            require [(annotation_matches tid (ElabType ty), (id, "type annotation mismatch"))]
+              (run_rule n (do
+                rule_splice sr;
+                rule_splice ls;
+                value <- rule_at rhs_id (rule_coerce (right_operand_type aop ty) a vt);
+                cur <- rule_read target;
+                v <- rule_operation id ty ctx.mode aop [cur; value];
+                rule_write target v;
+                return (v, ElabType ty)
+              od)))
+End
+
+Definition update_access_def:
+  update_access ctx id tid op prefix lhs =
+    with1 lhs (λ((ss, target), n).
+      let ty = destination_type target in
+      require [(annotation_matches tid (ElabType ty), (id, "type annotation mismatch"))]
+        (run_rule n (do
+          rule_splice ss;
+          cur <- rule_read target;
+          old <- if prefix then return cur else rule_keep cur (ElabType ty);
+          v <- rule_operation id ty ctx.mode
+                 (if op = SrcIncrement then AddOp else SubtractOp)
+                 [cur; ConstantAtom (IntegerValue 1)];
+          rule_write target v;
+          return (if prefix then v else old, ElabType ty)
+        od)))
+End
+
+Definition tuple_assignment_base_def:
+  tuple_assignment_base r =
+    with1 r (λ((ss, vs), n).
+      let (saved, vs', next) = snapshot_values n vs in
+      run_rule next (do
+        rule_splice ss;
+        rule_splice saved;
+        return vs'
+      od))
+End
+
+Definition capture_tuple_target_def:
+  capture_tuple_target r =
+    with1 r (λ((ss, target), n).
+      run_rule n (do
+        rule_splice ss;
+        case target of
+          ElementDestination ref index ty => do
+            i <- rule_keep index (ElabType (UintT 256));
+            return (TupleTarget NONE (ElementDestination ref i ty))
+          od
+        | _ =>
+            if storage_copy_destination target then return (TupleTarget NONE target)
+            else do
+              id <- rule_capture target;
+              return (TupleTarget (SOME id) target)
+            od
+      od))
+End
+
+Definition prepend_tuple_target_def:
+  prepend_tuple_target target rest =
+    with2 target rest (λ((ss, x), n1) ((rs, xs), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice rs;
+        return (x :: xs)
+      od))
+End
+
+Definition nested_tuple_target_def:
+  nested_tuple_target r =
+    with1 r (λ((ss, xs), n). INL ((ss, TupleTargets xs), n))
 End
 
 (* Index the size equations once for the recursive calls and preconditions. *)
@@ -2048,28 +2527,7 @@ Definition elab_expr_def:
   (elab_expr ctx n expression =
     case expression of
       SrcIdentifier info _ x tid =>
-        (case variable_destination ctx n x tid of
-           SOME ((ls, target), n1) =>
-             let ty = destination_type target in
-             if ¬(is_stored_scalar_type ty ∨
-                  located_object_shape StorageLoc ty ∨ located_value_type ty)
-             then INR [(info.node_id, "read of a value of this type")] else
-             let (read, n2) = read_destination n1 target in
-             let (ss, a) = read in
-             INL ((ls ++ ss, a, ElabType (read_value_type ty)), n2)
-         | NONE =>
-             case ALOOKUP ctx.constants x of
-               SOME (RefusedConstant bs) => INR bs
-             | SOME (LiveConstant ty w) =>
-                 if ¬source_type_matches ty tid
-                 then INR [(info.node_id, "type annotation mismatch")] else
-                 let p = if ctx.mode = CheckedArithmetic then x else w in
-                 let (ss, a) = bind_value n ty (InternalCallOperation (AstId p) []) in
-                 INL ((ss, a, ElabType ty), n + 1)
-             | NONE =>
-                 case ALOOKUP ctx.functions x of
-                   SOME callee => function_value n info.node_id callee tid
-                 | NONE => unknown_reference ctx info.node_id "unsupported identifier" x)
+        read_access info.node_id (elab_access ctx n expression)
     | SrcStaticFunction info r tid =>
         (case ALOOKUP ctx.static_functions r of
            SOME callee => function_value n info.node_id callee tid
@@ -2102,43 +2560,9 @@ Definition elab_expr_def:
              SOME (a, k) => INL (([], a, k), n)
            | NONE => INR [(info.node_id, "unsupported literal")])
     | SrcMemberAccess info root_expr member_id tid =>
-        (let r = elab_expr ctx n root_expr in
-         case struct_root r of
-           SOME ((ss, ref, loc, id), n1) =>
-             (case source_struct_field ctx.structs id member_id of
-                SOME fty =>
-                  let ety = element_type loc fty in
-                  ensure (source_type_matches ety tid) (info.node_id, "type annotation mismatch")
-                  (let (rs, a) = bind_value (n1 + 1) ety
-                                   (ReadOperation ety (BoundAtom (AstId n1))) in
-                   INL ((ss ++ DefineStmt (AstId n1) (ReferenceType ety)
-                                 (NavigateOperation ety ref (FieldNavigation (AstId member_id))) ::
-                               rs, a, ElabType ety), n1 + 2))
-              | NONE => INR [(info.node_id, "unsupported struct member")])
-         | NONE =>
-             case elab_location ctx n expression of
-               INR bs => INR (case r of INR original => original | INL _ => bs)
-             | location => read_location info.node_id location)
+        read_access info.node_id (elab_access ctx n expression)
     | SrcIndexAccess info root_expr index tid =>
-        (case indexed_root (elab_expr ctx n root_expr) of
-           SOME (ss, root, ty, element, n1) =>
-             let (captured, next) = snapshot n1 root (ElabType ty) in
-             let (saved, root') = captured in
-             (* Storage aggregate elements have an unlocated source annotation. *)
-             let source_element = case element of
-               LocatedT StorageLoc t => t | _ => element in
-             ensure (source_type_matches source_element tid)
-               (info.node_id, "type annotation mismatch")
-               (case elab_expr ctx next index of
-                  INL ((si, i, vt), n2) =>
-                    if ¬index_value_ok i vt then INR [(expr_id index, "index of this type")] else
-                    (case coerce n2 (UintT 256) i vt of
-                       INL ((cs, i'), n3) =>
-                         let (rs, a) = bind_value n3 element (ArrayIndexOperation root' i') in
-                         INL ((ss ++ saved ++ si ++ cs ++ rs, a, ElabType element), n3 + 1)
-                     | INR why => INR [(expr_id index, why)])
-                | INR bs => INR bs)
-         | NONE => read_location info.node_id (elab_location ctx n expression))
+        read_access info.node_id (elab_access ctx n expression)
     | SrcIndexRangeAccess info base_expr start end_bound tid =>
         (case elab_expr ctx n base_expr of
            INL ((ss, ref, ElabType (LocatedT CalldataLoc ty)), n1) =>
@@ -2181,10 +2605,8 @@ Definition elab_expr_def:
          | INR bs => INR bs)
     | SrcUnaryOperation info op prefix e tid =>
         (if op = SrcDelete then
-           ensure (tid = "t_tuple$__$") (info.node_id, "type annotation mismatch")
-           (case elab_destination ctx n e of
-              INL ((ss, target), n1) => finish_delete ctx info.node_id ss target n1
-            | INR bs => INR bs)
+           delete_access ctx info.node_id tid
+             (target_access (expr_id e) (elab_base ctx n e))
          else case rational_constant tid of
            SOME (a, k) =>
              (* folded by the compiler: the operand is a literal operation *)
@@ -2194,25 +2616,8 @@ Definition elab_expr_def:
               | INR bs => INR bs)
          | NONE =>
          if op = SrcIncrement ∨ op = SrcDecrement then
-           case elab_destination ctx n e of
-             INL ((ls, target), n1) =>
-               let ty = destination_type target in
-               if ¬annotation_matches tid (ElabType ty)
-               then INR [(info.node_id, "type annotation mismatch")] else
-               let (read, n2) = read_destination n1 target in
-               let (rs, cur) = read in
-               let (old, n3) = if prefix then (([], cur), n2)
-                               else snapshot n2 cur (ElabType ty) in
-               let (ss, old_atom) = old in
-               (case operation_value n3 ty ctx.mode
-                       (if op = SrcIncrement then AddOp else SubtractOp)
-                       [cur; ConstantAtom (IntegerValue 1)] of
-                  SOME (us, new_atom) =>
-                    INL ((ls ++ rs ++ ss ++ us ++
-                            write_destination (n3 + 1) target new_atom,
-                          (if prefix then new_atom else old_atom), ElabType ty), n3 + 2)
-                | NONE => INR [(info.node_id, "unsupported operator type")])
-           | INR bs => INR bs
+           update_access ctx info.node_id tid op prefix
+             (target_access (expr_id e) (elab_base ctx n e))
          else
            case elab_expr ctx n e of
              INL ((ss, a, vt), n') =>
@@ -2305,63 +2710,18 @@ Definition elab_expr_def:
          | _ => reject (info.node_id, "unsupported operator type") (elab_expr ctx n1 r))
     | SrcAssignment info op lhs rhs tid =>
         if tuple_destination lhs then
-        if op ≠ NONE then INR [(info.node_id, "unsupported tuple assignment")] else
-        (case lhs of
-           SrcTupleExpression linfo cs ltid =>
-             (case elab_values ctx n rhs of
-                INL ((sr, vs), n1) =>
-                  let (ss, vs', n2) = snapshot_values n1 vs in
-                  (case elab_destinations ctx n2 cs of
-                     INL ((ls, targets), n3) =>
-                       finish_tuple_assignment ctx info.node_id linfo.node_id
-                         (sr ++ ss) vs' ls targets n3
-                   | INR bs => INR bs)
-              | INR bs => INR bs)
-         | _ => INR [(info.node_id, "unsupported tuple assignment")])
+          (case lhs of
+             SrcTupleExpression linfo cs ltid =>
+               let r = tuple_assignment_base (elab_values ctx n rhs) in
+               let l = elab_destinations ctx (elab_after n r) cs in
+               finish_tuple_assignment ctx info.node_id linfo.node_id op r l
+           | _ => INR [(info.node_id, "unsupported tuple assignment")])
         else
-             (case elab_expr ctx n rhs of
-                INL ((sr, ar, vr), n1) =>
-                  let (copied, n2) = case lhs of
-                      SrcIdentifier _ _ _ _ => (([], ar), n1)
-                    | _ => snapshot n1 ar vr in
-                  let (sc, ar') = copied in
-                  (case elab_destination ctx n2 lhs of
-                     INL ((ls, target), n3) =>
-                       let ty = destination_type target in
-                       if op = NONE then
-                         if ¬copy_target_ok ctx.enums ctx.structs target
-                         then INR [(info.node_id, "storage copy of this type")] else
-                         (case plain_assignment T n3 target ar' vr of
-                            INL ((cr, a, value_ty), n4) =>
-                              if annotation_matches tid (ElabType value_ty) then
-                                INL ((sr ++ sc ++ ls ++ cr, a, ElabType value_ty), n4)
-                              else INR [(info.node_id, "type annotation mismatch")]
-                          | INR why => INR [(expr_id rhs, why)])
-                       else
-                         (case compound_operator op of
-                            SOME aop =>
-                              if ¬annotation_matches tid (ElabType ty)
-                              then INR [(info.node_id, "type annotation mismatch")] else
-                              (case coerce n3 (right_operand_type aop ty) ar' vr of
-                                 INL ((cr, a), n4) =>
-                                   let (read, n5) = read_destination n4 target in
-                                   let (rs, cur) = read in
-                                   (case operation_value n5 ty ctx.mode aop [cur; a] of
-                                      SOME (us, v) =>
-                                        INL ((sr ++ sc ++ ls ++ cr ++ rs ++ us ++
-                                                write_destination (n5 + 1) target v,
-                                              v, ElabType ty), n5 + 2)
-                                    | NONE => INR [(info.node_id, "unsupported operator type")])
-                               | INR why => INR [(expr_id rhs, why)])
-                          | NONE => INR [(info.node_id, "unsupported compound assignment")])
-                   | INR bs => INR bs)
-              | INR bs => INR (bs ++ blockers (elab_destination ctx n lhs)))
+          let r = assignment_snapshot lhs (elab_expr ctx n rhs) in
+          let l = target_access (expr_id lhs) (elab_base ctx (elab_after n r) lhs) in
+          assignment ctx info.node_id (expr_id rhs) op tid r l
     | SrcTupleExpression info [SOME e] tid =>
-        (case elab_expr ctx n e of
-           INL ((ss, a, vt), n1) =>
-             if annotation_matches tid vt then INL ((ss, a, vt), n1)
-             else INR [(info.node_id, "type annotation mismatch")]
-         | INR bs => INR bs)
+        read_access info.node_id (elab_access ctx n expression)
     | SrcTupleExpression info cs tid =>
         ensure (¬MEM NONE cs) (info.node_id, "tuple with an empty component")
           (case elab_components ctx n cs of
@@ -2375,7 +2735,11 @@ Definition elab_expr_def:
         if is_array_member callee then
         (case callee of
            SrcArrayMember _ member root_expr _ =>
-             (case elab_root ctx n root_expr of
+             if member = "push" ∧ args = [] ∧ order = [] then
+               read_access info.node_id (elab_access ctx n expression)
+             else
+             (case location_access (expr_id root_expr)
+                     (elab_base ctx n root_expr) of
                 INL ((ss, ref, rty), n1) =>
                   (case pushed_element rty of
                      NONE =>
@@ -2387,17 +2751,7 @@ Definition elab_expr_def:
                             (operand_values (elab_arg_values ctx n args)) else
                      if member = "push" then
                        (case args of
-                          [] =>
-                            if ¬source_type_matches element tid
-                            then INR [(info.node_id, "type annotation mismatch")] else
-                            let target = BoundAtom (AstId n1) in
-                            let ty = read_value_type element in
-                            let (rs, a) = bind_value (n1 + 1) ty
-                                            (ReadOperation element target) in
-                            INL ((ss ++ [DefineStmt (AstId n1) (ReferenceType element)
-                                           (ArrayPushOperation T ref)] ++ rs,
-                                  a, ElabType ty), n1 + 2)
-                        | [arg] =>
+                          [arg] =>
                             ensure (tid = "t_tuple$__$") (info.node_id, "type annotation mismatch")
                             (let (saved, array) = bind_value n1 (LocatedT StorageLoc rty)
                                (ReadOperation rty ref) in
@@ -2971,189 +3325,22 @@ Definition elab_expr_def:
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_components ctx n cs))) ∧
   (elab_components ctx n (NONE :: cs) = elab_components ctx n cs) ∧
-  (* Only state roots and indexed suffixes are storage locations. Index keys
-   * are converted and consumed immediately, before later keys can mutate them.
-   *)
-  (elab_location ctx n e =
+  (elab_access ctx n e =
     case e of
       SrcIdentifier info _ x tid =>
-        (case ALOOKUP ctx.variables x of
-           SOME (LocatedT StorageLoc ty) =>
-             (* A storage pointer local holds the reference: a copy of it, so
-                an index or argument that rebinds the local after this
-                evaluates leaves the location as it was. *)
-             if ¬source_type_matches (LocatedT StorageLoc ty) tid
-             then INR [(info.node_id, "type annotation mismatch")] else
-             let (copied, n1) = snapshot n (BoundAtom (AstId x))
-                                  (ElabType (LocatedT StorageLoc ty)) in
-             let (ss, a) = copied in
-             INL ((ss, a, ty), n1)
-         | SOME _ => INR [(info.node_id, "local variable used as a storage location")]
-         | NONE =>
-           case ALOOKUP ctx.state x of
-             SOME ty =>
-               if ¬source_type_matches ty tid
-               then INR [(info.node_id, "type annotation mismatch")] else
-               INL (([DefineStmt (AstId n) (ReferenceType ty)
-                        (StateReferenceOperation (AstId x))],
-                     BoundAtom (AstId n), ty), n + 1)
-           | NONE => unknown_reference ctx info.node_id "identifier is not a state variable" x)
-    | SrcMemberAccess info root_expr member_id tid =>
-        (case elab_root ctx n root_expr of
-           INL ((ss, ref, StructT (AstId id)), n1) =>
-             (case source_struct_field ctx.structs id member_id of
-                SOME ty =>
-                  if ¬source_type_matches ty tid
-                  then INR [(info.node_id, "type annotation mismatch")] else
-                  INL ((ss ++
-                    [DefineStmt (AstId n1) (ReferenceType ty)
-                      (NavigateOperation ty ref (FieldNavigation (AstId member_id)))],
-                    BoundAtom (AstId n1), ty), n1 + 1)
-              | NONE => INR [(info.node_id, "unsupported struct member")])
-         | INL _ => INR [(info.node_id, "member access on a non-struct")]
-         | INR bs => INR bs)
-    | SrcIndexAccess info root_expr index tid =>
-        (let r = elab_expr ctx n root_expr in
-         case bytes_reference_root r of
-           SOME (ss, ref, loc, n1) =>
-             let (captured, next) = snapshot n1 ref (ElabType (LocatedT loc BytesT)) in
-             let (saved, ref') = captured in
-             ensure (loc ≠ CalldataLoc) (info.node_id, "write to calldata")
-             (ensure (tid = "t_bytes1") (info.node_id, "type annotation mismatch")
-              (case elab_expr ctx next index of
-                 INL ((si, a, vt), n2) =>
-                   if ¬index_value_ok a vt then INR [(expr_id index, "index of this type")] else
-                   (case coerce n2 (UintT 256) a vt of
-                      INL ((cs, a'), n3) =>
-                        INL ((ss ++ saved ++ si ++ cs ++
-                          [DefineStmt (AstId n3) (ReferenceType (FixedBytesT 1))
-                            (NavigateOperation (FixedBytesT 1) ref' (IndexNavigation a'))],
-                          BoundAtom (AstId n3), FixedBytesT 1), n3 + 1)
-                    | INR why => INR [(expr_id index, why)])
-               | INR bs => INR bs))
-         | NONE =>
-           (* a storage root is a location: when that fails too, the reason
-              is the value's, unless the value was elaborated *)
-           case elab_root ctx n root_expr of
-           INL ((ss, ref, MappingT key value), n1) =>
-             ensure (source_type_matches value tid) (info.node_id, "type annotation mismatch")
-             (ensure (¬is_fixed_point_type key) (info.node_id, "index by a fixed-point key")
-             (case elab_expr ctx n1 index of
-                INL ((si, a, vt), n2) =>
-                  (case convert_operand n2 (EncodedAs (mapping_key_type key)) a vt of
-                     INL ((cs, _, a'), n3) =>
-                       INL ((ss ++ si ++ cs ++
-                             [DefineStmt (AstId n3) (ReferenceType value)
-                               (NavigateOperation value ref (IndexNavigation a'))],
-                             BoundAtom (AstId n3), value), n3 + 1)
-                   | INR why => INR [(expr_id index, why)])
-              | INR bs => INR bs))
-         | INL ((ss, ref, ArrayT element _), n1) =>
-             ensure (source_type_matches element tid) (info.node_id, "type annotation mismatch")
-             (case elab_expr ctx n1 index of
-                INL ((si, a, vt), n2) =>
-                  if ¬index_value_ok a vt then INR [(expr_id index, "index of this type")] else
-                  (case coerce n2 (UintT 256) a vt of
-                     INL ((cs, a'), n3) =>
-                       INL ((ss ++ si ++ cs ++
-                             [DefineStmt (AstId n3) (ReferenceType element)
-                               (NavigateOperation element ref (IndexNavigation a'))],
-                             BoundAtom (AstId n3), element), n3 + 1)
-                   | INR why => INR [(expr_id index, why)])
-              | INR bs => INR bs)
-         | INL _ => INR [(info.node_id, "index access on this type")]
-         | INR _ =>
-             INR ((case r of
-                     INL _ => [(info.node_id, "index access on this type")]
-                   | INR bs => bs) ++
-                  blockers (elab_expr ctx n index)))
-    | SrcFunctionCall info _ (SrcArrayMember _ member root_expr _) [] [] tid =>
-        (case elab_root ctx n root_expr of
-           INL ((ss, ref, rty), n1) =>
-             (case pushed_element rty of
-                SOME element =>
-                  if ¬(member = "push" ∧
-                       source_type_matches element tid)
-                  then INR [(info.node_id, "unsupported array member call")] else
-                  INL ((ss ++ [DefineStmt (AstId n1) (ReferenceType element)
-                                 (ArrayPushOperation T ref)],
-                        BoundAtom (AstId n1), element), n1 + 1)
-              | NONE => INR [(info.node_id, "unsupported array member call")])
-         | INR bs => INR bs)
+        identifier_access ctx n info.node_id x tid
+    | SrcMemberAccess info root member tid =>
+        member_access ctx info.node_id (expr_id root) member tid
+          (elab_base ctx n root)
+    | SrcIndexAccess info root index tid =>
+        let phase = index_base info.node_id (expr_id root) (elab_base ctx n root) in
+        let i = elab_expr ctx (elab_after n phase) index in
+        index_access info.node_id (expr_id index) tid phase i
+    | SrcFunctionCall info _ (SrcArrayMember _ member root _) [] [] tid =>
+        push_access info.node_id (expr_id root) member tid (elab_base ctx n root)
     | SrcTupleExpression info [SOME e'] tid =>
-        (case elab_root ctx n e' of
-           INL ((ss, ref, ty), n1) =>
-             if annotation_matches tid (ElabType (LocatedT StorageLoc ty))
-             then INL ((ss, ref, ty), n1)
-             else INR [(info.node_id, "type annotation mismatch")]
-         | INR bs => INR bs)
-    | SrcUnsupportedExpr info msg es =>
-        INR ((info.node_id, msg) :: blockers (operand_values (elab_arg_values ctx n es)))
+        group_access info.node_id tid (elab_base ctx n e')
     | _ => INR [(expr_id e, "unsupported expression as a storage location")]) ∧
-  (elab_destination ctx n e =
-    case e of
-      SrcTupleExpression info [SOME e'] tid =>
-        (case elab_destination ctx n e' of
-           INL ((ss, target), n1) =>
-             if annotation_matches tid (ElabType (read_value_type (destination_type target)))
-             then INL ((ss, target), n1)
-             else INR [(info.node_id, "type annotation mismatch")]
-         | INR bs => INR bs)
-    | SrcIdentifier info _ x tid =>
-        (case variable_destination ctx n x tid of
-           SOME d => INL d
-         | NONE => unknown_reference ctx info.node_id "assignment to this target" x)
-    | SrcIndexAccess info root_expr index tid =>
-          (case memory_reference_root (elab_expr ctx n root_expr) of
-             SOME (ss, ref, ty, n1) =>
-               if ¬(ty = BytesT ∨ case ty of ArrayT _ _ => T | _ => F)
-               then INR [(info.node_id, "index access on this type")] else
-               let (captured, next) =
-                 snapshot n1 ref (ElabType (LocatedT MemoryLoc ty)) in
-               let (saved, ref') = captured in
-               ensure (source_type_matches
-                         (destination_type (ElementDestination ref' ref' ty)) tid)
-                 (info.node_id, "type annotation mismatch")
-               (case elab_expr ctx next index of
-                  INL ((si, i, vt), n2) =>
-                    if ¬index_value_ok i vt then INR [(expr_id index, "index of this type")] else
-                    (case coerce n2 (UintT 256) i vt of
-                       INL ((cs, i'), n3) =>
-                         INL ((ss ++ saved ++ si ++ cs,
-                               ElementDestination ref' i' ty), n3)
-                     | INR why => INR [(expr_id index, why)])
-                | INR bs => INR bs)
-           | NONE =>
-             (* elab_location reports the value's reason when both fail *)
-             case elab_location ctx n e of
-               INL ((ss, ref, ty), n1) =>
-                 INL ((ss, ReferenceDestination ref ty), n1)
-             | INR bs => INR bs)
-    | SrcMemberAccess info root_expr member_id tid =>
-          (let r = elab_expr ctx n root_expr in
-           case struct_root r of
-             SOME ((ss, ref, loc, id), n1) =>
-               let (captured, n2) =
-                 snapshot n1 ref (ElabType (LocatedT MemoryLoc (StructT (AstId id)))) in
-               let (saved, ref') = captured in
-               ensure (loc = MemoryLoc) (info.node_id, "write to calldata")
-               (case source_struct_field ctx.structs id member_id of
-                  SOME fty =>
-                    let ety = element_type MemoryLoc fty in
-                    ensure (source_type_matches ety tid) (info.node_id, "type annotation mismatch")
-                    (INL ((ss ++ saved, FieldDestination ref' (AstId member_id) ety), n2))
-                | NONE => INR [(info.node_id, "unsupported struct member")])
-           | NONE =>
-             case elab_location ctx n e of
-               INL ((ss, ref, ty), n1) =>
-                 INL ((ss, ReferenceDestination ref ty), n1)
-             | INR bs => INR (case r of INR original => original | INL _ => bs))
-    | _ =>
-        case elab_location ctx n e of
-          INL ((ss, ref, ty), n1) =>
-            INL ((ss, ReferenceDestination ref ty), n1)
-        | INR bs => INR bs)
-  ∧
   (* Each operand's outcome, in source order: its value, or the blockers of
    * its elaboration. The statements are those of the operands that
    * elaborate, for a node to use when all of them do. *)
@@ -3170,40 +3357,19 @@ Definition elab_expr_def:
         prepend_elab_arg [] [] (INR bs) (elab_arg_values ctx n es)) ∧
   (elab_destinations ctx n [] = INL (([], []), n)) ∧
   (elab_destinations ctx n (NONE :: cs) =
-    case elab_destinations ctx n cs of
-      INL ((ss, targets), n1) => INL ((ss, TupleHole :: targets), n1)
-    | INR bs => INR bs) ∧
-  (* A nested destination tuple gives its components' destinations. *)
+    prepend_tuple_target (INL (([], TupleHole), n)) (elab_destinations ctx n cs)) ∧
   (elab_destinations ctx n (SOME e :: cs) =
     if tuple_destination e then
       (case e of
          SrcTupleExpression _ [SOME e'] _ => elab_destinations ctx n (SOME e' :: cs)
        | SrcTupleExpression _ ds _ =>
-           (case elab_destinations ctx n ds of
-              INL ((ss, targets), n1) =>
-                (case elab_destinations ctx n1 cs of
-                   INL ((ss', targets'), n2) => INL ((ss ++ ss', TupleTargets targets :: targets'), n2)
-                 | INR bs => INR bs)
-            | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs)))
+           let r = nested_tuple_target (elab_destinations ctx n ds) in
+           prepend_tuple_target r (elab_destinations ctx (elab_after n r) cs)
        | _ => INR [(expr_id e, "unsupported tuple assignment")])
     else
-    case elab_destination ctx n e of
-      INL ((ss, target), n1) =>
-        let (saved, target', next) = case target of
-          ElementDestination ref index ty =>
-            let (captured, n2) = snapshot n1 index (ElabType (UintT 256)) in
-            let (is, i) = captured in
-            (is, ElementDestination ref i ty, n2)
-        | ReferenceDestination _ ty =>
-            (if copy_convertible (StorageLoc, ty) (StorageLoc, ty) then []
-             else capture_destination n1 target,
-             target, n1 + 1)
-        | _ => (capture_destination n1 target, target, n1 + 1) in
-        (case elab_destinations ctx next cs of
-           INL ((ss', targets), n2) =>
-             INL ((ss ++ saved ++ ss', TupleTarget n1 target' :: targets), n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_destinations ctx n cs))) ∧
+      let r = capture_tuple_target (target_access (expr_id e)
+                (elab_base ctx n e)) in
+      prepend_tuple_target r (elab_destinations ctx (elab_after n r) cs)) ∧
   (* Each element of an inline array evaluated, converted to the element
    * type and written to element i of the memory array a before the next. *)
   (elab_inline_elements ctx n a element (i : num) [] = INL ([], n)) ∧
@@ -3215,28 +3381,20 @@ Definition elab_expr_def:
            INL (ss', n3) => INL (ss ++ ws ++ ss', n3)
          | INR bs => INR bs)
     | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es))) ∧
-  (* A storage location's root: a location form is a location; any other
-   * expression (a call, a conditional, an assignment, a conversion) is its
-   * value, which must be a storage reference. *)
-  (elab_root ctx n e =
-    if location_form e then elab_location ctx n e
-    else call_location (expr_id e) (elab_expr ctx n e))
+  (elab_base ctx n e =
+    if access_form e then elab_access ctx n e
+    else value_access (elab_expr ctx n e))
 Termination
   qexists_tac ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * src_expr_size e + 2
    | INR (INL (ctx, n, id, early, order, tys, es)) => 4 * list_size src_expr_size es + 1
    | INR (INR (INL (ctx, n, e))) => 4 * src_expr_size e + 3
-   | INR (INR (INR (INL (ctx, n, cs)))) =>
-       4 * list_size (option_size src_expr_size) cs
+   | INR (INR (INR (INL (ctx, n, cs)))) => 4 * list_size (option_size src_expr_size) cs
    | INR (INR (INR (INR (INL (ctx, n, e))))) => 4 * src_expr_size e + 1
-   | INR (INR (INR (INR (INR (INL (ctx, n, e)))))) => 4 * src_expr_size e + 2
-   | INR (INR (INR (INR (INR (INR (INL (ctx, n, es))))))) => 4 * list_size src_expr_size es
-   | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, cs)))))))) =>
-       4 * list_size (option_size src_expr_size) cs + 3
-   | INR (INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es))))))))) =>
-       4 * list_size src_expr_size es + 2
-   | INR (INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, e))))))))) =>
-       4 * src_expr_size e + 3)’ >>
+   | INR (INR (INR (INR (INR (INL (ctx, n, es)))))) => 4 * list_size src_expr_size es
+   | INR (INR (INR (INR (INR (INR (INL (ctx, n, cs))))))) => 4 * list_size (option_size src_expr_size) cs + 3
+   | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es)))))))) => 4 * list_size src_expr_size es + 2
+   | INR (INR (INR (INR (INR (INR (INR (INR ((ctx, n, e))))))))) => 4 * src_expr_size e + 3)’ >>
   conj_tac >- simp[prim_recTheory.WF_measure] >>
   (* FIRST keeps substitution and simplification local to each call.
    * Only the equations naming the source nodes matter for the size proof. *)
@@ -4791,6 +4949,7 @@ End
  *)
 
 val () = cv_auto_trans blockers_def;
+val () = cv_auto_trans elab_after_def;
 val () = cv_auto_trans ensure_def;
 val () = cv_auto_trans reject_def;
 val () = cv_auto_trans unknown_reference_def;
@@ -4820,14 +4979,25 @@ Proof
 QED
 val () = cv_auto_trans store_target_def;
 val () = cv_auto_trans assign_local_def;
-val () = cv_auto_trans variable_destination_def;
 val () = cv_auto_trans destination_type_def;
 val () = cv_auto_trans read_value_type_def;
 val () = cv_auto_trans read_destination_def;
-val () = cv_auto_trans read_location_def;
 val () = cv_auto_trans capture_destination_def;
-val () = cv_auto_trans write_destination_def;
-val () = cv_auto_trans plain_assignment_def;
+val rule_case_rators = map
+  (DatatypeSimps.mk_case_rator_thm_tyinfo o valOf o TypeBase.fetch)
+  [“:destination”, “:sol_type”, “:data_location”, “:elab_type”, “:access”, “:variable_binding_kind”,
+   “:index_plan”, “:α + β”, “:α option”, “:α # β”];
+val rule_ss = rule_case_rators @
+  [COND_RATOR, LET_RATOR, pairTheory.UNCURRY,
+   with1_def, with2_def, with3_def, require_def,
+   run_rule_def, rule_return_def, rule_bind_def, rule_ignore_def, rule_fail_def,
+   rule_splice_def, rule_reserve_def, rule_bind_at_def, rule_fresh_def,
+   rule_keep_def, rule_coerce_def, rule_at_def, rule_read_def, rule_capture_def,
+   rule_write_def, rule_assign_converted_def, assignment_value_def, LET_THM];
+fun cv_rule th = cv_auto_trans (SIMP_RULE std_ss rule_ss th);
+val () = cv_auto_trans storage_copy_destination_def;
+val () = cv_auto_trans assignment_result_type_def;
+val () = cv_rule plain_assignment_def;
 val () = cv_auto_trans arithmetic_operator_def;
 val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
@@ -4839,7 +5009,8 @@ val () = cv_auto_trans unary_operator_def;
 val () = cv_auto_trans callee_types_def;
 val () = cv_auto_trans call_value_def;
 val () = cv_auto_trans tuple_components_def;
-val () = cv_auto_trans tuple_write_def;
+val () = cv_rule tuple_write_def;
+val () = cv_rule finish_tuple_write_def;
 val () = cv_auto_trans tuple_values_def;
 val () = cv_auto_trans tuple_writes_def;
 val () = cv_auto_trans_rec tuple_destination_def (
@@ -4918,10 +5089,6 @@ val () = cv_auto_trans abi_binding_ok_def;
 val () = cv_auto_trans checked_abi_encoding_def;
 val () = cv_auto_trans static_binding_ok_def;
 val () = cv_auto_trans copy_target_ok_def;
-val () = cv_auto_trans struct_root_def;
-val () = cv_auto_trans indexed_root_def;
-val () = cv_auto_trans bytes_reference_root_def;
-val () = cv_auto_trans memory_reference_root_def;
 val () = cv_auto_trans struct_field_types_def;
 val () = cv_auto_trans field_values_def;
 val () = cv_auto_trans field_writes_def;
@@ -4954,7 +5121,8 @@ val () = cv_auto_trans finish_attached_function_def;
 val () = cv_auto_trans call_location_def;
 val () = cv_auto_trans create_contract_def;
 
-val () = cv_auto_trans finish_delete_def;
+val () = cv_rule finish_delete_def;
+val () = cv_rule delete_access_def;
 val () = cv_auto_trans finish_transfer_def;
 val () = cv_auto_trans finish_array_length_def;
 val () = cv_auto_trans finish_selector_def;
@@ -4978,7 +5146,7 @@ Proof
 QED
 val () = cv_auto_trans finish_tuple_conditional_def;
 val () = cv_auto_trans tuple_copy_targets_ok_def;
-val () = cv_auto_trans finish_tuple_assignment_def;
+val () = cv_rule finish_tuple_assignment_def;
 val () = cv_auto_trans slice_bounds_ok_def;
 val () = cv_auto_trans struct_constructor_fields_def;
 val () = cv_auto_trans finish_elab_args_def;
@@ -4991,7 +5159,6 @@ val () = cv_auto_trans prepend_elab_arg_def;
 val () = cv_auto_trans function_value_type_def;
 val () = cv_auto_trans function_value_def;
 val () = cv_auto_trans is_array_member_def;
-val () = cv_auto_trans location_form_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
 val () = cv_auto_trans external_call_def;
@@ -5004,6 +5171,35 @@ val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_e
 val () = cv_auto_trans error_argument_types_def;
 val () = cv_auto_trans normalize_type_names_def;
 val () = cv_auto_trans call_argument_suffix_order_def;
+
+val () = cv_auto_trans access_destination_def;
+val () = cv_auto_trans access_type_def;
+val () = cv_auto_trans value_access_def;
+val () = cv_rule read_access_def;
+val () = cv_rule location_access_def;
+val () = cv_rule target_access_def;
+val () = cv_rule identifier_value_def;
+val () = cv_auto_trans access_binding_def;
+val access_rule_ss = reference_rule_def :: rule_index_key_def ::
+  rule_operation_def :: rule_ss;
+fun cv_access_rule th = cv_auto_trans (SIMP_RULE std_ss access_rule_ss th);
+val () = cv_access_rule identifier_access_def;
+val () = cv_access_rule member_access_def;
+val () = cv_rule index_base_def;
+val () = cv_auto_trans index_type_def;
+val () = cv_auto_trans index_key_def;
+val () = cv_access_rule emit_index_def;
+val () = cv_access_rule index_access_def;
+val () = cv_rule group_access_def;
+val () = cv_access_rule push_access_def;
+val () = cv_auto_trans access_form_def;
+val () = cv_rule assignment_snapshot_def;
+val () = cv_access_rule assignment_def;
+val () = cv_access_rule update_access_def;
+val () = cv_rule tuple_assignment_base_def;
+val () = cv_rule capture_tuple_target_def;
+val () = cv_rule prepend_tuple_target_def;
+val () = cv_rule nested_tuple_target_def;
 
 (* A remaining size comparison sums projections from disjoint fields.
  * Expose the tuple spine from the projections in the goal. *)
@@ -5018,7 +5214,7 @@ fun cv_projection_cases_tac (goal as (_, conclusion)) context =
   end;
 
 val elab_expr_pre_def = cv_auto_trans_pre_rec
-  "elab_expr_pre elab_args_pre elab_values_pre elab_components_pre elab_location_pre elab_destination_pre elab_arg_values_pre elab_destinations_pre elab_inline_elements_pre elab_root_pre"
+  "elab_expr_pre elab_args_pre elab_values_pre elab_components_pre elab_access_pre elab_arg_values_pre elab_destinations_pre elab_inline_elements_pre elab_base_pre"
   elab_expr_def (
   WF_REL_TAC ‘measure (λx. case x of
      INL (ctx, n, e) => 4 * cv_size e + 2
@@ -5026,13 +5222,10 @@ val elab_expr_pre_def = cv_auto_trans_pre_rec
    | INR (INR (INL (ctx, n, e))) => 4 * cv_size e + 3
    | INR (INR (INR (INL (ctx, n, cs)))) => 4 * cv_size cs
    | INR (INR (INR (INR (INL (ctx, n, e))))) => 4 * cv_size e + 1
-   | INR (INR (INR (INR (INR (INL (ctx, n, e)))))) => 4 * cv_size e + 2
-   | INR (INR (INR (INR (INR (INR (INL (ctx, n, es))))))) => 4 * cv_size es
-   | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, cs)))))))) => 4 * cv_size cs + 3
-   | INR (INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es))))))))) =>
-       4 * cv_size es + 2
-   | INR (INR (INR (INR (INR (INR (INR (INR (INR (ctx, n, e))))))))) =>
-       4 * cv_size e + 3)’ >>
+   | INR (INR (INR (INR (INR (INL (ctx, n, es)))))) => 4 * cv_size es
+   | INR (INR (INR (INR (INR (INR (INL (ctx, n, cs))))))) => 4 * cv_size cs + 3
+   | INR (INR (INR (INR (INR (INR (INR (INL (ctx, n, a, element, i, es)))))))) => 4 * cv_size es + 2
+   | INR (INR (INR (INR (INR (INR (INR (INR ((ctx, n, e))))))))) => 4 * cv_size e + 3)’ >>
   rpt conj_tac >>
   (cv_termination_tac >>
    rpt IF_CASES_TAC >> gvs[] >>
@@ -5050,14 +5243,13 @@ Theorem elab_pre_bounded[local]:
   (!ctx n e. 4 * src_expr_size e + 3 < b ==> elab_values_pre ctx n e) /\
   (!ctx n cs. 4 * list_size (option_size src_expr_size) cs < b ==>
      elab_components_pre ctx n cs) /\
-  (!ctx n e. 4 * src_expr_size e + 1 < b ==> elab_location_pre ctx n e) /\
-  (!ctx n e. 4 * src_expr_size e + 2 < b ==> elab_destination_pre ctx n e) /\
+  (!ctx n e. 4 * src_expr_size e + 1 < b ==> elab_access_pre ctx n e) /\
   (!ctx n es. 4 * list_size src_expr_size es < b ==> elab_arg_values_pre ctx n es) /\
   (!ctx n cs. 4 * list_size (option_size src_expr_size) cs + 3 < b ==>
      elab_destinations_pre ctx n cs) /\
   (!ctx n a element i es. 4 * list_size src_expr_size es + 2 < b ==>
      elab_inline_elements_pre ctx n a element i es) /\
-  (!ctx n e. 4 * src_expr_size e + 3 < b ==> elab_root_pre ctx n e)
+  (!ctx n e. 4 * src_expr_size e + 3 < b ==> elab_base_pre ctx n e)
 Proof
   completeInduct_on ‘b’ >> rpt conj_tac >> rpt gen_tac >> disch_tac >>
   qpat_x_assum ‘!m. m < b ==> _’ (drule_then strip_assume_tac) >>
@@ -5075,8 +5267,7 @@ Theorem elab_expr_pre[cv_pre,local]:
   (∀ctx n id early order tys es. elab_args_pre ctx n id early order tys es) ∧
   (∀ctx n e. elab_values_pre ctx n e) ∧
   (∀ctx n cs. elab_components_pre ctx n cs) ∧
-  (∀ctx n e. elab_location_pre ctx n e) ∧
-  (∀ctx n e. elab_destination_pre ctx n e)
+  (∀ctx n e. elab_access_pre ctx n e)
 Proof
   conj_tac >-
     (rpt gen_tac >> irule (cj 1 elab_pre_bounded) >>
@@ -5090,17 +5281,14 @@ Proof
   conj_tac >-
     (rpt gen_tac >> irule (cj 4 elab_pre_bounded) >>
      qexists_tac ‘4 * list_size (option_size src_expr_size) cs + 1’ >> simp[]) >>
-  conj_tac >-
-    (rpt gen_tac >> irule (cj 5 elab_pre_bounded) >>
-     qexists_tac ‘4 * src_expr_size e + 2’ >> simp[]) >>
-  rpt gen_tac >> irule (cj 6 elab_pre_bounded) >>
-  qexists_tac ‘4 * src_expr_size e + 3’ >> simp[]
+  rpt gen_tac >> irule (cj 5 elab_pre_bounded) >>
+  qexists_tac ‘4 * src_expr_size e + 2’ >> simp[]
 QED
 
 Theorem elab_arg_values_pre[cv_pre,local]:
   ∀ctx n es. elab_arg_values_pre ctx n es
 Proof
-  rpt gen_tac >> irule (cj 7 elab_pre_bounded) >>
+  rpt gen_tac >> irule (cj 6 elab_pre_bounded) >>
   qexists_tac ‘4 * list_size src_expr_size es + 1’ >> simp[]
 QED
 

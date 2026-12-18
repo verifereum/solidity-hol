@@ -1,0 +1,46 @@
+{
+  "artifact": "testdata/differential/expected/witness_access_fixed_bytes.json",
+  "cases": [
+    {
+      "calldata": "0x24815d72",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000007"
+      },
+      "final_storage": {
+        "0": "2",
+        "1": "2304"
+      },
+      "logs": [],
+      "name": "state_read",
+      "storage": {}
+    },
+    {
+      "calldata": "0x0c96ced9",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000007"
+      },
+      "final_storage": {
+        "0": "2"
+      },
+      "logs": [],
+      "name": "local_read",
+      "storage": {}
+    },
+    {
+      "calldata": "0x184ca1cc",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000000000007"
+      },
+      "final_storage": {
+        "0": "12",
+        "1": "2304"
+      },
+      "logs": [],
+      "name": "call_read",
+      "storage": {}
+    }
+  ],
+  "contract": "AccessWitnesses",
+  "name": "witness_access_fixed_bytes",
+  "source": "testdata/differential/witness_access_fixed_bytes.sol"
+}

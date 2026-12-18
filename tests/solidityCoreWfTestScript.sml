@@ -1370,6 +1370,17 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Theorem storage_reference_byte_index_navigation:
+  wf_core_operation test_env
+    <| bindings := [(AstId 1, ReferenceType BytesT)];
+       targets := []; returns := []; in_loop := F |>
+    (ReferenceType (FixedBytesT 1))
+    (NavigateOperation (FixedBytesT 1) (BoundAtom (AstId 1))
+      (IndexNavigation (ConstantAtom (IntegerValue 0))))
+Proof
+  EVAL_TAC
+QED
+
 (* Calldata bytes are read-only values, never writable storage locations. *)
 Theorem calldata_byte_is_not_a_writable_reference:
   ¬wf_core_operation test_env
