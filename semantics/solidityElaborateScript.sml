@@ -154,7 +154,7 @@ End
 Definition require_def:
   require checks body =
     if EVERY FST checks then body
-    else INR (MAP SND (FILTER (λ(ok, b). ¬ok) checks))
+    else INR (MAP SND (FILTER (λcheck. ¬FST check) checks))
 End
 
 (* The result r of a node's children, with the node's blocker b added when
