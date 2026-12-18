@@ -1106,14 +1106,6 @@ Proof
        combinTheory.I_THM, transport_simps memory_base_transport]
 QED
 
-Triviality source_replay_base[simp]:
-  source_replays (λst. normal_result st gas) ∧
-  source_replays (λst. abrupt_result c st gas)
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  simp[transport_simps source_result_base_transport]
-QED
-
 Triviality source_call_memory_transport:
   source_plain_transport (write_call_data p sel bs) ∧
   source_plain_transport (forward_revert data) ∧
@@ -1507,13 +1499,6 @@ Proof
       simp[] >>
       qpat_x_assum `∀rest. _` (qspec_then `rest` mp_tac) >> simp[]) >>
   irule source_replay_wrap >> qexistsl [`r`,`concrete`] >> simp[block_next_def]
-QED
-
-Triviality loop_after_body_erased[simp]:
-  loop_after_body (erase_source_result_calls r).completion =
-  loop_after_body r.completion
-Proof
-  simp[]
 QED
 
 Triviality source_loop_body_replay:
