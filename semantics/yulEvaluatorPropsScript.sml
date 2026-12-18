@@ -787,22 +787,27 @@ Theorem yul_call_concrete:
   yul_call (m : yul_machine) (static : bool) (delegate : bool) (gas : bytes32)
            (callee : bytes32) (value : bytes32) (input : bytes32)
            (input_size : bytes32) (output : bytes32) (output_size : bytes32) =
-    UNCURRY (λm1 args.
-      finish_yul_call m1 output output_size
-        (if delegate then
-           run_delegate_call m1.self_address m1.caller_address
-             (w2n m1.call_value) (w2w callee) args static
-             (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-             m1.transient m1.transaction_parameters
-         else
-           run_external_call m1.self_address (w2w callee) args (w2n value)
-             static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
-             m1.transient m1.transaction_parameters))
-      (yul_memory_region m (w2n input) (w2n input_size))
+    if yul_memory_in_bounds (w2n input) (w2n input_size) ∧
+       yul_memory_in_bounds (w2n output) (w2n output_size) then
+      UNCURRY (λm1 args.
+        finish_yul_call m1 output output_size
+          (if delegate then
+             run_delegate_call m1.self_address m1.caller_address
+               (w2n m1.call_value) (w2w callee) args static
+               (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+               m1.transient m1.transaction_parameters
+           else
+             run_external_call m1.self_address (w2w callee) args (w2n value)
+               static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+               m1.transient m1.transaction_parameters))
+        (yul_memory_region m (w2n input) (w2n input_size))
+    else EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") m
 Proof
   strip_tac >>
   ‘(FST (yul_memory_region m (w2n input) (w2n input_size))).call_input = NONE’
     by simp[yul_memory_region_def, yul_memory_touch_def] >>
+  Cases_on ‘yul_memory_in_bounds (w2n input) (w2n input_size) ∧
+            yul_memory_in_bounds (w2n output) (w2n output_size)’ >>
   Cases_on ‘delegate’ >> Cases_on ‘static’ >>
   simp[yul_call_with_result_def, pairTheory.UNCURRY,
        solidityStateTheory.select_source_call_def, solidityStateTheory.concrete_source_call_def] >>
@@ -815,22 +820,25 @@ QED
 Theorem yul_create_concrete:
   m.call_input = NONE ⇒
   yul_create (m : yul_machine) salt value input input_size =
-    UNCURRY (λm1 initcode.
-      case run_create_call m1.self_address salt initcode (w2n value)
-             m1.gas_limit m1.accounts m1.original m1.transient
-             m1.transaction_parameters of
-        NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
-      | SOME r =>
-          EvalValues [case r.create_address of NONE => 0w | SOME addr => w2w addr]
-            (m1 with <| accounts := r.create_accounts;
-                        transient := r.create_transient; logs := m1.logs ++ r.create_logs;
-                        original := r.create_original; to_delete := m1.to_delete ++ r.create_to_delete;
-                        return_data := r.create_return |>))
-      (yul_memory_region m (w2n input) (w2n input_size))
+    if yul_memory_in_bounds (w2n input) (w2n input_size) then
+      UNCURRY (λm1 initcode.
+        case run_create_call m1.self_address salt initcode (w2n value)
+               m1.gas_limit m1.accounts m1.original m1.transient
+               m1.transaction_parameters of
+          NONE => EvalAbrupt (YulInvalid "creation outside the model") m1
+        | SOME r =>
+            EvalValues [case r.create_address of NONE => 0w | SOME addr => w2w addr]
+              (m1 with <| accounts := r.create_accounts;
+                          transient := r.create_transient; logs := m1.logs ++ r.create_logs;
+                          original := r.create_original; to_delete := m1.to_delete ++ r.create_to_delete;
+                          return_data := r.create_return |>))
+        (yul_memory_region m (w2n input) (w2n input_size))
+    else EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") m
 Proof
   strip_tac >>
   ‘(FST (yul_memory_region m (w2n input) (w2n input_size))).call_input = NONE’
     by simp[yul_memory_region_def, yul_memory_touch_def] >>
+  Cases_on ‘yul_memory_in_bounds (w2n input) (w2n input_size)’ >>
   simp[yul_create_def, pairTheory.UNCURRY, solidityStateTheory.select_source_create_def] >>
   qmatch_goalsub_abbrev_tac ‘option_CASE result _ _’ >>
   Cases_on ‘result’ >> simp[yulStateTheory.yul_machine_component_equality]
@@ -1122,30 +1130,33 @@ Triviality yul_call_replays:
     (yul_call (erase_yul_calls m) static delegate gas target value inp isz out osz)
 Proof
   strip_tac >>
-  simp[yul_call_with_result_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
-  qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit fr w _ _` >>
-  qmatch_goalsub_abbrev_tac `sum_CASE sel _ _` >>
-  Cases_on `sel` >> gvs[]
-  >- (rename1 `INL triple` >> PairCases_on `triple` >> gvs[] >>
-      qpat_x_assum `selector_replays` (drule_then strip_assume_tac) >>
-      gvs[] >> rename1 `INL (r,SOME rest,site::m.call_trace)` >>
-      qmatch_goalsub_abbrev_tac `finish_yul_call next out osz (SOME r)` >>
-      `yul_call_bookkeeping fr m.call_trace next` suffices_by
-        (disch_then (mp_tac o MATCH_MP finish_yul_call_replays) >>
-         disch_then (qspecl_then [`out`, `osz`, `r`] strip_assume_tac) >>
-         `m'.call_trace = site::m.call_trace` by
-           gvs[Abbr `next`, yul_memory_region_call_fields] >>
-         simp[] >> strip_tac >>
-         qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit caller w NONE []` >>
-         `concrete_source_call caller w (CallRequest kind (w2w target) data (w2n value) (SOME limit)) =
-          concrete_source_call fr w (CallRequest kind (w2w target) data (w2n value) (SOME limit))` by
-           (Cases_on `delegate` >> Cases_on `static` >> Cases_on `fr.static_context` >>
-            gvs[Abbr `kind`, Abbr `caller`, solidityStateTheory.concrete_source_call_def]) >>
-         simp[] >>
-         qpat_x_assum `_ ⇒ finish_yul_call (erase_yul_calls next) _ _ _ = _` mp_tac >>
-         simp[Abbr `next`, Abbr `w`, yul_memory_region_call_fields]) >>
-      simp[Abbr `next`, yul_memory_region_call_fields] >> qexists `[]` >> simp[]) >>
-  simp[yul_memory_region_call_fields] >> qexists `[]` >> simp[]
+  Cases_on `yul_memory_in_bounds (w2n inp) (w2n isz) ∧
+            yul_memory_in_bounds (w2n out) (w2n osz)` >>
+  simp[yul_call_with_result_def, yul_memory_region_call_fields, pairTheory.UNCURRY]
+  >- (qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit fr w _ _` >>
+      qmatch_goalsub_abbrev_tac `sum_CASE sel _ _` >>
+      Cases_on `sel` >> gvs[]
+      >- (rename1 `INL triple` >> PairCases_on `triple` >> gvs[] >>
+          qpat_x_assum `selector_replays` (drule_then strip_assume_tac) >>
+          gvs[] >> rename1 `INL (r,SOME rest,site::m.call_trace)` >>
+          qmatch_goalsub_abbrev_tac `finish_yul_call next out osz (SOME r)` >>
+          `yul_call_bookkeeping fr m.call_trace next` suffices_by
+            (disch_then (mp_tac o MATCH_MP finish_yul_call_replays) >>
+             disch_then (qspecl_then [`out`, `osz`, `r`] strip_assume_tac) >>
+             `m'.call_trace = site::m.call_trace` by
+               gvs[Abbr `next`, yul_memory_region_call_fields] >>
+             simp[] >> strip_tac >>
+             qmatch_goalsub_abbrev_tac `select_source_call kind _ data _ limit caller w NONE []` >>
+             `concrete_source_call caller w (CallRequest kind (w2w target) data (w2n value) (SOME limit)) =
+              concrete_source_call fr w (CallRequest kind (w2w target) data (w2n value) (SOME limit))` by
+               (Cases_on `delegate` >> Cases_on `static` >> Cases_on `fr.static_context` >>
+                gvs[Abbr `kind`, Abbr `caller`, solidityStateTheory.concrete_source_call_def]) >>
+             simp[] >>
+             qpat_x_assum `_ ⇒ finish_yul_call (erase_yul_calls next) _ _ _ = _` mp_tac >>
+             simp[Abbr `next`, Abbr `w`, yul_memory_region_call_fields]) >>
+          simp[Abbr `next`, yul_memory_region_call_fields] >> qexists `[]` >> simp[]) >>
+      simp[yul_memory_region_call_fields] >> qexists `[]` >> simp[]) >>
+  qexists `[]` >> simp[]
 QED
 
 Triviality yul_create_replays:
@@ -1153,7 +1164,7 @@ Triviality yul_create_replays:
   yul_expr_replays fr m.call_trace (yul_create m salt value inp sz)
     (yul_create (erase_yul_calls m) salt value inp sz)
 Proof
-  strip_tac >>
+  strip_tac >> Cases_on `yul_memory_in_bounds (w2n inp) (w2n sz)` >>
   simp[yul_create_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
   qmatch_goalsub_abbrev_tac `select_source_create salt data _ _ fr w _ _` >>
   qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
@@ -1538,6 +1549,8 @@ Triviality yul_call_retains_calls:
 Proof
   Cases_on `m.call_input` >> simp[] >>
   rename1 `m.call_input = SOME input` >> PairCases_on `input` >>
+  Cases_on `yul_memory_in_bounds (w2n inp) (w2n isz) ∧
+            yul_memory_in_bounds (w2n out) (w2n osz)` >>
   simp[yul_call_with_result_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
   qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
   Cases_on `selected`
@@ -1556,6 +1569,7 @@ Triviality yul_create_retains_calls:
 Proof
   Cases_on `m.call_input` >> simp[] >>
   rename1 `m.call_input = SOME input` >> PairCases_on `input` >>
+  Cases_on `yul_memory_in_bounds (w2n inp) (w2n sz)` >>
   simp[yul_create_def, yul_memory_region_call_fields, pairTheory.UNCURRY] >>
   qmatch_goalsub_abbrev_tac `sum_CASE selected _ _` >>
   Cases_on `selected`

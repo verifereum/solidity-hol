@@ -175,7 +175,10 @@ End
  * parameters, its arguments copied to memory allocated for them. *)
 Definition entry_memory_def:
   entry_memory copy (st : source_state) =
-    let st1 = memory_store 64 (st.band.base + st.band.reserve) st in
+    let heap_start = st.band.base + st.band.reserve in
+    if 2 ** 256 ≤ heap_start then INR (InvalidCompletion "unsupported: reserved memory")
+    else
+    let st1 = memory_store 64 heap_start st in
     case copy of
       NONE => INL st1
     | SOME bs =>
