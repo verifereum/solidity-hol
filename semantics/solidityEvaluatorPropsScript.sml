@@ -2909,8 +2909,9 @@ QED
 Triviality operation_frame_world:
   eval_operation env st op = INL (v,out) ⇒ frame_world out = frame_world st
 Proof
-  Cases_on ‘op’ >> simp[eval_operation_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
-  TRY (strip_tac >> drule outcome_frame_world >> simp[] >> NO_TAC) >>
+  Cases_on ‘op’ >> simp[eval_operation_def, LET_THM, pairTheory.ELIM_UNCURRY]
+  >>~- ([‘outcome_result _ _ = INL _ ⇒ _’],
+        strip_tac >> drule outcome_frame_world >> simp[]) >>
   rpt (split_inner_case >> gvs[LET_THM, pairTheory.ELIM_UNCURRY]) >>
   rpt strip_tac >> gvs[] >>
   imp_res_tac read_word_frame_world >> imp_res_tac array_access_frame_world >>
@@ -3116,15 +3117,39 @@ Proof
   gvs[memory_reads, solidityMemoryTheory.memory_store_def]
 QED
 
-Triviality memory_call_helpers[simp]:
-  frame_world (write_call_data p prefix data st) = frame_world st ∧
-  frame_world (call_output p len data st) = frame_world st ∧
-  frame_world (forward_revert data st) = frame_world st
+Theorem write_call_data_fields:
+  (write_call_data p selector bs st).world = st.world ∧
+  (write_call_data p selector bs st).frame = st.frame ∧
+  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated) ∧
+  (write_call_data p selector bs st).call_outcomes = st.call_outcomes ∧
+  (write_call_data p selector bs st).call_trace = st.call_trace
 Proof
-  simp[write_call_data_def, call_output_def, forward_revert_def] >> IF_CASES_TAC >> simp[]
+  simp[write_call_data_def, solidityMemoryTheory.memory_write_def,
+       solidityMemoryTheory.memory_touch_def] >>
+  rpt (COND_CASES_TAC >> gvs[])
 QED
 
-val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] memory_call_helpers]];
+Theorem call_output_band_fields:
+  (call_output p len bs st).band.base = st.band.base ∧
+  (call_output p len bs st).band.reserve = st.band.reserve ∧
+  (call_output p len bs st).world = st.world ∧
+  (st.band.violated ⇒ (call_output p len bs st).band.violated)
+Proof
+  simp[call_output_def, solidityMemoryTheory.memory_write_def,
+       solidityMemoryTheory.memory_touch_def] >>
+  rpt (COND_CASES_TAC >> gvs[])
+QED
+
+Triviality memory_call_helpers[simp]:
+  (call_output p len data st).frame = st.frame ∧
+  frame_world (forward_revert data st) = frame_world st
+Proof
+  simp[call_output_def, forward_revert_def] >> IF_CASES_TAC >> simp[]
+QED
+
+val _ = augment_srw_ss [rewrites
+  [cj 1 write_call_data_fields, cj 2 write_call_data_fields, cj 3 call_output_band_fields,
+   REWRITE_RULE [pairTheory.PAIR_EQ] memory_call_helpers]];
 
 Triviality writes_frame_world[simp]:
   ∀p writes st. frame_world (apply_writes p writes st) = frame_world st
@@ -3359,10 +3384,13 @@ Proof
   TRY (MATCH_ACCEPT_TAC operation_result_static) >>
   ASM_SIMP_TAC std_ss [LET_THM, pairTheory.ELIM_UNCURRY,
     emit_event_def, call_create_def, self_destruct_stmt_def,
-    push_storage_array_def, pop_storage_array_def] >>
-  TRY (irule call_transfer_static >> first_assum ACCEPT_TAC) >>
-  TRY (irule external_static_context >> first_assum ACCEPT_TAC) >>
-  TRY (irule low_level_static_context >> first_assum ACCEPT_TAC) >>
+    push_storage_array_def, pop_storage_array_def]
+  >>~- ([‘call_transfer _ _ _ _ _ _ _’],
+        simp[REWRITE_RULE [pairTheory.PAIR_EQ] call_transfer_static])
+  >>~- ([‘call_external_mode _ _ _ _ _ _ _ _ _ _ _ _ _ _’],
+        simp[REWRITE_RULE [pairTheory.PAIR_EQ] external_static_context])
+  >>~- ([‘call_low_level _ _ _ _ _ _ _ _ _’],
+        simp[REWRITE_RULE [pairTheory.PAIR_EQ] low_level_static_context]) >>
   simp[reset_static, REWRITE_RULE [pairTheory.PAIR_EQ] abi_encode_frame_world] >>
   TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
