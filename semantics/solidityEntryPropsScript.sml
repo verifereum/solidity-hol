@@ -247,7 +247,8 @@ QED
 (* The call prologue writes the free-memory pointer, at the heap start,
  * before argument materialization. From empty memory its size is 96 bytes. *)
 Theorem entry_memory_call:
-  96 ≤ (st : source_state).band.base ⇒
+  96 ≤ (st : source_state).band.base ∧
+  st.band.base + st.band.reserve < 2 ** 256 ⇒
   entry_memory NONE st =
     INL (st with <|
       memory := yul_mem_write st.memory 64
@@ -265,9 +266,49 @@ Proof
   ‘∀n. num_to_bytes 32 n ≠ []’ by
     (gen_tac >> disch_then (mp_tac o AP_TERM “LENGTH : word8 list -> num”) >>
      simp[num_to_bytes_length]) >>
-  simp[entry_memory_def, memory_store_def, memory_write_def, memory_touch_def,
-       num_to_bytes_length, touched_size_def, word_size_def, band_overlaps_def,
-       NOT_LESS]
+  fs[entry_memory_def, NOT_LESS_EQUAL, memory_store_def, memory_write_def,
+     memory_touch_def, num_to_bytes_length, touched_size_def, word_size_def,
+     band_overlaps_def, NOT_LESS]
+QED
+
+Triviality run_entry_heap_start_overflow:
+  2 ** 256 ≤ rb.base + rb.reserve ⇒
+  run_entry fuel env p args fr w imm rb copy kind =
+    ContractInvalid "unsupported: reserved memory"
+Proof
+  strip_tac >>
+  fs[run_entry_def, run_entry_with_gas_def, run_entry_frame_def,
+     run_entry_frame_with_calls_def, entry_memory_def, abrupt_result_def,
+     completion_memory_def, solidityStateTheory.finish_source_frame_def]
+QED
+
+Theorem call_contract_heap_start_overflow:
+  2 ** 256 ≤ 128 + r ∧
+  dispatch (core_program_environment prog) prog (runtime_band r) fr =
+    DispatchCall p args kind ⇒
+  call_contract fuel prog r imm fr w =
+    ContractInvalid "unsupported: reserved memory"
+Proof
+  strip_tac >> gvs[call_contract_def, call_contract_with_gas_thm, GSYM run_entry_def] >>
+  irule run_entry_heap_start_overflow >> fs[runtime_band_def]
+QED
+
+Theorem deploy_contract_heap_start_overflow:
+  rb = <| base := 128 + 32 * LENGTH prog.immutables; reserve := r; violated := F |> ∧
+  2 ** 256 ≤ rb.base + rb.reserve ∧
+  prog.creation_procedure = SOME (f, payable) ∧
+  (payable ∨ fr.call_value = 0) ∧
+  lookup_procedure (core_program_environment prog) f = SOME p ∧
+  decode_arguments (core_program_environment prog) (MAP SND p.parameters)
+    fr.call_data 0 (rb.base + rb.reserve +
+      (if p.parameters = [] then 0 else 32 * ((LENGTH fr.call_data + 31) DIV 32)))
+    rb = INL args ⇒
+  deploy_contract fuel prog r fr w =
+    ContractInvalid "unsupported: reserved memory"
+Proof
+  strip_tac >>
+  gvs[deploy_contract_def, deploy_contract_with_gas_thm, GSYM run_entry_def] >>
+  irule run_entry_heap_start_overflow >> simp[]
 QED
 
 (* Elementary decoded arguments are already scalar values, so the source
@@ -661,6 +702,8 @@ Triviality entry_invoke_call_replay:
   entry_invoke env tys args f gas (entry_erase_calls st) = entry_erase_result_calls r
 Proof
   rpt (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >> disch_tac >>
+  Cases_on `2 ** 256 ≤ st.band.base + st.band.reserve`
+  >- gvs[entry_memory_def, abrupt_result_def] >>
   gvs[entry_memory_def, LET_THM, memory_state_transport] >>
   qmatch_asmsub_abbrev_tac `materialize_arguments env tys args st0` >>
   `st0.call_outcomes = SOME tape ∧ st0.frame = st.frame` by
