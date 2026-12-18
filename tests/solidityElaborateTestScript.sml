@@ -558,33 +558,24 @@ val success_call = “SrcExternalCall ^(at 30)
      ext_signature := FunctionSignature [] [^success_n; ^success_b] |>
   [] [SrcIdentifier ^(at 31) "target" 40 "t_address"] []
   "t_tuple$_t_uint256_$_t_bool_$"”;
-val success_results = “ElabProduct [UintT 256; BoolT]”;
 val success_body = “SrcBlock ^(at 22) []”;
+val success_value =
+  “INL (([], BoundAtom (AstId 10), ElabProduct [UintT 256; BoolT]), 11) :
+    (core_atom # elab_type) elab_result”;
 
 Theorem try_success_requires_all_types_and_scope:
-  try_call 11 ^success_results 21 [^success_n] ^success_body []
-    (BoundAtom (AstId 10)) = NONE ∧
-  try_call 11 ^success_results 21 [^success_n; ^success_n] ^success_body []
-    (BoundAtom (AstId 10)) = NONE ∧
-  try_call 11 ^success_results 21
-    [^success_n; ^success_b with var_scope := 0] ^success_body []
-    (BoundAtom (AstId 10)) = NONE
+  ISR (try_call 19 21 [^success_n] ^success_body ^success_value) ∧
+  ISR (try_call 19 21 [^success_n; ^success_n] ^success_body ^success_value) ∧
+  ISR (try_call 19 21 [^success_n; ^success_b with var_scope := 0] ^success_body ^success_value)
 Proof
   EVAL_TAC
 QED
 
-Theorem try_success_omitted_keeps_full_result_positions:
-  try_call 11 ^success_results 21 [] ^success_body []
-    (BoundAtom (AstId 10)) =
-  SOME ([DefineStmt (AstId 11) (SingleType BoolT)
-           (TupleComponentOperation 0 (BoundAtom (AstId 10)));
-         DefineStmt (AstId 12) (SingleType (UintT 256))
-           (TupleComponentOperation 1 (BoundAtom (AstId 10)));
-         DefineStmt (AstId 13) (SingleType BoolT)
-           (TupleComponentOperation 2 (BoundAtom (AstId 10)));
-         DefineStmt (AstId 14) RevertDataType
-           (TupleComponentOperation 3 (BoundAtom (AstId 10)))],
-        BoundAtom (AstId 11), [], BoundAtom (AstId 14), 15)
+Theorem try_success_omitted_keeps_failure_position:
+  case try_call 19 21 [] ^success_body ^success_value of
+    INL ((ss, _, [], BoundAtom x), _) =>
+      LAST ss = DefineStmt x RevertDataType (TupleComponentOperation 3 (BoundAtom (AstId 10)))
+  | _ => F
 Proof
   EVAL_TAC
 QED

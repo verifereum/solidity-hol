@@ -1473,7 +1473,7 @@ two atoms.
 ## Implicit conversions and copies
 
 Three functions decide implicit conversions, each for its own targets:
-`plain_assignment` for assignments into a storage reference, `convert_operand`
+`assignment_value` for assignments into a storage reference, `convert_operand`
 for ABI operands read in place, and `coerce` for every other conversion.
 `copy_convertible` decides which objects copy between locations and
 `implicitly_convertible` which scalars convert. Their rejections
@@ -1520,7 +1520,7 @@ the pinned compiler, only one family reaches them: fixed-point conversions.
 - A string literal converts to `bytesN` with N at least its length, the same
   rule for explicit conversions, or to `bytes` or `string` outside calldata
   and storage pointers. The remaining byte-sequence target is a storage
-  reference, which `plain_assignment` and tuple assignment take before
+  reference, which `assignment_value` and tuple assignment take before
   `coerce`.
 - `convert_operand` reads ABI operands in place: arguments of external calls
   and contract creation, event and error arguments, `abi.encodeCall`, `sha256`

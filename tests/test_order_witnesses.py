@@ -20,15 +20,15 @@ class OrderWitnessTests(unittest.TestCase):
         self.assertEqual(constructors, {form.constructor for form in FORM_PLAN})
         self.assertEqual(len(FORM_PLAN), len(constructors))
 
-    def test_step_one_witness_families_exist(self):
+    def test_witness_families_exist_for_implemented_steps(self):
         names = {group.name for group in groups()}
         for form in FORM_PLAN:
-            if form.step != 1:
+            if form.step > 2:
                 continue
             with self.subTest(constructor=form.constructor):
                 self.assertTrue(form.families or form.reason)
                 for family in form.families:
-                    prefix = "witness_access_" + family
+                    prefix = "witness_" + family
                     self.assertTrue(any(name == prefix or name.startswith(prefix + "_") for name in names),
                                     family)
 
