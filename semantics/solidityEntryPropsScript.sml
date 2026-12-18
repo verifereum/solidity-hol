@@ -831,3 +831,64 @@ Proof
       irule run_entry_frame_call_replay >> simp[invoke_source_call_replay] >> metis_tac[]) >>
   strip_tac >> gvs[]
 QED
+
+Triviality runtime_entry_static_world:
+  fr.static_context ∧
+  run_entry_with_gas fuel env p args fr w imm rb NONE kind gas =
+    ContractReturned data out ⇒
+  out.accounts = vfmExecution$process_deletions w.to_delete w.accounts ∧
+  out.transient = w.transient
+Proof
+  strip_tac >>
+  qpat_x_assum `run_entry_with_gas _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  PURE_REWRITE_TAC [run_entry_with_gas_def, run_entry_frame_def,
+                    run_entry_frame_with_calls_def, LET_THM] >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  PURE_REWRITE_TAC [pairTheory.FST] >>
+  qmatch_goalsub_abbrev_tac `finish_source_frame w result.state.world result.completion` >>
+  `result.state.world.accounts = w.accounts ∧
+   result.state.world.transient = w.transient ∧
+   result.state.world.to_delete = w.to_delete` by
+    (simp[Abbr `result`] >>
+     qmatch_goalsub_abbrev_tac `entry_memory NONE st` >>
+     `st.frame = fr ∧ st.world.accounts = w.accounts ∧
+      st.world.transient = w.transient ∧ st.world.to_delete = w.to_delete` by
+       (simp[Abbr `st`] >> IF_CASES_TAC >> simp[]) >>
+     Cases_on `entry_memory NONE st` >> simp[]
+     >- (rename1 `entry_memory NONE st = INL mem` >>
+         `mem.frame = st.frame ∧ mem.world = st.world` by
+          (fs[entry_memory_def] >> pop_assum mp_tac >>
+           simp[CaseEq "bool", memory_store_def, memory_write_def, memory_touch_def] >>
+           strip_tac >> gvs[]) >>
+         Cases_on `materialize_arguments env (MAP SND p.parameters) args mem` >> simp[]
+         >- (rename1 `INL values` >> PairCases_on `values` >>
+             drule materialize_arguments_frame_world >> strip_tac >>
+             gvs[invoke_source_static_preserves]) >>
+         rename1 `INR c` >> Cases_on `c` >>
+         simp[abrupt_result_def, completion_memory_def, memory_write_def, memory_touch_def]) >>
+     rename1 `INR c` >> Cases_on `c` >>
+     simp[abrupt_result_def, completion_memory_def, memory_write_def, memory_touch_def]) >>
+  qpat_x_assum `Abbrev (result = _)` kall_tac >>
+  simp_tac bool_ss [optionTheory.option_CLAUSES] >>
+  qmatch_goalsub_abbrev_tac `contract_result_CASE raw _ _ _ _ _ _` >>
+  Cases_on `raw` >> simp[CaseEq "bool"] >>
+  strip_tac >>
+  qpat_x_assum `Abbrev (ContractReturned _ _ = _)` mp_tac >>
+  simp[markerTheory.Abbrev_def, CaseEq "bool", CaseEq "frame_observation",
+       CaseEq "sum", CaseEq "option", CaseEq "source_completion"] >>
+  Cases_on `result.completion` >>
+  simp[solidityStateTheory.finish_source_frame_def, settle_source_world_def] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem call_contract_static_preserves:
+  fr.static_context ∧ w.to_delete = [] ∧
+  call_contract fuel prog reserve imm fr w = ContractReturned data out ⇒
+  out.accounts = w.accounts ∧ out.transient = w.transient
+Proof
+  simp[call_contract_def, call_contract_with_gas_thm] >>
+  Cases_on `dispatch (core_program_environment prog) prog (runtime_band reserve) fr` >>
+  simp[unconsumed_gas_result_def] >>
+  strip_tac >> drule_all runtime_entry_static_world >>
+  simp[vfmExecutionTheory.process_deletions_def]
+QED
