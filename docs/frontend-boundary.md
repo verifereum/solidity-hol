@@ -1192,10 +1192,13 @@ annotations, at the node whose type it computes:
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
 - `delete` captures its destination once. Scalar resets preserve neighboring
-  packed storage; storage objects clear their contents while preserving mapping
-  members. Memory references are rebound to their zero value, leaving aliases
-  to the previous object intact. Calldata, local storage pointers and direct
-  mapping deletion are rejected;
+  packed storage. Storage objects clear their contents while preserving mapping
+  members. For a memory aggregate, `delete` allocates the default object before
+  capturing the destination for the write, which performs any element bounds
+  check. Aliases to the previous object stay intact. Calldata, local storage
+  pointers and direct mapping deletion are rejected;
+- plain assignment to a reference-valued memory element re-reads the element
+  after the write to produce the assignment expression's result;
 - scalar results match their type annotations. Tuple expressions check
   their constituent expressions, and parentheses around a tuple check
   the `t_tuple$` prefix. A conditional reads the common tuple type

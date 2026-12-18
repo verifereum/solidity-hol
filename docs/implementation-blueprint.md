@@ -49,10 +49,15 @@ a value, a storage location or an assignment destination. A plain value or
 calldata element or field cannot become an assignment destination.
 
 Assignment, compound assignment, increment and deletion share target capture.
-Deletion uses `ResetTargetStmt`; scalar reset writes the type's default without
-reading its old value, preserving neighboring packed storage. The pinned profile evaluates the
-assignment RHS before capturing a computed LHS. Tuple assignments evaluate RHS
-components and capture targets in order, then write right to left. Snapshots
+Deleting a memory aggregate first creates a fresh default object with
+`DefaultMemoryOperation`, then writes its reference to the target. Other
+deletions use `ResetTargetStmt`. Scalar reset writes the default without reading
+the old value and preserves neighboring packed storage.
+
+The pinned profile evaluates the assignment RHS before capturing a computed
+LHS. Plain assignment to a reference-valued memory element reads that element
+after the write to produce the expression result. Tuple assignments evaluate
+RHS components and capture targets in order, then write right to left. Snapshots
 keep earlier values stable while later operands run. Postfix increment
 preserves its old value; compound assignment reads and writes the captured
 location once.

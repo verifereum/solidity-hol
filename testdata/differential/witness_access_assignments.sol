@@ -117,4 +117,15 @@ contract AccessWitnesses {
         (a[1], a[failingIndex()]) = (mark(3, 7), mark(4, 8));
         return (trace, a[0]);
     }
+    function delete_memory_default_phase() external pure {
+        Leaf[] memory a = new Leaf[](0);
+        assembly { mstore(0x40, 0xffffffffffffffff) }
+        delete a[0];
+    }
+    function assignment_memory_result_phase() external pure returns (uint256[] memory) {
+        uint256[][] memory a = new uint256[][](0);
+        uint256[] memory b = new uint256[](0);
+        assembly { mstore(a, not(0)) }
+        return a[type(uint256).max / 32] = b;
+    }
 }

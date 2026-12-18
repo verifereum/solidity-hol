@@ -104,10 +104,12 @@ FORM_PLAN = (
     FormPlan("SrcMemberAccess", 1, ("member", "aggregate_array", "mapping", "bytes_mapping", "push")),
     FormPlan("SrcArrayMember", 1, reason="callee syntax, ordered by the push or pop rule"),
     FormPlan("SrcLiteral", 3),
-    FormPlan("SrcUnaryOperation", 1, ("assignments",), "increment, decrement, delete; remaining operators step 3"),
+    FormPlan("SrcUnaryOperation", 1, ("assignments",),
+             "increment, decrement, delete including memory default before target capture; remaining operators step 3"),
     FormPlan("SrcBinaryOperation", 3),
     FormPlan("SrcConditional", 3),
-    FormPlan("SrcAssignment", 1, ("assignments", "member", "array", "bytes", "mapping", "bytes_mapping", "aggregate_array", "push", "bytes_push")),
+    FormPlan("SrcAssignment", 1, ("assignments", "member", "array", "bytes", "mapping", "bytes_mapping", "aggregate_array", "push", "bytes_push"),
+             "reference-valued memory element assignment rechecks the index after the write"),
     FormPlan("SrcIndexAccess", 1, ("array", "aggregate_array", "mapping", "bytes_mapping", "bytes", "fixed_bytes", "assignments")),
     FormPlan("SrcIndexRangeAccess", 3),
     FormPlan("SrcTupleExpression", 1, ("assignments",), "parentheses and tuple targets; ordinary tuples step 3"),
@@ -338,6 +340,17 @@ def extra_groups() -> Iterator[Group]:
     uint256[] memory a = new uint256[](1);
     (a[1], a[failingIndex()]) = (mark(3, 7), mark(4, 8));
     return (trace, a[0]);
+}""", (), reverts=True))
+    assignments.append(Witness("delete_memory_default_phase", """function delete_memory_default_phase() external pure {
+    Leaf[] memory a = new Leaf[](0);
+    assembly { mstore(0x40, 0xffffffffffffffff) }
+    delete a[0];
+}""", (), reverts=True))
+    assignments.append(Witness("assignment_memory_result_phase", """function assignment_memory_result_phase() external pure returns (uint256[] memory) {
+    uint256[][] memory a = new uint256[][](0);
+    uint256[] memory b = new uint256[](0);
+    assembly { mstore(a, not(0)) }
+    return a[type(uint256).max / 32] = b;
 }""", (), reverts=True))
     yield Group("witness_access_assignments", [
         "uint256 scalar;", "uint256[] data;", "uint256[] other;",

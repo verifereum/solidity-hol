@@ -1547,8 +1547,15 @@ Definition finish_delete_def:
     then INR [(id, "store of a fixed-point value")] else
     run_rule n (do
       rule_splice ss;
-      id <- rule_capture target;
-      rule_splice [ResetTargetStmt (AstId id) ty];
+      (case ty of
+         LocatedT MemoryLoc element => do
+           value <- rule_fresh ty (DefaultMemoryOperation element);
+           rule_write target value
+         od
+       | _ => do
+           id <- rule_capture target;
+           rule_splice [ResetTargetStmt (AstId id) ty]
+         od);
       return (ConstantAtom (BoolValue F), ElabProduct [])
     od)
 End
@@ -2424,7 +2431,13 @@ Definition assignment_def:
              rule_splice sr;
              rule_splice ls;
              (value, value_ty) <- rule_at rhs_id (assignment_value T target a vt);
-             return (value, ElabType value_ty)
+             (* The reference-valued result re-reads the place. Only a memory
+              * element has an address checked against mutable memory again. *)
+             result <- if (case target of
+                            ElementDestination _ _ _ => located_value_type ty
+                          | _ => F)
+                       then rule_read target else return value;
+             return (result, ElabType value_ty)
            od))
       else
         case compound_operator op of
@@ -4972,7 +4985,7 @@ val () = cv_auto_trans read_destination_def;
 val () = cv_auto_trans capture_destination_def;
 val rule_case_rators = map
   (DatatypeSimps.mk_case_rator_thm_tyinfo o valOf o TypeBase.fetch)
-  [“:destination”, “:elab_type”, “:access”, “:variable_binding_kind”,
+  [“:destination”, “:sol_type”, “:data_location”, “:elab_type”, “:access”, “:variable_binding_kind”,
    “:index_plan”, “:α + β”, “:α option”, “:α # β”];
 val rule_ss = rule_case_rators @
   [COND_RATOR, LET_RATOR, pairTheory.UNCURRY,

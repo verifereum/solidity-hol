@@ -220,6 +220,26 @@
       "logs": [],
       "name": "tuple_bounds_phase",
       "storage": {}
+    },
+    {
+      "calldata": "0x5d67e2e5",
+      "expect": {
+        "revert": "0x4e487b710000000000000000000000000000000000000000000000000000000000000041"
+      },
+      "final_storage": {},
+      "logs": [],
+      "name": "delete_memory_default_phase",
+      "storage": {}
+    },
+    {
+      "calldata": "0xdc21d352",
+      "expect": {
+        "revert": "0x4e487b710000000000000000000000000000000000000000000000000000000000000032"
+      },
+      "final_storage": {},
+      "logs": [],
+      "name": "assignment_memory_result_phase",
+      "storage": {}
     }
   ],
   "contract": "AccessWitnesses",
