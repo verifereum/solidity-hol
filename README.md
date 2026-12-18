@@ -74,8 +74,9 @@ An inline assembly block (`AssemblyStmt`) runs on the Yul evaluator over the
 frame's own memory. Solidity code and assembly share one byte-addressed
 memory, laid out as the pinned compiler lays it out (the free memory pointer
 at `0x40`, the zero slot at `0x60`, objects allocated at the free memory
-pointer), so a block may read and write any address, and what it leaves is
-what the Solidity code after it reads. The block
+pointer). Assembly memory accesses with a nonempty region must have an offset
+plus size below 2^64. Empty regions are allowed at any offset. The Solidity
+code after the block reads the memory it leaves. The block
 reads and writes back the value-type locals it names, reads state variables'
 slots and offsets and storage pointer locals' slots and offsets (assigning a
 pointer's `x.slot` points it at that slot of the executing account), calldata
