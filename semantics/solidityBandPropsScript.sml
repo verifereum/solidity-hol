@@ -2234,11 +2234,7 @@ Proof
   Cases_on ‘outcome’ >> simp[outcome_result_def]
 QED
 
-Theorem memory_write_world[local,simp]:
-  (memory_write p bs st).world = st.world
-Proof
-  simp[memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [memory_write_world]];
 
 Theorem memory_byte_reference_band_value[local,simp]:
   source_band_inputs st1 st2 ⇒
@@ -3436,11 +3432,7 @@ Proof
   simp[source_band_effect_def] >> metis_tac[]
 QED
 
-Theorem scratch_write_world[local,simp]:
-  (scratch_write w st).world = st.world
-Proof
-  Cases_on ‘w’ >> simp[scratch_write_def, memory_store_def, memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [scratch_write_world]];
 
 Theorem store_storage_value_band_effect[local]:
   (∀env fuel addr slot layout src dst v st1 st2. source_band_inputs st1 st2 ⇒
@@ -4879,11 +4871,7 @@ Proof
   simp[source_band_inputs_def] >> strip_tac >> simp[band_overlaps_def]
 QED
 
-Theorem memory_write_frame[local,simp]:
-  (memory_write p bs st).frame = st.frame
-Proof
-  simp[memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [memory_write_frame]];
 
 Theorem memory_write_call_fields[local,simp]:
   (memory_write p bs st).call_outcomes = st.call_outcomes ∧

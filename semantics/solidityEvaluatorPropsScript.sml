@@ -2689,30 +2689,38 @@ Overload frame_world[local] =
   “λ(s : source_state). (s.frame, s.world)”
 
 Triviality memory_frame_world[simp]:
-  frame_world (memory_write p bs st) = frame_world st ∧
-  frame_world (memory_store p n st) = frame_world st ∧
   frame_world (SND (memory_load p st)) = frame_world st ∧
   frame_world (SND (memory_read p n st)) = frame_world st ∧
   frame_world (memory_touch p n st) = frame_world st ∧
-  frame_world (scratch_write hash st) = frame_world st
+  (scratch_write hash st).frame = st.frame
 Proof
   Cases_on ‘hash’ >>
-  simp[solidityMemoryTheory.memory_write_def, solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def, solidityMemoryTheory.memory_touch_def,
-       solidityMemoryTheory.scratch_write_def, solidityMemoryTheory.memory_store_def]
+  simp[solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def,
+       solidityMemoryTheory.memory_touch_def, solidityMemoryTheory.scratch_write_def,
+       solidityMemoryTheory.memory_write_frame]
 QED
 
-val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world]];
+val _ = augment_srw_ss [rewrites
+  [REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world,
+   solidityMemoryTheory.memory_write_world, solidityMemoryTheory.memory_write_frame,
+   solidityMemoryTheory.memory_store_frame_world, solidityMemoryTheory.scratch_write_world]];
+
+Theorem abrupt_result_frame_world:
+  (abrupt_result c st gas).state.frame = st.frame ∧
+  (abrupt_result c st gas).state.world = st.world
+Proof
+  Cases_on ‘c’ >> simp[abrupt_result_def, completion_memory_def]
+QED
 
 Triviality result_frame_world[simp]:
   frame_world (normal_result st gas).state = frame_world st ∧
-  frame_world (abrupt_result c st gas).state = frame_world st ∧
   frame_world (define_binding x ty v st) = frame_world st
 Proof
-  Cases_on ‘c’ >>
-  simp[normal_result_def, abrupt_result_def, completion_memory_def, define_binding_def]
+  simp[normal_result_def, define_binding_def]
 QED
 
-val _ = augment_srw_ss [rewrites [REWRITE_RULE [pairTheory.PAIR_EQ] result_frame_world]];
+val _ = augment_srw_ss [rewrites
+  [REWRITE_RULE [pairTheory.PAIR_EQ] result_frame_world, abrupt_result_frame_world]];
 
 Triviality allocation_finalized:
   finalize_allocation p n st = INL out ⇒ frame_world out = frame_world st
@@ -3085,7 +3093,8 @@ Proof
   simp[try_decode_error_def, LET_THM] >>
   rpt ((pairarg_tac ORELSE CASE_TAC) >> gvs[]) >>
   imp_res_tac (cj 1 memory_allocation) >> fs[] >>
-  metis_tac[REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world, pairTheory.SND]
+  metis_tac[REWRITE_RULE [pairTheory.PAIR_EQ] memory_frame_world, pairTheory.SND,
+            solidityMemoryTheory.memory_write_world, solidityMemoryTheory.memory_write_frame]
 QED
 
 

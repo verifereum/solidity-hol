@@ -858,16 +858,14 @@ Proof
      >- (rename1 `entry_memory NONE st = INL mem` >>
          `mem.frame = st.frame ∧ mem.world = st.world` by
           (fs[entry_memory_def] >> pop_assum mp_tac >>
-           simp[CaseEq "bool", memory_store_def, memory_write_def, memory_touch_def] >>
+           simp[CaseEq "bool", memory_store_frame_world] >>
            strip_tac >> gvs[]) >>
          Cases_on `materialize_arguments env (MAP SND p.parameters) args mem` >> simp[]
          >- (rename1 `INL values` >> PairCases_on `values` >>
              drule materialize_arguments_frame_world >> strip_tac >>
              gvs[invoke_source_static_preserves]) >>
-         rename1 `INR c` >> Cases_on `c` >>
-         simp[abrupt_result_def, completion_memory_def, memory_write_def, memory_touch_def]) >>
-     rename1 `INR c` >> Cases_on `c` >>
-     simp[abrupt_result_def, completion_memory_def, memory_write_def, memory_touch_def]) >>
+         simp[abrupt_result_frame_world]) >>
+     simp[abrupt_result_frame_world]) >>
   qpat_x_assum `Abbrev (result = _)` kall_tac >>
   simp_tac bool_ss [optionTheory.option_CLAUSES] >>
   qmatch_goalsub_abbrev_tac `contract_result_CASE raw _ _ _ _ _ _` >>
