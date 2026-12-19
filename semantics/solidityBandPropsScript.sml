@@ -1,6 +1,7 @@
 Theory solidityBandProps
 Ancestors
   arithmetic finite_map solidityScalar solidityState solidityMemory solidityEvaluator
+  solidityEvaluatorProps[qualified,ignore_grammar]
   solidityABIBandProps yulAST yulState yulEvaluator yulEvaluatorProps
 
 Definition memory_agrees_outside_band_def:
@@ -4944,15 +4945,7 @@ Proof
       create_size_failure_tac, create_encode_tac]
 QED
 
-Theorem write_call_data_fields[local,simp]:
-  (write_call_data p selector bs st).world = st.world ∧
-  (write_call_data p selector bs st).frame = st.frame ∧
-  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated) ∧
-  (write_call_data p selector bs st).call_outcomes = st.call_outcomes ∧
-  (write_call_data p selector bs st).call_trace = st.call_trace
-Proof
-  simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
-QED
+val _ = augment_srw_ss [rewrites [solidityEvaluatorPropsTheory.write_call_data_fields]];
 
 Theorem write_call_data_band[local,simp]:
   (write_call_data p selector bs st).band.base = st.band.base ∧
@@ -4961,14 +4954,7 @@ Proof
   simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem call_output_band_fields[local,simp]:
-  (call_output p len bs st).band.base = st.band.base ∧
-  (call_output p len bs st).band.reserve = st.band.reserve ∧
-  (call_output p len bs st).world = st.world ∧
-  (st.band.violated ⇒ (call_output p len bs st).band.violated)
-Proof
-  simp[call_output_def, SimpLHS] >> simp[memory_touch_def] >> IF_CASES_TAC >> simp[]
-QED
+val _ = augment_srw_ss [rewrites [solidityEvaluatorPropsTheory.call_output_band_fields]];
 
 Theorem call_output_band_inputs[local,simp]:
   source_band_inputs st1 st2 ⇒
