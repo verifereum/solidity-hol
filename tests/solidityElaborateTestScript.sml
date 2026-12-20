@@ -819,6 +819,28 @@ Proof
   EVAL_TAC
 QED
 
+Theorem expression_node_and_child_blockers:
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(bad_at 33)
+       "invalid" "t_uint256") =
+    INR [(30, "unsupported operator type"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcStructConstructor ^(at 30) 40 [^(bad_at 32)] []
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(30, "unsupported struct constructor"); (32, "bad")] ∧
+  elab_expr (^ctx0 with structs := [<| struct_info := ^(at 40);
+      struct_scope := 0; struct_members := [^supported_y]; struct_layout := NONE |>]) 10
+    (SrcStructConstructor ^(at 30) 40 [^(bad_at 32); ^(bad_at 33)] []
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(30, "unsupported struct constructor"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(bad_at 32)
+       [SrcUnsupportedTypeName ^(at 33) "bad type"] "t_uint256") =
+    INR [(32, "bad"); (33, "bad type")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem builtin_operands_all_report:
   ^(reports “elab_expr ^ctx0 10
                (SrcBuiltinCall ^(at 30) ^(at 31) RequireBuiltin

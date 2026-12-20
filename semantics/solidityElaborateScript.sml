@@ -2351,50 +2351,51 @@ End
 
 Definition binary_operation_def:
   binary_operation ctx id li ri op common tid left right =
-    with2 left right (λ((sl, al, vl, target), _) ((sr, ar, vr), n).
-      case rational_constant tid of
-        SOME v =>
+    case rational_constant tid of
+      SOME v =>
+        with2 left right (λ((sl, _, _, _), _) ((sr, _, _), n).
           require [(sl = [] ∧ sr = [], (id, "folded operand not a literal"))]
-            (INL (([], v), n))
-      | NONE =>
-          case (identifier_type common, identifier_type tid) of
-            (SOME ty, SOME _) =>
-              (case target of
-                 SOME result =>
-                   require [(annotation_matches tid (ElabType BoolT),
-                               (id, "type annotation mismatch"))]
-                     (with1 (run_rule n (do
+            (INL (([], v), n)))
+    | NONE =>
+        let typing = case (identifier_type common, identifier_type tid) of
+                       (SOME ty, SOME _) => INL ty
+                     | _ => INR [(id, "unsupported operator type")] in
+        with3 typing left right (λty ((sl, al, vl, target), _) ((sr, ar, vr), n).
+          case target of
+            SOME result =>
+              require [(annotation_matches tid (ElabType BoolT),
+                          (id, "type annotation mismatch"))]
+                (with1 (run_rule n (do
+                  rule_splice sr;
+                  rule_write (LocalDestination result BoolT) ar
+                od)) (λ((rhs, ()), next).
+                  run_rule next (do
+                    rule_splice sl;
+                    rule_splice [if op = SrcAnd then IfStmt al rhs []
+                                 else IfStmt al [] rhs];
+                    return (al, ElabType BoolT)
+                  od)))
+          | NONE =>
+              let aop = arithmetic_operator op in
+              let out = if IS_SOME aop then ty else BoolT in
+              let rt = case aop of
+                         SOME a => right_operand_type a ty | NONE => ty in
+              require [(annotation_matches tid (ElabType out),
+                          (id, "type annotation mismatch"))]
+                (case convert_operands n id [li; ri] [ValueOf ty; ValueOf rt]
+                         [INL (al, vl); INL (ar, vr)] of
+                   INL (cs, _, [a; b], next) =>
+                     run_rule next (do
+                       rule_splice sl;
                        rule_splice sr;
-                       rule_write (LocalDestination result BoolT) ar
-                     od)) (λ((rhs, ()), next).
-                       run_rule next (do
-                         rule_splice sl;
-                         rule_splice [if op = SrcAnd then IfStmt al rhs []
-                                      else IfStmt al [] rhs];
-                         return (al, ElabType BoolT)
-                       od)))
-               | NONE =>
-                   let aop = arithmetic_operator op in
-                   let out = if IS_SOME aop then ty else BoolT in
-                   let rt = case aop of
-                              SOME a => right_operand_type a ty | NONE => ty in
-                   require [(annotation_matches tid (ElabType out),
-                               (id, "type annotation mismatch"))]
-                     (case convert_operands n id [li; ri] [ValueOf ty; ValueOf rt]
-                              [INL (al, vl); INL (ar, vr)] of
-                        INL (cs, _, [a; b], next) =>
-                          run_rule next (do
-                            rule_splice sl;
-                            rule_splice sr;
-                            rule_splice cs;
-                            value <- (case aop of
-                                        SOME arithmetic => rule_operation id ty ctx.mode arithmetic [a; b]
-                                      | NONE => rule_comparison id ty op a b);
-                            return (value, ElabType out)
-                          od)
-                      | INL _ => INR [(id, "value count mismatch")]
-                      | INR bs => INR bs))
-          | _ => INR [(id, "unsupported operator type")])
+                       rule_splice cs;
+                       value <- (case aop of
+                                   SOME arithmetic => rule_operation id ty ctx.mode arithmetic [a; b]
+                                 | NONE => rule_comparison id ty op a b);
+                       return (value, ElabType out)
+                     od)
+                 | INL _ => INR [(id, "value count mismatch")]
+                 | INR bs => INR bs))
 End
 
 Definition builtin_failure_result_def:
@@ -2476,29 +2477,30 @@ End
 
 Definition struct_constructor_def:
   struct_constructor ctx id struct_id args order tid r =
-    with1 r (λ((ss, vs), n).
-      let obj = StructT (AstId struct_id) in
-      let ty = LocatedT MemoryLoc obj in
+    let obj = StructT (AstId struct_id) in
+    let ty = LocatedT MemoryLoc obj in
+    let checked =
       case struct_constructor_fields ctx.structs struct_id of
         NONE => INR [(id, "unsupported struct constructor")]
       | SOME fields =>
           require [(source_type_matches ty tid ∧ LENGTH args = LENGTH fields ∧
                     argument_order_ok order (LENGTH args) ∧
                     memory_binding_ok ctx.enums ctx.structs ty,
-                    (id, "unsupported struct constructor"))]
-            (case (arrange order vs, arrange order (expr_ids args)) of
-               (SOME vs', SOME ids) =>
-                 with1 (run_rule n (rule_fresh ty
-                   (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&LENGTH fields))))))
-                   (λ((ds, a), next).
-                     with1 (field_writes next id a fields ids vs') (λ((ws, ()), finish).
-                       run_rule finish (do
-                         rule_splice ss;
-                         rule_splice ds;
-                         rule_splice ws;
-                         return (a, ElabType ty)
-                       od)))
-             | _ => INR [(id, "argument order")]))
+                    (id, "unsupported struct constructor"))] (INL fields) in
+    with2 checked r (λfields ((ss, vs), n).
+      case (arrange order vs, arrange order (expr_ids args)) of
+        (SOME vs', SOME ids) =>
+          with1 (run_rule n (rule_fresh ty
+            (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&LENGTH fields))))))
+            (λ((ds, a), next).
+              with1 (field_writes next id a fields ids vs') (λ((ws, ()), finish).
+                run_rule finish (do
+                  rule_splice ss;
+                  rule_splice ds;
+                  rule_splice ws;
+                  return (a, ElabType ty)
+                od)))
+      | _ => INR [(id, "argument order")])
 End
 
 Definition type_name_result_def:
@@ -2664,27 +2666,25 @@ End
 
 Definition abi_decode_def:
   abi_decode ctx id operand_id tns tid r =
-    with1 r (λ((ss, a, vt), n).
-      case normalize_type_names (id, "unsupported type name") tns of
-        INR bs => INR bs
-      | INL tys =>
-          let out_tys =
-            case decode_type_identifier tid of
-              SOME (SrcType ty) => [ty]
-            | SOME (SrcTupleType ts) => ts
-            | _ => [] in
-          require [(EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∧
-                    decoded_types_match tys out_tys ∧
-                    decode_type_identifier tid = SOME (call_value_type out_tys),
-                    (id, "abi decoding of these types"))]
-            (run_rule n (do
-              rule_splice ss;
-              data <- rule_at operand_id
-                (rule_coerce (if vt = ElabType (LocatedT CalldataLoc BytesT)
-                              then LocatedT CalldataLoc BytesT
-                              else LocatedT MemoryLoc BytesT) a vt);
-              rule_call out_tys (AbiDecodeOperation out_tys data)
-            od)))
+    with2 r (normalize_type_names (id, "unsupported type name") tns)
+      (λ((ss, a, vt), n) tys.
+        let out_tys =
+          case decode_type_identifier tid of
+            SOME (SrcType ty) => [ty]
+          | SOME (SrcTupleType ts) => ts
+          | _ => [] in
+        require [(EVERY (abi_binding_ok ctx.enums ctx.structs) out_tys ∧
+                  decoded_types_match tys out_tys ∧
+                  decode_type_identifier tid = SOME (call_value_type out_tys),
+                  (id, "abi decoding of these types"))]
+          (run_rule n (do
+            rule_splice ss;
+            data <- rule_at operand_id
+              (rule_coerce (if vt = ElabType (LocatedT CalldataLoc BytesT)
+                            then LocatedT CalldataLoc BytesT
+                            else LocatedT MemoryLoc BytesT) a vt);
+            rule_call out_tys (AbiDecodeOperation out_tys data)
+          od)))
 End
 
 Definition slice_base_def:
