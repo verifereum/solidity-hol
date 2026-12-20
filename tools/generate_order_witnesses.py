@@ -161,6 +161,7 @@ FORM_PLAN = (
     FormPlan("SrcInlineAssembly", 4),
     FormPlan("SrcPlaceholder", 4),
     FormPlan("SrcUnsupportedStmt", 4),
+    FormPlan("SrcCatchClause", 2, ("call_external", "call_creation"), "only the selected catch body runs"),
 )
 
 

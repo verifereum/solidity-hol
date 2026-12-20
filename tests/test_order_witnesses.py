@@ -13,8 +13,12 @@ class OrderWitnessTests(unittest.TestCase):
     def test_every_source_constructor_has_a_plan(self):
         source = (ROOT / "syntax/solidityImportScript.sml").read_text()
         constructors = set()
-        for datatype in ("src_expr", "src_stmt"):
-            declaration = re.search(rf"Datatype:\s*{datatype}\b(.*?)\nEnd", source, re.S)
+        for datatype in ("src_expr", "src_stmt", "src_catch"):
+            declaration = re.search(
+                rf"^(?:Datatype:|;)\s*{datatype}\b(.*?)(?=^;|^End\b)",
+                source,
+                re.M | re.S,
+            )
             self.assertIsNotNone(declaration)
             constructors.update(re.findall(r"^\s*[=|]\s*(Src\w+)", declaration[1], re.M))
         self.assertEqual(constructors, {form.constructor for form in FORM_PLAN})
