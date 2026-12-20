@@ -88,6 +88,28 @@ are captured scalars, while byte sequences and arrays keep their reference
 identity. Storage uses its packed layout; memory and calldata use their
 existing element readers. Bounds failures report panic `0x32`.
 
+## Expressions
+
+The expression walk supplies children to phase and final rules. Rules combine
+independent results through `with1`, `with2` and `with3`. The emission layer
+allocates identifiers and builds statement sequences. Comparison, scalar
+operation, builtin failure, operand conversion, selector, length and ABI
+encoding use those rules in place of their separate statement builders.
+
+A conditional evaluates its condition and only the selected value branch.
+Tuple joins reserve their result bindings before branching and put the
+conversions and writes inside the respective branches. Short-circuit operators
+reserve the boolean result in the left phase and place the right effects in
+the selected branch. Other binary operations retain an earlier scalar value
+when a later operand can assign to it, then convert and apply the operation.
+
+Struct constructors evaluate arguments in source order before allocation,
+then convert and write fields in declaration order. Inline arrays allocate
+before evaluating elements and convert and write each element before the
+next. Both use target conversion and write rules. `abi.encodeCall` evaluates
+its receiver before the remaining arguments. Builtin failure calls evaluate
+their operands before selecting a failure branch.
+
 ## Calls and handlers
 
 The expression walk schedules each call's children. A receiver phase retains

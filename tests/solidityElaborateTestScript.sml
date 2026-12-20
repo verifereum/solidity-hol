@@ -703,11 +703,15 @@ Theorem binary_operand_conversion_count:
   convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
   ∃a b. atoms = [a; b]
 Proof
-  Cases_on ‘lv’ >> Cases_on ‘rv’ >> simp[convert_operands_def] >-
-    (rename1 ‘[INL left; INL right]’ >> Cases_on ‘left’ >> Cases_on ‘right’ >>
-     rw[convert_operands_def, AllCaseEqs()] >> gvs[]) >>
-  rename1 ‘[INL left; INR right]’ >> Cases_on ‘left’ >>
-  simp[convert_operands_def, AllCaseEqs()]
+  simp[convert_operands_def] >>
+  Cases_on ‘convert_operand_at n l lt lv’ >>
+  simp[prepend_converted_def, with2_def] >>
+  rename1 ‘convert_operand_at n l lt lv = INL left’ >>
+  PairCases_on ‘left’ >> gvs[elab_after_def] >>
+  Cases_on ‘convert_operand_at left3 r rt rv’ >>
+  gvs[elab_after_def] >>
+  rename1 ‘convert_operand_at left3 r rt rv = INL right’ >>
+  PairCases_on ‘right’ >> rw[elab_after_def]
 QED
 
 Theorem modular_operands_all_report:
