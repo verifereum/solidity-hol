@@ -841,6 +841,47 @@ Proof
   EVAL_TAC
 QED
 
+Theorem expression_annotation_and_child_blockers:
+  elab_expr ^ctx0 10
+    (SrcBuiltinOperation ^(at 30) NONE Keccak256Builtin [^(bad_at 32)] "t_uint256") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcModular ^(at 30) ^(at 31) AddModOp
+       [^(bad_at 32); ^(one_at 33); ^(one_at 34)] "t_bool") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiEncode ^(at 30) ^(at 31) AbiPlain [^(bad_at 32)] "t_uint256") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcSelector ^(at 30) [] (SOME ^(bad_at 32)) "t_uint256") =
+    INR [(30, "unsupported selector"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(string_at 33)
+       "t_uint256" "t_bool") =
+    INR [(30, "type annotation mismatch"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(bad_at 33)
+       "t_uint256" "t_bool") =
+    INR [(30, "type annotation mismatch"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(bad_at 32)
+       [SrcElementaryTypeName ^(at 33) "uint256" NONE] "t_bool") =
+    INR [(32, "bad"); (30, "abi decoding of these types")] ∧
+  elab_expr ^ctx0 10
+    (SrcNew ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "t_uint256") =
+    INR [(32, "bad"); (30, "unsupported new expression")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "invalid") =
+    INR [(32, "bad"); (30, "unsupported conversion result type")] ∧
+  elab_expr ^ctx0 10
+    (SrcUnaryOperation ^(at 30) SrcNegate T ^(bad_at 32) "invalid") =
+    INR [(30, "unsupported operator type"); (32, "bad")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem builtin_operands_all_report:
   ^(reports “elab_expr ^ctx0 10
                (SrcBuiltinCall ^(at 30) ^(at 31) RequireBuiltin
