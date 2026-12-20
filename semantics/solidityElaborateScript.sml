@@ -536,6 +536,18 @@ Definition rule_assign_converted_def:
   od
 End
 
+Definition conditional_prefix_def:
+  conditional_prefix st sf r =
+    with1 r (λ((ds, ct, cf, payload), n).
+      INL ((ds, st ++ ct, sf ++ cf, payload), n))
+End
+
+Definition prepend_conditional_def:
+  prepend_conditional head tail =
+    with2 head tail (λ((ds, ct, cf, v), _) ((ds', ct', cf', vs), n).
+      INL ((ds ++ ds', ct ++ ct', cf ++ cf', v :: vs), n))
+End
+
 Definition storage_copy_destination_def:
   storage_copy_destination target ⇔
     case target of
@@ -611,17 +623,7 @@ Definition compound_operator_def:
     | NONE => NONE
 End
 
-Definition compare_value_def:
-  compare_value n ty cop x y =
-    bind_value n BoolT (ScalarOperation ty UncheckedArithmetic cop [x; y])
-End
 
-Definition negate_value_def:
-  negate_value n (ss, a) =
-    let (ss', a') = bind_value n BoolT
-                      (ScalarOperation BoolT UncheckedArithmetic BoolNotOp [a])
-    in ((ss ++ ss', a'), n + 1)
-End
 
 (* The value of op applied to args at type ty, when op has a signature at
  * ty. The compiler's type checker leaves only fixed-point operations
@@ -640,23 +642,21 @@ Definition rule_operation_def:
     else rule_fail [(id, "unsupported operator type")]
 End
 
-(* Comparisons of two operands of type ty, by equality and less-than, when
- * the comparison has a signature at ty. *)
-Definition comparison_def:
-  comparison n ty op al ar =
-    if IS_NONE (scalar_operator_signature
-                  (if op = SrcEq ∨ op = SrcNe then EqualOp else LessThanOp) ty)
-    then NONE
-    else if op = SrcEq then SOME (compare_value n ty EqualOp al ar, n + 1)
-    else if op = SrcNe then
-      SOME (negate_value (n + 1) (compare_value n ty EqualOp al ar))
-    else if op = SrcLt then SOME (compare_value n ty LessThanOp al ar, n + 1)
-    else if op = SrcGt then SOME (compare_value n ty LessThanOp ar al, n + 1)
-    else if op = SrcLe then
-      SOME (negate_value (n + 1) (compare_value n ty LessThanOp ar al))
-    else if op = SrcGe then
-      SOME (negate_value (n + 1) (compare_value n ty LessThanOp al ar))
-    else NONE
+Definition rule_comparison_def:
+  rule_comparison id ty op al ar =
+    let equality = (op = SrcEq ∨ op = SrcNe) in
+    let ordered = (op = SrcLt ∨ op = SrcGt ∨ op = SrcLe ∨ op = SrcGe) in
+    let cop = if equality then EqualOp else LessThanOp in
+    if ¬(equality ∨ ordered) ∨ IS_NONE (scalar_operator_signature cop ty)
+    then rule_fail [(id, "unsupported binary operator")] else
+    do
+      v <- rule_fresh BoolT
+        (ScalarOperation ty UncheckedArithmetic cop
+          (if op = SrcGt ∨ op = SrcLe then [ar; al] else [al; ar]));
+      if op = SrcNe ∨ op = SrcLe ∨ op = SrcGe then
+        rule_fresh BoolT (ScalarOperation BoolT UncheckedArithmetic BoolNotOp [v])
+      else return v
+    od
 End
 
 Definition unary_operator_def:
@@ -1453,15 +1453,7 @@ Definition field_writes_def:
   (field_writes n s _ _ = ([], n))
 End
 
-(* Writes each value to its element of the memory array a, in order. *)
-Definition element_writes_def:
-  (element_writes n a element (i : num) (x :: xs) =
-    let (ws, n1) = element_writes (n + 1) a element (i + 1) xs in
-    ([CaptureReferenceFieldStmt (AstId n) a
-        (IndexNavigation (ConstantAtom (IntegerValue (&i))));
-      store_target n (element_type MemoryLoc element) x] ++ ws, n1)) ∧
-  (element_writes n a element i [] = ([], n))
-End
+
 
 (* A call's argument values, evaluated in the call's order, in its
  * parameters' order: order gives, for each parameter, the position of its
@@ -2072,67 +2064,62 @@ Definition conditional_join_type_def:
     | NONE => NONE
 End
 
+Definition conditional_branch_def:
+  conditional_branch id target ty (a, vt) n =
+    run_rule n (do
+      value <- rule_at id (rule_coerce ty a vt);
+      rule_write (LocalDestination target ty) value
+    od)
+End
+
 Definition conditional_leaf_def:
-  conditional_leaf ctx n (id, ti, fi) tid (st, at, vt) false_arm =
-    case conditional_join_type ctx tid vt of
-      SOME (ty, op) =>
-        let result_id = case false_arm of INL (_, n1) => n1 | INR _ => n in
-        let start = result_id + 3 in
-        let true_value = coerce start ty at vt in
-        let false_value =
-          case false_arm of
-            INL ((sf, af, vf), _) =>
-              let next = case true_value of INL (_, n1) => n1 | INR _ => start in
-              (case coerce next ty af vf of
-                 INL ((cf, b), n1) => INL ((sf ++ cf, b), n1)
-               | INR why => INR [(fi, why)])
-          | INR bs => INR bs in
-        (case true_value of
-           INR why => reject (ti, why) false_value
-         | INL ((ct, a), _) =>
-             (case false_value of
-                INL ((sf, b), n2) =>
-                  let (ds, v) = bind_value result_id ty op in
-                  INL (ds, st ++ ct ++ assign_local (result_id + 1) result_id ty a,
-                           sf ++ assign_local (result_id + 2) result_id ty b,
-                           (v, ElabType ty), n2)
-              | INR bs => INR bs))
-    | NONE => reject (id, "unsupported conditional type") false_arm
+  conditional_leaf ctx n (id, ti, fi) tid tv fv =
+    case conditional_join_type ctx tid (SND tv) of
+      NONE => INR [(id, "unsupported conditional type")]
+    | SOME (ty, op) =>
+        with1 (run_rule n (do
+          target <- rule_reserve;
+          rule_bind_at target (SingleType ty) op;
+          return target
+        od)) (λ((ds, target), next).
+          let t = conditional_branch ti target ty tv next in
+          let f = case fv of
+                    NONE => INR []
+                  | SOME v => conditional_branch fi target ty v (elab_after next t) in
+          with2 t f (λ((ct, ()), _) ((cf, ()), stop).
+            INL ((ds, ct, cf, (BoundAtom (AstId target), ElabType ty)), stop)))
+End
+
+Definition conditional_nested_def:
+  conditional_nested st sf r =
+    with1 (conditional_prefix st sf r) (λ((ds, ct, cf, vs), n).
+      INL ((ds, ct, cf, (ConstantAtom (BoolValue F), ElabTuple vs)), n))
 End
 
 Definition conditional_values_def:
   (conditional_values fuel ctx n (id : num) (ti : num) (fi : num) [] [] [] =
-    INL ([], [], [], [], n)) ∧
+    INL (([], [], [], []), n)) ∧
   (conditional_values fuel ctx n id ti fi (tid :: tids)
                       ((at, vt) :: ts) (false_value :: fs) =
-    case (case tuple_type_identifiers tid of
-            NONE => conditional_leaf ctx n (id, ti, fi) tid ([], at, vt)
-                      (case false_value of
-                         SOME (af, vf) => INL (([], af, vf), n)
-                       | NONE => INR [])
-          | SOME ids =>
-              if fuel = 0 then INR [(id, "unsupported conditional type")] else
-              case tuple_values n at vt of
-                SOME (st, tvs, nt) =>
-                  (case (case false_value of
-                           SOME (af, vf) =>
-                             OPTION_MAP (λ(sf, fvs, n2). (sf, MAP SOME fvs, n2))
-                               (tuple_values nt af vf)
-                         | NONE => SOME ([], MAP (K NONE) tvs, nt)) of
-                     SOME (sf, fvs, n2) =>
-                       (case conditional_values (fuel - 1) ctx n2 id ti fi ids tvs fvs of
-                          INL (ds, ct, cf, vs, n1) =>
-                            INL (ds, st ++ ct, sf ++ cf,
-                                 (ConstantAtom (BoolValue F), ElabTuple vs), n1)
-                        | INR bs => INR bs)
-                   | NONE => INR [(id, "unsupported conditional type")])
-              | NONE => INR [(id, "unsupported conditional type")]) of
-      INL (ds, ct, cf, v, n1) =>
-        (case conditional_values fuel ctx n1 id ti fi tids ts fs of
-           INL (ds', ct', cf', vs, n2) =>
-             INL (ds ++ ds', ct ++ ct', cf ++ cf', v :: vs, n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (conditional_values fuel ctx n id ti fi tids ts fs))) ∧
+    let head =
+      case tuple_type_identifiers tid of
+        NONE => conditional_leaf ctx n (id, ti, fi) tid (at, vt) false_value
+      | SOME ids =>
+          if fuel = 0 then INR [(id, "unsupported conditional type")] else
+          case tuple_values n at vt of
+            NONE => INR [(id, "unsupported conditional type")]
+          | SOME (st, tvs, nt) =>
+              case (case false_value of
+                      SOME (af, vf) =>
+                        OPTION_MAP (λ(sf, fvs, next). (sf, MAP SOME fvs, next))
+                          (tuple_values nt af vf)
+                    | NONE => SOME ([], MAP (K NONE) tvs, nt)) of
+                NONE => INR [(id, "unsupported conditional type")]
+              | SOME (sf, fvs, next) =>
+                  conditional_nested st sf
+                    (conditional_values (fuel - 1) ctx next id ti fi ids tvs fvs) in
+    prepend_conditional head
+      (conditional_values fuel ctx (elab_after n head) id ti fi tids ts fs)) ∧
   (conditional_values fuel ctx n id ti fi _ _ _ = INR [(id, "value count mismatch")])
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $<)
@@ -2140,18 +2127,31 @@ Termination
   simp[]
 End
 
-Definition finish_tuple_conditional_def:
-  finish_tuple_conditional ctx id ti fi tid tids sc cond st vt n false_arm =
-    case false_arm of
-      INL ((sf, vf), n1) =>
-        (case conditional_values (LENGTH tid) ctx n1 id ti fi tids vt (MAP SOME vf) of
-           INL (ds, ct, cf, vs, n2) =>
-             INL ((sc ++ ds ++ [IfStmt cond (st ++ ct) (sf ++ cf)],
-                   ConstantAtom (BoolValue F), ElabTuple vs), n2)
-         | INR bs => INR bs)
-    | INR bs =>
-        INR (blockers (conditional_values (LENGTH tid) ctx n id ti fi tids vt
-                         (MAP (K NONE) vt)) ++ bs)
+Definition conditional_condition_def:
+  conditional_condition id r =
+    with1 r (λ((ss, a, vt), n).
+      require [(vt = ElabType BoolT, (id, "condition not a bool"))]
+        (INL ((ss, a), n)))
+End
+
+Definition conditional_expression_def:
+  conditional_expression ctx id ti fi tid condition true_arm false_arm =
+    let joins = with1 true_arm (λ((st, at, vt), n).
+      let fv = case false_arm of
+                 INL ((_, af, vf), _) => SOME (af, vf)
+               | INR _ => NONE in
+      conditional_prefix st (case false_arm of INL ((sf, _, _), _) => sf | INR _ => [])
+        (conditional_values (LENGTH tid) ctx (elab_after n false_arm)
+          id ti fi [tid] [(at, vt)] [fv])) in
+    with3 condition joins false_arm (λ((sc, cond), _) ((ds, ct, cf, vs), next) ignored.
+      case vs of
+        [v] => run_rule next (do
+          rule_splice sc;
+          rule_splice ds;
+          rule_splice [IfStmt cond ct cf];
+          return v
+        od)
+      | _ => INR [(id, "value count mismatch")])
 End
 
 Definition tuple_copy_targets_ok_def:
@@ -2273,15 +2273,147 @@ Definition finish_modular_operation_def:
          | INR bs => INR bs)
 End
 
-Definition finish_abi_encode_def:
-  finish_abi_encode enums structs id ty form args r =
-    case r of
-      ((ss, os), n1) =>
-        (case checked_abi_encoding enums structs n1 id (expr_ids args) form os of
-           INL ((cs, op), n2) =>
-             let (es, a) = bind_value n2 ty op in
-             INL ((ss ++ cs ++ es, a, ElabType ty), n2 + 1)
-         | INR bs => INR bs)
+Definition abi_encode_def:
+  abi_encode ctx id tid form args ((ss, os), n) =
+    let ty = LocatedT MemoryLoc
+                 (if form = AbiStringConcat then StringT else BytesT) in
+    with1 (checked_abi_encoding ctx.enums ctx.structs n id
+             (expr_ids args) form os) (λ((cs, op), next).
+      require [(source_type_matches ty tid, (id, "type annotation mismatch"))]
+        (run_rule next (do
+          rule_splice ss;
+          rule_splice cs;
+          a <- rule_fresh ty op;
+          return (a, ElabType ty)
+        od)))
+End
+
+Definition inline_array_start_def:
+  inline_array_start ctx n id tid count =
+    case inline_array_type tid of
+      NONE => INR [(id, "unsupported inline array type")]
+    | SOME (element, k) =>
+        let obj = ArrayT element (SOME k) in
+        let ty = LocatedT MemoryLoc obj in
+        require [(k = count ∧ memory_binding_ok ctx.enums ctx.structs ty,
+                    (id, "unsupported inline array"))]
+          (run_rule n (do
+            a <- rule_fresh ty
+              (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&k))));
+            return (a, element, obj)
+          od))
+End
+
+Definition inline_element_def:
+  inline_element id a element i r =
+    with1 r (λ((ss, x, vt), n).
+      run_rule n (do
+        rule_splice ss;
+        value <- rule_at id (rule_coerce (element_type MemoryLoc element) x vt);
+        rule_write (ElementDestination a (ConstantAtom (IntegerValue (&i)))
+                       (ArrayT element NONE)) value
+      od))
+End
+
+Definition prepend_inline_element_def:
+  prepend_inline_element head tail =
+    with2 head tail (λ((ss, ()), _) ((ws, ()), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice ws
+      od))
+End
+
+Definition inline_array_def:
+  inline_array allocation elements =
+    with2 allocation elements (λ((ss, a, _, obj), _) ((ws, ()), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice ws;
+        return (a, ElabType (LocatedT MemoryLoc obj))
+      od))
+End
+
+Definition unchecked_elements_def:
+  unchecked_elements r =
+    with1 (operand_values r) (λ((ss, _), n). INL ((ss, ()), n))
+End
+
+Definition binary_left_def:
+  binary_left id op tid keep r =
+    with1 r (λ((ss, a, vt), n).
+      if IS_SOME (rational_constant tid) then INL ((ss, a, vt, NONE), n)
+      else run_rule n (do
+        rule_splice ss;
+        if op = SrcAnd ∨ op = SrcOr then do
+          b <- rule_at id (rule_coerce BoolT a vt);
+          target <- rule_reserve;
+          rule_bind_at target (SingleType BoolT) (ConvertOperation BoolT b);
+          return (BoundAtom (AstId target), ElabType BoolT, SOME target)
+        od else do
+          saved <- if keep then rule_keep a vt else return a;
+          return (saved, vt, NONE)
+        od
+      od))
+End
+
+Definition binary_right_def:
+  binary_right id op tid r =
+    with1 r (λ((ss, a, vt), n).
+      if IS_SOME (rational_constant tid) ∨ ¬(op = SrcAnd ∨ op = SrcOr) then r
+      else run_rule n (do
+        rule_splice ss;
+        b <- rule_at id (rule_coerce BoolT a vt);
+        return (b, ElabType BoolT)
+      od))
+End
+
+Definition binary_operation_def:
+  binary_operation ctx id li ri op common tid left right =
+    with2 left right (λ((sl, al, vl, target), _) ((sr, ar, vr), n).
+      case rational_constant tid of
+        SOME v =>
+          require [(sl = [] ∧ sr = [], (id, "folded operand not a literal"))]
+            (INL (([], v), n))
+      | NONE =>
+          case (identifier_type common, identifier_type tid) of
+            (SOME ty, SOME _) =>
+              (case target of
+                 SOME result =>
+                   require [(annotation_matches tid (ElabType BoolT),
+                               (id, "type annotation mismatch"))]
+                     (with1 (run_rule n (do
+                       rule_splice sr;
+                       rule_write (LocalDestination result BoolT) ar
+                     od)) (λ((rhs, ()), next).
+                       run_rule next (do
+                         rule_splice sl;
+                         rule_splice [if op = SrcAnd then IfStmt al rhs []
+                                      else IfStmt al [] rhs];
+                         return (al, ElabType BoolT)
+                       od)))
+               | NONE =>
+                   let aop = arithmetic_operator op in
+                   let out = if IS_SOME aop then ty else BoolT in
+                   let rt = case aop of
+                              SOME a => right_operand_type a ty | NONE => ty in
+                   require [(annotation_matches tid (ElabType out),
+                               (id, "type annotation mismatch"))]
+                     (case convert_operands n id [li; ri] [ValueOf ty; ValueOf rt]
+                              [INL (al, vl); INL (ar, vr)] of
+                        INL (cs, _, [a; b], next) =>
+                          run_rule next (do
+                            rule_splice sl;
+                            rule_splice sr;
+                            rule_splice cs;
+                            value <- (case aop of
+                                        SOME arithmetic => rule_operation id ty ctx.mode arithmetic [a; b]
+                                      | NONE => rule_comparison id ty op a b);
+                            return (value, ElabType out)
+                          od)
+                      | INL _ => INR [(id, "value count mismatch")]
+                      | INR bs => INR bs))
+          | _ => INR [(id, "unsupported operator type")])
 End
 
 Definition prepend_elab_arg_def:
@@ -2857,81 +2989,13 @@ Definition elab_expr_def:
                 | _ => INR [(info.node_id, "unsupported operator type")])
            | INR bs => INR bs)
     | SrcBinaryOperation info op l r common tid =>
-        (case rational_constant tid of
-           SOME (a, k) =>
-             (* folded by the compiler: the operands are literal operations *)
-             (case (elab_expr ctx n l, elab_expr ctx n r) of
-                (INL (([], _, _), _), INL (([], _, _), _)) => INL (([], a, k), n)
-              | (INL _, INL _) => INR [(info.node_id, "folded operand not a literal")]
-              | (rl, rr) => INR (blockers rl ++ blockers rr))
-         | NONE =>
-         case elab_expr ctx n l of
-           INR bl => INR (bl ++ blockers (elab_expr ctx n r))
-         | INL ((sl, al, vl), n1) =>
-         case (identifier_type common, identifier_type tid) of
-           (SOME ty, SOME _) =>
-             if op = SrcAnd ∨ op = SrcOr then
-               (case coerce n1 BoolT al vl of
-                  INL ((cl, al'), n2) =>
-                    (case elab_expr ctx (n2 + 2) r of
-                       INL ((sr, ar, vr), n3) =>
-                         (case coerce n3 BoolT ar vr of
-                            INL ((cr, ar'), n4) =>
-                              if ¬annotation_matches tid (ElabType BoolT)
-                              then INR [(info.node_id, "type annotation mismatch")] else
-                              let (rs, res) =
-                                bind_value n2 BoolT (ConvertOperation BoolT al') in
-                              let rhs = sr ++ cr ++
-                                        assign_local (n2 + 1) n2 BoolT ar' in
-                              INL ((sl ++ cl ++ rs ++
-                                    [if op = SrcAnd then IfStmt res rhs []
-                                     else IfStmt res [] rhs],
-                                    res, ElabType BoolT), n4)
-                          | INR why => INR [(expr_id r, why)])
-                     | INR bs => INR bs)
-                | INR why =>
-                    reject (expr_id l, why)
-                      (case elab_expr ctx n r of
-                         INL ((_, ar, vr), n2) =>
-                           (case coerce n2 BoolT ar vr of
-                              INL x => INL x
-                            | INR why' => INR [(expr_id r, why')])
-                       | INR bs => INR bs))
-             else
-               (* flat let patterns: nested ones do not cv-translate here *)
-               let (copied, n2) =
-                 if expr_assigns r then snapshot n1 al vl else (([], al), n1) in
-               let (sl', al') = copied in
-               (case elab_expr ctx n2 r of
-                  INL ((sr, ar, vr), n3) =>
-                    (case arithmetic_operator op of
-                       SOME aop =>
-                         ensure (annotation_matches tid (ElabType ty))
-                           (info.node_id, "type annotation mismatch")
-                         (case convert_operands n3 info.node_id [expr_id l; expr_id r]
-                                 [ValueOf ty; ValueOf (right_operand_type aop ty)]
-                                 [INL (al', vl); INL (ar, vr)] of
-                            INL (cs, _, [al''; ar'], n5) =>
-                              (case operation_value n5 ty ctx.mode aop [al''; ar'] of
-                                 SOME (ss, v) =>
-                                   INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType ty), n5 + 1)
-                               | NONE => INR [(info.node_id, "unsupported operator type")])
-                          | INL _ => INR [(info.node_id, "value count mismatch")]
-                          | INR bs => INR bs)
-                     | NONE =>
-                         ensure (annotation_matches tid (ElabType BoolT))
-                           (info.node_id, "type annotation mismatch")
-                         (case convert_operands n3 info.node_id [expr_id l; expr_id r]
-                                 [ValueOf ty; ValueOf ty] [INL (al', vl); INL (ar, vr)] of
-                            INL (cs, _, [al''; ar'], n5) =>
-                              (case comparison n5 ty op al'' ar' of
-                                 SOME ((ss, v), n6) =>
-                                   INL ((sl ++ sl' ++ sr ++ cs ++ ss, v, ElabType BoolT), n6)
-                               | NONE => INR [(info.node_id, "unsupported binary operator")])
-                          | INL _ => INR [(info.node_id, "value count mismatch")]
-                          | INR bs => INR bs))
-                | INR bs => INR bs)
-         | _ => reject (info.node_id, "unsupported operator type") (elab_expr ctx n1 r))
+        let left = binary_left (expr_id l) op tid (expr_assigns r)
+                     (elab_expr ctx n l) in
+        let right = binary_right (expr_id r) op tid
+                     (elab_expr ctx (elab_after n left) r) in
+        binary_operation ctx info.node_id (expr_id l) (expr_id r) op common tid
+          left right
+
     | SrcAssignment info op lhs rhs tid =>
         if tuple_destination lhs then
           (case lhs of
@@ -3117,22 +3181,15 @@ Definition elab_expr_def:
                       | INR bs => INR bs)
                  | _ => INR [(info.node_id, "argument order")])
             | INR bs => INR bs))
-    (* [e0, ..., ek-1]: the array is allocated, then each element in
-       order is evaluated, converted and written *)
     | SrcInlineArray info es tid =>
-        (case inline_array_type tid of
-           SOME (element, k) =>
-             let ty = LocatedT MemoryLoc (ArrayT element (SOME k)) in
-             ensure (k = LENGTH es ∧ memory_binding_ok ctx.enums ctx.structs ty)
-               (info.node_id, "unsupported inline array")
-             (let (cs, a) = bind_value n ty
-                    (AllocateMemoryOperation (ArrayT element (SOME k))
-                       (ConstantAtom (IntegerValue (&k)))) in
-              case elab_inline_elements ctx (n + 1) a element 0 es of
-                INL (ss, n1) => INL ((cs ++ ss, a, ElabType ty), n1)
-              | INR bs => INR bs)
-         | NONE => INR ((info.node_id, "unsupported inline array type") ::
-                        blockers (operand_values (elab_arg_values ctx n es))))
+        let allocation = inline_array_start ctx n info.node_id tid (LENGTH es) in
+        let elements =
+          case allocation of
+            INL ((_, a, element, _), next) =>
+              elab_inline_elements ctx next a element 0 es
+          | INR _ => unchecked_elements (elab_arg_values ctx n es) in
+        inline_array allocation elements
+
     (* new T(n) of a byte sequence or dynamic memory array type *)
     | SrcNew info tn e tid =>
         (case elab_expr ctx n e of
@@ -3173,38 +3230,13 @@ Definition elab_expr_def:
               | NONE => INR [(info.node_id, "unsupported enum value")])
          | SOME _ => INR [(info.node_id, "unsupported enum value")]
          | NONE => INR (type_name_blockers (info.node_id, "unsupported enum value") tn))
-    | SrcConditional info c t f tid =>
-        (case tuple_type_identifiers tid of
-           SOME tids =>
-             (case elab_expr ctx n c of
-                INL ((sc, cond, ElabType BoolT), n1) =>
-                  (case elab_values ctx n1 t of
-                     INL ((st, vt), n2) =>
-                       finish_tuple_conditional ctx info.node_id (expr_id t)
-                         (expr_id f) tid tids sc cond st vt n2 (elab_values ctx n2 f)
-                   | INR bs => INR (bs ++ blockers (elab_values ctx n f)))
-              | INL _ =>
-                  INR ((expr_id c, "condition not a bool") ::
-                       blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f))
-              | INR bs =>
-                  INR (bs ++ blockers (elab_values ctx n t) ++ blockers (elab_values ctx n f)))
-         | NONE =>
-        (case elab_expr ctx n c of
-           INL ((sc, ac', vc), n2) =>
-             if vc ≠ ElabType BoolT then
-               INR ((expr_id c, "condition not a bool") ::
-                    blockers (elab_expr ctx n t) ++ blockers (elab_expr ctx n f))
-             else
-             (case elab_expr ctx n2 t of
-                INL (true_arm, n3) =>
-                  (case conditional_leaf ctx n3 (info.node_id, expr_id t, expr_id f)
-                          tid true_arm (elab_expr ctx n3 f) of
-                     INL (ds, ct, cf, (a, vt), n4) =>
-                       INL ((sc ++ ds ++ [IfStmt ac' ct cf], a, vt), n4)
-                   | INR bs => INR bs)
-              | INR bs => INR (bs ++ blockers (elab_expr ctx n f)))
-         | INR bs =>
-             INR (bs ++ blockers (elab_expr ctx n t) ++ blockers (elab_expr ctx n f))))
+| SrcConditional info c t f tid =>
+        let condition = conditional_condition (expr_id c) (elab_expr ctx n c) in
+        let t' = elab_expr ctx (elab_after n condition) t in
+        let f' = elab_expr ctx (elab_after (elab_after n condition) t') f in
+        conditional_expression ctx info.node_id (expr_id t) (expr_id f) tid
+          condition t' f'
+
     | SrcBuiltinOperation info _ op args tid =>
         let result = SND (builtin_signature op) in
         ensure (source_type_matches result tid) (info.node_id, "type annotation mismatch")
@@ -3216,11 +3248,8 @@ Definition elab_expr_def:
         (finish_modular_operation info.node_id op args
            (elab_arg_values ctx n args))
     | SrcAbiEncode info _ form args tid =>
-        (let ty = LocatedT MemoryLoc
-                    (if form = AbiStringConcat then StringT else BytesT) in
-         ensure (source_type_matches ty tid) (info.node_id, "type annotation mismatch")
-         (finish_abi_encode ctx.enums ctx.structs info.node_id ty form args
-            (elab_arg_values ctx n args)))
+        abi_encode ctx info.node_id tid form args (elab_arg_values ctx n args)
+
     | SrcLowLevelCall info _ kind opts operands tid =>
         low_level_call info.node_id kind opts (expr_ids operands) tid
           (operand_values (elab_arg_values ctx n operands))
@@ -3443,15 +3472,12 @@ Definition elab_expr_def:
       prepend_tuple_target r (elab_destinations ctx (elab_after n r) cs)) ∧
   (* Each element of an inline array evaluated, converted to the element
    * type and written to element i of the memory array a before the next. *)
-  (elab_inline_elements ctx n a element (i : num) [] = INL ([], n)) ∧
+  (elab_inline_elements ctx n a element (i : num) [] = INL (([], ()), n)) ∧
   (elab_inline_elements ctx n a element i (e :: es) =
-    case elab_args ctx n (expr_id e) 1 [] [ValueOf (element_type MemoryLoc element)] [e] of
-      INL ((ss, as), n1) =>
-        let (ws, n2) = element_writes n1 a element i as in
-        (case elab_inline_elements ctx n2 a element (i + 1) es of
-           INL (ss', n3) => INL (ss ++ ws ++ ss', n3)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_inline_elements ctx n a element (i + 1) es))) ∧
+    let head = inline_element (expr_id e) a element i (elab_expr ctx n e) in
+    prepend_inline_element head
+      (elab_inline_elements ctx (elab_after n head) a element (i + 1) es)) ∧
+
   (elab_base ctx n e =
     if access_form e then elab_access ctx n e
     else value_access (elab_expr ctx n e))
@@ -5100,10 +5126,7 @@ val () = cv_auto_trans assignment_result_type_def;
 val () = cv_auto_trans arithmetic_operator_def;
 val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
-val () = cv_auto_trans compare_value_def;
-val () = cv_auto_trans negate_value_def;
 val () = cv_auto_trans operation_value_def;
-val () = cv_auto_trans comparison_def;
 val () = cv_auto_trans unary_operator_def;
 val () = cv_auto_trans callee_types_def;
 val () = cv_auto_trans call_value_def;
@@ -5191,7 +5214,6 @@ val () = cv_auto_trans copy_target_ok_def;
 val () = cv_auto_trans struct_field_types_def;
 val () = cv_auto_trans field_values_def;
 val () = cv_auto_trans field_writes_def;
-val () = cv_auto_trans element_writes_def;
 val () = cv_auto_trans revert_shape_def;
 val () = cv_auto_trans revert_arguments_def;
 val () = cv_rule finish_delete_def;
@@ -5231,7 +5253,11 @@ val () = cv_auto_trans inline_array_type_def;
 val () = cv_auto_trans rational_constant_def;
 val () = cv_auto_trans conditional_value_type_def;
 val () = cv_auto_trans conditional_join_type_def;
-val () = cv_auto_trans conditional_leaf_def;
+val () = cv_rule conditional_prefix_def;
+val () = cv_rule prepend_conditional_def;
+val () = cv_rule conditional_branch_def;
+val () = cv_rule conditional_leaf_def;
+val () = cv_rule conditional_nested_def;
 val conditional_values_pre_def = cv_auto_trans_pre_rec
   "conditional_values_pre" conditional_values_def (
   WF_REL_TAC ‘inv_image ($< LEX $<)
@@ -5243,9 +5269,12 @@ Theorem conditional_values_pre[cv_pre,local]:
   ∀fuel ctx n id ti fi tids ts fs. conditional_values_pre fuel ctx n id ti fi tids ts fs
 Proof
   ho_match_mp_tac conditional_values_ind >> rpt strip_tac >>
-  simp[Once conditional_values_pre_def] >> rw[AllCaseEqs()] >> gvs[AllCaseEqs()]
+  simp[Once conditional_values_pre_def] >> rw[AllCaseEqs()] >> gvs[AllCaseEqs()] >>
+  Cases_on ‘tuple_type_identifiers tid’ >> Cases_on ‘fuel = 0’ >> gvs[] >>
+  rpt (BasicProvers.PURE_TOP_CASE_TAC >> gvs[AllCaseEqs()])
 QED
-val () = cv_auto_trans finish_tuple_conditional_def;
+val () = cv_rule conditional_condition_def;
+val () = cv_rule conditional_expression_def;
 val () = cv_auto_trans tuple_copy_targets_ok_def;
 val () = cv_rule finish_tuple_assignment_def;
 val () = cv_auto_trans slice_bounds_ok_def;
@@ -5256,7 +5285,18 @@ val () = cv_rule early_argument_def;
 val () = cv_rule prepend_argument_def;
 val () = cv_auto_trans finish_builtin_operation_def;
 val () = cv_auto_trans finish_modular_operation_def;
-val () = cv_auto_trans finish_abi_encode_def;
+val () = cv_rule abi_encode_def;
+val () = cv_rule inline_array_start_def;
+val () = cv_rule inline_element_def;
+val () = cv_rule prepend_inline_element_def;
+val () = cv_rule inline_array_def;
+val () = cv_rule unchecked_elements_def;
+val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_mode_def");
+val () = cv_rule binary_left_def;
+val () = cv_rule binary_right_def;
+val () = cv_auto_trans
+  (SIMP_RULE std_ss (rule_operation_def :: rule_comparison_def :: rule_ss)
+    binary_operation_def);
 val () = cv_auto_trans prepend_elab_arg_def;
 
 (* A missing dependency restarts the expression mutual translation. *)
@@ -5279,7 +5319,6 @@ val () = cv_rule low_level_call_def;
 val () = cv_rule external_function_def;
 val () = cv_rule function_member_def;
 val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_constants_def");
-val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_mode_def");
 val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_error_parameters_def");
 val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_error_selector_def");
 val () = cv_auto_trans error_argument_types_def;
