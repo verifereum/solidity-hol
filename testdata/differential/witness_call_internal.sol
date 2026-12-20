@@ -22,12 +22,20 @@ contract InternalCallWitnesses {
     function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }
     function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }
     function copyAfter(bytes memory a, uint256 b) internal pure returns (uint256) { return uint8(a[0]) + b; }
+    function copyOrder(bytes memory a, bytes memory b) internal pure returns (uint256 earlier) {
+        assembly { earlier := lt(a, b) }
+    }
     function positional() external returns (uint256, uint256) {
         uint256 r = pair(mark(1, 4), mark(2, 5));
         return (trace, r);
     }
     function named() external returns (uint256, uint256) {
         uint256 r = pair({b: mark(1, 5), a: mark(2, 4)});
+        return (trace, r);
+    }
+    function named_conversion_order() external returns (uint256, uint256) {
+        saved = hex'07';
+        uint256 r = copyOrder({b: bytesReceiver(), a: saved});
         return (trace, r);
     }
     function statically_bound() external returns (uint256, uint256) {

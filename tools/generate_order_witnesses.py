@@ -376,9 +376,14 @@ def call_groups() -> Iterator[Group]:
         "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
         "function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
         "function copyAfter(bytes memory a, uint256 b) internal pure returns (uint256) { return uint8(a[0]) + b; }",
+        """function copyOrder(bytes memory a, bytes memory b) internal pure returns (uint256 earlier) {
+    assembly { earlier := lt(a, b) }
+}""",
     ], [
         call_witness("positional", "uint256 r = pair(mark(1, 4), mark(2, 5));", "return (trace, r);"),
         call_witness("named", "uint256 r = pair({b: mark(1, 5), a: mark(2, 4)});", "return (trace, r);"),
+        call_witness("named_conversion_order", "saved = hex'07';",
+                     "uint256 r = copyOrder({b: bytesReceiver(), a: saved});", "return (trace, r);"),
         call_witness("statically_bound", "uint256 r = (pair)(mark(1, 4), mark(2, 5));",
                      "return (trace, r);"),
         call_witness("function_value",
