@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enumerate access-path and assignment ordering witnesses against solc bytecode.
+"""Enumerate elaboration ordering witnesses against solc bytecode.
 
 The source programs trace evaluations and expose values after aliasing writes.
 The suite expectations are recorded independently by pyrevm. Run
@@ -77,15 +77,18 @@ class Group:
     fields: list[str]
     helpers: list[str]
     witnesses: list[Witness]
+    prelude: str = ('// Generated access-order witnesses.\n'
+                    'struct Leaf { uint256 x; }\nstruct Box { uint256 x; Leaf child; }\n')
+    contract: str = "AccessWitnesses"
+    inheritance: str = ""
 
     def source(self) -> str:
         body = ["uint256 trace;", *self.fields,
                 f"function mark(uint256 code, uint256 v) internal returns (uint256) {{ {mix(10, 'code')} return v; }}",
                 *self.helpers, *[w.source for w in self.witnesses]]
         return ('// SPDX-License-Identifier: MIT\npragma solidity ^0.8.37;\n'
-                '// Generated access-order witnesses.\n'
-                'struct Leaf { uint256 x; }\nstruct Box { uint256 x; Leaf child; }\n'
-                'contract AccessWitnesses {\n' + "\n".join(indent(body)) + "\n}\n")
+                + self.prelude + f'contract {self.contract}{self.inheritance} {{\n'
+                + "\n".join(indent(body)) + "\n}\n")
 
 
 @dataclass(frozen=True)
@@ -101,52 +104,52 @@ class FormPlan:
 FORM_PLAN = (
     FormPlan("SrcIdentifier", 1, reason="a leaf, with roots exercised by all access families"),
     FormPlan("SrcArrayLength", 3),
-    FormPlan("SrcMemberAccess", 1, ("member", "aggregate_array", "mapping", "bytes_mapping", "push")),
+    FormPlan("SrcMemberAccess", 1, ("access_member", "access_aggregate_array", "access_mapping", "access_bytes_mapping", "access_push")),
     FormPlan("SrcArrayMember", 1, reason="callee syntax, ordered by the push or pop rule"),
     FormPlan("SrcLiteral", 3),
-    FormPlan("SrcUnaryOperation", 1, ("assignments",),
+    FormPlan("SrcUnaryOperation", 1, ("access_assignments",),
              "increment, decrement, delete including memory default before target capture; remaining operators step 3"),
     FormPlan("SrcBinaryOperation", 3),
     FormPlan("SrcConditional", 3),
-    FormPlan("SrcAssignment", 1, ("assignments", "member", "array", "bytes", "mapping", "bytes_mapping", "aggregate_array", "push", "bytes_push"),
+    FormPlan("SrcAssignment", 1, ("access_assignments", "access_member", "access_array", "access_bytes", "access_mapping", "access_bytes_mapping", "access_aggregate_array", "access_push", "access_bytes_push"),
              "reference-valued memory element assignment rechecks the index after the write"),
-    FormPlan("SrcIndexAccess", 1, ("array", "aggregate_array", "mapping", "bytes_mapping", "bytes", "fixed_bytes", "assignments")),
+    FormPlan("SrcIndexAccess", 1, ("access_array", "access_aggregate_array", "access_mapping", "access_bytes_mapping", "access_bytes", "access_fixed_bytes", "access_assignments")),
     FormPlan("SrcIndexRangeAccess", 3),
-    FormPlan("SrcTupleExpression", 1, ("assignments",), "parentheses and tuple targets; ordinary tuples step 3"),
+    FormPlan("SrcTupleExpression", 1, ("access_assignments",), "parentheses and tuple targets; ordinary tuples step 3"),
     FormPlan("SrcInlineArray", 3),
-    FormPlan("SrcFunctionCall", 1, ("push", "bytes_push", "assignments"), "array members; remaining calls step 2"),
-    FormPlan("SrcBaseCall", 2),
-    FormPlan("SrcStaticFunction", 2),
-    FormPlan("SrcAttachedFunction", 2),
+    FormPlan("SrcFunctionCall", 1, ("access_push", "access_bytes_push", "access_assignments", "call_internal")),
+    FormPlan("SrcBaseCall", 2, ("call_base",), "explicit base and super"),
+    FormPlan("SrcStaticFunction", 2, reason="a leaf that binds a resolved procedure"),
+    FormPlan("SrcAttachedFunction", 2, ("call_internal",), "discarded receiver and early conversion"),
     FormPlan("SrcBuiltinCall", 3),
     FormPlan("SrcRequireError", 3),
     FormPlan("SrcTypeConversion", 3),
     FormPlan("SrcEnvironment", 3),
-    FormPlan("SrcExternalCall", 2),
+    FormPlan("SrcExternalCall", 2, ("call_external", "call_internal"), "target, options and positional or named operands"),
     FormPlan("SrcTypeMember", 3),
     FormPlan("SrcNew", 3),
-    FormPlan("SrcCreate", 2),
+    FormPlan("SrcCreate", 2, ("call_creation",), "options and constructor operands"),
     FormPlan("SrcStructConstructor", 3),
     FormPlan("SrcEnumValue", 3),
     FormPlan("SrcBuiltinOperation", 3),
     FormPlan("SrcModular", 3),
     FormPlan("SrcSelector", 3),
     FormPlan("SrcContractCode", 3),
-    FormPlan("SrcExternalFunction", 2),
-    FormPlan("SrcFunctionMember", 2),
-    FormPlan("SrcExternalFunctionCall", 2),
-    FormPlan("SrcCallOptions", 2),
+    FormPlan("SrcExternalFunction", 2, ("call_external",), "receiver at function value construction"),
+    FormPlan("SrcFunctionMember", 2, ("call_external",), "one receiver before projecting address or selector"),
+    FormPlan("SrcExternalFunctionCall", 2, ("call_external",), "capture the address and selector before arguments"),
+    FormPlan("SrcCallOptions", 2, ("call_external",), "discarding a value with options still evaluates them"),
     FormPlan("SrcAbiEncode", 3),
     FormPlan("SrcAbiDecode", 3),
-    FormPlan("SrcLowLevelCall", 2),
-    FormPlan("SrcTransfer", 2),
+    FormPlan("SrcLowLevelCall", 2, ("call_low_level",), "target, options and data"),
+    FormPlan("SrcTransfer", 2, ("call_low_level",), "receiver before amount for transfer and send"),
     FormPlan("SrcUnsupportedExpr", 3),
     FormPlan("SrcBlock", 4),
     FormPlan("SrcUncheckedBlock", 4),
     FormPlan("SrcExpressionStatement", 4),
     FormPlan("SrcVariableDeclarationStatement", 4),
     FormPlan("SrcIfStatement", 4),
-    FormPlan("SrcTryStatement", 2),
+    FormPlan("SrcTryStatement", 2, ("call_external", "call_creation"), "operands, success and catch order"),
     FormPlan("SrcWhileStatement", 4),
     FormPlan("SrcDoWhileStatement", 4),
     FormPlan("SrcForStatement", 4),
@@ -158,6 +161,7 @@ FORM_PLAN = (
     FormPlan("SrcInlineAssembly", 4),
     FormPlan("SrcPlaceholder", 4),
     FormPlan("SrcUnsupportedStmt", 4),
+    FormPlan("SrcCatchClause", 2, ("call_external", "call_creation"), "only the selected catch body runs"),
 )
 
 
@@ -359,11 +363,161 @@ def extra_groups() -> Iterator[Group]:
         "function arrayReceiver() internal returns (uint256[] storage) { mark(1, 0); return data; }",
         'function failingIndex() internal pure returns (uint256) { revert("target index"); }'], assignments)
 
+def call_witness(name: str, *body: str) -> Witness:
+    source = [f"function {name}() external returns (uint256, uint256) {{",
+              *indent(list(body)), "}"]
+    return Witness(name, "\n".join(source), ())
+
+
+def call_groups() -> Iterator[Group]:
+    yield Group("witness_call_internal", ["bytes saved;", "using CallLibrary for bytes;", "using LinkedCalls for bytes;"], [
+        "function pair(uint256 a, uint256 b) internal pure returns (uint256) { return 10 * a + b; }",
+        "function other(uint256 a, uint256 b) internal pure returns (uint256) { return a + b; }",
+        "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
+        "function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
+        "function copyAfter(bytes memory a, uint256 b) internal pure returns (uint256) { return uint8(a[0]) + b; }",
+        """function copyOrder(bytes memory a, bytes memory b) internal pure returns (uint256 earlier) {
+    assembly { earlier := lt(a, b) }
+}""",
+    ], [
+        call_witness("positional", "uint256 r = pair(mark(1, 4), mark(2, 5));", "return (trace, r);"),
+        call_witness("named", "uint256 r = pair({b: mark(1, 5), a: mark(2, 4)});", "return (trace, r);"),
+        call_witness("named_conversion_order", "saved = hex'07';",
+                     "uint256 r = copyOrder({b: bytesReceiver(), a: saved});", "return (trace, r);"),
+        call_witness("statically_bound", "uint256 r = (pair)(mark(1, 4), mark(2, 5));",
+                     "return (trace, r);"),
+        call_witness("function_value",
+                     "function(uint256, uint256) internal pure returns (uint256) f = pair;",
+                     "uint256 r = f(mark(1, (f = other) == other ? 4 : 0), mark(2, 5));",
+                     "return (trace, r);"),
+        call_witness("attached", "saved = hex'07';", "uint256 r = bytesReceiver().withNumber(change());",
+                     "return (trace, r);"),
+        call_witness("bound_library", "saved = hex'07';", "uint256 r = bytesReceiver().linkedNumber(change());",
+                     "return (trace, r);"),
+        call_witness("discarded_attached", "saved = hex'07';", "bytesReceiver().withNumber;",
+                     "return (trace, uint8(saved[0]));"),
+        call_witness("convert_after_all", "saved = hex'07';", "uint256 r = copyAfter(bytesReceiver(), change());",
+                     "return (trace, r);"),
+    ], """// Generated internal call witnesses.
+library CallLibrary {
+    function withNumber(bytes memory self, uint256 b) internal pure returns (uint256) {
+        return uint8(self[0]) + b;
+    }
+}
+library LinkedCalls {
+    function linkedNumber(bytes memory self, uint256 b) external pure returns (uint256) {
+        return uint8(self[0]) + b;
+    }
+}
+""", "InternalCallWitnesses")
+
+    yield Group("witness_call_base", [], [], [
+        call_witness("base_named", "uint256 r = CallBase.basePair({b: mark(1, 5), a: mark(2, 4)});",
+                     "return (trace, r);"),
+        call_witness("super_positional", "uint256 r = super.basePair(mark(1, 4), mark(2, 5));",
+                     "return (trace, r);"),
+    ], """// Generated base call witnesses.
+contract CallBase {
+    function basePair(uint256 a, uint256 b) internal pure returns (uint256) {
+        return 10 * a + b;
+    }
+}
+""", "BaseCallWitnesses", " is CallBase")
+
+    yield Group("witness_call_external", [], [
+        "error ExpectedFailure();",
+        "function peer() internal returns (ExternalCallWitnesses) { mark(1, 0); return this; }",
+        "function echo(uint256 a, uint256 b) external payable returns (uint256) { return 10 * a + b; }",
+        "function other(uint256 a, uint256 b) external payable returns (uint256) { return a + b; }",
+        "function fail(uint256) external payable returns (uint256) { revert ExpectedFailure(); }",
+    ], [
+        call_witness("options_and_named", "uint256 r = peer().echo{value: mark(2, 0), gas: mark(3, 100000)}"
+                     "({b: mark(4, 5), a: mark(5, 4)});", "return (trace, r);"),
+        call_witness("receiver_alias",
+                     "ExternalCallWitnesses target = peer();",
+                     "uint256 r = target.echo{value: mark(2, uint160(address(target = "
+                     "ExternalCallWitnesses(address(0)))))}(mark(3, 4), mark(4, 5));",
+                     "return (trace, r);"),
+        call_witness("function_value",
+                     "function(uint256, uint256) external payable returns (uint256) f = peer().echo;",
+                     "uint256 r = f{gas: mark(2, 100000), value: mark(3, 0)}"
+                     "(mark(4, (f = this.other).selector == this.other.selector ? 4 : 0), mark(5, 5));",
+                     "return (trace, r);"),
+        call_witness("function_members", "address target = peer().echo.address;",
+                     "bytes4 selector = peer().echo.selector;",
+                     "return (trace, target == address(this) && selector == this.echo.selector ? 1 : 0);"),
+        call_witness("discarded_options", "peer().echo{gas: mark(2, 100000), value: mark(3, 0)};",
+                     "return (trace, 0);"),
+        call_witness("try_success", "uint256 r;",
+                     "try peer().echo{gas: mark(2, 100000)}(mark(3, 4), mark(4, 5)) "
+                     "returns (uint256 v) { r = mark(5, v); } catch { r = mark(6, 0); }",
+                     "return (trace, r);"),
+        call_witness("try_failure", "uint256 r;",
+                     "function(uint256) external payable returns (uint256) f = peer().fail;",
+                     "try f{gas: mark(2, 100000)}(mark(3, 4)) returns (uint256 v) { r = mark(4, v); } "
+                     "catch Error(string memory) { r = mark(5, 0); } "
+                     "catch Panic(uint256) { r = mark(6, 0); } "
+                     "catch (bytes memory data) { r = mark(7, data.length); }",
+                     "return (trace, r);"),
+    ], "// Generated external call witnesses.\n", "ExternalCallWitnesses")
+
+    yield Group("witness_call_low_level", [], [
+        "function peer() internal returns (address payable) { mark(1, 0); return payable(address(this)); }",
+        "function data() internal returns (bytes memory) { mark(4, 0); return hex''; }",
+        "receive() external payable {}",
+    ], [
+        call_witness("call_order", "(bool ok,) = peer().call{value: mark(2, 0), gas: mark(3, 100000)}(data());",
+                     "return (trace, ok ? 1 : 0);"),
+        call_witness("static_order", "(bool ok,) = peer().staticcall{gas: mark(3, 100000)}(data());",
+                     "return (trace, ok ? 1 : 0);"),
+        call_witness("delegate_order", "(bool ok,) = peer().delegatecall{gas: mark(3, 100000)}(data());",
+                     "return (trace, ok ? 1 : 0);"),
+        call_witness("transfer_order", "peer().transfer(mark(2, 0));", "return (trace, 0);"),
+        call_witness("send_order", "bool ok = peer().send(mark(2, 0));", "return (trace, ok ? 1 : 0);"),
+    ], "// Generated low-level call witnesses.\n", "LowLevelCallWitnesses")
+
+    yield Group("witness_call_creation", [], [], [
+        call_witness("new_order", "Created c = new Created{salt: bytes32(mark(1, 1)), value: mark(2, 0)}"
+                     "({b: mark(3, 5), a: mark(4, 4)});", "return (trace, c.result());"),
+        call_witness("base_constructor", "Derived c = new Derived();", "return (trace, c.result());"),
+        call_witness("try_new", "uint256 r;",
+                     "try new Created{value: mark(1, 0)}(mark(2, 0), mark(3, 5)) returns (Created c) "
+                     "{ r = mark(4, c.result()); } catch { r = mark(5, 0); }", "return (trace, r);"),
+    ], """// Generated creation call witnesses.
+contract Created {
+    uint256 public result;
+    constructor(uint256 a, uint256 b) payable {
+        require(a != 0);
+        result = 10 * a + b;
+    }
+}
+contract ConstructorBase {
+    bytes internal saved;
+    uint256 public result;
+    constructor(bytes memory a, uint256 b) {
+        result = 10 * uint8(a[0]) + b;
+    }
+}
+contract Derived is ConstructorBase {
+    constructor() ConstructorBase(first(), second()) {}
+    function first() private returns (bytes storage) {
+        saved = hex'07';
+        return saved;
+    }
+    function second() private returns (uint256) {
+        saved[0] = 0x09;
+        return 3;
+    }
+}
+""", "CreationCallWitnesses")
+
+
 def groups() -> Iterator[Group]:
     for shape in SHAPES:
         for location in shape.locations:
             yield render(shape, location)
     yield from extra_groups()
+    yield from call_groups()
 
 
 def record(group: Group, solc: Path, out: Path) -> None:
@@ -377,7 +531,7 @@ def record(group: Group, solc: Path, out: Path) -> None:
     source_path.write_text(content)
     artifact_path = out / artifact
     write_json_atomic(artifact_path, build_artifact_from_sources(solc, {source: content}, PROFILE))
-    suite = {"name": group.name, "source": source, "contract": "AccessWitnesses", "artifact": artifact}
+    suite = {"name": group.name, "source": source, "contract": group.contract, "artifact": artifact}
     target = Target(suite, 10000, artifact_path=artifact_path)
     functions = {f["name"]: f for f in target.functions}
     cases = []

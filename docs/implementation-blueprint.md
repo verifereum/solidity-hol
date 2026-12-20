@@ -88,6 +88,22 @@ are captured scalars, while byte sequences and arrays keep their reference
 identity. Storage uses its packed layout; memory and calldata use their
 existing element readers. Bounds failures report panic `0x32`.
 
+## Calls and handlers
+
+The expression walk schedules each call's children. A receiver phase retains
+the internal function value or projects the external address and selector
+before the arguments can rebind it. The operand walk evaluates positional and
+named arguments in source order. The conversion rule arranges named argument
+values in parameter order. Attached receivers and base constructor arguments
+use the early conversion phase between operand evaluations. For ordinary
+arguments the conversion rule runs after the whole list has been evaluated.
+
+High-level calls evaluate the target and options before arguments. Ordinary
+and caught calls use the same operand rules. The catch phase replaces the
+final call or creation operation with its catching form, preserving those
+operands. The handler rules bind the success results or decode failure data
+and place the elaborated bodies in their branches.
+
 ## Evaluator interfaces and validation
 
 The evaluator exposes unconditional block, loop and call equations in

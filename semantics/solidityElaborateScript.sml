@@ -577,13 +577,6 @@ Definition assignment_value_def:
     | _ => rule_assign_converted target a vt
 End
 
-(* Push's argument does not require the recursive-source guard of an ordinary
- * assignment. Local reference assignment preserves aliasing. *)
-Definition plain_assignment_def:
-  plain_assignment guarded n target a vt =
-    run_rule n (assignment_value guarded target a vt)
-End
-
 (* Operators *)
 
 Definition arithmetic_operator_def:
@@ -761,13 +754,19 @@ Definition option_value_def:
 End
 
 (* A regular high-level call, whether its selector is known or evaluated. *)
-Definition external_call_value_def:
-  external_call_value n kind selector params rets ss target opts atoms args =
-    let value = option_value opts atoms in
-    let gas = option_atom GasOption opts atoms in
-    ((ss ++ [DefineStmt (AstId n) (call_result_type rets)
-               (ExternalCallOperation kind selector params rets target value gas args)],
-      BoundAtom (AstId n), call_value rets), n + 1)
+Definition rule_call_def:
+  rule_call rets op = do
+    id <- rule_reserve;
+    rule_bind_at id (call_result_type rets) op;
+    return (BoundAtom (AstId id), call_value rets)
+  od
+End
+
+Definition external_call_operation_def:
+  external_call_operation kind selector params rets target opts atoms =
+    let options = TAKE (LENGTH opts) atoms in
+    ExternalCallOperation kind selector params rets target (option_value opts options)
+      (option_atom GasOption opts options) (DROP (LENGTH opts) atoms)
 End
 
 Definition low_level_external_kind_def:
@@ -1186,11 +1185,10 @@ End
 (* The function callee as an internal function value, annotated with tid,
  * naming the procedure a call of it would run; bound where it is written, so
  * a discarded one still counts as named (creation_dispatch). *)
-Definition bind_internal_function_def:
-  bind_internal_function n (callee : src_function) ty =
-    bind_value n ty
-      (ConvertOperation ty
-         (ConstantAtom (InternalFunctionValue (INL (AstId callee.fn_info.node_id)))))
+Definition internal_function_operation_def:
+  internal_function_operation (callee : src_function) ty =
+    ConvertOperation ty
+      (ConstantAtom (InternalFunctionValue (INL (AstId callee.fn_info.node_id))))
 End
 
 Definition function_blockers_def:
@@ -1206,8 +1204,10 @@ Definition function_value_def:
       [] =>
         (case function_value_type callee tid of
            SOME ty =>
-             let (ss, a) = bind_internal_function n callee ty in
-             INL ((ss, a, ElabType ty), n + 1)
+             run_rule n (do
+               f <- rule_fresh ty (internal_function_operation callee ty);
+               return (f, ElabType ty)
+             od)
          | NONE => INR [(id, "unsupported function value")])
     | bs => INR bs
 End
@@ -1567,24 +1567,29 @@ Definition delete_access_def:
         (finish_delete ctx id ss target n))
 End
 
-Definition finish_transfer_def:
-  finish_transfer revert_on_failure (id : num) (value_id : num) ss vs n =
-    case vs of
-      [(target, target_type); (value, value_type)] =>
-        if target_type ≠ ElabType (AddressT PayableAddress)
-        then INR [(id, "transfer operands")] else
-        (case coerce n (UintT 256) value value_type of
-           INL ((cs, value'), n1) =>
-             INL ((ss ++ cs ++
-                   [DefineStmt (AstId n1)
-                      (if revert_on_failure then ProductType []
-                       else SingleType BoolT)
-                      (TransferOperation revert_on_failure target value')],
-                   BoundAtom (AstId n1),
-                   if revert_on_failure then ElabProduct []
-                   else ElabType BoolT), n1 + 1)
-         | INR why => INR [(value_id, why)])
-    | _ => INR [(id, "transfer operands")]
+Definition argument_snapshot_def:
+  argument_snapshot keep r =
+    with1 r (λ((ss, a, vt), n).
+      run_rule n (do
+        rule_splice ss;
+        value <- if keep then rule_keep a vt else return a;
+        return (value, vt)
+      od))
+End
+
+Definition transfer_def:
+  transfer revert_on_failure id value_id tid target amount =
+    with2 target amount (λ((ts, t, tt), _) ((vs, v, vt), n).
+      require [(tid = (if revert_on_failure then "t_tuple$__$" else "t_bool"),
+                (id, "type annotation mismatch"));
+               (tt = ElabType (AddressT PayableAddress), (id, "transfer operands"))]
+        (run_rule n (do
+          rule_splice ts;
+          rule_splice vs;
+          value <- rule_at value_id (rule_coerce (UintT 256) v vt);
+          rule_call (if revert_on_failure then [] else [BoolT])
+            (TransferOperation revert_on_failure t value)
+        od)))
 End
 
 (* Finish the source selfdestruct after its beneficiary has been elaborated.
@@ -1641,7 +1646,7 @@ End
 
 (* A callee whose types are supported and that the call matches. *)
 Definition checked_callee_def:
-  checked_callee ctx id callee args order tid =
+  checked_callee ctx (n : num) id callee args order tid =
     case function_blockers callee of
       [] =>
         (case callee_types callee of
@@ -1649,22 +1654,22 @@ Definition checked_callee_def:
              if ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (params ++ rets)
              then INR [(id, "unsupported parameter type")]
              else if internal_call_ok callee rets args order tid
-             then INL (callee, params, rets)
+             then INL (([] : core_stmt list, callee, params, rets), n)
              else INR [(id, "unsupported internal call signature")]
          | NONE => INR [(id, "unsupported parameter type")])
     | bs => INR bs
 End
 
 Definition call_target_def:
-  call_target ctx e =
+  call_target ctx n e =
     case e of
       SrcFunctionCall info _ (SrcIdentifier finfo _ f _) args order tid =>
         (case ALOOKUP ctx.functions f of
-           SOME callee => checked_callee ctx info.node_id callee args order tid
+           SOME callee => checked_callee ctx n info.node_id callee args order tid
          | NONE => INR [(finfo.node_id, "unsupported callee")])
     | SrcBaseCall info _ r args order tid =>
         (case ALOOKUP ctx.static_functions r of
-           SOME callee => checked_callee ctx info.node_id callee args order tid
+           SOME callee => checked_callee ctx n info.node_id callee args order tid
          | NONE => INR [(info.node_id, "unsupported callee")])
     | _ => INR [(expr_id e, "unsupported callee")]
 End
@@ -1689,20 +1694,54 @@ Definition internal_function_type_def:
     FunctionT InternalFn m params rets
 End
 
-Definition bind_call_def:
-  bind_call through_value (callee : src_function) params rets r =
-    case r of
-      INL ((sa, atoms), n1) =>
-        let f = AstId callee.fn_info.node_id in
-        let (ss, op, n2) =
-          if through_value then
-            let ty = internal_function_type callee params rets in
-            let (gs, g) = bind_internal_function n1 callee ty in
-              (gs, FunctionValueCallOperation g atoms, n1 + 1)
-          else ([], InternalCallOperation f atoms, n1) in
-        INL ((ss ++ sa ++ [DefineStmt (AstId n2) (call_result_type rets) op],
-              BoundAtom (AstId n2), call_value rets), n2 + 1)
-    | INR bs => INR bs
+Definition named_call_def:
+  named_call through_value callee r =
+    with2 callee r (λ((_, (f, params, rets)), _) ((ss, atoms), n).
+      run_rule n (do
+        op <- if through_value then
+            (do
+               ty <<- internal_function_type f params rets;
+               g <- rule_fresh ty (internal_function_operation f ty);
+               return (FunctionValueCallOperation g atoms)
+             od)
+          else return (InternalCallOperation (AstId f.fn_info.node_id) atoms);
+        rule_splice ss;
+        rule_call rets op
+      od))
+End
+
+Definition static_function_def:
+  static_function ctx n id r tid =
+    case ALOOKUP ctx.static_functions r of
+      SOME callee => function_value n id callee tid
+    | NONE => INR [(id, "unsupported function value")]
+End
+
+Definition internal_function_callee_def:
+  internal_function_callee ctx id count (order : num list) tid r =
+    with1 r (λ((ss, g, vt), n).
+      case function_signature vt of
+        NONE => INR [(id, "unsupported callee")]
+      | SOME (ty, ps, rs) =>
+          require [(order = [] ∧ count = LENGTH ps ∧
+                    EVERY (memory_binding_ok ctx.enums ctx.structs) (ps ++ rs) ∧
+                    call_type_ok rs tid,
+                    (id, "unsupported call of a function value"))]
+            (run_rule n (do
+              rule_splice ss;
+              f <- rule_fresh ty (ConvertOperation ty g);
+              return (f, ps, rs)
+            od)))
+End
+
+Definition internal_function_call_def:
+  internal_function_call f r =
+    with2 f r (λ((fs, g, ps, rs), _) ((ss, atoms), n).
+      run_rule n (do
+        rule_splice fs;
+        rule_splice ss;
+        rule_call rs (FunctionValueCallOperation g atoms)
+      od))
 End
 
 (* The compiler forms the receiver even when the member is discarded. An
@@ -1731,26 +1770,25 @@ Definition attached_function_target_def:
               | bs => INR bs))
 End
 
-Definition finish_attached_function_def:
-  finish_attached_function ctx id target receiver =
-    case receiver of
-      INR bs => INR bs
-    | INL ((ss, a, vt), n) =>
-        case attached_function_target ctx id target of
-          INR bs => INR bs
-        | INL (ty, dispatch) =>
-            if ¬memory_binding_ok ctx.enums ctx.structs ty then
-              INR [(id, "unsupported receiver type")]
-            else
-              case coerce n ty a vt of
-                INR why => INR [(id, why)]
-              | INL ((cs, _), n1) =>
-                  let (fs, n2) = case dispatch of
-                    NONE => ([], n1)
-                  | SOME (callee, fn_ty) =>
-                      let (fs, _) = bind_internal_function n1 callee fn_ty in
-                      (fs, n1 + 1) in
-                  INL ((ss ++ cs ++ fs, ConstantAtom (BoolValue F), ElabProduct []), n2)
+Definition attached_function_def:
+  attached_function ctx id target receiver =
+    with1 receiver (λ((ss, a, vt), n).
+      case attached_function_target ctx id target of
+        INR bs => INR bs
+      | INL (ty, dispatch) =>
+          require [(memory_binding_ok ctx.enums ctx.structs ty,
+                    (id, "unsupported receiver type"))]
+            (run_rule n (do
+              rule_splice ss;
+              rule_at id (rule_coerce ty a vt);
+              (case dispatch of
+                 NONE => return ()
+               | SOME (callee, fn_ty) => do
+                   rule_fresh fn_ty (internal_function_operation callee fn_ty);
+                   return ()
+                 od);
+              return (ConstantAtom (BoolValue F), ElabProduct [])
+            od)))
 End
 
 (* The storage a value points to, as a location: a copy of the reference,
@@ -1811,65 +1849,158 @@ Definition external_call_def:
       (INR b, r) => reject b r
     | (INL _, INR bs) => INR bs
     | (INL (params, rets), INL ((ss, t :: atoms), next)) =>
-        INL (external_call_value next callee.ext_kind
-               (ConstantAtom (BytesValue callee.ext_selector))
-               params rets ss t opts (TAKE (LENGTH opts) atoms)
-               (DROP (LENGTH opts) atoms))
+        run_rule next (do
+          rule_splice ss;
+          rule_call rets (external_call_operation callee.ext_kind
+            (ConstantAtom (BytesValue callee.ext_selector)) params rets t opts atoms)
+        od)
     | _ => INR [(info.node_id, "unsupported external call")]
 End
 
 (* Capture both components of the callee before evaluating the operands. *)
-Definition external_function_call_def:
-  external_function_call n m params rets ss f opts r =
-    case r of
-      INL ((as_, atoms), next) =>
-        let kind = if m = PureMut ∨ m = ViewMut then ExternalStaticCall
-                   else ExternalCall in
-        let (ts, target) = bind_value n (function_member_type FunctionAddress)
-                            (FunctionMemberOperation FunctionAddress f) in
-        let (qs, selector) = bind_value (n + 1) (function_member_type FunctionSelector)
-                              (FunctionMemberOperation FunctionSelector f) in
-        INL (external_call_value next kind selector params rets (ss ++ ts ++ qs ++ as_)
-               target opts (TAKE (LENGTH opts) atoms) (DROP (LENGTH opts) atoms))
-    | INR bs => INR bs
+Definition external_function_callee_def:
+  external_function_callee ctx id opts count tid r =
+    with1 r (λ((ss, a, vt), n).
+      case vt of
+        ElabType (FunctionT ExternalFn m params rets) =>
+          require [(¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
+                    count = LENGTH opts + LENGTH params ∧ call_type_ok rets tid ∧
+                    EVERY (abi_binding_ok ctx.enums ctx.structs) (params ++ rets),
+                    (id, "unsupported external function value call"))]
+            (run_rule n (do
+              rule_splice ss;
+              target <- rule_fresh (function_member_type FunctionAddress)
+                          (FunctionMemberOperation FunctionAddress a);
+              selector <- rule_fresh (function_member_type FunctionSelector)
+                            (FunctionMemberOperation FunctionSelector a);
+              kind <<- if m = PureMut ∨ m = ViewMut then ExternalStaticCall
+                       else ExternalCall;
+              return (kind, target, selector, params, rets)
+            od))
+      | _ => INR [(id, "unsupported external function callee")])
 End
 
-(* Creation shares external-call argument conversion and ABI admission. *)
+Definition external_function_call_def:
+  external_function_call opts f r =
+    with2 f r (λ((fs, kind, target, selector, params, rets), _) ((ss, atoms), n).
+      run_rule n (do
+        rule_splice fs;
+        rule_splice ss;
+        rule_call rets (external_call_operation kind selector params rets target opts atoms)
+      od))
+End
+
+Definition call_options_def:
+  call_options id opts f r =
+    with2 f r (λ((fs, a, vt), _) ((ss, values), n).
+      case vt of
+        ElabType (FunctionT ExternalFn m _ _) =>
+          require [(¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
+                    LENGTH opts = LENGTH values, (id, "unsupported call options"))]
+            (run_rule n (do
+              rule_splice fs;
+              rule_splice ss;
+              return (a, vt)
+            od))
+      | _ => INR [(id, "call options on a non-external function")])
+End
+
+Definition creation_params_def:
+  creation_params ctx id callee opts count order tid =
+    case all_some (MAP call_variable_type callee.create_parameters) of
+      SOME params =>
+        if ¬MEM GasOption opts ∧ ALL_DISTINCT opts ∧
+           (MEM ValueOption opts ⇒ callee.create_mutability = PayableMut) ∧
+           count = LENGTH opts + LENGTH params ∧
+           argument_order_ok order (LENGTH params) ∧
+           source_type_matches (AddressT NonpayableAddress) tid ∧
+           EVERY (abi_binding_ok ctx.enums ctx.structs) params
+        then INL params else INR [(id, "unsupported contract creation")]
+    | NONE => INR [(id, "unsupported contract creation")]
+End
+
+Definition creation_targets_def:
+  creation_targets opts params =
+    encoded_as (MAP (λk. if k = SaltOption then FixedBytesT 32 else UintT 256) opts ++ params)
+End
+
 Definition create_contract_def:
-  create_contract ctx (info : node_info) callee opts operands order tid r =
-    let shape =
-      case all_some (MAP call_variable_type callee.create_parameters) of
-        NONE => NONE
-      | SOME params =>
-          if ¬MEM GasOption opts ∧ ALL_DISTINCT opts ∧
-             (MEM ValueOption opts ⇒ callee.create_mutability = PayableMut) ∧
-             LENGTH operands = LENGTH opts + LENGTH params ∧
-             argument_order_ok order (LENGTH params) ∧
-             source_type_matches (AddressT NonpayableAddress) tid ∧
-             EVERY (abi_binding_ok ctx.enums ctx.structs) params
-          then SOME params else NONE in
-    case (shape, r) of
-      (NONE, _) => reject (info.node_id, "unsupported contract creation") r
-    | (_, INR bs) => INR bs
-    | (SOME params, INL ((ss, vs0), next)) =>
-        (case (arrange order vs0, arrange order (expr_ids operands)) of
-           (SOME vs, SOME ids) =>
-             (case convert_operands next info.node_id ids
-                (encoded_as ((MAP (λk. if k = SaltOption then FixedBytesT 32
-                                      else UintT 256) opts) ++ params)) (MAP INL vs) of
-                INL (cs, _, atoms, n1) =>
-                  let options = TAKE (LENGTH opts) atoms in
-                  let address = AddressT NonpayableAddress in
-                  let code = callee.create_bytecode in
-                  let value = option_value opts options in
-                  let salt = option_atom SaltOption opts options in
-                  let args = DROP (LENGTH opts) atoms in
-                  INL ((ss ++ cs ++
-                        [DefineStmt (AstId n1) (SingleType address)
-                           (CreateContractOperation code params value salt args)],
-                        BoundAtom (AstId n1), ElabType address), n1 + 1)
-              | INR bs => INR bs)
-         | _ => INR [(info.node_id, "argument order")])
+  create_contract callee opts params r =
+    case params of
+      INR bs => INR (bs ++ blockers r)
+    | INL ps =>
+        with1 r (λ((ss, atoms), n).
+          run_rule n (do
+            rule_splice ss;
+            options <<- TAKE (LENGTH opts) atoms;
+            rule_call [AddressT NonpayableAddress]
+              (CreateContractOperation callee.create_bytecode ps
+                (option_value opts options) (option_atom SaltOption opts options)
+                (DROP (LENGTH opts) atoms))
+          od))
+End
+
+Definition low_level_call_def:
+  low_level_call id kind opts ids tid r =
+    with1 r (λ((ss, vs), n).
+      let tys = [BoolT; LocatedT MemoryLoc BytesT] in
+      require [(decode_type_identifier tid = SOME (call_value_type tys) ∧
+                LENGTH ids = LENGTH opts + 2 ∧ ¬MEM SaltOption opts ∧
+                (kind ≠ LowLevelCall ⇒ ¬MEM ValueOption opts),
+                (id, "unsupported low-level call"))]
+        (case (REVERSE vs, REVERSE ids) of
+           ((d, vt) :: rvs, did :: rids) =>
+             (case (convert_operands n id (REVERSE rids)
+                      (ValueOf (AddressT NonpayableAddress) ::
+                       REPLICATE (LENGTH opts) (ValueOf (UintT 256)))
+                      (MAP INL (REVERSE rvs)),
+                    low_level_data d vt) of
+                (INL (cs, _, t :: atoms, next), SOME data) =>
+                  run_rule next (do
+                    rule_splice ss;
+                    rule_splice cs;
+                    rule_call tys (LowLevelCallOperation (low_level_external_kind kind)
+                      t (option_value opts atoms) (option_atom GasOption opts atoms) data)
+                  od)
+              | (INR bs, _) => INR bs
+              | (_, NONE) => INR [(did, "low-level call data not bytes")]
+              | _ => INR [(id, "unsupported low-level call")])
+         | _ => INR [(id, "unsupported low-level call")]))
+End
+
+Definition external_function_def:
+  external_function ctx id selector tid r =
+    with1 r (λ((ss, a, vt), n).
+      case function_type_identifier tid of
+        SOME (FunctionT ExternalFn m ps rs) =>
+          let ty = FunctionT ExternalFn m ps rs in
+          require [(vt = ElabType (AddressT NonpayableAddress),
+                    (id, "unsupported external function value"));
+                   (LENGTH selector = 4, (id, "invalid external function selector"));
+                   (memory_binding_ok ctx.enums ctx.structs ty,
+                    (id, "unsupported external function signature"))]
+            (run_rule n (do
+              rule_splice ss;
+              f <- rule_fresh ty (ExternalFunctionOperation a
+                     (ConstantAtom (BytesValue selector)));
+              return (f, ElabType ty)
+            od))
+      | _ => INR [(id, "unsupported external function value")])
+End
+
+Definition function_member_def:
+  function_member id member tid r =
+    with1 r (λ((ss, a, vt), n).
+      case vt of
+        ElabType (FunctionT ExternalFn _ _ _) =>
+          let ty = function_member_type member in
+          require [(source_type_matches ty tid, (id, "type annotation mismatch"))]
+            (run_rule n (do
+              rule_splice ss;
+              value <- rule_fresh ty (FunctionMemberOperation member a);
+              return (value, ElabType ty)
+            od))
+      | _ => INR [(id, "member of a non-external function")])
 End
 
 Definition inline_array_type_def:
@@ -2060,21 +2191,64 @@ Definition struct_constructor_fields_def:
 End
 
 (* Finish an argument list after its recursive operand walk has returned. *)
-Definition finish_elab_args_def:
-  finish_elab_args id order tys es r =
-    case r of
-      ((ss, os), n1) =>
-        case (arrange order os, arrange order (expr_ids es)) of
-          (SOME os', SOME ids) =>
-            (case convert_operands n1 id ids tys os' of
-               INL (cs, _, as, n2) =>
-                 if EVERY ISL os then INL ((ss ++ cs, as), n2)
-                 else INR (FLAT (MAP blockers os))
-             | INR bs =>
-                 (* an order that isn't a permutation can drop an operand *)
-                 INR (if argument_order_ok order (LENGTH order) then bs
-                      else bs ++ FLAT (MAP blockers os)))
-        | _ => INR ((id, "argument order") :: FLAT (MAP blockers os))
+Definition convert_arguments_def:
+  convert_arguments id order tys es ((ss, os), n) =
+    case (arrange order os, arrange order (expr_ids es)) of
+      (SOME os', SOME ids) =>
+        (case convert_operands n id ids tys os' of
+           INL (cs, _, atoms, next) =>
+             if EVERY ISL os then
+               run_rule next (do
+                 rule_splice ss;
+                 rule_splice cs;
+                 return atoms
+               od)
+             else INR (FLAT (MAP blockers os))
+         | INR bs =>
+             if argument_order_ok order (LENGTH order) then INR bs
+             else INR (bs ++ FLAT (MAP blockers os)))
+    | _ => reject (id, "argument order") (operand_values ((ss, os), n))
+End
+
+Definition unchecked_call_operands_def:
+  unchecked_call_operands r =
+    with1 (operand_values r) (λ((ss, _), n). INL ((ss, [] : core_atom list), n))
+End
+
+Definition early_argument_conversion_def:
+  early_argument_conversion n ty a vt =
+    case ty of
+      EncodedAs expected =>
+        (case coerce n expected a vt of
+           INL ((cs, a'), next) =>
+             (case convert_operand next ty a' (ElabType expected) of
+                INL ((ds, actual, value), stop) => INL ((cs ++ ds, actual, value), stop)
+              | INR why => INR why)
+         | INR why => INR why)
+    | _ => convert_operand n ty a vt
+End
+
+Definition early_argument_def:
+  early_argument id ty keep r =
+    with1 r (λ((ss, a, vt), n).
+      case early_argument_conversion n ty a vt of
+        INR why => INR [(id, why)]
+      | INL ((cs, actual, value), next) =>
+          run_rule next (do
+            rule_splice ss;
+            rule_splice cs;
+            if keep then rule_keep value (ElabType actual) else return value
+          od))
+End
+
+Definition prepend_argument_def:
+  prepend_argument head tail =
+    with2 head tail (λ((hs, value), _) ((ss, atoms), n).
+      run_rule n (do
+        rule_splice hs;
+        rule_splice ss;
+        return (value :: atoms)
+      od))
 End
 
 Definition finish_builtin_operation_def:
@@ -2111,9 +2285,10 @@ Definition finish_abi_encode_def:
 End
 
 Definition prepend_elab_arg_def:
-  prepend_elab_arg ss saved outcome r =
-    let ((ss', os), n) = r in
-    ((ss ++ saved ++ ss', outcome :: os), n)
+  prepend_elab_arg head ((ss, os), n) =
+    case head of
+      INL ((hs, a, vt), _) => ((hs ++ ss, INL (a, vt) :: os), n)
+    | INR bs => ((ss, INR bs :: os), n)
 End
 
 Datatype:
@@ -2512,6 +2687,57 @@ Definition prepend_tuple_target_def:
       od))
 End
 
+Definition array_call_receiver_def:
+  array_call_receiver id (order : num list) push r =
+    with1 r (λ((ss, ref, ty), n).
+      case pushed_element ty of
+        NONE => INR [(id, "unsupported array member call")]
+      | SOME element =>
+          require [(order = [], (id, "unsupported array member call"))]
+            (run_rule n (do
+              rule_splice ss;
+              array <- if push then rule_fresh (LocatedT StorageLoc ty) (ReadOperation ty ref)
+                       else return ref;
+              return (array, element)
+            od)))
+End
+
+Definition array_pop_def:
+  array_pop id tid r =
+    with1 r (λ((ss, array, element), n).
+      require [(tid = "t_tuple$__$", (id, "unsupported array member call"));
+               (¬is_fixed_point_type element, (id, "store of a fixed-point value"))]
+        (run_rule n (do
+          rule_splice ss;
+          id <- rule_reserve;
+          rule_bind_at id (ProductType []) (ArrayPopOperation array);
+          return (ConstantAtom (BoolValue F), ElabProduct [])
+        od)))
+End
+
+Definition array_push_def:
+  array_push ctx id arg_id tid r arg =
+    with2 r arg (λ((ss, array, element), _) ((sa, a, vt), n).
+      let target = ReferenceDestination (BoundAtom (AstId n)) element in
+      require [(tid = "t_tuple$__$", (id, "type annotation mismatch"));
+               (copy_target_ok ctx.enums ctx.structs target, (id, "storage copy of this type"))]
+        (run_rule n (do
+          rule_splice ss;
+          rule_splice sa;
+          x <- rule_reserve;
+          rule_bind_at x (ReferenceType element) (ArrayPushOperation F array);
+          rule_at arg_id (assignment_value F target a vt);
+          return (ConstantAtom (BoolValue F), ElabProduct [])
+        od)))
+End
+
+Definition refused_array_call_def:
+  refused_array_call id receiver args =
+    let refusal = with1 receiver
+          (λ_. INR [(id, "unsupported array member call")] : unit elab_result) in
+    with2 refusal args (λ_ _. INR [(id, "unsupported array member call")])
+End
+
 Definition nested_tuple_target_def:
   nested_tuple_target r =
     with1 r (λ((ss, xs), n). INL ((ss, TupleTargets xs), n))
@@ -2529,11 +2755,9 @@ Definition elab_expr_def:
       SrcIdentifier info _ x tid =>
         read_access info.node_id (elab_access ctx n expression)
     | SrcStaticFunction info r tid =>
-        (case ALOOKUP ctx.static_functions r of
-           SOME callee => function_value n info.node_id callee tid
-         | NONE => INR [(info.node_id, "unsupported function value")])
+        static_function ctx n info.node_id r tid
     | SrcAttachedFunction info receiver target =>
-        finish_attached_function ctx info.node_id target (elab_expr ctx n receiver)
+        attached_function ctx info.node_id target (elab_expr ctx n receiver)
     | SrcArrayLength info root_expr tid =>
         (case finish_array_length info.node_id tid (elab_expr ctx n root_expr) of
            SOME result => result
@@ -2733,93 +2957,51 @@ Definition elab_expr_def:
         (* the other callees are not matched as patterns, which would copy
            their code into a clause per callee constructor *)
         if is_array_member callee then
-        (case callee of
-           SrcArrayMember _ member root_expr _ =>
-             if member = "push" ∧ args = [] ∧ order = [] then
-               read_access info.node_id (elab_access ctx n expression)
-             else
-             (case location_access (expr_id root_expr)
-                     (elab_base ctx n root_expr) of
-                INL ((ss, ref, rty), n1) =>
-                  (case pushed_element rty of
-                     NONE =>
-                       reject (info.node_id, "unsupported array member call")
-                         (operand_values (elab_arg_values ctx n args))
-                   | SOME element =>
-                     if order ≠ []
-                     then reject (info.node_id, "unsupported array member call")
-                            (operand_values (elab_arg_values ctx n args)) else
-                     if member = "push" then
-                       (case args of
-                          [arg] =>
-                            ensure (tid = "t_tuple$__$") (info.node_id, "type annotation mismatch")
-                            (let (saved, array) = bind_value n1 (LocatedT StorageLoc rty)
-                               (ReadOperation rty ref) in
-                             case elab_expr ctx (n1 + 1) arg of
-                               INL ((sa, a, vt), n2) =>
-                                 let target = ReferenceDestination (BoundAtom (AstId n2)) element in
-                                 if ¬copy_target_ok ctx.enums ctx.structs target
-                                 then INR [(info.node_id, "storage copy of this type")] else
-                                 (case plain_assignment F (n2 + 1) target a vt of
-                                    INL ((cs, _, _), n3) =>
-                                      INL ((ss ++ saved ++ sa ++
-                                              [DefineStmt (AstId n2) (ReferenceType element)
-                                                 (ArrayPushOperation F array)] ++ cs,
-                                            ConstantAtom (BoolValue F), ElabProduct []), n3)
-                                  | INR why => INR [(expr_id arg, why)])
-                             | INR bs => INR bs)
-                        | _ => reject (info.node_id, "unsupported array member call")
-                                 (operand_values (elab_arg_values ctx n args)))
-                     else if member = "pop" ∧ args = [] ∧ tid = "t_tuple$__$" then
-                       if is_fixed_point_type element
-                       then INR [(info.node_id, "store of a fixed-point value")] else
-                       INL ((ss ++ [DefineStmt (AstId n1) (ProductType [])
-                                      (ArrayPopOperation ref)],
-                             ConstantAtom (BoolValue F), ElabProduct []), n1 + 1)
-                     else reject (info.node_id, "unsupported array member call")
-                            (operand_values (elab_arg_values ctx n args)))
-              | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
-         | _ => INR [(info.node_id, "unsupported callee")])
-        else
-             (case direct_callee ctx callee of
-                SOME _ =>
-                  (case call_target ctx expression of
-                     INL (callee, params, rets) =>
-                       bind_call through_value callee params rets
-                         (elab_args ctx n info.node_id (early_call_arguments expression)
-                            order (values_of params) args)
-                   | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
-              | NONE =>
-                  (* a call through an internal function value: the callee,
-                     copied before the arguments can change it, then the
-                     arguments *)
-                  case elab_expr ctx n callee of
-                    INL ((cs, g, vt), n1) =>
-                      (case function_signature vt of
-                         SOME (gty, ps, rs) =>
-                           if order ≠ [] ∨ LENGTH args ≠ LENGTH ps ∨
-                              ¬EVERY (memory_binding_ok ctx.enums ctx.structs) (ps ++ rs) ∨
-                              ¬call_type_ok rs tid
-                           then reject (info.node_id, "unsupported call of a function value")
-                                  (operand_values (elab_arg_values ctx n args)) else
-                           let (gs, g') = bind_value n1 gty (ConvertOperation gty g) in
-                           (case elab_args ctx (n1 + 1) info.node_id 0 [] (values_of ps) args of
-                              INL ((sa, atoms), n2) =>
-                                INL ((cs ++ gs ++ sa ++
-                                        [DefineStmt (AstId n2) (call_result_type rs)
-                                           (FunctionValueCallOperation g' atoms)],
-                                      BoundAtom (AstId n2), call_value rs), n2 + 1)
-                            | INR bs => INR bs)
-                       | NONE =>
-                           reject (info.node_id, "unsupported callee")
+          (case callee of
+             SrcArrayMember _ member root_expr _ =>
+               if member = "push" ∧ args = [] ∧ order = [] then
+                 read_access info.node_id (elab_access ctx n expression)
+               else
+                 let base = location_access (expr_id root_expr) (elab_base ctx n root_expr) in
+                 if member = "pop" ∧ args = [] then
+                   array_pop info.node_id tid (array_call_receiver info.node_id order F base)
+                 else
+                   (case args of
+                      [arg] =>
+                        if member = "push" then
+                          let receiver = array_call_receiver info.node_id order T base in
+                          array_push ctx info.node_id (expr_id arg) tid receiver
+                            (elab_expr ctx (elab_after n receiver) arg)
+                        else refused_array_call info.node_id base
+                               (operand_values (elab_arg_values ctx n args))
+                    | _ => refused_array_call info.node_id base
                              (operand_values (elab_arg_values ctx n args)))
-                  | INR bs =>
-                      INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
+           | _ => INR [(info.node_id, "unsupported callee")])
+        else if IS_SOME (direct_callee ctx callee) then
+          (let target = call_target ctx n expression in
+           let operands =
+             case target of
+               INL ((_, _, params, _), _) => elab_args ctx n info.node_id
+                 (early_call_arguments expression) order (values_of params) args
+             | INR _ => unchecked_call_operands (elab_arg_values ctx n args) in
+           named_call through_value target operands)
+        else
+          (let f = internal_function_callee ctx info.node_id (LENGTH args) order tid
+                     (elab_expr ctx n callee) in
+           let operands =
+             case f of
+               INL ((_, _, params, _), next) =>
+                 elab_args ctx next info.node_id 0 [] (values_of params) args
+             | INR _ => unchecked_call_operands (elab_arg_values ctx n args) in
+           internal_function_call f operands)
     | SrcBaseCall info through_value _ args order _ =>
-        (case call_target ctx expression of
-           INL (callee, params, rets) =>
-             bind_call through_value callee params rets (elab_args ctx n info.node_id 0 order (values_of params) args)
-         | INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args))))
+        let target = call_target ctx n expression in
+        let operands =
+          case target of
+            INL ((_, _, params, _), _) =>
+              elab_args ctx n info.node_id 0 order (values_of params) args
+          | INR _ => unchecked_call_operands (elab_arg_values ctx n args) in
+        named_call through_value target operands
     | SrcBuiltinCall info _ builtin condition message tid =>
         if builtin = SelfDestructBuiltin then
           if tid ≠ "t_tuple$__$" then
@@ -2889,46 +3071,27 @@ Definition elab_expr_def:
              (external_operand_order opts order)
              (external_operand_targets ctx.structs callee opts) operands)
     | SrcExternalFunctionCall info f opts operands tid =>
-        (case elab_expr ctx n f of
-           INL ((ss, a, ElabType (FunctionT ExternalFn m params rets)), n1) =>
-             if ¬MEM SaltOption opts ∧
-                (MEM ValueOption opts ⇒ m = PayableMut) ∧
-                LENGTH operands = LENGTH opts + LENGTH params ∧
-                call_type_ok rets tid ∧
-                EVERY (abi_binding_ok ctx.enums ctx.structs) (params ++ rets)
-             then
-               external_function_call n1 m params rets ss a opts
-                 (elab_args ctx (n1 + 2) info.node_id 0 []
-                    (encoded_as (REPLICATE (LENGTH opts) (UintT 256) ++ params))
-                    operands)
-             else reject (info.node_id, "unsupported external function value call")
-                    (operand_values (elab_arg_values ctx n1 operands))
-         | r => INR ((case r of INR bs => bs
-                         | INL _ => [(info.node_id, "unsupported external function callee")]) ++
-                     blockers (operand_values (elab_arg_values ctx n operands))))
-    (* f{gas: g, value: v} as a value: f, then the options in source order,
-       which leave the function value as it is *)
+        let target = external_function_callee ctx info.node_id opts
+                       (LENGTH operands) tid (elab_expr ctx n f) in
+        let args =
+          case target of
+            INL ((_, _, _, _, params, _), next) =>
+              elab_args ctx next info.node_id 0 []
+                (encoded_as (REPLICATE (LENGTH opts) (UintT 256) ++ params)) operands
+          | INR _ => unchecked_call_operands (elab_arg_values ctx n operands) in
+        external_function_call opts target args
     | SrcCallOptions info f opts values =>
-        (case elab_expr ctx n f of
-           INL ((ss, a, ElabType (FunctionT ExternalFn m params rets)), n1) =>
-             let vt = ElabType (FunctionT ExternalFn m params rets) in
-             if ¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
-                LENGTH opts = LENGTH values
-             then
-               let (captured, n2) =
-                 if exprs_assign values then snapshot n1 a vt else (([], a), n1) in
-               let (saved, a') = captured in
-               (case operand_values (elab_arg_values ctx n2 values) of
-                  INL ((oss, _), n3) => INL ((ss ++ saved ++ oss, a', vt), n3)
-                | INR bs => INR bs)
-             else reject (info.node_id, "unsupported call options")
-                    (operand_values (elab_arg_values ctx n1 values))
-         | r => INR ((case r of INR bs => bs
-                         | INL _ => [(info.node_id, "call options on a non-external function")]) ++
-                     blockers (operand_values (elab_arg_values ctx n values))))
+        let target = argument_snapshot (exprs_assign values) (elab_expr ctx n f) in
+        call_options info.node_id opts target
+          (operand_values (elab_arg_values ctx (elab_after n target) values))
     | SrcCreate info callee opts operands order tid =>
-        create_contract ctx info callee opts operands order tid
-          (operand_values (elab_arg_values ctx n operands))
+        let params = creation_params ctx info.node_id callee opts
+                       (LENGTH operands) order tid in
+        let args =
+          case params of
+            INL ps => elab_args ctx n info.node_id 0 order (creation_targets opts ps) operands
+          | INR _ => unchecked_call_operands (elab_arg_values ctx n operands) in
+        create_contract callee opts params args
     (* S(args): the arguments in the call's order, then the struct is
        allocated, and each field converted and written in declaration order *)
     | SrcStructConstructor info id args order tid =>
@@ -3058,38 +3221,9 @@ Definition elab_expr_def:
          ensure (source_type_matches ty tid) (info.node_id, "type annotation mismatch")
          (finish_abi_encode ctx.enums ctx.structs info.node_id ty form args
             (elab_arg_values ctx n args)))
-    (* The operands are the target, the call options in source order and
-       the data, evaluated in that order. Only call sends value. *)
     | SrcLowLevelCall info _ kind opts operands tid =>
-        if ¬(decode_type_identifier tid =
-               SOME (call_value_type [BoolT; LocatedT MemoryLoc BytesT]) ∧
-             LENGTH operands = LENGTH opts + 2 ∧
-             ¬MEM SaltOption opts ∧
-             (kind ≠ LowLevelCall ⇒ ¬MEM ValueOption opts))
-        then reject (info.node_id, "unsupported low-level call")
-               (operand_values (elab_arg_values ctx n operands)) else
-        (case operand_values (elab_arg_values ctx n operands) of
-           INL ((ss, vs), n1) =>
-             (case (REVERSE vs, REVERSE (expr_ids operands)) of
-                ((d, dvt) :: rvs, did :: rids) =>
-                  (case (convert_operands n1 info.node_id (REVERSE rids)
-                           (ValueOf (AddressT NonpayableAddress) ::
-                            REPLICATE (LENGTH opts) (ValueOf (UintT 256)))
-                           (MAP INL (REVERSE rvs)),
-                         low_level_data d dvt) of
-                     (INL (cs, _, t :: atoms, n2), SOME d') =>
-                       let tys = [BoolT; LocatedT MemoryLoc BytesT] in
-                       INL ((ss ++ cs ++
-                             [DefineStmt (AstId n2) (call_result_type tys)
-                                (LowLevelCallOperation (low_level_external_kind kind)
-                                   t (option_value opts atoms)
-                                   (option_atom GasOption opts atoms) d')],
-                             BoundAtom (AstId n2), call_value tys), n2 + 1)
-                   | (INR bs, _) => INR bs
-                   | (_, NONE) => INR [(did, "low-level call data not bytes")]
-                   | _ => INR [(info.node_id, "unsupported low-level call")])
-              | _ => INR [(info.node_id, "unsupported low-level call")])
-         | INR bs => INR bs)
+        low_level_call info.node_id kind opts (expr_ids operands) tid
+          (operand_values (elab_arg_values ctx n operands))
     | SrcAbiDecode info _ e tns tid =>
         (* solc decodes calldata in place and converts other inputs to memory. *)
         (case elab_expr ctx n e of
@@ -3118,21 +3252,9 @@ Definition elab_expr_def:
               | INR why => INR [(expr_id e, why)])
          | INR bs => INR bs)
     | SrcTransfer info _ revert_on_failure target value tid =>
-        ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
-          (info.node_id, "type annotation mismatch")
-        (case elab_expr ctx n target of
-           INL ((ss, target_atom, target_type), n1) =>
-             let (captured, n2) =
-               if expr_assigns value then snapshot n1 target_atom target_type
-               else (([], target_atom), n1) in
-             let (saved, target') = captured in
-             (case elab_expr ctx n2 value of
-                INL ((vs, value_atom, value_type), n3) =>
-                  finish_transfer revert_on_failure info.node_id (expr_id value)
-                    (ss ++ saved ++ vs)
-                    [(target', target_type); (value_atom, value_type)] n3
-              | INR bs => INR bs)
-         | INR bs => INR (bs ++ blockers (elab_expr ctx n value)))
+        let receiver = argument_snapshot (expr_assigns value) (elab_expr ctx n target) in
+        transfer revert_on_failure info.node_id (expr_id value) tid receiver
+          (elab_expr ctx (elab_after n receiver) value)
     (* The declaration's selector, after any receiver effects; bound so a
        later conversion retains its fixed-byte width. *)
     | SrcSelector info bs receiver tid =>
@@ -3152,30 +3274,9 @@ Definition elab_expr_def:
         let (ss, a) = bind_value n ty (CodeCopyOperation code) in
         INL ((ss, a, ElabType ty), n + 1)
     | SrcExternalFunction info target selector tid =>
-        (case (elab_expr ctx n target, function_type_identifier tid) of
-           (INL ((ss, a, ElabType (AddressT NonpayableAddress)), n1),
-            SOME (FunctionT ExternalFn m ps rs)) =>
-             let ty = FunctionT ExternalFn m ps rs in
-             if LENGTH selector ≠ 4 then
-               INR [(info.node_id, "invalid external function selector")]
-             else if ¬memory_binding_ok ctx.enums ctx.structs ty then
-               INR [(info.node_id, "unsupported external function signature")]
-             else
-               let (fs, f) = bind_value n1 ty
-                 (ExternalFunctionOperation a (ConstantAtom (BytesValue selector))) in
-               INL ((ss ++ fs, f, ElabType ty), n1 + 1)
-         | (INR bs, _) => INR bs
-         | _ => INR [(info.node_id, "unsupported external function value")])
+        external_function ctx info.node_id selector tid (elab_expr ctx n target)
     | SrcFunctionMember info member e tid =>
-        (case elab_expr ctx n e of
-           INL ((ss, a, ElabType (FunctionT ExternalFn _ _ _)), n1) =>
-             let ty = function_member_type member in
-             if source_type_matches ty tid then
-               let (fs, f) = bind_value n1 ty (FunctionMemberOperation member a) in
-               INL ((ss ++ fs, f, ElabType ty), n1 + 1)
-             else INR [(info.node_id, "type annotation mismatch")]
-         | INL _ => INR [(info.node_id, "member of a non-external function")]
-         | INR bs => INR bs)
+        function_member info.node_id member tid (elab_expr ctx n e)
     | SrcTypeMember info member tn tid =>
         (case normalize_type_name tn of
            SOME ty =>
@@ -3264,7 +3365,7 @@ Definition elab_expr_def:
    * arranged in parameter order. Both schedules use assignment's coerce. *)
   (elab_args ctx n (id : num) early order tys es =
     if early = 0 then
-      finish_elab_args id order tys es (elab_arg_values ctx n es)
+      convert_arguments id order tys es (elab_arg_values ctx n es)
     else
       case es of
         [] => INR [(id, "call with too few arguments")]
@@ -3277,33 +3378,10 @@ Definition elab_expr_def:
             NONE =>
               reject (id, "argument order") (operand_values (elab_arg_values ctx n es))
           | SOME remaining =>
-          (case elab_expr ctx n e of
-             INL ((ss, a, vt), n1) =>
-               (case (case ty of
-                       EncodedAs expected =>
-                         (case coerce n1 expected a vt of
-                            INL ((cs, a'), next) =>
-                              (case convert_operand next ty a' (ElabType expected) of
-                                 INL ((ds, actual, value), stop) =>
-                                   INL ((cs ++ ds, actual, value), stop)
-                               | INR why => INR why)
-                          | INR why => INR why)
-                     | _ => convert_operand n1 ty a vt) of
-                  INL ((cs, actual, a'), n2) =>
-                    let (captured, next) =
-                      if exprs_assign rest then snapshot n2 a' (ElabType actual)
-                      else (([], a'), n2) in
-                    let (saved, value) = captured in
-                    (case elab_args ctx next id (early - 1)
-                            remaining ts rest of
-                       INL ((ss', as), n3) =>
-                         INL ((ss ++ cs ++ saved ++ ss', value :: as), n3)
-                     | INR bs => INR bs)
-                | INR why =>
-                    INR ((expr_id e, why) ::
-                         blockers (elab_args ctx n id (early - 1) remaining ts rest)))
-           | INR bs =>
-               INR (bs ++ blockers (elab_args ctx n id (early - 1) remaining ts rest)))) ∧
+              let head = early_argument (expr_id e) ty (exprs_assign rest)
+                           (elab_expr ctx n e) in
+              prepend_argument head
+                (elab_args ctx (elab_after n head) id (early - 1) remaining ts rest)) ∧
   (* A consumer takes the immediate children of a tuple, or a single value. *)
   (elab_values ctx n e =
     case elab_expr ctx n e of
@@ -3346,15 +3424,8 @@ Definition elab_expr_def:
    * elaborate, for a node to use when all of them do. *)
   (elab_arg_values ctx n [] = (([], []), n)) ∧
   (elab_arg_values ctx n (e :: es) =
-    case elab_expr ctx n e of
-      INL ((ss, a, vt), n1) =>
-        let (captured, n2) =
-          if exprs_assign es then snapshot n1 a vt else (([], a), n1) in
-        let (saved, a') = captured in
-        prepend_elab_arg ss saved (INL (a', vt))
-          (elab_arg_values ctx n2 es)
-    | INR bs =>
-        prepend_elab_arg [] [] (INR bs) (elab_arg_values ctx n es)) ∧
+    let head = argument_snapshot (exprs_assign es) (elab_expr ctx n e) in
+    prepend_elab_arg head (elab_arg_values ctx (elab_after n head) es)) ∧
   (elab_destinations ctx n [] = INL (([], []), n)) ∧
   (elab_destinations ctx n (NONE :: cs) =
     prepend_tuple_target (INL (([], TupleHole), n)) (elab_destinations ctx n cs)) ∧
@@ -3633,19 +3704,19 @@ End
  * whose call operation is caught. *)
 Definition caught_call_def:
   caught_call id r =
-    case r of
-      INL ((ss, BoundAtom x, vt), n) =>
-        (case REVERSE ss of
-           DefineStmt y _ op :: rest =>
-             (case caught_operation op of
-                SOME (ty, caught) =>
-                  if y = x then
-                    INL ((REVERSE rest ++ [DefineStmt x ty caught], BoundAtom x, vt), n)
-                  else INR [(id, "unsupported try statement")]
-              | NONE => INR [(id, "unsupported try statement")])
-         | _ => INR [(id, "unsupported try statement")])
-    | INL _ => INR [(id, "unsupported try statement")]
-    | INR bs => INR bs
+    with1 r (λ((ss, a, vt), n).
+      case REVERSE ss of
+        DefineStmt x _ op :: rest =>
+          (case caught_operation op of
+             SOME (ty, caught) =>
+               require [(a = BoundAtom x, (id, "unsupported try statement"))]
+                 (run_rule n (do
+                   rule_splice (REVERSE rest);
+                   rule_splice [DefineStmt x ty caught];
+                   return (a, vt)
+                 od))
+           | NONE => INR [(id, "unsupported try statement")])
+      | _ => INR [(id, "unsupported try statement")])
 End
 
 (* The caught operation of a try statement: an external call, through a
@@ -3671,24 +3742,32 @@ End
 (* A caught call's success flag, results and raw revert data, projected from
  * its result r, of value type vt, after its statements ss. All callee returns
  * are decoded even when the success clause binds none of them. *)
+Definition handler_blockers_def:
+  handler_blockers fallback ps =
+    case variables_blockers (MAP SOME ps) of [] => [fallback] | bs => bs
+End
+
 Definition try_call_def:
-  try_call n vt ok ps body ss r =
-    case (call_types vt, all_some (MAP (scoped_variable ok) ps)) of
-      (SOME rets, SOME locals) =>
-        if ¬((ps = [] ∨ rets = MAP SND locals) ∧
-             ¬is_declaration body)
-        then NONE else
-        let types = BoolT :: rets in
-        let (xs, values, n1) = tuple_components n r 0 types in
-        (case values of
-           (condition, _) :: rest =>
-             SOME (ss ++ xs ++
-               [DefineStmt (AstId n1) RevertDataType
-                  (TupleComponentOperation (LENGTH types) r)],
-               condition, (if ps = [] then [] else rest),
-               BoundAtom (AstId n1), n1 + 1)
-         | [] => NONE)
-    | _ => NONE
+  try_call id ok ps body call =
+    with1 call (λ((ss, r, vt), n).
+      case (call_types vt, all_some (MAP (scoped_variable ok) ps)) of
+        (SOME rets, SOME locals) =>
+          require [((ps = [] ∨ rets = MAP SND locals) ∧ ¬is_declaration body,
+                    (id, "unsupported try statement"))]
+            (let types = BoolT :: rets in
+             let (xs, values, next) = tuple_components n r 0 types in
+             case values of
+               (condition, _) :: rest =>
+                 run_rule next (do
+                   rule_splice ss;
+                   rule_splice xs;
+                   failure <- rule_reserve;
+                   rule_bind_at failure RevertDataType
+                     (TupleComponentOperation (LENGTH types) r);
+                   return (condition, (if ps = [] then [] else rest), BoundAtom (AstId failure))
+                 od)
+             | [] => INR [(id, "unsupported try statement")])
+      | _ => INR (handler_blockers (id, "unsupported try statement") ps))
 End
 
 (* The bindings supplied to one handler. A bare catch neither decodes nor
@@ -3735,6 +3814,64 @@ Definition after_failure_def:
     | _ => ctx
 End
 
+Definition handler_context_def:
+  handler_context ctx ps phase =
+    case phase of
+      INL ((_, scope, _), _) => scope
+    | INR _ => bind_failed ctx (MAP SOME ps)
+End
+
+Definition try_success_def:
+  try_success ctx id ps r =
+    with1 r (λ((ss, condition, values, failure), n).
+      case declare_values ctx n id
+             (MAP (λv. if v.var_name = "" then NONE else SOME v) ps) values of
+        INR bs => INR bs
+      | INL (ds, scope, next) =>
+          INL ((ss, scope, (condition, failure, ds)), next))
+End
+
+Definition try_failure_data_def:
+  try_failure_data r =
+    case r of
+      INL ((_, _, (_, data, _)), _) => data
+    | INR _ => ConstantAtom (BytesValue [])
+End
+
+Definition try_statement_def:
+  try_statement ctx prep body handlers =
+    with3 prep body handlers
+      (λ((cs, scope, (condition, failure, ds)), _) ((bs, _), _) ((hs, _), n).
+        run_rule n (do
+          rule_splice cs;
+          rule_splice [IfStmt condition (ds ++ bs) hs];
+          return ctx
+        od))
+End
+
+Definition catch_parameters_def:
+  catch_parameters ctx n failure write_selector info kind ps =
+    case catch_binding write_selector n info kind ps failure of
+      NONE => INR (handler_blockers (info.node_id, "unsupported catch parameters") ps)
+    | SOME (pre, condition, values, next) =>
+        (case declare_values ctx next info.node_id (MAP SOME ps) values of
+           INR bs => INR bs
+         | INL (ds, scope, stop) => INL ((pre, scope, (condition, ds)), stop))
+End
+
+Definition catch_clause_def:
+  catch_clause ctx prep body rest =
+    with3 prep body rest
+      (λ((pre, scope, (condition, ds)), _) ((bs, _), _) ((tail, _), n).
+        run_rule n (do
+          rule_splice pre;
+          rule_splice (case condition of
+                         NONE => ds ++ bs
+                       | SOME c => [IfStmt c (ds ++ bs) tail]);
+          return ctx
+        od))
+End
+
 Definition elab_stmts_def:
   (elab_stmts ctx n [] = INL (([], ctx), n)) ∧
   (elab_stmts ctx n (st :: ss) =
@@ -3758,32 +3895,12 @@ Definition elab_stmts_def:
       INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
     | INR bs => INR bs) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
-    case try_operation ctx n info.node_id call of
-      INR bs =>
-        INR (bs ++ blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
-             blockers (elab_catches ctx n (ConstantAtom (BytesValue [])) T handlers))
-    | INL ((ss, r, vt), n1) =>
-    case try_call n1 vt ok.node_id ps body ss r of
-      NONE =>
-        INR ((case variables_blockers (MAP SOME ps) of
-                [] => [(info.node_id, "unsupported try statement")]
-              | bs => bs) ++
-             blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
-             blockers (elab_catches ctx n (ConstantAtom (BytesValue [])) T handlers))
-    | SOME (cs, condition, values, failure, n2) =>
-        (case declare_values ctx n2 info.node_id
-                (MAP (λv. if v.var_name = "" then NONE else SOME v) ps) values of
-           INL (ds, ctx1, n3) =>
-             (case elab_stmt ctx1 n3 body of
-                INL ((bs, _), n4) =>
-                  (case elab_catches ctx n4 failure T handlers of
-                     INL ((hs, _), n5) =>
-                       INL ((cs ++ [IfStmt condition (ds ++ bs) hs], ctx), n5)
-                   | INR bs => INR bs)
-              | INR bs => INR (bs ++ blockers (elab_catches ctx n failure T handlers)))
-         | INR bs =>
-             INR (bs ++ blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
-                  blockers (elab_catches ctx n failure T handlers)))) ∧
+    let call = try_operation ctx n info.node_id call in
+    let prep = try_success ctx info.node_id ps (try_call info.node_id ok.node_id ps body call) in
+    let success = elab_stmt (handler_context ctx ps prep) (elab_after n prep) body in
+    let catches = elab_catches ctx (elab_after (elab_after n prep) success)
+                    (try_failure_data prep) T handlers in
+    try_statement ctx prep success catches) ∧
   (elab_stmt ctx n (SrcVariableDeclarationStatement info assigned [SOME v] NONE) =
     case variable_type v of
       SOME ty =>
@@ -3977,27 +4094,10 @@ Definition elab_stmts_def:
   (elab_for_init ctx n (SOME st) = elab_stmt ctx n st) ∧
   (elab_catches ctx n failure write_selector [] = INL (([RevertStmt failure], ctx), n)) ∧
   (elab_catches ctx n failure write_selector (SrcCatchClause info kind ps body :: rest) =
-    case catch_binding write_selector n info kind ps failure of
-      NONE =>
-        INR ((case variables_blockers (MAP SOME ps) of
-                [] => [(info.node_id, "unsupported catch parameters")]
-              | bs => bs) ++
-             blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
-             blockers (elab_catches ctx n failure F rest))
-    | SOME (pre, condition, values, n1) =>
-      case declare_values ctx n1 info.node_id (MAP SOME ps) values of
-        INR bs =>
-          INR (bs ++ blockers (elab_stmt (bind_failed ctx (MAP SOME ps)) n body) ++
-               blockers (elab_catches ctx n failure F rest))
-      | INL (ds, ctx1, n2) =>
-        case elab_stmt ctx1 n2 body of
-          INR bs => INR (bs ++ blockers (elab_catches ctx n failure F rest))
-        | INL ((hs, _), n3) =>
-          case elab_catches ctx n3 failure F rest of
-            INR bs => INR bs
-          | INL ((tail, _), n4) =>
-              INL ((pre ++ (case condition of NONE => ds ++ hs
-                           | SOME c => [IfStmt c (ds ++ hs) tail]), ctx), n4))
+    let prep = catch_parameters ctx n failure write_selector info kind ps in
+    let handler = elab_stmt (handler_context ctx ps prep) (elab_after n prep) body in
+    let tail = elab_catches ctx (elab_after (elab_after n prep) handler) failure F rest in
+    catch_clause ctx prep handler tail)
 Termination
   qexists_tac ‘measure (λx. case x of
      INL (ctx, n, ss) => list_size src_stmt_size ss
@@ -4993,11 +5093,10 @@ val rule_ss = rule_case_rators @
    run_rule_def, rule_return_def, rule_bind_def, rule_ignore_def, rule_fail_def,
    rule_splice_def, rule_reserve_def, rule_bind_at_def, rule_fresh_def,
    rule_keep_def, rule_coerce_def, rule_at_def, rule_read_def, rule_capture_def,
-   rule_write_def, rule_assign_converted_def, assignment_value_def, LET_THM];
+   rule_write_def, rule_assign_converted_def, assignment_value_def, rule_call_def, LET_THM];
 fun cv_rule th = cv_auto_trans (SIMP_RULE std_ss rule_ss th);
 val () = cv_auto_trans storage_copy_destination_def;
 val () = cv_auto_trans assignment_result_type_def;
-val () = cv_rule plain_assignment_def;
 val () = cv_auto_trans arithmetic_operator_def;
 val () = cv_auto_trans right_operand_type_def;
 val () = cv_auto_trans compound_operator_def;
@@ -5095,12 +5194,13 @@ val () = cv_auto_trans field_writes_def;
 val () = cv_auto_trans element_writes_def;
 val () = cv_auto_trans revert_shape_def;
 val () = cv_auto_trans revert_arguments_def;
+val () = cv_rule finish_delete_def;
+val () = cv_rule delete_access_def;
 val () = cv_auto_trans function_blockers_def;
 val () = cv_auto_trans checked_callee_def;
 val () = cv_auto_trans call_target_def;
 val () = cv_auto_trans external_operand_targets_def;
 val () = cv_auto_trans external_operand_order_def;
-val () = cv_auto_trans external_function_call_def;
 
 val sublist_pre_def = cv_auto_trans_pre_rec "sublist_pre"
   (INST_TYPE [alpha |-> “:char”] rich_listTheory.IS_SUBLIST)
@@ -5113,17 +5213,18 @@ Proof
 QED
 
 val () = cv_auto_trans early_call_arguments_def;
-val () = cv_auto_trans bind_internal_function_def;
+val () = cv_auto_trans internal_function_operation_def;
 val () = cv_auto_trans internal_function_type_def;
-val () = cv_auto_trans bind_call_def;
+val () = cv_rule named_call_def;
 val () = cv_auto_trans attached_function_target_def;
-val () = cv_auto_trans finish_attached_function_def;
+val () = cv_rule attached_function_def;
 val () = cv_auto_trans call_location_def;
-val () = cv_auto_trans create_contract_def;
+val () = cv_auto_trans creation_params_def;
+val () = cv_auto_trans creation_targets_def;
+val () = cv_rule create_contract_def;
 
-val () = cv_rule finish_delete_def;
-val () = cv_rule delete_access_def;
-val () = cv_auto_trans finish_transfer_def;
+val () = cv_rule argument_snapshot_def;
+val () = cv_rule transfer_def;
 val () = cv_auto_trans finish_array_length_def;
 val () = cv_auto_trans finish_selector_def;
 val () = cv_auto_trans inline_array_type_def;
@@ -5149,7 +5250,10 @@ val () = cv_auto_trans tuple_copy_targets_ok_def;
 val () = cv_rule finish_tuple_assignment_def;
 val () = cv_auto_trans slice_bounds_ok_def;
 val () = cv_auto_trans struct_constructor_fields_def;
-val () = cv_auto_trans finish_elab_args_def;
+val () = cv_rule convert_arguments_def;
+val () = cv_rule unchecked_call_operands_def;
+val () = cv_rule early_argument_def;
+val () = cv_rule prepend_argument_def;
 val () = cv_auto_trans finish_builtin_operation_def;
 val () = cv_auto_trans finish_modular_operation_def;
 val () = cv_auto_trans finish_abi_encode_def;
@@ -5157,13 +5261,23 @@ val () = cv_auto_trans prepend_elab_arg_def;
 
 (* A missing dependency restarts the expression mutual translation. *)
 val () = cv_auto_trans function_value_type_def;
-val () = cv_auto_trans function_value_def;
+val () = cv_rule function_value_def;
 val () = cv_auto_trans is_array_member_def;
 val () = cv_auto_trans direct_callee_def;
 val () = cv_auto_trans function_signature_def;
-val () = cv_auto_trans external_call_def;
+val () = cv_auto_trans static_function_def;
+val () = cv_rule internal_function_callee_def;
+val () = cv_rule internal_function_call_def;
+val () = cv_auto_trans external_call_operation_def;
+val () = cv_rule external_call_def;
+val () = cv_rule external_function_callee_def;
+val () = cv_rule external_function_call_def;
+val () = cv_rule call_options_def;
 val () = cv_auto_trans low_level_data_def;
 val () = cv_auto_trans low_level_external_kind_def;
+val () = cv_rule low_level_call_def;
+val () = cv_rule external_function_def;
+val () = cv_rule function_member_def;
 val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_constants_def");
 val () = cv_auto_trans (DB.fetch "-" "recordtype_elab_ctx_seldef_mode_def");
 val () = cv_auto_trans (DB.fetch "solidityImport" "recordtype_src_error_seldef_error_parameters_def");
@@ -5200,6 +5314,10 @@ val () = cv_rule tuple_assignment_base_def;
 val () = cv_rule capture_tuple_target_def;
 val () = cv_rule prepend_tuple_target_def;
 val () = cv_rule nested_tuple_target_def;
+val () = cv_rule array_call_receiver_def;
+val () = cv_rule array_pop_def;
+val () = cv_rule array_push_def;
+val () = cv_rule refused_array_call_def;
 
 (* A remaining size comparison sums projections from disjoint fields.
  * Expose the tuple spine from the projections in the goal. *)
@@ -5339,9 +5457,11 @@ val () = cv_auto_trans flag_def;
 val () = cv_auto_trans set_flag_def;
 
 val () = cv_auto_trans caught_operation_def;
-val () = cv_auto_trans caught_call_def;
+val () = cv_rule caught_call_def;
+val () = cv_auto_trans try_operation_def;
 val () = cv_auto_trans call_types_def;
-val () = cv_auto_trans try_call_def;
+val () = cv_auto_trans handler_blockers_def;
+val () = cv_rule try_call_def;
 val () = cv_auto_trans catch_binding_def;
 val bind_failed_pre_def = cv_auto_trans_pre "bind_failed_pre" bind_failed_def;
 
@@ -5352,6 +5472,12 @@ Proof
 QED
 
 val () = cv_auto_trans after_failure_def;
+val () = cv_auto_trans handler_context_def;
+val () = cv_rule try_success_def;
+val () = cv_auto_trans try_failure_data_def;
+val () = cv_rule try_statement_def;
+val () = cv_auto_trans catch_parameters_def;
+val () = cv_rule catch_clause_def;
 
 val elab_stmts_pre_def = cv_auto_trans_pre_rec
   "elab_stmts_pre elab_stmt_pre elab_for_init_pre elab_catches_pre" elab_stmts_def (

@@ -1,0 +1,32 @@
+{
+  "artifact": "testdata/differential/expected/witness_call_base.json",
+  "cases": [
+    {
+      "calldata": "0x5c22a6f3",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "12"
+      },
+      "logs": [],
+      "name": "base_named",
+      "storage": {}
+    },
+    {
+      "calldata": "0x40222973",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000000c000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "12"
+      },
+      "logs": [],
+      "name": "super_positional",
+      "storage": {}
+    }
+  ],
+  "contract": "BaseCallWitnesses",
+  "name": "witness_call_base",
+  "source": "testdata/differential/witness_call_base.sol"
+}
