@@ -877,7 +877,19 @@ Theorem expression_annotation_and_child_blockers:
     INR [(32, "bad"); (30, "unsupported conversion result type")] ∧
   elab_expr ^ctx0 10
     (SrcUnaryOperation ^(at 30) SrcNegate T ^(bad_at 32) "invalid") =
-    INR [(30, "unsupported operator type"); (32, "bad")]
+    INR [(30, "unsupported operator type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "t_bool") =
+    INR [(32, "bad"); (30, "unsupported type conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(one_at 32)
+       [SrcElementaryTypeName ^(at 33) "uint256" NONE] "t_bool") =
+    INR [(32, "number literal conversion"); (30, "abi decoding of these types")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(one_at 32)
+       [SrcUnsupportedTypeName ^(at 33) "bad type"] "t_uint256") =
+    INR [(32, "number literal conversion"); (33, "bad type")]
 Proof
   EVAL_TAC
 QED

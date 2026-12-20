@@ -2649,13 +2649,12 @@ Definition type_conversion_def:
     let types = with1 (type_name_result id tn) (λtarget.
       case identifier_type tid of
         NONE => INR [(id, "unsupported conversion result type")]
-      | SOME ty => INL (target, ty)) in
+      | SOME ty =>
+          require [(ty = target ∨ (case ty of LocatedT _ element => target = element | _ => F),
+                    (id, "unsupported type conversion"))]
+            (INL (target, ty))) in
     with2 r types (λ((ss, a, vt), n) (target, ty).
-      require [((ty = target ∨
-                  (case ty of
-                     LocatedT _ element =>
-                       target = element ∧ (byte_sequence_type target ∨ vt = ElabType ty)
-                   | _ => F)) ∧
+      require [((ty = target ∨ byte_sequence_type target ∨ vt = ElabType ty) ∧
                  ¬((is_fixed_point_type ty ∨
                      (case vt of ElabType src => is_fixed_point_type src | _ => F)) ∧
                    vt ≠ ElabType ty), (id, "unsupported type conversion"))]
@@ -2680,13 +2679,17 @@ Definition abi_decode_def:
                   decode_type_identifier tid = SOME (call_value_type out_tys),
                   (id, "abi decoding of these types"))]
           (INL out_tys)) in
-    with2 r checked (λ((ss, a, vt), n) tys.
+    let payload = with1 r (λ((ss, a, vt), n).
       run_rule n (do
         rule_splice ss;
-        data <- rule_at operand_id
+        rule_at operand_id
           (rule_coerce (if vt = ElabType (LocatedT CalldataLoc BytesT)
                         then LocatedT CalldataLoc BytesT
-                        else LocatedT MemoryLoc BytesT) a vt);
+                        else LocatedT MemoryLoc BytesT) a vt)
+      od)) in
+    with2 payload checked (λ((ss, data), n) tys.
+      run_rule n (do
+        rule_splice ss;
         rule_call tys (AbiDecodeOperation tys data)
       od))
 End
