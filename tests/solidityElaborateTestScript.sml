@@ -1053,6 +1053,33 @@ Proof
   EVAL_TAC
 QED
 
+Theorem expression_blockers_follow_source_order:
+  elab_expr (^ctx0 with structs := [<| struct_info := ^(at 40);
+      struct_scope := 0; struct_members := [^supported_y;
+        ^supported_y with <| var_info := ^(at 41); var_name := "z" |>];
+      struct_layout := NONE |>]) 10
+    (SrcStructConstructor ^(at 30) 40 [^(string_at 32); ^(string_at 33)] [1; 0]
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(32, "string literal conversion"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcRequireError ^(at 30) ^(at 31)
+       (SrcLiteral ^(at 34) BoolLiteral "true" "t_bool")
+       <| error_selector := [0w;0w;0w;0w]; error_parameters := [^supported_y;
+          ^supported_y with <| var_info := ^(at 41); var_name := "z" |>] |>
+       [^(string_at 32); ^(string_at 33)] [1;0] "t_tuple$__$") =
+    INR [(32, "string literal conversion"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcNew ^(at 30) (SrcUnsupportedTypeName ^(at 31) "bad type")
+       ^(bad_at 32) "t_uint256") = INR [(31, "bad type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcUnsupportedTypeName ^(at 31) "bad type")
+       ^(bad_at 32) "t_uint256") = INR [(31, "bad type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10 (SrcArrayMember ^(at 30) "push" ^(bad_at 32) "t_function") =
+    INR [(30, "array member as a value"); (32, "bad")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem abi_call_mixed_operands_report:
   ^(reports “elab_expr ^ctx0 10
                (SrcAbiEncode ^(at 30) ^(at 31) (AbiCall ["t_bad"])

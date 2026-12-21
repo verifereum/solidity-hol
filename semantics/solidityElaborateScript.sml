@@ -1455,6 +1455,38 @@ Definition source_argument_order_def:
                   (COUNT_LIST (LENGTH order)))
 End
 
+(* Finish an argument list after its recursive operand walk has returned. *)
+Definition convert_arguments_def:
+  convert_arguments id order tys source_ids ((ss, os), n) =
+    case (arrange order os, arrange order source_ids) of
+      (SOME os', SOME ids) =>
+        (case convert_operands n id ids tys os' of
+           INL (cs, _, atoms, next) =>
+             if EVERY ISL os then
+               run_rule next (do
+                 rule_splice ss;
+                 rule_splice cs;
+                 return atoms
+               od)
+             else with1 (outcome_values os) (λ_. INR [(id, "argument order")])
+         | INR bs =>
+             if argument_order_ok order (LENGTH order) then
+               if order ≠ [] ∧ LENGTH order ≤ LENGTH os ∧
+                  LENGTH tys = LENGTH os ∧ LENGTH source_ids = LENGTH os then
+                 (* The failed schedule has no emitted effects. Report the
+                  * conversions of its already elaborated operands in source order. *)
+                 case OPTION_BIND (source_argument_order order) (λord. arrange ord tys) of
+                   SOME source_tys =>
+                     with1 (convert_operands n id source_ids source_tys os)
+                       (λ_. INR bs)
+                 | NONE => INR bs
+               else INR bs
+             else with2 (INR bs : unit + (num # string) list) (outcome_values os)
+                    (λ_ _. INR bs))
+    | _ => reject (id, "argument order") (operand_values ((ss, os), n))
+End
+
+
 (* A custom error's resolved signature and argument permutation. *)
 Definition revert_shape_def:
   revert_shape enums structs selector params order count ⇔
@@ -1469,13 +1501,8 @@ Definition revert_arguments_def:
     if ¬revert_shape enums structs selector params order (LENGTH vs) then
       INR [(id, "revert does not match the error")]
     else
-      case (arrange order vs, arrange order ids) of
-        (SOME values, SOME nodes) =>
-          (case convert_operands n id nodes (encoded_as params) (MAP INL values) of
-             INL (ss, _, atoms, n1) =>
-               INL (ss, RevertErrorStmt selector params atoms, n1)
-           | INR bs => INR bs)
-      | _ => INR [(id, "argument order")]
+      with1 (convert_arguments id order (encoded_as params) ids (([], MAP INL vs), n))
+        (λ((ss, atoms), next). INL (ss, RevertErrorStmt selector params atoms, next))
 End
 
 (* Common-type components of a conditional, preserving their nesting and
@@ -2173,37 +2200,6 @@ Definition struct_constructor_fields_def:
     OPTION_BIND (source_struct_members structs id) struct_field_types
 End
 
-(* Finish an argument list after its recursive operand walk has returned. *)
-Definition convert_arguments_def:
-  convert_arguments id order tys es ((ss, os), n) =
-    case (arrange order os, arrange order (expr_ids es)) of
-      (SOME os', SOME ids) =>
-        (case convert_operands n id ids tys os' of
-           INL (cs, _, atoms, next) =>
-             if EVERY ISL os then
-               run_rule next (do
-                 rule_splice ss;
-                 rule_splice cs;
-                 return atoms
-               od)
-             else with1 (outcome_values os) (λ_. INR [(id, "argument order")])
-         | INR bs =>
-             if argument_order_ok order (LENGTH order) then
-               if order ≠ [] ∧ LENGTH order ≤ LENGTH os ∧
-                  LENGTH tys = LENGTH os ∧ LENGTH es = LENGTH os then
-                 (* The failed schedule has no emitted effects. Report the
-                  * conversions of its already elaborated operands in source order. *)
-                 case OPTION_BIND (source_argument_order order) (λord. arrange ord tys) of
-                   SOME source_tys =>
-                     with1 (convert_operands n id (expr_ids es) source_tys os)
-                       (λ_. INR bs)
-                 | NONE => INR bs
-               else INR bs
-             else with2 (INR bs : unit + (num # string) list) (outcome_values os)
-                    (λ_ _. INR bs))
-    | _ => reject (id, "argument order") (operand_values ((ss, os), n))
-End
-
 Definition unchecked_call_operands_def:
   unchecked_call_operands r =
     with1 (operand_values r) (λ((ss, _), n). INL ((ss, [] : core_atom list), n))
@@ -2506,7 +2502,15 @@ Definition struct_constructor_def:
           with1 (run_rule n (rule_fresh ty
             (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&LENGTH fields))))))
             (λ((ds, a), next).
-              with1 (field_writes next id a fields ids vs') (λ((ws, ()), finish).
+              let writes = field_writes next id a fields ids vs' in
+              let result =
+                if ISL writes ∨ order = [] then writes else
+                case OPTION_BIND (source_argument_order order) (λord. arrange ord fields) of
+                  SOME source_fields =>
+                    with1 (field_writes next id a source_fields (expr_ids args) vs)
+                      (λ_. writes)
+                | NONE => writes in
+              with1 result (λ((ws, ()), finish).
                 run_rule finish (do
                   rule_splice ss;
                   rule_splice ds;
@@ -2523,16 +2527,22 @@ Definition type_name_result_def:
     | NONE => INR (type_name_blockers (id, "unsupported type name") tn)
 End
 
+Definition with_type_name_def:
+  with_type_name id tn r check rule =
+    case type_name_result id tn of
+      INL ty => with2 r (check ty) rule
+    | INR bs => with2 (INR bs : unit + (num # string) list) r (λ_ _. INR bs)
+End
+
 Definition new_array_def:
   new_array ctx id size_id tn tid r =
-    let checked = with1 (type_name_result id tn) (λobj.
+    with_type_name id tn r (λobj.
       let ty = LocatedT MemoryLoc obj in
       require [((byte_sequence_type obj ∨
                  (located_object_shape MemoryLoc obj ∧ case obj of ArrayT _ NONE => T | _ => F)) ∧
                 memory_binding_ok ctx.enums ctx.structs ty ∧ source_type_matches ty tid,
                 (id, "unsupported new expression"))]
-        (INL obj)) in
-    with2 r checked (λ((ss, a, vt), n) obj.
+        (INL obj)) (λ((ss, a, vt), n) obj.
       let ty = LocatedT MemoryLoc obj in
       require [(index_value_ok a vt, (id, "unsupported new expression"))]
         (run_rule n (do
@@ -2664,14 +2674,13 @@ End
 
 Definition type_conversion_def:
   type_conversion id operand_id tn tid r =
-    let types = with1 (type_name_result id tn) (λtarget.
+    with_type_name id tn r (λtarget.
       case identifier_type tid of
         NONE => INR [(id, "unsupported conversion result type")]
       | SOME ty =>
           require [(ty = target ∨ (case ty of LocatedT _ element => target = element | _ => F),
                     (id, "unsupported type conversion"))]
-            (INL (target, ty))) in
-    with2 r types (λ((ss, a, vt), n) (target, ty).
+            (INL (target, ty))) (λ((ss, a, vt), n) (target, ty).
       require [((ty = target ∨ byte_sequence_type target ∨ vt = ElabType ty) ∧
                  ¬((is_fixed_point_type ty ∨
                      (case vt of ElabType src => is_fixed_point_type src | _ => F)) ∧
@@ -3331,7 +3340,8 @@ Definition elab_expr_def:
         read_access info.node_id (elab_access ctx n expression)
     | SrcTupleExpression info cs tid =>
         tuple_expression info.node_id cs (elab_components ctx n cs)
-    | SrcArrayMember info _ _ _ => reject (info.node_id, "array member as a value") (INL ())
+    | SrcArrayMember info _ receiver _ =>
+        reject (info.node_id, "array member as a value") (elab_expr ctx n receiver)
     | SrcFunctionCall info through_value callee args order tid =>
         (* the other callees are not matched as patterns, which would copy
            their code into a clause per callee constructor *)
@@ -3480,7 +3490,7 @@ Definition elab_expr_def:
    * arranged in parameter order. Both schedules use assignment's coerce. *)
   (elab_args ctx n (id : num) early order tys es =
     if early = 0 then
-      convert_arguments id order tys es (elab_arg_values ctx n es)
+      convert_arguments id order tys (expr_ids es) (elab_arg_values ctx n es)
     else
       case es of
         [] => INR [(id, "call with too few arguments")]
@@ -5188,7 +5198,7 @@ val rule_case_rators = map
    “:index_plan”, “:α + β”, “:α option”, “:α # β”];
 val rule_ss = rule_case_rators @
   [COND_RATOR, LET_RATOR, pairTheory.UNCURRY,
-   with1_def, with2_def, with3_def, require_def,
+   with1_def, with2_def, with3_def, require_def, with_type_name_def,
    run_rule_def, rule_return_def, rule_bind_def, rule_ignore_def, rule_fail_def,
    rule_splice_def, rule_reserve_def, rule_bind_at_def, rule_fresh_def,
    rule_keep_def, rule_coerce_def, rule_at_def, rule_read_def, rule_capture_def,
@@ -5273,6 +5283,7 @@ val () = cv_auto_trans abi_encoding_def;
 val () = cv_auto_trans decoded_types_match_def;
 val () = cv_auto_trans arrange_def;
 val () = cv_auto_trans source_argument_order_def;
+val () = cv_rule convert_arguments_def;
 val () = cv_auto_trans elab_type_declarations_def;
 val () = cv_auto_trans core_state_variables_def;
 val () = cv_auto_trans computed_struct_fields_def;
@@ -5355,7 +5366,6 @@ val () = cv_auto_trans tuple_copy_targets_ok_def;
 val () = cv_rule finish_tuple_assignment_def;
 val () = cv_auto_trans slice_bounds_ok_def;
 val () = cv_auto_trans struct_constructor_fields_def;
-val () = cv_rule convert_arguments_def;
 val () = cv_rule unchecked_call_operands_def;
 val () = cv_rule early_argument_def;
 val () = cv_rule prepend_argument_def;
