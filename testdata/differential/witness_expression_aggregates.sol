@@ -86,6 +86,13 @@ contract AggregateWitnesses {
         bytes memory r = mark(1, 1) == 1 ? memoryReceiver() : unused;
         return (trace, uint8(r[0]));
     }
+    function conditional_skips_copy() external returns (uint256, uint256) {
+        saved = hex'07';
+        bytes memory other = hex'09';
+        uint256 beforePtr = freePointer();
+        bytes memory r = mark(1, 0) == 1 ? saved : other;
+        return (trace, 1000 * (freePointer() - beforePtr) + uint8(r[0]));
+    }
     function conditional_storage() external returns (uint256, uint256) {
         saved = hex'07'; otherSaved = hex'09';
         bytes storage r = mark(1, 1) == 1 ? bytesReceiver() : otherSaved;

@@ -6,6 +6,7 @@ contract BuiltinWitnesses {
     function mark(uint256 code, uint256 v) internal returns (uint256) { trace = trace % 1000003 * 10 + code; return v; }
     error Failure(uint256 a, uint256 b);
     function message() internal returns (string memory) { mark(2, 0); return string(abi.encodePacked(uint8(trace))); }
+    function stop(uint256 k) internal pure returns (uint256) { if (k == 0) revert Failure(7, 9); return k; }
     function require_eager_message() external returns (uint256, uint256) {
         require(mark(1, 1) == 1, message());
         return (trace, 0);
@@ -24,6 +25,10 @@ contract BuiltinWitnesses {
     function require_error_failure() external {
         require(mark(1, 0) == 1, Failure(mark(2, trace), mark(3, trace)));
     }
+    function require_condition_snapshot() external {
+        bool condition = mark(1, 0) == 1;
+        require(condition, Failure({b: (condition = true) ? 7 : 8, a: mark(2, 9)}));
+    }
     function revert_message() external {
         revert(message());
     }
@@ -41,6 +46,9 @@ contract BuiltinWitnesses {
     function mulmod_order() external returns (uint256, uint256) {
         uint256 r = mulmod(mark(1, 7), mark(2, 9), mark(3, 11));
         return (trace, r);
+    }
+    function modular_operand_failure(uint256 k) external returns (uint256) {
+        return mulmod(mark(1, 7), stop(k), k);
     }
     function ecrecover_order() external returns (uint256, uint256) {
         address r = ecrecover(bytes32(mark(1, 7)), uint8(mark(2, 0)), bytes32(mark(3, 9)), bytes32(mark(4, 11)));

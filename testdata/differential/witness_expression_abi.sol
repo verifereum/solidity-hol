@@ -5,10 +5,12 @@ interface Receiver { function consume(uint256 a, uint256 b) external pure return
 contract AbiWitnesses {
     uint256 trace;
     bytes saved;
+    string storedSignature;
     function mark(uint256 code, uint256 v) internal returns (uint256) { trace = trace % 1000003 * 10 + code; return v; }
     function receiver() internal returns (Receiver) { mark(1, 0); return Receiver(address(this)); }
     function chooseSelector() internal returns (bytes4) { mark(1, 0); return Receiver.consume.selector; }
     function chooseSignature() internal returns (string memory) { mark(1, 0); return "consume(uint256,uint256)"; }
+    function changeSignature() internal returns (uint256) { storedSignature = "b()"; return mark(2, 7); }
     function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }
     function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }
     function encoded() internal returns (bytes memory) { mark(1, 0); return abi.encode(uint256(7), uint256(9)); }
@@ -29,6 +31,11 @@ contract AbiWitnesses {
     function signature_order() external returns (uint256, uint256) {
         bytes memory r = abi.encodeWithSignature(chooseSignature(), mark(2, 7), mark(3, 9));
         return (trace, r.length);
+    }
+    function signature_live_reference() external returns (uint256, uint256) {
+        storedSignature = "a()";
+        bytes memory r = abi.encodeWithSignature(storedSignature, changeSignature());
+        return (trace, uint32(bytes4(r)));
     }
     function encode_call_receiver() external returns (uint256, uint256) {
         bytes memory r = abi.encodeCall(receiver().consume, (mark(2, 7), mark(3, 9)));

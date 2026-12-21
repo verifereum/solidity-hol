@@ -575,6 +575,10 @@ def expression_groups() -> Iterator[Group]:
         call_witness("conditional_copy", "saved = hex'07';", "bytes memory unused = hex'09';",
                      "bytes memory r = mark(1, 1) == 1 ? memoryReceiver() : unused;",
                      "return (trace, uint8(r[0]));"),
+        call_witness("conditional_skips_copy", "saved = hex'07';", "bytes memory other = hex'09';",
+                     "uint256 beforePtr = freePointer();",
+                     "bytes memory r = mark(1, 0) == 1 ? saved : other;",
+                     "return (trace, 1000 * (freePointer() - beforePtr) + uint8(r[0]));"),
         call_witness("conditional_storage", "saved = hex'07'; otherSaved = hex'09';",
                      "bytes storage r = mark(1, 1) == 1 ? bytesReceiver() : otherSaved;",
                      "return (trace, uint8(r[0]));"),
@@ -615,10 +619,11 @@ struct Record { bytes data; uint256 value; }
 struct BytePair { bytes a; bytes b; }
 """, "AggregateWitnesses")
 
-    yield Group("witness_expression_abi", ["bytes saved;"], [
+    yield Group("witness_expression_abi", ["bytes saved;", "string storedSignature;"], [
         "function receiver() internal returns (Receiver) { mark(1, 0); return Receiver(address(this)); }",
         "function chooseSelector() internal returns (bytes4) { mark(1, 0); return Receiver.consume.selector; }",
         "function chooseSignature() internal returns (string memory) { mark(1, 0); return \"consume(uint256,uint256)\"; }",
+        "function changeSignature() internal returns (uint256) { storedSignature = \"b()\"; return mark(2, 7); }",
         "function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
         "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
         "function encoded() internal returns (bytes memory) { mark(1, 0); return abi.encode(uint256(7), uint256(9)); }",
@@ -629,6 +634,9 @@ struct BytePair { bytes a; bytes b; }
         call_witness("packed_order", "bytes memory r = abi.encodePacked(uint8(mark(1, 7)), uint8(mark(2, 9)));", "return (trace, 10 * uint8(r[0]) + uint8(r[1]));"),
         call_witness("selector_order", "bytes memory r = abi.encodeWithSelector(chooseSelector(), mark(2, 7), mark(3, 9));", "return (trace, r.length);"),
         call_witness("signature_order", "bytes memory r = abi.encodeWithSignature(chooseSignature(), mark(2, 7), mark(3, 9));", "return (trace, r.length);"),
+        call_witness("signature_live_reference", 'storedSignature = "a()";',
+                     "bytes memory r = abi.encodeWithSignature(storedSignature, changeSignature());",
+                     "return (trace, uint32(bytes4(r)));"),
         call_witness("encode_call_receiver", "bytes memory r = abi.encodeCall(receiver().consume, (mark(2, 7), mark(3, 9)));", "return (trace, r.length);"),
         call_witness("selector_receiver", "bytes4 r = receiver().consume.selector;", "return (trace, uint32(r));"),
         call_witness("live_abi_reference", "saved = hex'07';", "bytes memory r = abi.encode(bytesReceiver(), change());",
@@ -647,6 +655,7 @@ interface Receiver { function consume(uint256 a, uint256 b) external pure return
     yield Group("witness_expression_builtins", [], [
         "error Failure(uint256 a, uint256 b);",
         "function message() internal returns (string memory) { mark(2, 0); return string(abi.encodePacked(uint8(trace))); }",
+        "function stop(uint256 k) internal pure returns (uint256) { if (k == 0) revert Failure(7, 9); return k; }",
     ], [
         call_witness("require_eager_message", "require(mark(1, 1) == 1, message());", "return (trace, 0);"),
         call_witness("require_named_error", "require(mark(1, 1) == 1, Failure({b: mark(2, 7), a: mark(3, 9)}));", "return (trace, 0);"),
@@ -657,6 +666,10 @@ interface Receiver { function consume(uint256 a, uint256 b) external pure return
         Witness("require_error_failure", """function require_error_failure() external {
     require(mark(1, 0) == 1, Failure(mark(2, trace), mark(3, trace)));
 }""", (), True),
+        Witness("require_condition_snapshot", """function require_condition_snapshot() external {
+    bool condition = mark(1, 0) == 1;
+    require(condition, Failure({b: (condition = true) ? 7 : 8, a: mark(2, 9)}));
+}""", (), True),
         Witness("revert_message", """function revert_message() external {
     revert(message());
 }""", (), True),
@@ -666,6 +679,9 @@ interface Receiver { function consume(uint256 a, uint256 b) external pure return
         call_witness("assert_condition", "assert(mark(1, 1) == 1);", "return (trace, 0);"),
         call_witness("addmod_order", "uint256 r = addmod(mark(1, 7), mark(2, 9), mark(3, 11));", "return (trace, r);"),
         call_witness("mulmod_order", "uint256 r = mulmod(mark(1, 7), mark(2, 9), mark(3, 11));", "return (trace, r);"),
+        Witness("modular_operand_failure", """function modular_operand_failure(uint256 k) external returns (uint256) {
+    return mulmod(mark(1, 7), stop(k), k);
+}""", (0,), True),
         call_witness("ecrecover_order", "address r = ecrecover(bytes32(mark(1, 7)), uint8(mark(2, 0)), bytes32(mark(3, 9)), bytes32(mark(4, 11)));", "return (trace, uint160(r));"),
         call_witness("keccak_argument", "bytes32 r = keccak256(bytes(message()));", "return (trace, uint256(r));"),
         call_witness("balance_argument", "uint256 r = address(uint160(mark(1, 7))).balance;", "return (trace, r);"),
