@@ -1042,15 +1042,13 @@ QED
  * literal is converted to uint256 in the first call and to bytes1 in the
  * second, where it converts. *)
 Theorem named_call_mixed_operands_report:
-  ^(reports “elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-               [^(bad_at 32); ^(string_at 33)]”
-     [“(32, "bad")”, “(33, "string literal conversion")”]) ∧
-  ¬MEM (32, "string literal conversion")
-     (blockers (elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-                  [^(string_at 32); ^(bad_at 33)])) ∧
-  MEM (33, "bad")
-     (blockers (elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-                  [^(string_at 32); ^(bad_at 33)]))
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(bad_at 32); ^(string_at 33)] =
+      INR [(32, "bad"); (33, "string literal conversion")] ∧
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(string_at 32); ^(bad_at 33)] = INR [(33, "bad")] ∧
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(bad_at 32); ^(bad_at 33)] = INR [(32, "bad"); (33, "bad")]
 Proof
   EVAL_TAC
 QED

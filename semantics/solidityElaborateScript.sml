@@ -1447,6 +1447,12 @@ Definition arrange_def:
     OPTION_MAP (λws. TAKE k vs ++ ws) (all_some (MAP (λi. oEL (k + i) vs) order))
 End
 
+Definition source_argument_order_def:
+  source_argument_order (order : num list) =
+    all_some (MAP (ALOOKUP (MAPi (λi j. (j, i)) order))
+                  (COUNT_LIST (LENGTH order)))
+End
+
 (* A custom error's resolved signature and argument permutation. *)
 Definition revert_shape_def:
   revert_shape enums structs selector params order count ⇔
@@ -2180,7 +2186,17 @@ Definition convert_arguments_def:
                od)
              else with1 (outcome_values os) (λ_. INR [(id, "argument order")])
          | INR bs =>
-             if argument_order_ok order (LENGTH order) then INR bs
+             if argument_order_ok order (LENGTH order) then
+               if order ≠ [] ∧ LENGTH order ≤ LENGTH os ∧
+                  LENGTH tys = LENGTH os ∧ LENGTH es = LENGTH os then
+                 (* The failed schedule has no emitted effects. Report the
+                  * conversions of its already elaborated operands in source order. *)
+                 case OPTION_BIND (source_argument_order order) (λord. arrange ord tys) of
+                   SOME source_tys =>
+                     with1 (convert_operands n id (expr_ids es) source_tys os)
+                       (λ_. INR bs)
+                 | NONE => INR bs
+               else INR bs
              else with2 (INR bs : unit + (num # string) list) (outcome_values os)
                     (λ_ _. INR bs))
     | _ => reject (id, "argument order") (operand_values ((ss, os), n))
@@ -5239,6 +5255,7 @@ val () = cv_rule selector_encoding_def;
 val () = cv_auto_trans abi_encoding_def;
 val () = cv_auto_trans decoded_types_match_def;
 val () = cv_auto_trans arrange_def;
+val () = cv_auto_trans source_argument_order_def;
 val () = cv_auto_trans elab_type_declarations_def;
 val () = cv_auto_trans core_state_variables_def;
 val () = cv_auto_trans computed_struct_fields_def;
