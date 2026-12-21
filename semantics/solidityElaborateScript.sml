@@ -2146,6 +2146,12 @@ End
 
 Definition conditional_expression_def:
   conditional_expression ctx id ti fi tid condition true_arm false_arm =
+    case true_arm of
+      INR bs =>
+        let joins = with1 false_arm (λ((sf, af, vf), n).
+          conditional_values (LENGTH tid) ctx n id fi ti [tid] [(af, vf)] [NONE]) in
+        with3 condition true_arm joins (λ_ _ _. INR bs)
+    | INL _ =>
     let joins = with1 true_arm (λ((st, at, vt), n).
       let fv = case false_arm of
                  INL ((_, af, vf), _) => SOME (af, vf)
@@ -3591,11 +3597,33 @@ End
 
 (* A boolean condition. *)
 Definition elab_condition_def:
-  elab_condition ctx n c =
-    case elab_expr ctx n c of
-      INL ((ss, a, ElabType BoolT), n1) => INL ((ss, a), n1)
-    | INL _ => INR [(expr_id c, "condition not a bool")]
-    | INR bs => INR bs
+  (elab_condition ctx n NONE = INL (([], ConstantAtom (BoolValue T)), n)) ∧
+  (elab_condition ctx n (SOME c) = conditional_condition (expr_id c) (elab_expr ctx n c))
+End
+
+Definition statement_context_def:
+  statement_context fallback r =
+    case r of INL ((_, ctx), _) => ctx | INR _ => fallback
+End
+
+Definition prepend_statement_def:
+  prepend_statement head tail =
+    with2 head tail (λ((ss, _), _) ((ts, ctx), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice ts;
+        return ctx
+      od))
+End
+
+Definition statement_scope_def:
+  statement_scope ctx r =
+    with1 r (λ((ss, _), n). INL ((ss, ctx), n))
+End
+
+Definition expression_statement_def:
+  expression_statement ctx r =
+    with1 r (λ((ss, _, _), n). INL ((ss, ctx), n))
 End
 
 (* A declaration statement lists its declarations' ids as assignments, and
@@ -3614,28 +3642,24 @@ End
 (* The variables of a declaration statement, defined from its values, which
  * are converted to the declared types; holes discard their values.
  *)
-Definition declare_values_def:
-  (declare_values ctx n (id : num) [] [] = INL ([], ctx, n)) ∧
-  (declare_values ctx n id (NONE :: ds) (_ :: vs) = declare_values ctx n id ds vs) ∧
-  (declare_values ctx n id (SOME (v : src_variable) :: ds) ((a, vt) :: vs) =
+Definition declare_value_def:
+  declare_value ctx n v a vt =
     case variable_type v of
-      SOME ty =>
-        (case coerce n ty a vt of
-           INL ((cs, a'), n1) =>
-             (case declare_values
-                     (ctx with variables :=
-                        (v.var_info.node_id, ty) :: ctx.variables)
-                     n1 id ds vs of
-                INL (ss, ctx', n2) =>
-                  INL (cs ++ [DefineStmt (AstId v.var_info.node_id)
-                                (SingleType ty) (ConvertOperation ty a')] ++
-                       ss, ctx', n2)
-              | INR bs => INR bs)
-         | INR why =>
-             INR ((v.var_info.node_id, why) :: blockers (declare_values ctx n id ds vs)))
-    | NONE =>
-        INR (variable_blockers "unsupported variable type" v ++
-             blockers (declare_values ctx n id ds vs))) ∧
+      NONE => INR (variable_blockers "unsupported variable type" v)
+    | SOME ty => run_rule n (do
+        value <- rule_at v.var_info.node_id (rule_coerce ty a vt);
+        rule_bind_at v.var_info.node_id (SingleType ty) (ConvertOperation ty value);
+        return (ctx with variables := (v.var_info.node_id, ty) :: ctx.variables)
+      od)
+End
+
+Definition declare_values_def:
+  (declare_values ctx n (id : num) [] [] = INL (([], ctx), n)) ∧
+  (declare_values ctx n id (NONE :: ds) (_ :: vs) = declare_values ctx n id ds vs) ∧
+  (declare_values ctx n id (SOME v :: ds) ((a, vt) :: vs) =
+    let head = declare_value ctx n v a vt in
+    let tail = declare_values (statement_context ctx head) (elab_after n head) id ds vs in
+    prepend_statement head tail) ∧
   (declare_values ctx n id _ _ = INR [(id, "declaration count differs from values")])
 End
 
@@ -3644,15 +3668,12 @@ Definition return_atoms_def:
   (return_atoms ((x, _) :: rs) = BoundAtom (AstId x) :: return_atoms rs)
 End
 
-(* A boolean flag set to T, and a write setting it to b. *)
-Definition flag_def:
-  flag (n : num) =
-    DefineStmt (AstId n) (SingleType BoolT)
-      (ConvertOperation BoolT (ConstantAtom (BoolValue T)))
-End
-
-Definition set_flag_def:
-  set_flag (t : num) (n : num) a = assign_local t n BoolT a
+Definition rule_flag_def:
+  rule_flag = do
+    id <- rule_reserve;
+    rule_bind_at id (SingleType BoolT) (ConvertOperation BoolT (ConstantAtom (BoolValue T)));
+    return id
+  od
 End
 
 (* Events: topic 0, the parameter types, and the arguments of EmitStmt. *)
@@ -3673,26 +3694,42 @@ Definition emit_arguments_def:
   (emit_arguments _ _ = [])
 End
 
-(* Writes of a call's values to return variables. *)
-Definition return_writes_def:
-  (return_writes n ((x, ty) :: rs) ((a, _) :: vs) =
-    assign_local n x ty a ++ return_writes (n + 1) rs vs) ∧
-  (return_writes n _ _ = [])
+Definition return_write_def:
+  return_write n x ty a = run_rule n (rule_write (LocalDestination x ty) a)
 End
 
-(* The placeholder of a modifier: a call of the procedure of the rest of the
- * function with the function's parameters and incoming return values, whose
- * values become the return variables.
- *)
+Definition return_writes_def:
+  (return_writes n ((x, ty) :: rs) (a :: vs) =
+    let head = return_write n x ty a in
+    prepend_effects head (return_writes (elab_after n head) rs vs)) ∧
+  (return_writes n _ _ = INL (([], ()), n))
+End
+
+Definition rule_components_def:
+  rule_components r types (n, ss) =
+    let (cs, values, next) = tuple_components n r 0 types in
+    INL (values, next, ss ++ cs)
+End
+
+Definition rule_product_def:
+  rule_product ty op = do
+    id <- rule_reserve;
+    rule_bind_at id ty op;
+    return (BoundAtom (AstId id))
+  od
+End
+
 Definition placeholder_call_def:
-  placeholder_call n next ps rs =
-    let call = DefineStmt (AstId n) (call_result_type (MAP SND rs))
-                 (InternalCallOperation (AstId next) (return_atoms ps)) in
-    let (ss, vs, n1) =
-      case rs of
-        [(_, ty)] => ([], [(BoundAtom (AstId n), ElabType ty)], n + 1)
-      | _ => tuple_components (n + 1) (BoundAtom (AstId n)) 0 (MAP SND rs) in
-    (call :: ss ++ return_writes n1 rs vs, n1 + LENGTH rs)
+  placeholder_call ctx n next ps =
+    let rets = ctx.returns in
+    with1 (run_rule n (do
+      r <- rule_product (call_result_type (MAP SND rets))
+             (InternalCallOperation (AstId next) (return_atoms ps));
+      case rets of [(_, ty)] => return [(r, ElabType ty)]
+                 | _ => rule_components r (MAP SND rets)
+    od)) (λ((ss, values), stop).
+      prepend_statement (INL ((ss, ctx), stop))
+        (statement_scope ctx (return_writes stop rets (MAP FST values))))
 End
 
 Definition calldata_slice_def:
@@ -3764,8 +3801,10 @@ Definition elab_assembly_reference_def:
       | SOME (LiveConstant ty w) =>
           if assembly_value_type (elab_enum_environment ctx) ty then
             let p = if ctx.mode = CheckedArithmetic then x else w in
-            let (ss, a) = bind_value n ty (InternalCallOperation (AstId p) []) in
-            INL ((ss, AssemblyConstant a ty), n + 1)
+            run_rule n (do
+              a <- rule_fresh ty (InternalCallOperation (AstId p) []);
+              return (AssemblyConstant a ty)
+            od)
           else INR [(id, "assembly reference of this type")]
       | NONE => unknown_reference ctx id "unsupported assembly reference" x) ∧
   (elab_assembly_reference ctx n id (SrcAssemblySlot x) =
@@ -3786,15 +3825,22 @@ Definition elab_assembly_reference_def:
     elab_assembly_function_member ctx n id x FunctionSelector)
 End
 
+Definition prepend_assembly_reference_def:
+  prepend_assembly_reference name head tail =
+    with2 head tail (λ((ss, r), _) ((ts, rs), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice ts;
+        return ((name, r) :: rs)
+      od))
+End
+
 Definition elab_assembly_references_def:
   (elab_assembly_references ctx n (id : num) [] = INL (([], []), n)) ∧
   (elab_assembly_references ctx n id ((name, r) :: refs) =
-    case elab_assembly_reference ctx n id r of
-      INL ((ss, r'), n1) =>
-        (case elab_assembly_references ctx n1 id refs of
-           INL ((ss', rs), n2) => INL ((ss ++ ss', (name, r') :: rs), n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_assembly_references ctx n id refs)))
+    let head = elab_assembly_reference ctx n id r in
+    let tail = elab_assembly_references ctx (elab_after n head) id refs in
+    prepend_assembly_reference name head tail)
 End
 
 (* A call operation caught: it binds the success flag, the results and the
@@ -3888,23 +3934,24 @@ End
 Definition catch_binding_def:
   catch_binding write_selector n (info : node_info) kind ps failure =
     case all_some (MAP (scoped_variable info.node_id) ps) of
-      NONE => NONE
+      NONE => INR (handler_blockers (info.node_id, "unsupported catch parameters") ps)
     | SOME locals =>
-        if kind = GenericCatch ∧ ps = [] then SOME ([], NONE, [], n)
-        else if MAP SND locals ≠ [catch_parameter_type kind] then NONE
-        else if kind = GenericCatch then
-          let ty = LocatedT MemoryLoc BytesT in
-          let (ss, a) = bind_value n ty (MaterializeRevertDataOperation failure) in
-          SOME (ss, NONE, [(a, ElabType ty)], n + 1)
-        else
-          let types = [BoolT; catch_parameter_type kind] in
-          let r = BoundAtom (AstId n) in
-          let ss = [DefineStmt (AstId n) (ProductType (MAP SingleType types))
-                      (TryDecodeErrorOperation kind write_selector failure)] in
-          let (xs, vs, n1) = tuple_components (n + 1) r 0 types in
-          case vs of
-            [(condition, _); value] => SOME (ss ++ xs, SOME condition, [value], n1)
-          | _ => NONE
+        if kind = GenericCatch ∧ ps = [] then INL (([], NONE, []), n)
+        else require [(MAP SND locals = [catch_parameter_type kind],
+                       (info.node_id, "unsupported catch parameters"))]
+          (run_rule n (if kind = GenericCatch then do
+            ty <<- LocatedT MemoryLoc BytesT;
+            a <- rule_fresh ty (MaterializeRevertDataOperation failure);
+            return (NONE, [(a, ElabType ty)])
+          od else do
+            types <<- [BoolT; catch_parameter_type kind];
+            r <- rule_product (ProductType (MAP SingleType types))
+                   (TryDecodeErrorOperation kind write_selector failure);
+            values <- rule_components r types;
+            case values of
+              [(condition, _); value] => return (SOME condition, [value])
+            | _ => rule_fail [(info.node_id, "unsupported catch parameters")]
+          od))
 End
 
 (* The context after a declaration statement that failed: its variables of a
@@ -3940,7 +3987,7 @@ Definition try_success_def:
       case declare_values ctx n id
              (MAP (λv. if v.var_name = "" then NONE else SOME v) ps) values of
         INR bs => INR bs
-      | INL (ds, scope, next) =>
+      | INL ((ds, scope), next) =>
           INL ((ss, scope, (condition, failure, ds)), next))
 End
 
@@ -3964,12 +4011,9 @@ End
 
 Definition catch_parameters_def:
   catch_parameters ctx n failure write_selector info kind ps =
-    case catch_binding write_selector n info kind ps failure of
-      NONE => INR (handler_blockers (info.node_id, "unsupported catch parameters") ps)
-    | SOME (pre, condition, values, next) =>
-        (case declare_values ctx next info.node_id (MAP SOME ps) values of
-           INR bs => INR bs
-         | INL (ds, scope, stop) => INL ((pre, scope, (condition, ds)), stop))
+    with1 (catch_binding write_selector n info kind ps failure) (λ((pre, condition, values), next).
+      with1 (declare_values ctx next info.node_id (MAP SOME ps) values)
+        (λ((ds, scope), stop). INL ((pre, scope, (condition, ds)), stop)))
 End
 
 Definition catch_clause_def:
@@ -3985,28 +4029,212 @@ Definition catch_clause_def:
         od))
 End
 
+Definition default_declaration_def:
+  default_declaration ctx n id assigned decls =
+    case decls of
+      [SOME v] =>
+        (case variable_type v of
+           NONE => INR (variable_blockers "unsupported variable type" v)
+         | SOME ty =>
+             require [(declaration_ok ctx assigned decls, (id, "unsupported declaration"))]
+               (case default_operation ty of
+                  NONE => INR [(v.var_info.node_id, "local of this type without a value")]
+                | SOME op => run_rule n (do
+                    rule_bind_at v.var_info.node_id (SingleType ty) op;
+                    return (ctx with variables := (v.var_info.node_id, ty) :: ctx.variables)
+                  od)))
+    | _ => INR [(id, "declaration without a value")]
+End
+
+Definition declaration_statement_def:
+  declaration_statement ctx id assigned decls r =
+    let types = case variables_blockers decls of [] => INL () | bs => INR bs in
+    with2 r types (λ((ss, vs), n) ignored.
+      require [(declaration_ok ctx assigned decls, (id, "unsupported declaration"))]
+        (prepend_statement (INL ((ss, ctx), n)) (declare_values ctx n id decls vs)))
+End
+
+Definition optional_after_failure_def:
+  optional_after_failure ctx st =
+    case st of NONE => ctx | SOME st => after_failure ctx st
+End
+
+Definition if_statement_def:
+  if_statement ctx id t e condition th el =
+    with3 condition th el (λ((cs, a), _) ((ts, _), _) ((es, _), n).
+      require [(¬(is_declaration t ∨ (case e of NONE => F | SOME e => is_declaration e)),
+                (id, "declaration as a body"))]
+        (run_rule n (do
+          rule_splice cs;
+          rule_splice [IfStmt a ts es];
+          return ctx
+        od)))
+End
+
+Definition while_statement_def:
+  while_statement ctx id first bd condition body =
+    let parts = if first then with2 body condition (λb c. INL (c, b, SND c))
+                         else with2 condition body (λc b. INL (c, b, SND b)) in
+    with1 parts (λ(((cs, a), _), ((bs, _), _), n).
+      require [(¬is_declaration bd, (id, "declaration as a body"))]
+        (run_rule n (do
+          if first then do
+            flag <- rule_flag;
+            result <- rule_flag;
+            update <- rule_reserve;
+            clear <- rule_reserve;
+            rule_splice [WhileStmt
+              ([IfStmt (BoundAtom (AstId flag)) [] (cs ++ assign_local update result BoolT a)] ++
+               assign_local clear flag BoolT (ConstantAtom (BoolValue F)))
+              (BoundAtom (AstId result)) bs]
+          od else rule_splice [WhileStmt cs a bs];
+          return ctx
+        od)))
+End
+
+Definition valid_for_part_def:
+  valid_for_part allow_declaration st =
+    case st of
+      NONE => T
+    | SOME (SrcVariableDeclarationStatement _ _ _ _) => allow_declaration
+    | SOME (SrcExpressionStatement _ _) => T
+    | _ => F
+End
+
+Definition for_statement_def:
+  for_statement ctx id ini nx bd init condition next body =
+    let parts = with3 init condition next (λi c x. INL (i, c, x)) in
+    with2 parts body (λ(((is, _), _), ((cs, a), _), ((ns, _), _)) ((bs, _), n).
+      require [(valid_for_part T ini ∧ valid_for_part F nx ∧ ¬is_declaration bd,
+                (id, "unsupported for statement"))]
+        (run_rule n (do
+          rule_splice is;
+          flag <- rule_flag;
+          clear <- rule_reserve;
+          rule_splice [WhileStmt
+            ([IfStmt (BoundAtom (AstId flag)) [] ns] ++
+             assign_local clear flag BoolT (ConstantAtom (BoolValue F)) ++ cs) a bs];
+          return ctx
+        od)))
+End
+
+Definition placeholder_statement_def:
+  placeholder_statement ctx n id =
+    case ctx.placeholder of
+      NONE => INR [(id, "placeholder outside a modifier")]
+    | SOME (next, ps) =>
+        placeholder_call ctx n next ps
+End
+
+Definition loop_control_def:
+  loop_control ctx n id st =
+    require [(ctx.in_loop, (id, if st = BreakStmt then "break outside a loop"
+                                else "continue outside a loop"))]
+      (INL (([st], ctx), n))
+End
+
+Definition return_statement_def:
+  return_statement ctx n id returns_id =
+    require [(returns_id = ctx.returns_id, (id, "return of another function"))]
+      (INL (([ReturnStmt (return_atoms ctx.returns)], ctx), n))
+End
+
+Definition return_values_def:
+  return_values ctx id returns_id e r =
+    with1 r (λ((ss, vs), n).
+      require [(returns_id = ctx.returns_id, (id, "return of another function"))]
+        (case convert_operands n (expr_id e) (return_ids e (LENGTH vs))
+                (values_of (MAP SND ctx.returns)) (MAP INL vs) of
+           INL (cs, _, atoms, next) => run_rule next (do
+             rule_splice ss;
+             rule_splice cs;
+             rule_splice [ReturnStmt atoms];
+             return ctx
+           od)
+         | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs)))
+End
+
+Definition event_arguments_def:
+  event_arguments ctx id ev order count =
+    case ALOOKUP ctx.events ev of
+      NONE => INR [(id, "unknown event")]
+    | SOME e =>
+        require [(count = LENGTH e.event_parameters ∧ argument_order_ok order count,
+                  (id, "emit does not match the event"))]
+          (case all_some (MAP event_parameter e.event_parameters) of
+             NONE => INR [(id, "unsupported event parameter type")]
+           | SOME ps =>
+               require [(EVERY (abi_binding_ok ctx.enums ctx.structs o FST) ps,
+                         (id, "unsupported event parameter type"))] (INL (e, ps)))
+End
+
+Definition emit_statement_def:
+  emit_statement ctx id ev ids order args =
+    with2 (event_arguments ctx id ev order (LENGTH ids)) (operand_values args)
+      (λ(e, ps) ((ss, vs0), n).
+        case (arrange order vs0, arrange order ids) of
+          (SOME vs, SOME ids) =>
+            (case convert_operands n id ids (encoded_as (MAP FST ps)) (MAP INL vs) of
+               INR bs => INR bs
+             | INL (cs, _, atoms, next) => run_rule next (do
+                 rule_splice ss;
+                 rule_splice cs;
+                 rule_splice [EmitStmt (event_topic e) (emit_arguments ps atoms)];
+                 return ctx
+               od))
+        | _ => INR [(id, "argument order")])
+End
+
+Definition revert_statement_def:
+  revert_statement ctx id err ids order args =
+    let types = with1 (error_argument_types err) (λparams.
+          require [(revert_shape ctx.enums ctx.structs err.error_selector params order (LENGTH ids),
+                    (id, "revert does not match the error"))] (INL params)) in
+    with2 types (operand_values args) (λparams ((ss, vs), n).
+      case revert_arguments ctx.enums ctx.structs n id err.error_selector params order ids vs of
+        INR bs => INR bs
+      | INL (cs, failure, next) => run_rule next (do
+          rule_splice ss;
+          rule_splice cs;
+          rule_splice [failure];
+          return ctx
+        od))
+End
+
+Definition assembly_statement_def:
+  assembly_statement ctx id code refs r =
+    let shape = require
+          [(assembly_stmts_ok assembly_unsupported code, (id, "unsupported assembly instruction"));
+           (assembly_gas_ok code, (id, "unsupported assembly gas or return data use"));
+           (ALL_DISTINCT (MAP FST refs), (id, "repeated assembly reference"))] (INL ()) in
+    with2 shape r (λignored ((ss, rs), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice [AssemblyStmt code rs];
+        return ctx
+      od))
+End
+
+Definition unsupported_statement_def:
+  unsupported_statement id msg expressions statements =
+    with3 (INR [(id, msg)] : unit + (num # string) list) expressions statements
+      (λ_ _ _. INR [(id, msg)])
+End
+
 Definition elab_stmts_def:
   (elab_stmts ctx n [] = INL (([], ctx), n)) ∧
   (elab_stmts ctx n (st :: ss) =
-    case elab_stmt ctx n st of
-      INL ((cs, ctx'), n1) =>
-        (case elab_stmts ctx' n1 ss of
-           INL ((cs', ctx''), n2) => INL ((cs ++ cs', ctx''), n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_stmts (after_failure ctx st) n ss))) ∧
+    let head = elab_stmt ctx n st in
+    let tail = elab_stmts (statement_context (after_failure ctx st) head)
+                (elab_after n head) ss in
+    prepend_statement head tail) ∧
   (elab_stmt ctx n (SrcBlock info ss) =
-    case elab_stmts (ctx with scope := info.node_id) n ss of
-      INL ((cs, _), n1) => INL ((cs, ctx), n1)
-    | INR bs => INR bs) ∧
+    statement_scope ctx (elab_stmts (ctx with scope := info.node_id) n ss)) ∧
   (elab_stmt ctx n (SrcUncheckedBlock info ss) =
-    case elab_stmts (ctx with <| mode := UncheckedArithmetic;
-                                 scope := info.node_id |>) n ss of
-      INL ((cs, _), n1) => INL ((cs, ctx), n1)
-    | INR bs => INR bs) ∧
+    statement_scope ctx (elab_stmts (ctx with <| mode := UncheckedArithmetic;
+                                                scope := info.node_id |>) n ss)) ∧
   (elab_stmt ctx n (SrcExpressionStatement _ e) =
-    case elab_expr ctx n e of
-      INL ((ss, _, _), n1) => INL ((ss, ctx), n1)
-    | INR bs => INR bs) ∧
+    expression_statement ctx (elab_expr ctx n e)) ∧
   (elab_stmt ctx n (SrcTryStatement info call ok ps body handlers) =
     let call = try_operation ctx n info.node_id call in
     let prep = try_success ctx info.node_id ps (try_call info.node_id ok.node_id ps body call) in
@@ -4014,195 +4242,50 @@ Definition elab_stmts_def:
     let catches = elab_catches ctx (elab_after (elab_after n prep) success)
                     (try_failure_data prep) T handlers in
     try_statement ctx prep success catches) ∧
-  (elab_stmt ctx n (SrcVariableDeclarationStatement info assigned [SOME v] NONE) =
-    case variable_type v of
-      SOME ty =>
-        if ¬declaration_ok ctx assigned [SOME v]
-        then INR [(info.node_id, "unsupported declaration")] else
-        (case default_operation ty of
-           SOME op =>
-             INL (([DefineStmt (AstId v.var_info.node_id) (SingleType ty) op],
-                   ctx with variables := (v.var_info.node_id, ty) :: ctx.variables), n)
-         | NONE => INR [(v.var_info.node_id, "local of this type without a value")])
-    | NONE => INR (variable_blockers "unsupported variable type" v)) ∧
+  (elab_stmt ctx n (SrcVariableDeclarationStatement info assigned decls NONE) =
+    default_declaration ctx n info.node_id assigned decls) ∧
   (elab_stmt ctx n (SrcVariableDeclarationStatement info assigned decls (SOME e)) =
-    case elab_values ctx n e of
-      INL ((ss, vs), n1) =>
-        if ¬declaration_ok ctx assigned decls
-        then INR [(info.node_id, "unsupported declaration")] else
-        (case declare_values ctx n1 info.node_id decls vs of
-           INL (ds, ctx', n2) => INL ((ss ++ ds, ctx'), n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ variables_blockers decls)) ∧
-  (elab_stmt ctx n (SrcVariableDeclarationStatement info _ _ _) =
-    INR [(info.node_id, "declaration without a value")]) ∧
+    declaration_statement ctx info.node_id assigned decls (elab_values ctx n e)) ∧
   (elab_stmt ctx n (SrcIfStatement info c t e) =
-    ensure (¬(is_declaration t ∨ (case e of SOME e => is_declaration e | NONE => F)))
-      (info.node_id, "declaration as a body")
-    (case elab_condition ctx n c of
-       INL ((cs, a), n1) =>
-         (case elab_stmt ctx n1 t of
-            INL ((ts, _), n2) =>
-              (case e of
-                 NONE => INL ((cs ++ [IfStmt a ts []], ctx), n2)
-               | SOME e =>
-                   (case elab_stmt ctx n2 e of
-                      INL ((es, _), n3) =>
-                        INL ((cs ++ [IfStmt a ts es], ctx), n3)
-                    | INR bs => INR bs))
-          | INR bs => INR (bs ++ blockers (elab_for_init ctx n e)))
-     | INR bs =>
-         INR (bs ++ blockers (elab_stmt ctx n t) ++ blockers (elab_for_init ctx n e)))) ∧
+    let cond = elab_condition ctx n (SOME c) in
+    let th = elab_stmt ctx (elab_after n cond) t in
+    let el = elab_for_init ctx (elab_after (elab_after n cond) th) e in
+    if_statement ctx info.node_id t e cond th el) ∧
   (elab_stmt ctx n (SrcWhileStatement info c bd) =
-    ensure (¬is_declaration bd) (info.node_id, "declaration as a body")
-    (case elab_condition ctx n c of
-       INL ((cs, a), n1) =>
-         (case elab_stmt (ctx with in_loop := T) n1 bd of
-            INL ((bs, _), n2) => INL (([WhileStmt cs a bs], ctx), n2)
-          | INR bs => INR bs)
-     | INR bs => INR (bs ++ blockers (elab_stmt (ctx with in_loop := T) n bd)))) ∧
+    let cond = elab_condition ctx n (SOME c) in
+    let body = elab_stmt (ctx with in_loop := T) (elab_after n cond) bd in
+    while_statement ctx info.node_id F bd cond body) ∧
   (elab_stmt ctx n (SrcDoWhileStatement info bd c) =
-    (* n: first-iteration flag; n + 1: condition result; n + 2, n + 3: targets *)
-    ensure (¬is_declaration bd) (info.node_id, "declaration as a body")
-    (case elab_condition ctx (n + 4) c of
-       INL ((cs, a), n1) =>
-         (case elab_stmt (ctx with in_loop := T) n1 bd of
-            INL ((bs, _), n2) =>
-              INL (([flag n; flag (n + 1);
-                     WhileStmt
-                       ([IfStmt (BoundAtom (AstId n)) []
-                           (cs ++ set_flag (n + 2) (n + 1) a)] ++
-                        set_flag (n + 3) n (ConstantAtom (BoolValue F)))
-                       (BoundAtom (AstId (n + 1))) bs], ctx), n2)
-          | INR bs => INR bs)
-     | INR bs => INR (bs ++ blockers (elab_stmt (ctx with in_loop := T) n bd)))) ∧
-  (* for (init; c; next): init a declaration or an expression statement,
-     next an expression statement, in the scope of the for statement *)
+    let body = elab_stmt (ctx with in_loop := T) n bd in
+    let cond = elab_condition ctx (elab_after n body) (SOME c) in
+    while_statement ctx info.node_id T bd cond body) ∧
   (elab_stmt ctx n (SrcForStatement info ini c nx bd) =
-    ensure ((case ini of
-               NONE => T
-             | SOME (SrcVariableDeclarationStatement _ _ _ _) => T
-             | SOME (SrcExpressionStatement _ _) => T
-             | _ => F) ∧
-            (case nx of NONE => T | SOME (SrcExpressionStatement _ _) => T | _ => F) ∧
-            ¬is_declaration bd)
-      (info.node_id, "unsupported for statement")
-    (case elab_for_init (ctx with scope := info.node_id) n ini of
-       INL ((is, ctx1), n1) =>
-         (* n1: first-iteration flag; n1 + 1: its target *)
-         (case (case c of
-                  NONE => INL (([], ConstantAtom (BoolValue T)), n1 + 2)
-                | SOME c => elab_condition ctx1 (n1 + 2) c) of
-            INL ((cs, a), n2) =>
-              (case elab_for_init ctx1 n2 nx of
-                 INL ((ns, _), n3) =>
-                   (case elab_stmt (ctx1 with in_loop := T) n3 bd of
-                      INL ((bs, _), n4) =>
-                        INL ((is ++
-                              [flag n1;
-                               WhileStmt
-                                 ([IfStmt (BoundAtom (AstId n1)) [] ns] ++
-                                  set_flag (n1 + 1) n1
-                                    (ConstantAtom (BoolValue F)) ++ cs)
-                                 a bs], ctx), n4)
-                    | INR bs => INR bs)
-               | INR bs =>
-                   INR (bs ++ blockers (elab_stmt (ctx1 with in_loop := T) n bd)))
-          | INR bs =>
-              INR (bs ++ blockers (elab_for_init ctx1 n nx) ++
-                   blockers (elab_stmt (ctx1 with in_loop := T) n bd)))
-     | INR bs =>
-         let ctx1 = (case ini of
-                       SOME st => after_failure (ctx with scope := info.node_id) st
-                     | NONE => ctx with scope := info.node_id) in
-         INR (bs ++
-              (case c of NONE => [] | SOME c => blockers (elab_condition ctx1 n c)) ++
-              blockers (elab_for_init ctx1 n nx) ++
-              blockers (elab_stmt (ctx1 with in_loop := T) n bd)))) ∧
-  (elab_stmt ctx n (SrcPlaceholder info) =
-    case ctx.placeholder of
-      SOME (next, ps) =>
-        let (ss, n1) = placeholder_call n next ps ctx.returns in
-        INL ((ss, ctx), n1)
-    | NONE => INR [(info.node_id, "placeholder outside a modifier")]) ∧
-  (elab_stmt ctx n (SrcBreak info) =
-    if ctx.in_loop then INL (([BreakStmt], ctx), n)
-    else INR [(info.node_id, "break outside a loop")]) ∧
-  (elab_stmt ctx n (SrcContinue info) =
-    if ctx.in_loop then INL (([ContinueStmt], ctx), n)
-    else INR [(info.node_id, "continue outside a loop")]) ∧
-  (* a return names the enclosing function's return list (none, 0, in a
-     modifier) *)
+    let scope = ctx with scope := info.node_id in
+    let init = elab_for_init scope n ini in
+    let scope = statement_context (optional_after_failure scope ini) init in
+    let ni = elab_after n init in
+    let cond = elab_condition scope ni c in
+    let nc = elab_after ni cond in
+    let next = elab_for_init scope nc nx in
+    let body = elab_stmt (scope with in_loop := T) (elab_after nc next) bd in
+    for_statement ctx info.node_id ini nx bd init cond next body) ∧
+  (elab_stmt ctx n (SrcPlaceholder info) = placeholder_statement ctx n info.node_id) ∧
+  (elab_stmt ctx n (SrcBreak info) = loop_control ctx n info.node_id BreakStmt) ∧
+  (elab_stmt ctx n (SrcContinue info) = loop_control ctx n info.node_id ContinueStmt) ∧
   (elab_stmt ctx n (SrcReturn info returns_id NONE) =
-    if returns_id = ctx.returns_id
-    then INL (([ReturnStmt (return_atoms ctx.returns)], ctx), n)
-    else INR [(info.node_id, "return of another function")]) ∧
+    return_statement ctx n info.node_id returns_id) ∧
   (elab_stmt ctx n (SrcReturn info returns_id (SOME e)) =
-    ensure (returns_id = ctx.returns_id) (info.node_id, "return of another function")
-    (case elab_values ctx n e of
-       INL ((ss, vs), n1) =>
-         (case convert_operands n1 (expr_id e) (return_ids e (LENGTH vs))
-                 (values_of (MAP SND ctx.returns)) (MAP INL vs) of
-            INL (cs, _, as, n2) => INL ((ss ++ cs ++ [ReturnStmt as], ctx), n2)
-          | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs))
-     | INR bs => INR bs)) ∧
+    return_values ctx info.node_id returns_id e (elab_values ctx n e)) ∧
   (elab_stmt ctx n (SrcEmit info ev args order) =
-    let event =
-      (case ALOOKUP ctx.events ev of
-         NONE => INR (info.node_id, "unknown event")
-       | SOME e =>
-           if LENGTH args ≠ LENGTH e.event_parameters ∨
-              ¬argument_order_ok order (LENGTH args)
-           then INR (info.node_id, "emit does not match the event") else
-           (case all_some (MAP event_parameter e.event_parameters) of
-              SOME ps =>
-                if EVERY (abi_binding_ok ctx.enums ctx.structs o FST) ps then INL (e, ps)
-                else INR (info.node_id, "unsupported event parameter type")
-            | NONE => INR (info.node_id, "unsupported event parameter type"))) in
-    case (event, operand_values (elab_arg_values ctx n args)) of
-      (INR b, r) => reject b r
-    | (INL _, INR bs) => INR bs
-    | (INL (e, ps), INL ((ss, vs0), next)) =>
-        case (arrange order vs0, arrange order (expr_ids args)) of
-          (SOME vs, SOME ids) =>
-            (case convert_operands next info.node_id ids (encoded_as (MAP FST ps)) (MAP INL vs) of
-               INL (cs, _, as, n1) =>
-                 INL ((ss ++ cs ++ [EmitStmt (event_topic e) (emit_arguments ps as)],
-                       ctx), n1)
-             | INR bs => INR bs)
-        | _ => INR [(info.node_id, "argument order")]) ∧
+    emit_statement ctx info.node_id ev (expr_ids args) order (elab_arg_values ctx n args)) ∧
   (elab_stmt ctx n (SrcRevertError info err args order) =
-    case error_argument_types err of
-      INR bs => INR (bs ++ blockers (operand_values (elab_arg_values ctx n args)))
-    | INL params =>
-        if ¬revert_shape ctx.enums ctx.structs err.error_selector params order (LENGTH args)
-        then reject (info.node_id, "revert does not match the error")
-               (operand_values (elab_arg_values ctx n args))
-        else
-          (case operand_values (elab_arg_values ctx n args) of
-             INR bs => INR bs
-           | INL ((ss, vs), n1) =>
-               (case revert_arguments ctx.enums ctx.structs n1 info.node_id err.error_selector params order
-                       (expr_ids args) vs of
-                  INL (cs, failure, n2) => INL ((ss ++ cs ++ [failure], ctx), n2)
-                | INR bs => INR bs))) ∧
+    revert_statement ctx info.node_id err (expr_ids args) order (elab_arg_values ctx n args)) ∧
   (elab_stmt ctx n (SrcInlineAssembly info code refs) =
-    let own =
-      (if ¬assembly_stmts_ok assembly_unsupported code
-       then [(info.node_id, "unsupported assembly instruction")]
-       else []) ++
-      (if assembly_gas_ok code then []
-       else [(info.node_id, "unsupported assembly gas or return data use")]) ++
-      (if ALL_DISTINCT (MAP FST refs) then []
-       else [(info.node_id, "repeated assembly reference")]) in
-    case elab_assembly_references ctx n info.node_id refs of
-      INL ((ss, rs), n1) =>
-        if own = [] then INL ((ss ++ [AssemblyStmt code rs], ctx), n1) else INR own
-    | INR bs => INR (own ++ bs)) ∧
+    assembly_statement ctx info.node_id code refs (elab_assembly_references ctx n info.node_id refs)) ∧
   (elab_stmt ctx n (SrcUnsupportedStmt info msg es ss) =
-    INR ((info.node_id, msg) :: blockers (operand_values (elab_arg_values ctx n es)) ++
-         blockers (elab_stmts ctx n ss))) ∧
-  (* An optional for initialization or loop expression. *)
+    let expressions = operand_values (elab_arg_values ctx n es) in
+    let statements = elab_stmts ctx (elab_after n expressions) ss in
+    unsupported_statement info.node_id msg expressions statements) ∧
   (elab_for_init ctx n NONE = INL (([], ctx), n)) ∧
   (elab_for_init ctx n (SOME st) = elab_stmt ctx n st) ∧
   (elab_catches ctx n failure write_selector [] = INL (([RevertStmt failure], ctx), n)) ∧
@@ -4238,7 +4321,6 @@ Definition core_bindings_def:
   (core_bindings ((x, ty) :: bs) = (AstId x, ty) :: core_bindings bs)
 End
 
-(* Parameters defined by arguments. *)
 Definition define_parameters_def:
   (define_parameters ((x, ty) :: ps) (a :: as) =
     DefineStmt (AstId x) (SingleType ty) (ConvertOperation ty a) ::
@@ -4246,52 +4328,51 @@ Definition define_parameters_def:
   (define_parameters _ _ = [])
 End
 
-(* A modifier invocation's arguments, each evaluated, converted to its
- * parameter's type and bound to the parameter before the next is evaluated:
- * the compiler binds a modifier's parameters one by one, where an internal
- * call evaluates every argument before converting any.
- *)
+Definition bind_parameters_def:
+  bind_parameters ps args =
+    with1 args (λ((ss, atoms), n). run_rule n (do
+      rule_splice ss;
+      rule_splice (define_parameters ps atoms)
+    od))
+End
+
+(* Each modifier argument is converted and bound before the next runs. *)
 Definition elab_modifier_args_def:
-  (elab_modifier_args ctx n (id : num) [] [] = INL ([], n)) ∧
+  (elab_modifier_args ctx n (id : num) [] [] = INL (([], ()), n)) ∧
   (elab_modifier_args ctx n id ((x, ty) :: ps) (e :: es) =
-    case elab_args ctx n (expr_id e) 0 [] (values_of [ty]) [e] of
-      INL ((ss, as), n1) =>
-        (case elab_modifier_args ctx n1 id ps es of
-           INL (ss', n2) =>
-             INL (ss ++ define_parameters [(x, ty)] as ++ ss', n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_modifier_args ctx n id ps es))) ∧
+    let head = bind_parameters [(x, ty)]
+                 (elab_args ctx n (expr_id e) 0 [] (values_of [ty]) [e]) in
+    let tail = elab_modifier_args ctx (elab_after n head) id ps es in
+    prepend_effects head tail) ∧
   (elab_modifier_args ctx n id _ _ = INR [(id, "modifier argument count")])
 End
 
-(* Bindings of fresh ids n, n + 1, ... of the types of bindings rs. *)
-Definition fresh_bindings_def:
-  (fresh_bindings (n : num) [] = []) ∧
-  (fresh_bindings n ((_, ty : sol_type) :: rs) = (n, ty) :: fresh_bindings (n + 1) rs)
+(* Allocate a list of bindings in the emission layer without defining values. *)
+Definition getter_parameters_def:
+  (getter_parameters (n : num) [] = []) ∧
+  (getter_parameters n (k :: ks) = (n, k) :: getter_parameters (n + 1) ks)
 End
 
-(* A modifier invocation's arguments, with the function's parameters ps and
- * return variables rs in scope. The compiler's modifier frame copies the
- * incoming return values rps to its own before the arguments run, the
- * arguments write the incoming ones, and its placeholder passes those on:
- * when an argument assigns, rs and rps swap after the arguments (through
- * fresh copies), so rps holds what the arguments wrote and rs the values
- * before them, which the frame returns if the placeholder never runs. *)
+Definition rule_parameters_def:
+  rule_parameters types (n, ss : core_stmt list) =
+    INL (getter_parameters n types, n + LENGTH types, ss)
+End
+
 Definition modifier_args_def:
   modifier_args ctx n m mps ps rs rps args =
-    case elab_modifier_args (ctx with variables := ps ++ rs) n m mps args of
-      INL (ss, n1) =>
+    with1 (elab_modifier_args (ctx with variables := ps ++ rs) n m mps args)
+      (λ((ss, ()), next).
         if exprs_assign args then
-          let ts = fresh_bindings n1 rs in
-          let n2 = n1 + LENGTH rs in
-          INL (ss ++ define_parameters ts (return_atoms rps) ++
-               return_writes n2 rps
-                 (MAP (λ(r, ty). (BoundAtom (AstId r), ElabType ty)) rs) ++
-               return_writes (n2 + LENGTH rs) rs
-                 (MAP (λ(t, ty). (BoundAtom (AstId t), ElabType ty)) ts),
-               n2 + 2 * LENGTH rs)
-        else INL (ss, n1)
-    | INR bs => INR bs
+          with1 (run_rule next (do
+            ts <- rule_parameters (MAP SND rs);
+            rule_splice ss;
+            rule_splice (define_parameters ts (return_atoms rps));
+            return ts
+          od)) (λ((prefix, ts), stop).
+            let a = return_writes stop rps (return_atoms rs) in
+            let b = return_writes (elab_after stop a) rs (return_atoms ts) in
+            prepend_effects (INL ((prefix, ()), stop)) (prepend_effects a b))
+        else INL ((ss, ()), next))
 End
 
 (* A static memory array or memory struct return variable starts as a zeroed
@@ -4303,15 +4384,21 @@ Definition allocated_return_def:
   (allocated_return _ = NONE)
 End
 
+Definition return_default_def:
+  return_default n x ty =
+    run_rule n (case allocated_return ty of
+      NONE => return ()
+    | SOME element => do
+        a <- rule_fresh ty (DefaultMemoryOperation element);
+        rule_write (LocalDestination x ty) a
+      od)
+End
+
 Definition return_defaults_def:
-  (return_defaults n [] = ([], n)) ∧
+  (return_defaults n [] = INL (([], ()), n)) ∧
   (return_defaults n ((x, ty) :: rs) =
-    case allocated_return ty of
-      SOME element =>
-        let (ss, n1) = return_defaults (n + 2) rs in
-          (DefineStmt (AstId n) (SingleType ty) (DefaultMemoryOperation element) ::
-           assign_local (n + 1) x ty (BoundAtom (AstId n)) ++ ss, n1)
-    | NONE => return_defaults n rs)
+    let head = return_default n x ty in
+    prepend_effects head (return_defaults (elab_after n head) rs))
 End
 
 (* The procedures of a function with modifiers: one per modifier invocation,
@@ -4329,67 +4416,79 @@ End
  * current values, which entry has assigned), as modifier_args says. A
  * modifier body has no return values (return list id 0).
  *)
-Definition elab_levels_def:
-  (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
-    case elab_stmts ctx n ss of
-      INL ((code, _), n1) =>
-        INL ([<| procedure_id := AstId x; parameters := core_bindings (ps ++ qs);
-                 return_bindings := core_bindings rs; body := entry ++ code |>], n1)
-    | INR bs => INR bs) ∧
-  (elab_levels ctx modifiers ps rps qs entry rs x n ((m, args) :: ms) ss =
-    let inner = return_writes (n + 1) rs
-                  (MAP (λ(r, ty). (BoundAtom (AstId r), ElabType ty)) rps) in
-    let n0 = n + 1 + LENGTH rs in
-    case ALOOKUP modifiers m of
-      NONE =>
-        INR ((m, "unknown modifier") ::
-             blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss))
-    | SOME (md : src_modifier) =>
-        case (all_some (MAP variable_binding md.modifier_parameters),
-              md.modifier_body) of
-          (SOME mps, SrcBlock minfo mss) =>
-            let own = if EVERY (λ(_, ty). memory_binding_ok ctx.enums ctx.structs ty) mps
-                      then [] else [(m, "unsupported modifier parameter type")] in
-            let mctx = ctx with <| variables := mps;
-                                   placeholder := SOME (n, ps ++ rps);
-                                   scope := minfo.node_id;
-                                   returns_id := 0 |> in
-            (case modifier_args ctx n0 m mps ps rs rps args of
-               INL (sa, n1) =>
-                 (case elab_stmts mctx n1 mss of
-                    INL ((code, _), n2) =>
-                      (case elab_levels ctx modifiers ps rps rps inner rs n n2 ms ss of
-                         INL (levels, n3) =>
-                           if own ≠ [] then INR own else
-                           INL (<| procedure_id := AstId x;
-                                   parameters := core_bindings (ps ++ qs);
-                                   return_bindings := core_bindings rs;
-                                   body := entry ++ sa ++ code |> :: levels, n3)
-                       | INR bs => INR (own ++ bs))
-                  | INR bs =>
-                      INR (own ++ bs ++
-                           blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss)))
-             | INR bs =>
-                 INR (own ++ bs ++ blockers (elab_stmts mctx n0 mss) ++
-                      blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss)))
-        | (NONE, _) =>
-            INR (variables_blockers (MAP SOME md.modifier_parameters) ++
-                 blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss))
-        | _ =>
-            INR ((m, "unsupported modifier") ::
-                 blockers (elab_levels ctx modifiers ps rps rps inner rs n n0 ms ss)))
+Definition level_procedure_def:
+  level_procedure ps qs rs x entry code =
+    with1 code (λ((ss, _), n).
+      with1 (run_rule n (do rule_splice entry; rule_splice ss od)) (λ((body, ()), stop).
+        INL (<| procedure_id := AstId x; parameters := core_bindings (ps ++ qs);
+                 return_bindings := core_bindings rs; body := body |>, stop)))
 End
 
-(* A function's procedures: the first allocates the return variables and,
- * when modifiers follow, copies them as the incoming return values rps of
- * the rest. *)
+Definition modifier_body_def:
+  modifier_body ctx modifiers ps rs rps m args next n =
+    case ALOOKUP modifiers m of
+      NONE => INR [(m, "unknown modifier")]
+    | SOME (md : src_modifier) =>
+        case (all_some (MAP variable_binding md.modifier_parameters), md.modifier_body) of
+          (SOME mps, SrcBlock minfo mss) =>
+            let mctx = ctx with <| variables := mps;
+                                   placeholder := SOME (next, ps ++ rps);
+                                   scope := minfo.node_id; returns_id := 0 |> in
+            let head = modifier_args ctx n m mps ps rs rps args in
+            let body = elab_stmts mctx (elab_after n head) mss in
+            let types = require [(EVERY (λ(_, ty). memory_binding_ok ctx.enums ctx.structs ty) mps,
+                                  (m, "unsupported modifier parameter type"))] (INL ()) in
+            with2 types (prepend_statement head body) (λ_ r. INL r)
+        | (NONE, _) => INR (variables_blockers (MAP SOME md.modifier_parameters))
+        | _ => INR [(m, "unsupported modifier")]
+End
+
+Definition level_entry_def:
+  level_entry n rs rps =
+    with1 (run_rule n rule_reserve) (λ((_, next), stop).
+      with1 (return_writes stop rs (return_atoms rps)) (λ((ss, ()), n').
+        INL ((ss, next), n')))
+End
+
+Definition prepend_level_def:
+  prepend_level head tail =
+    with2 head tail (λ(p, _) (ps, n). INL (p :: ps, n))
+End
+
+Definition elab_levels_def:
+  (elab_levels ctx modifiers ps rps qs entry rs x n [] ss =
+    case level_procedure ps qs rs x entry (elab_stmts ctx n ss) of
+      INL (p, next) => INL ([p], next)
+    | INR bs => INR bs) ∧
+  (elab_levels ctx modifiers ps rps qs entry rs x n ((m, args) :: ms) ss =
+    case level_entry n rs rps of
+      INR bs => INR bs
+    | INL ((inner, next), start) =>
+        let body = modifier_body ctx modifiers ps rs rps m args next start in
+        let head = level_procedure ps qs rs x entry body in
+        let tail = elab_levels ctx modifiers ps rps rps inner rs next
+                     (elab_after start head) ms ss in
+        prepend_level head tail)
+End
+
+(* Entry defaults and incoming return copies for the first level. *)
+Definition function_entry_def:
+  function_entry n rs modified =
+    with1 (return_defaults n rs) (λ((ds, ()), next).
+      run_rule next (do
+        rule_splice ds;
+        if modified then do
+          rps <- rule_parameters (MAP SND rs);
+          rule_splice (define_parameters rps (return_atoms rs));
+          return rps
+        od else return []
+      od))
+End
+
 Definition function_levels_def:
   function_levels ctx modifiers ps rs x n ms ss =
-    let (ds, n0) = return_defaults n rs in
-    if NULL ms then elab_levels ctx modifiers ps [] [] ds rs x n0 ms ss else
-    let rps = fresh_bindings n0 rs in
-    elab_levels ctx modifiers ps rps [] (ds ++ define_parameters rps (return_atoms rs))
-      rs x (n0 + LENGTH rs) ms ss
+    with1 (function_entry n rs (¬NULL ms)) (λ((entry, rps), next).
+      elab_levels ctx modifiers ps rps [] entry rs x next ms ss)
 End
 
 (* A function's context, with the parameters and return variables vs. *)
@@ -4445,21 +4544,20 @@ Definition elab_function_def:
     case (all_some (MAP variable_binding f.fn_parameters),
           all_some (MAP variable_binding f.fn_returns), f.fn_body) of
       (SOME ps, SOME rs, SrcBlock info ss) =>
-        ensure (f.fn_kind ≠ FallbackKind ∨
-                fallback_signature_ok (MAP SND ps) (MAP SND rs))
-          (f.fn_info.node_id, "fallback with parameters or returns")
-        (ensure ((f.fn_selector = NONE ∧
-                  (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
-                 EVERY (λ(_, ty). case ty of
-                                    LocatedT StorageLoc _ => library ∨ c.contract_is_library
-                                  | _ => abi_binding_ok c.contract_enums c.contract_structs ty)
-                   (ps ++ rs))
-           (f.fn_info.node_id, "unsupported ABI parameter or return type")
-        (ensure (EVERY (λ(_, ty). memory_binding_ok c.contract_enums c.contract_structs ty)
-                   (ps ++ rs))
-           (f.fn_info.node_id, "unsupported parameter or return type")
-        (function_levels (function_ctx ctx library f (ps ++ rs) rs info.node_id)
-          modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss)))
+        let checks = require
+          [(f.fn_kind ≠ FallbackKind ∨ fallback_signature_ok (MAP SND ps) (MAP SND rs),
+            (f.fn_info.node_id, "fallback with parameters or returns"));
+           ((f.fn_selector = NONE ∧
+             (f.fn_kind ≠ ConstructorKind ∨ f.fn_scope ≠ c.contract_info.node_id)) ∨
+            EVERY (λ(_, ty). case ty of
+                              LocatedT StorageLoc _ => library ∨ c.contract_is_library
+                            | _ => abi_binding_ok c.contract_enums c.contract_structs ty) (ps ++ rs),
+            (f.fn_info.node_id, "unsupported ABI parameter or return type"));
+           (EVERY (λ(_, ty). memory_binding_ok c.contract_enums c.contract_structs ty) (ps ++ rs),
+            (f.fn_info.node_id, "unsupported parameter or return type"))] (INL ()) in
+        let body = function_levels (function_ctx ctx library f (ps ++ rs) rs info.node_id)
+                     modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss in
+        with2 checks body (λ_ r. INL r)
     | (SOME _, SOME _, _) => INR [(f.fn_info.node_id, "function body not a block")]
     | (_, _, SrcBlock info ss) =>
         let vs = MAP SOME (f.fn_parameters ++ f.fn_returns) in
@@ -4468,21 +4566,23 @@ Definition elab_function_def:
         let fctx = function_ctx ctx library f [] rs info.node_id in
         let fctx = if LENGTH rs = LENGTH f.fn_returns then fctx
                    else fctx with bad_ids := f.fn_returns_id :: fctx.bad_ids in
-        INR (variables_blockers vs ++
-             blockers (function_levels (bind_failed fctx vs)
-               modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss))
+        with2 (INR (variables_blockers vs) : unit + (num # string) list)
+          (function_levels (bind_failed fctx vs) modifiers ps rs f.fn_info.node_id n f.fn_modifiers ss)
+          (λ_ r. INL r)
     | _ => INR (variables_blockers (MAP SOME (f.fn_parameters ++ f.fn_returns)))
+End
+
+Definition prepend_procedures_def:
+  prepend_procedures head tail =
+    with2 head tail (λ(ps, _) (qs, n). INL (ps ++ qs, n))
 End
 
 Definition elab_functions_def:
   (elab_functions ctx c library n [] = INL ([], n)) ∧
   (elab_functions ctx c library n (f :: fs) =
-    case elab_function ctx c library n f of
-      INL (ps, n1) =>
-        (case elab_functions ctx c library n1 fs of
-           INL (ps', n2) => INL (ps ++ ps', n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_functions ctx c library n fs)))
+    let head = elab_function ctx c library n f in
+    let tail = elab_functions ctx c library (elab_after n head) fs in
+    prepend_procedures head tail)
 End
 
 (* Getters. The location a getter reads, from the state variable's
@@ -4490,69 +4590,86 @@ End
  * an index past an array's length reverts with no data, as the compiler's
  * getters do.
  *)
+Definition getter_step_def:
+  getter_step n ref ty p =
+    run_rule n (case ty of
+      MappingT key value => do
+        r <- rule_product (ReferenceType value)
+               (NavigateOperation value ref (IndexNavigation (BoundAtom (AstId p))));
+        return (r, value)
+      od
+    | ArrayT element len => do
+        length <- (case len of SOME k => return (ConstantAtom (IntegerValue (&k)))
+                            | NONE => rule_fresh (UintT 256) (ArrayLengthOperation ref));
+        ok <- rule_fresh BoolT (ScalarOperation (UintT 256) UncheckedArithmetic LessThanOp
+                               [BoundAtom (AstId p); length]);
+        rule_splice [IfStmt ok [] [RevertStmt (ConstantAtom (BytesValue []))]];
+        r <- rule_product (ReferenceType element)
+               (NavigateOperation element ref (IndexNavigation (BoundAtom (AstId p))));
+        return (r, element)
+      od
+    | _ => rule_fail [(p, "invalid getter index")])
+End
+
 Definition getter_location_def:
-  (getter_location n ref ty [] = (([], ref, ty), n)) ∧
+  (getter_location n ref ty [] = INL (([], ref, ty), n)) ∧
   (getter_location n ref ty (p :: ps) =
-    case ty of
-      MappingT key value =>
-        let ((ss, r, t), n1) = getter_location (n + 1) (BoundAtom (AstId n)) value ps in
-        (([DefineStmt (AstId n) (ReferenceType value)
-             (NavigateOperation value ref (IndexNavigation (BoundAtom (AstId p))))] ++ ss,
-          r, t), n1)
-    | ArrayT element len =>
-        let ((ss, r, t), n1) = getter_location (n + 3) (BoundAtom (AstId (n + 2))) element ps in
-        let (ls, length) =
-          case len of
-            SOME k => ([], ConstantAtom (IntegerValue (&k)))
-          | NONE => ([DefineStmt (AstId n) (SingleType (UintT 256)) (ArrayLengthOperation ref)],
-                     BoundAtom (AstId n)) in
-        ((ls ++
-          [DefineStmt (AstId (n + 1)) (SingleType BoolT)
-             (ScalarOperation (UintT 256) UncheckedArithmetic LessThanOp
-                [BoundAtom (AstId p); length]);
-           IfStmt (BoundAtom (AstId (n + 1))) [] [RevertStmt (ConstantAtom (BytesValue []))];
-           DefineStmt (AstId (n + 2)) (ReferenceType element)
-             (NavigateOperation element ref (IndexNavigation (BoundAtom (AstId p))))] ++ ss,
-          r, t), n1)
-    | _ => (([], ref, ty), n))
+    case getter_step n ref ty p of
+      INR bs => INR bs
+    | INL ((ss, r, t), next) =>
+        prepend_statement (INL ((ss, ()), next)) (getter_location next r t ps))
 End
 
-(* A getter's parameters: fresh ids from n, one per key. *)
-Definition getter_parameters_def:
-  (getter_parameters (n : num) [] = []) ∧
-  (getter_parameters n (k :: ks) = (n, k) :: getter_parameters (n + 1) ks)
-End
-
-(* A getter's read of one result from ref, the location it reached: the
- * value there, or a struct member there, a byte sequence copied to memory. *)
 Definition getter_read_def:
   getter_read n ref (field, ty) =
-    let (ns, r, n1) =
-      case field of
-        NONE => ([], ref, n)
-      | SOME f => ([DefineStmt (AstId n) (ReferenceType ty)
-                      (NavigateOperation ty ref (FieldNavigation (AstId f)))],
-                   BoundAtom (AstId n), n + 1) in
-    let (rs, a) = bind_value n1 (read_value_type ty) (ReadOperation ty r) in
-    case coerce (n1 + 1) (getter_result ty) a (ElabType (read_value_type ty)) of
-      INR _ => NONE
-    | INL ((cs, a'), n2) => SOME ((ns ++ rs ++ cs, a'), n2)
+    run_rule n (do
+      r <- (case field of NONE => return ref
+                        | SOME f => rule_product (ReferenceType ty)
+                                      (NavigateOperation ty ref (FieldNavigation (AstId f))));
+      a <- rule_fresh (read_value_type ty) (ReadOperation ty r);
+      rule_at 0 (rule_coerce (getter_result ty) a (ElabType (read_value_type ty)))
+    od)
+End
+
+Definition prepend_atoms_def:
+  prepend_atoms head tail =
+    with2 head tail (λ((ss, a), _) ((ts, atoms), n).
+      run_rule n (do
+        rule_splice ss;
+        rule_splice ts;
+        return (a :: atoms)
+      od))
 End
 
 Definition getter_reads_def:
-  (getter_reads n ref [] = SOME (([], []), n)) ∧
+  (getter_reads n ref [] = INL (([], []), n)) ∧
   (getter_reads n ref (r :: rs) =
-    case getter_read n ref r of
-      NONE => NONE
-    | SOME ((ss, a), n1) =>
-        case getter_reads n1 ref rs of
-          NONE => NONE
-        | SOME ((ss', as), n2) => SOME ((ss ++ ss', a :: as), n2))
+    let head = getter_read n ref r in
+    prepend_atoms head (getter_reads (elab_after n head) ref rs))
 End
 
-(* The getter of the public state variable or immutable x of type ty, the
- * procedure its selector reaches: it returns what getter_results says of the
- * location its arguments name, each result a value the ABI can encode. *)
+Definition getter_body_def:
+  getter_body state n x ty keys results =
+    with1 (run_rule n (do
+      params <- rule_parameters keys;
+      ref <- rule_product (ReferenceType ty)
+               (if IS_SOME (ALOOKUP state x) then StateReferenceOperation (AstId x)
+                                            else ImmutableReferenceOperation (AstId x));
+      return (params, ref)
+    od)) (λ((root, params, ref), start).
+      with1 (getter_location start ref ty (MAP FST params)) (λ((nav, r, _), next).
+        with1 (getter_reads next r results) (λ((rs, atoms), stop).
+          with1 (run_rule stop (do
+            rule_splice root;
+            rule_splice nav;
+            rule_splice rs;
+            rule_splice [ReturnStmt atoms];
+            rule_parameters (MAP (getter_result o SND) results)
+          od)) (λ((body, returns), last).
+            INL (<| procedure_id := AstId x; parameters := core_bindings params;
+                     return_bindings := core_bindings returns; body := body |>, last)))))
+End
+
 Definition elab_getter_def:
   elab_getter enums structs state immutables n (x : num) =
     case ALOOKUP (state ++ immutables) x of
@@ -4561,24 +4678,10 @@ Definition elab_getter_def:
         case getter_shape structs ty of
           NONE => NONE
         | SOME (keys, results) =>
-            if ¬EVERY (abi_binding_ok enums structs o getter_result o SND) results
-            then NONE else
-            let params = getter_parameters n keys in
-            let root = n + LENGTH keys in
-            let ((nav, ref, _), n1) =
-                  getter_location (root + 1) (BoundAtom (AstId root)) ty (MAP FST params) in
-            case getter_reads n1 ref results of
-              NONE => NONE
-            | SOME ((rs, as), n2) =>
-                SOME (<| procedure_id := AstId x;
-                         parameters := core_bindings params;
-                         return_bindings :=
-                           core_bindings (getter_parameters n2 (MAP (getter_result o SND) results));
-                         body := [DefineStmt (AstId root) (ReferenceType ty)
-                                    (if IS_SOME (ALOOKUP state x)
-                                     then StateReferenceOperation (AstId x)
-                                     else ImmutableReferenceOperation (AstId x))] ++
-                                 nav ++ rs ++ [ReturnStmt as] |>, n2 + LENGTH results)
+            if ¬EVERY (abi_binding_ok enums structs o getter_result o SND) results then NONE else
+            case getter_body state n x ty keys results of
+              INL r => SOME r
+            | INR _ => NONE
 End
 
 Definition elab_getters_def:
@@ -4598,25 +4701,25 @@ End
  * returns the value converted to the constant's type. *)
 Definition constant_procedure_def:
   constant_procedure ctx n p ty e =
-    case elab_expr ctx n e of
-      INL ((ss, a, vt), n1) =>
-        (case coerce n1 ty a vt of
-           INL ((cs, a'), n2) =>
-             INL (<| procedure_id := AstId p; parameters := [];
-                     return_bindings := [(AstId n2, ty)];
-                     body := ss ++ cs ++ [ReturnStmt [a']] |>, n2 + 1)
-         | INR why => INR [(expr_id e, why)])
-    | INR bs => INR bs
+    with1 (elab_expr ctx n e) (λ((ss, a, vt), next).
+      with1 (run_rule next (do
+        rule_splice ss;
+        value <- rule_at (expr_id e) (rule_coerce ty a vt);
+        rule_splice [ReturnStmt [value]];
+        rule_reserve
+      od)) (λ((body, result), stop).
+        INL (<| procedure_id := AstId p; parameters := [];
+                 return_bindings := [(AstId result, ty)]; body := body |>, stop)))
 End
 
 Definition elab_constant_procedures_def:
   elab_constant_procedures ctx n x ty w e =
-    case constant_procedure (ctx with mode := CheckedArithmetic) n x ty e of
-      INL (checked, n1) =>
-        (case constant_procedure (ctx with mode := UncheckedArithmetic) n1 w ty e of
-           INL (wrapping, n2) => INL ([checked; wrapping], n2)
-         | INR bs => INR bs)
-    | INR bs => INR bs
+    let checked = constant_procedure (ctx with mode := CheckedArithmetic) n x ty e in
+    (* Both arithmetic interpretations share the same conversion refusals.
+       Preserve one copy of the original diagnostic per declaration. *)
+    with1 checked (λ(p, next).
+      with1 (constant_procedure (ctx with mode := UncheckedArithmetic) next w ty e)
+        (λ(q, stop). INL ([p; q], stop)))
 End
 
 Definition elab_constant_def:
@@ -4631,12 +4734,8 @@ End
 Definition elab_constants_def:
   (elab_constants ctx n [] = INL ([], n)) ∧
   (elab_constants ctx n (c :: cs) =
-    case elab_constant ctx n c of
-      INL (ps, n1) =>
-        (case elab_constants ctx n1 cs of
-           INL (ps', n2) => INL (ps ++ ps', n2)
-         | INR bs => INR bs)
-    | INR bs => INR (bs ++ blockers (elab_constants ctx n cs)))
+    let head = elab_constant ctx n c in
+    prepend_procedures head (elab_constants ctx (elab_after n head) cs))
 End
 
 (* The constants with fresh ids from n for their wrapping procedures. *)
@@ -4685,22 +4784,20 @@ End
  * base's state variable initializers in declaration order, then its
  * constructor.
  *)
-Definition elab_base_arguments_def:
-  (elab_base_arguments ctx fs n [] = INL ([], n)) ∧
-  (elab_base_arguments ctx fs n ((x, b, args) :: rest) =
+Definition base_arguments_def:
+  base_arguments ctx fs n x b args =
     case (constructor_parameters x fs, constructor_parameters b fs) of
       (SOME xps, SOME bps) =>
-        (case elab_args (ctx with variables := xps)
-                n b (LENGTH args) []
-                (values_of (MAP SND bps)) args of
-           INL ((ss, atoms), n1) =>
-             (case elab_base_arguments ctx fs n1 rest of
-                INL (ss', n2) => INL (ss ++ define_parameters bps atoms ++ ss', n2)
-              | INR bs => INR bs)
-         | INR bs => INR (bs ++ blockers (elab_base_arguments ctx fs n rest)))
-    | _ =>
-        INR ((b, "unsupported constructor parameters") ::
-             blockers (elab_base_arguments ctx fs n rest)))
+        bind_parameters bps (elab_args (ctx with variables := xps) n b (LENGTH args) []
+                               (values_of (MAP SND bps)) args)
+    | _ => INR [(b, "unsupported constructor parameters")]
+End
+
+Definition elab_base_arguments_def:
+  (elab_base_arguments ctx fs n [] = INL (([], ()), n)) ∧
+  (elab_base_arguments ctx fs n ((x, b, args) :: rest) =
+    let head = base_arguments ctx fs n x b args in
+    prepend_effects head (elab_base_arguments ctx fs (elab_after n head) rest))
 End
 
 Definition variable_with_id_def:
@@ -4711,66 +4808,60 @@ End
 
 (* The initializers of the state variables and immutables vs that base x
  * declares, in declaration order. *)
-Definition elab_initializers_def:
-  (elab_initializers ctx n x vs [] = INL ([], n)) ∧
-  (elab_initializers ctx n x vs ((y, e) :: inits) =
+Definition initializer_statement_def:
+  initializer_statement ctx n x vs y e =
     case variable_with_id y vs of
-      NONE =>
-        INR ((y, "initializer of an unknown variable") ::
-             blockers (elab_initializers ctx n x vs inits))
+      NONE => INR [(y, "initializer of an unknown variable")]
     | SOME v =>
-        if v.var_scope ≠ x then elab_initializers ctx n x vs inits else
-        case elab_expr ctx n
+        if v.var_scope ≠ x then INL (([], ()), n) else
+        with1 (elab_expr ctx n
                (SrcAssignment v.var_info NONE
-                  (SrcIdentifier v.var_info v.var_name v.var_info.node_id
-                     v.var_type_id) e v.var_type_id) of
-          INL ((ss, _, _), n1) =>
-            (case elab_initializers ctx n1 x vs inits of
-               INL (ss', n2) => INL (ss ++ ss', n2)
-             | INR bs => INR bs)
-        | INR bs => INR (bs ++ blockers (elab_initializers ctx n x vs inits)))
+                  (SrcIdentifier v.var_info v.var_name v.var_info.node_id v.var_type_id)
+                  e v.var_type_id)) (λ((ss, _, _), next). INL ((ss, ()), next))
 End
 
-(* Bases, base first. *)
+Definition elab_initializers_def:
+  (elab_initializers ctx n x vs [] = INL (([], ()), n)) ∧
+  (elab_initializers ctx n x vs ((y, e) :: inits) =
+    let head = initializer_statement ctx n x vs y e in
+    prepend_effects head (elab_initializers ctx (elab_after n head) x vs inits))
+End
+
+Definition constructor_body_def:
+  constructor_body ctx (c : src_contract) n x =
+    with1 (elab_initializers ctx n x (c.contract_state_variables ++ c.contract_immutables)
+             c.contract_initializers) (λ((ss, ()), next).
+      run_rule next (do
+        rule_splice ss;
+        case contract_constructor x c.contract_functions of
+          NONE => return ()
+        | SOME f => do
+            rule_product (call_result_type []) (InternalCallOperation (AstId f.fn_info.node_id)
+                 (MAP (λv. BoundAtom (AstId v.var_info.node_id)) f.fn_parameters));
+            return ()
+          od
+      od))
+End
+
 Definition elab_constructors_def:
-  (elab_constructors ctx (c : src_contract) n [] = INL ([], n)) ∧
+  (elab_constructors ctx (c : src_contract) n [] = INL (([], ()), n)) ∧
   (elab_constructors ctx c n (x :: xs) =
-    case elab_initializers ctx n x
-           (c.contract_state_variables ++ c.contract_immutables)
-           c.contract_initializers of
-      INR bs => INR (bs ++ blockers (elab_constructors ctx c n xs))
-    | INL (ss, n1) =>
-        let call =
-          case contract_constructor x c.contract_functions of
-            NONE => []
-          | SOME f =>
-              [DefineStmt (AstId n1) (call_result_type [])
-                 (InternalCallOperation (AstId f.fn_info.node_id)
-                    (MAP (λv. BoundAtom (AstId v.var_info.node_id))
-                       f.fn_parameters))] in
-        case elab_constructors ctx c (n1 + 1) xs of
-          INL (ss', n2) => INL (ss ++ call ++ ss', n2)
-        | INR bs => INR bs)
+    let head = constructor_body ctx c n x in
+    prepend_effects head (elab_constructors ctx c (elab_after n head) xs))
 End
 
-(* The creation procedure takes the parameters of the contract's own
- * constructor. *)
 Definition elab_creation_def:
   elab_creation ctx (c : src_contract) n =
-    case (constructor_parameters c.contract_info.node_id c.contract_functions,
-          elab_base_arguments ctx c.contract_functions n
-            c.contract_base_arguments) of
-      (SOME ps, INL (sa, n1)) =>
-        (case elab_constructors ctx c (n1 + 1) (REVERSE c.contract_bases) of
-           INL (sc, n2) =>
-             INL (<| procedure_id := AstId n1; parameters := core_bindings ps;
-                     return_bindings := []; body := sa ++ sc |>, n2)
-         | INR bs => INR bs)
-    | (ps, ra) =>
-        INR ((if IS_SOME ps then []
-              else [(c.contract_info.node_id, "unsupported constructor parameters")]) ++
-             blockers ra ++
-             blockers (elab_constructors ctx c n (REVERSE c.contract_bases)))
+    let params = case constructor_parameters c.contract_info.node_id c.contract_functions of
+      NONE => INR [(c.contract_info.node_id, "unsupported constructor parameters")]
+    | SOME ps => INL ps in
+    let args = elab_base_arguments ctx c.contract_functions n c.contract_base_arguments in
+    let constructors = elab_constructors ctx c (elab_after n args) (REVERSE c.contract_bases) in
+    with3 params args constructors (λps ((sa, ()), _) ((sc, ()), next).
+      with1 (run_rule next (do rule_splice sa; rule_splice sc; rule_reserve od))
+        (λ((body, id), stop).
+          INL (<| procedure_id := AstId id; parameters := core_bindings ps;
+                   return_bindings := []; body := body |>, stop)))
 End
 
 (* Whether the creation transaction may carry value. *)
@@ -5199,12 +5290,13 @@ val () = cv_auto_trans capture_destination_def;
 val rule_case_rators = map
   (DatatypeSimps.mk_case_rator_thm_tyinfo o valOf o TypeBase.fetch)
   [“:destination”, “:core_atom”, “:scalar”, “:sol_type”, “:data_location”, “:elab_type”, “:access”, “:variable_binding_kind”,
-   “:index_plan”, “:α + β”, “:α option”, “:α # β”];
+   “:index_plan”, “:α + β”, “:α option”, “:α # β”, “:α list”];
 val rule_ss = rule_case_rators @
   [COND_RATOR, LET_RATOR, pairTheory.UNCURRY,
    with1_def, with2_def, with3_def, require_def, with_type_name_def,
    run_rule_def, rule_return_def, rule_bind_def, rule_ignore_def, rule_fail_def,
    rule_splice_def, rule_reserve_def, rule_bind_at_def, rule_fresh_def,
+   rule_flag_def, rule_product_def, rule_components_def, rule_parameters_def,
    rule_keep_def, rule_coerce_def, rule_at_def, rule_read_def, rule_capture_def,
    rule_write_def, rule_assign_converted_def, assignment_value_def, rule_call_def, LET_THM];
 fun cv_rule th = cv_auto_trans (SIMP_RULE std_ss rule_ss th);
@@ -5564,11 +5656,16 @@ Proof
 QED
 
 val () = cv_auto_trans elab_condition_def;
+val () = cv_auto_trans statement_context_def;
+val () = cv_rule prepend_statement_def;
+val () = cv_rule statement_scope_def;
+val () = cv_rule expression_statement_def;
 val () = cv_auto_trans
   (REWRITE_RULE [GSYM byteTheory.word_of_bytes_be_def] event_topic_def);
 val () = cv_auto_trans event_parameter_def;
 val () = cv_auto_trans emit_arguments_def;
 
+val () = cv_rule declare_value_def;
 val declare_values_pre_def =
   cv_auto_trans_pre "declare_values_pre" declare_values_def;
 
@@ -5576,16 +5673,14 @@ Theorem declare_values_pre[cv_pre,local]:
   ∀ctx n id ds vs. declare_values_pre ctx n id ds vs
 Proof
   ho_match_mp_tac declare_values_ind >> rpt strip_tac >>
-  simp[Once declare_values_pre_def] >> rw[] >> fs[] >>
-  (* a record update appears as a case on the context it updates *)
-  Cases_on ‘ctx’ >> gvs[fetch "-" "elab_ctx_fn_updates"] >>
-  rpt (CASE_TAC >> gvs[fetch "-" "elab_ctx_fn_updates"])
+  simp[Once declare_values_pre_def]
 QED
 
 val () = cv_auto_trans return_atoms_def;
 val () = cv_auto_trans elab_enum_environment_def;
 val () = cv_auto_trans elab_assembly_function_member_def;
-val () = cv_auto_trans elab_assembly_reference_def;
+val () = cv_rule elab_assembly_reference_def;
+val () = cv_rule prepend_assembly_reference_def;
 val elab_assembly_references_pre_def =
   cv_auto_trans_pre "elab_assembly_references_pre" elab_assembly_references_def;
 
@@ -5595,8 +5690,10 @@ Proof
   ho_match_mp_tac elab_assembly_references_ind >> rpt strip_tac >>
   simp[Once elab_assembly_references_pre_def] >> rw[] >> gvs[]
 QED
+val () = cv_rule return_write_def;
 val () = cv_auto_trans return_writes_def;
-val () = cv_auto_trans placeholder_call_def;
+val () = cv_rule placeholder_call_def;
+val () = cv_rule return_default_def;
 val return_defaults_pre_def =
   cv_auto_trans_pre "return_defaults_pre" return_defaults_def;
 
@@ -5606,8 +5703,7 @@ Proof
   Induct >> simp[Once return_defaults_pre_def]
 QED
 
-val () = cv_auto_trans flag_def;
-val () = cv_auto_trans set_flag_def;
+
 
 val () = cv_auto_trans caught_operation_def;
 val () = cv_rule caught_call_def;
@@ -5615,7 +5711,7 @@ val () = cv_auto_trans try_operation_def;
 val () = cv_auto_trans call_types_def;
 val () = cv_auto_trans handler_blockers_def;
 val () = cv_rule try_call_def;
-val () = cv_auto_trans catch_binding_def;
+val () = cv_rule catch_binding_def;
 val bind_failed_pre_def = cv_auto_trans_pre "bind_failed_pre" bind_failed_def;
 
 Theorem bind_failed_pre[cv_pre,local]:
@@ -5629,8 +5725,25 @@ val () = cv_auto_trans handler_context_def;
 val () = cv_rule try_success_def;
 val () = cv_auto_trans try_failure_data_def;
 val () = cv_rule try_statement_def;
-val () = cv_auto_trans catch_parameters_def;
+val () = cv_rule catch_parameters_def;
 val () = cv_rule catch_clause_def;
+
+val () = cv_rule default_declaration_def;
+val () = cv_rule declaration_statement_def;
+val () = cv_auto_trans optional_after_failure_def;
+val () = cv_rule if_statement_def;
+val () = cv_rule while_statement_def;
+val () = cv_auto_trans valid_for_part_def;
+val () = cv_rule for_statement_def;
+val () = cv_rule placeholder_statement_def;
+val () = cv_rule loop_control_def;
+val () = cv_rule return_statement_def;
+val () = cv_rule return_values_def;
+val () = cv_rule event_arguments_def;
+val () = cv_rule emit_statement_def;
+val () = cv_rule revert_statement_def;
+val () = cv_rule assembly_statement_def;
+val () = cv_rule unsupported_statement_def;
 
 val elab_stmts_pre_def = cv_auto_trans_pre_rec
   "elab_stmts_pre elab_stmt_pre elab_for_init_pre elab_catches_pre" elab_stmts_def (
@@ -5686,8 +5799,9 @@ QED
 
 val () = cv_auto_trans variable_binding_def;
 val () = cv_auto_trans core_bindings_def;
-val () = cv_auto_trans fresh_bindings_def;
 val () = cv_auto_trans define_parameters_def;
+val () = cv_rule bind_parameters_def;
+val () = cv_auto_trans getter_parameters_def;
 val elab_modifier_args_pre_def =
   cv_auto_trans_pre "elab_modifier_args_pre" elab_modifier_args_def;
 
@@ -5697,7 +5811,11 @@ Proof
   ho_match_mp_tac elab_modifier_args_ind >> rpt strip_tac >>
   simp[Once elab_modifier_args_pre_def, elab_expr_pre]
 QED
-val () = cv_auto_trans modifier_args_def;
+val () = cv_rule modifier_args_def;
+val () = cv_rule level_procedure_def;
+val () = cv_rule modifier_body_def;
+val () = cv_rule level_entry_def;
+val () = cv_rule prepend_level_def;
 val elab_levels_pre_def = cv_auto_trans_pre "elab_levels_pre" elab_levels_def;
 
 Theorem elab_levels_pre[cv_pre,local]:
@@ -5709,26 +5827,31 @@ Proof
   simp[Once elab_levels_pre_def, elab_stmts_pre, elab_modifier_args_pre]
 QED
 
-val () = cv_auto_trans function_levels_def;
+val () = cv_rule function_entry_def;
+val () = cv_rule function_levels_def;
 val () = cv_auto_trans function_ctx_def;
 val () = cv_auto_trans bound_variables_def;
-val () = cv_auto_trans elab_function_def;
+val () = cv_rule elab_function_def;
+val () = cv_rule prepend_procedures_def;
 val () = cv_auto_trans contract_ctx_def;
 val () = cv_auto_trans elab_functions_def;
+val () = cv_rule getter_step_def;
 val () = cv_auto_trans getter_location_def;
-val () = cv_auto_trans getter_parameters_def;
-val () = cv_auto_trans getter_read_def;
+val () = cv_rule getter_read_def;
+val () = cv_rule prepend_atoms_def;
 val () = cv_auto_trans getter_reads_def;
+val () = cv_rule getter_body_def;
 val () = cv_auto_trans elab_getter_def;
 val () = cv_auto_trans elab_getters_def;
-val () = cv_auto_trans constant_procedure_def;
-val () = cv_auto_trans elab_constant_procedures_def;
+val () = cv_rule constant_procedure_def;
+val () = cv_rule elab_constant_procedures_def;
 val () = cv_auto_trans elab_constant_def;
 val () = cv_auto_trans elab_constants_def;
 val () = cv_auto_trans number_constants_def;
 val () = cv_auto_trans constant_bindings_def;
 val () = cv_auto_trans external_functions_def;
 val () = cv_auto_trans special_function_def;
+val () = cv_auto_trans base_arguments_def;
 val elab_base_arguments_pre_def =
   cv_auto_trans_pre "elab_base_arguments_pre" elab_base_arguments_def;
 
@@ -5741,6 +5864,7 @@ Proof
 QED
 
 val () = cv_auto_trans variable_with_id_def;
+val () = cv_rule initializer_statement_def;
 val elab_initializers_pre_def =
   cv_auto_trans_pre "elab_initializers_pre" elab_initializers_def;
 
@@ -5750,8 +5874,9 @@ Proof
   ho_match_mp_tac elab_initializers_ind >> rw[] >>
   simp[Once elab_initializers_pre_def] >> rw[] >> gvs[]
 QED
+val () = cv_rule constructor_body_def;
 val () = cv_auto_trans elab_constructors_def;
-val () = cv_auto_trans elab_creation_def;
+val () = cv_rule elab_creation_def;
 val () = cv_auto_trans creation_payable_def;
 val () = cv_auto_trans elaborated_functions_def;
 val () = cv_auto_trans elaborated_library_functions_def;

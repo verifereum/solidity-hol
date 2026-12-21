@@ -678,7 +678,10 @@ QED
 Theorem conditional_mixed_arm_failures_report:
   elab_expr ^ctx0 40
     (SrcConditional ^(at 30) ^true_condition ^(string_at 32) ^(bad_at 33)
-       "t_uint256") = INR [(32, "string literal conversion"); (33, "bad")]
+       "t_uint256") = INR [(32, "string literal conversion"); (33, "bad")] ∧
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^true_condition ^(bad_at 32) ^(string_at 33)
+       "t_uint256") = INR [(32, "bad"); (33, "string literal conversion")]
 Proof
   EVAL_TAC
 QED
