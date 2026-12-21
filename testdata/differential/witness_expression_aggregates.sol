@@ -97,9 +97,23 @@ contract AggregateWitnesses {
         (bytes memory r, uint256 value) = mark(1, 1) == 1 ? (saved, change()) : (other, uint256(5));
         return (trace, 10 * uint8(r[0]) + value);
     }
+    function tuple_conditional_copy_order() external returns (uint256, uint256) {
+        saved = hex'07'; otherSaved = hex'09';
+        bytes memory m1 = hex'05'; bytes memory m2 = hex'06';
+        (bytes memory a, bytes memory b) = mark(1, 1) == 1 ? (saved, otherSaved) : (m1, m2);
+        return (trace, pair(a, b));
+    }
     function slice_bounds(bytes calldata data) external returns (uint256, uint256) {
         bytes calldata r = receiver(data)[mark(2, 1):mark(3, 3)];
         return (trace, uint8(r[0]));
+    }
+    function slice_base_alias(bytes calldata data, bytes calldata other) external returns (uint256, uint256) {
+        bytes calldata r = data[0:(data = other).length];
+        return (trace, uint8(r[0]));
+    }
+    function slice_start_alias(bytes calldata data, uint256 index) external returns (uint256, uint256) {
+        bytes calldata r = data[index:index = 3];
+        return (trace, r.length);
     }
     function slice_start(bytes calldata data) external returns (uint256, uint256) {
         bytes calldata r = receiver(data)[mark(2, 1):];

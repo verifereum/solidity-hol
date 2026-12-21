@@ -581,10 +581,22 @@ def expression_groups() -> Iterator[Group]:
         call_witness("tuple_conditional_copy", "saved = hex'07';", "bytes memory other = hex'05';",
                      "(bytes memory r, uint256 value) = mark(1, 1) == 1 ? (saved, change()) : (other, uint256(5));",
                      "return (trace, 10 * uint8(r[0]) + value);"),
+        call_witness("tuple_conditional_copy_order", "saved = hex'07'; otherSaved = hex'09';",
+                     "bytes memory m1 = hex'05'; bytes memory m2 = hex'06';",
+                     "(bytes memory a, bytes memory b) = mark(1, 1) == 1 ? (saved, otherSaved) : (m1, m2);",
+                     "return (trace, pair(a, b));"),
         Witness("slice_bounds", """function slice_bounds(bytes calldata data) external returns (uint256, uint256) {
     bytes calldata r = receiver(data)[mark(2, 1):mark(3, 3)];
     return (trace, uint8(r[0]));
 }""", (bytes.fromhex("070809"),)),
+        Witness("slice_base_alias", """function slice_base_alias(bytes calldata data, bytes calldata other) external returns (uint256, uint256) {
+    bytes calldata r = data[0:(data = other).length];
+    return (trace, uint8(r[0]));
+}""", (bytes.fromhex("070809"), bytes.fromhex("0506"))),
+        Witness("slice_start_alias", """function slice_start_alias(bytes calldata data, uint256 index) external returns (uint256, uint256) {
+    bytes calldata r = data[index:index = 3];
+    return (trace, r.length);
+}""", (bytes.fromhex("070809"), 1)),
         Witness("slice_start", """function slice_start(bytes calldata data) external returns (uint256, uint256) {
     bytes calldata r = receiver(data)[mark(2, 1):];
     return (trace, r.length);
