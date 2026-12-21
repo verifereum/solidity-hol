@@ -705,7 +705,7 @@ Theorem binary_operand_conversion_count:
 Proof
   simp[convert_operands_def] >>
   Cases_on ‘convert_operand_at n l lt lv’ >>
-  simp[prepend_converted_def, with2_def] >>
+  simp[prepend_converted_def, with2_def, rule_splice_def] >>
   rename1 ‘convert_operand_at n l lt lv = INL left’ >>
   PairCases_on ‘left’ >> gvs[elab_after_def] >>
   Cases_on ‘convert_operand_at left3 r rt rv’ >>

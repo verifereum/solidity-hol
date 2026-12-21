@@ -1040,7 +1040,9 @@ End
 Definition prepend_converted_def:
   prepend_converted head tail =
     with2 head tail (λ((ss, ty, a), _) (cs, tys, atoms, n).
-      INL (ss ++ cs, ty :: tys, a :: atoms, n))
+      case rule_splice cs (n, ss) of
+        INL ((), next, statements) => INL (statements, ty :: tys, a :: atoms, next)
+      | INR why => INR why)
 End
 
 (* All operands are converted in order and each refusal retains its source id. *)
@@ -3082,13 +3084,27 @@ Definition push_access_def:
             od)))
 End
 
+Datatype:
+  array_call_schedule = ArrayPushAccess | ArrayPopCall | ArrayPushCall
+                      | ArrayRefusedCall
+End
+
+Definition array_call_schedule_def:
+  array_call_schedule member (args : src_expr list) (order : num list) =
+    if member = "push" ∧ args = [] ∧ order = [] then ArrayPushAccess
+    else if member = "pop" ∧ args = [] then ArrayPopCall
+    else if member = "push" ∧ LENGTH args = 1 then ArrayPushCall
+    else ArrayRefusedCall
+End
+
 Definition access_form_def:
   access_form e =
     case e of
       SrcIdentifier _ _ _ _ => T
     | SrcMemberAccess _ _ _ _ => T
     | SrcIndexAccess _ _ _ _ => T
-    | SrcFunctionCall _ _ (SrcArrayMember _ member _ _) [] [] _ => member = "push"
+    | SrcFunctionCall _ _ (SrcArrayMember _ member _ _) args order _ =>
+        array_call_schedule member args order = ArrayPushAccess
     | SrcTupleExpression _ [SOME _] _ => T
     | _ => F
 End
@@ -3322,16 +3338,17 @@ Definition elab_expr_def:
         if is_array_member callee then
           (case callee of
              SrcArrayMember _ member root_expr _ =>
-               if member = "push" ∧ args = [] ∧ order = [] then
+               let schedule = array_call_schedule member args order in
+               if schedule = ArrayPushAccess then
                  read_access info.node_id (elab_access ctx n expression)
                else
                  let base = location_access (expr_id root_expr) (elab_base ctx n root_expr) in
-                 if member = "pop" ∧ args = [] then
+                 if schedule = ArrayPopCall then
                    array_pop info.node_id tid (array_call_receiver info.node_id order F base)
                  else
                    (case args of
                       [arg] =>
-                        if member = "push" then
+                        if schedule = ArrayPushCall then
                           let receiver = array_call_receiver info.node_id order T base in
                           array_push ctx info.node_id (expr_id arg) tid receiver
                             (elab_expr ctx (elab_after n receiver) arg)
@@ -5427,6 +5444,7 @@ val () = cv_access_rule emit_index_def;
 val () = cv_access_rule index_access_def;
 val () = cv_rule group_access_def;
 val () = cv_access_rule push_access_def;
+val () = cv_auto_trans array_call_schedule_def;
 val () = cv_auto_trans access_form_def;
 val () = cv_rule assignment_snapshot_def;
 val () = cv_access_rule assignment_def;
