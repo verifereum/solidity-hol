@@ -2150,9 +2150,13 @@ Definition conditional_expression_def:
       let fv = case false_arm of
                  INL ((_, af, vf), _) => SOME (af, vf)
                | INR _ => NONE in
-      conditional_prefix st (case false_arm of INL ((sf, _, _), _) => sf | INR _ => [])
-        (conditional_values (LENGTH tid) ctx (elab_after n false_arm)
-          id ti fi [tid] [(at, vt)] [fv])) in
+      case conditional_values (LENGTH tid) ctx (elab_after n false_arm)
+             id ti fi [tid] [(at, vt)] [fv] of
+        INL x => conditional_prefix st
+          (case false_arm of INL ((sf, _, _), _) => sf | INR _ => []) (INL x)
+      | INR bs =>
+          (* The join visits paired leaves; diagnostics follow arm order. *)
+          INR (FILTER (λb. FST b ≠ fi) bs ++ FILTER (λb. FST b = fi) bs)) in
     with3 condition joins false_arm (λ((sc, cond), _) ((ds, ct, cf, vs), next) ignored.
       case vs of
         [v] => run_rule next (do

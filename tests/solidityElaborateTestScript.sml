@@ -699,6 +699,21 @@ Proof
   EVAL_TAC
 QED
 
+Theorem tuple_conditional_conversion_failures_follow_arm_order:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^true_condition
+       (SrcTupleExpression ^(at 31)
+          [SOME ^(one_at 32); SOME ^(string_at 33)]
+          "t_tuple$_t_rational_1_by_1_$_t_stringliteral_a_$")
+       (SrcTupleExpression ^(at 34)
+          [SOME ^(string_at 35); SOME ^(one_at 36)]
+          "t_tuple$_t_stringliteral_a_$_t_rational_1_by_1_$")
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "string literal conversion"); (34, "string literal conversion")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem binary_operand_conversion_count:
   convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
   ∃a b. atoms = [a; b]
