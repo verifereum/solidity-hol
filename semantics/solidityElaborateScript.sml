@@ -479,12 +479,16 @@ Definition rule_bind_at_def:
     rule_splice [DefineStmt (AstId id) ty op]
 End
 
-Definition rule_fresh_def:
-  rule_fresh ty op = do
+Definition rule_fresh_binding_def:
+  rule_fresh_binding ty op = do
     id <- rule_reserve;
-    rule_bind_at id (SingleType ty) op;
+    rule_bind_at id ty op;
     return (BoundAtom (AstId id))
   od
+End
+
+Definition rule_fresh_def:
+  rule_fresh ty op = rule_fresh_binding (SingleType ty) op
 End
 
 Definition rule_keep_def:
@@ -3711,19 +3715,11 @@ Definition rule_components_def:
     INL (values, next, ss ++ cs)
 End
 
-Definition rule_product_def:
-  rule_product ty op = do
-    id <- rule_reserve;
-    rule_bind_at id ty op;
-    return (BoundAtom (AstId id))
-  od
-End
-
 Definition placeholder_call_def:
   placeholder_call ctx n next ps =
     let rets = ctx.returns in
     with1 (run_rule n (do
-      r <- rule_product (call_result_type (MAP SND rets))
+      r <- rule_fresh_binding (call_result_type (MAP SND rets))
              (InternalCallOperation (AstId next) (return_atoms ps));
       case rets of [(_, ty)] => return [(r, ElabType ty)]
                  | _ => rule_components r (MAP SND rets)
@@ -3945,7 +3941,7 @@ Definition catch_binding_def:
             return (NONE, [(a, ElabType ty)])
           od else do
             types <<- [BoolT; catch_parameter_type kind];
-            r <- rule_product (ProductType (MAP SingleType types))
+            r <- rule_fresh_binding (ProductType (MAP SingleType types))
                    (TryDecodeErrorOperation kind write_selector failure);
             values <- rule_components r types;
             case values of
@@ -4048,10 +4044,11 @@ End
 
 Definition declaration_statement_def:
   declaration_statement ctx id assigned decls r =
-    let types = case variables_blockers decls of [] => INL () | bs => INR bs in
-    with2 r types (λ((ss, vs), n) ignored.
-      require [(declaration_ok ctx assigned decls, (id, "unsupported declaration"))]
-        (prepend_statement (INL ((ss, ctx), n)) (declare_values ctx n id decls vs)))
+    case r of
+      INR bs => INR (bs ++ variables_blockers decls)
+    | INL ((ss, vs), n) =>
+        require [(declaration_ok ctx assigned decls, (id, "unsupported declaration"))]
+          (prepend_statement (INL ((ss, ctx), n)) (declare_values ctx n id decls vs))
 End
 
 Definition optional_after_failure_def:
@@ -4061,23 +4058,24 @@ End
 
 Definition if_statement_def:
   if_statement ctx id t e condition th el =
-    with3 condition th el (λ((cs, a), _) ((ts, _), _) ((es, _), n).
-      require [(¬(is_declaration t ∨ (case e of NONE => F | SOME e => is_declaration e)),
-                (id, "declaration as a body"))]
-        (run_rule n (do
-          rule_splice cs;
-          rule_splice [IfStmt a ts es];
-          return ctx
-        od)))
+    let shape = require [(¬(is_declaration t ∨ (case e of NONE => F | SOME e => is_declaration e)),
+                          (id, "declaration as a body"))] (INL ()) in
+    let arms = with2 th el (λt e. INL (t, e)) in
+    with3 shape condition arms (λ_ ((cs, a), _) (((ts, _), _), ((es, _), n)).
+      run_rule n (do
+        rule_splice cs;
+        rule_splice [IfStmt a ts es];
+        return ctx
+      od))
 End
 
 Definition while_statement_def:
   while_statement ctx id first bd condition body =
     let parts = if first then with2 body condition (λb c. INL (c, b, SND c))
                          else with2 condition body (λc b. INL (c, b, SND b)) in
-    with1 parts (λ(((cs, a), _), ((bs, _), _), n).
-      require [(¬is_declaration bd, (id, "declaration as a body"))]
-        (run_rule n (do
+    let shape = require [(¬is_declaration bd, (id, "declaration as a body"))] (INL ()) in
+    with2 shape parts (λ_ (((cs, a), _), ((bs, _), _), n).
+        run_rule n (do
           if first then do
             flag <- rule_flag;
             result <- rule_flag;
@@ -4089,7 +4087,7 @@ Definition while_statement_def:
               (BoundAtom (AstId result)) bs]
           od else rule_splice [WhileStmt cs a bs];
           return ctx
-        od)))
+        od))
 End
 
 Definition valid_for_part_def:
@@ -4104,10 +4102,10 @@ End
 Definition for_statement_def:
   for_statement ctx id ini nx bd init condition next body =
     let parts = with3 init condition next (λi c x. INL (i, c, x)) in
-    with2 parts body (λ(((is, _), _), ((cs, a), _), ((ns, _), _)) ((bs, _), n).
-      require [(valid_for_part T ini ∧ valid_for_part F nx ∧ ¬is_declaration bd,
-                (id, "unsupported for statement"))]
-        (run_rule n (do
+    let shape = require [(valid_for_part T ini ∧ valid_for_part F nx ∧ ¬is_declaration bd,
+                          (id, "unsupported for statement"))] (INL ()) in
+    with3 shape parts body (λ_ (((is, _), _), ((cs, a), _), ((ns, _), _)) ((bs, _), n).
+        run_rule n (do
           rule_splice is;
           flag <- rule_flag;
           clear <- rule_reserve;
@@ -4115,7 +4113,7 @@ Definition for_statement_def:
             ([IfStmt (BoundAtom (AstId flag)) [] ns] ++
              assign_local clear flag BoolT (ConstantAtom (BoolValue F)) ++ cs) a bs];
           return ctx
-        od)))
+        od))
 End
 
 Definition placeholder_statement_def:
@@ -4141,9 +4139,9 @@ End
 
 Definition return_values_def:
   return_values ctx id returns_id e r =
-    with1 r (λ((ss, vs), n).
-      require [(returns_id = ctx.returns_id, (id, "return of another function"))]
-        (case convert_operands n (expr_id e) (return_ids e (LENGTH vs))
+    let shape = require [(returns_id = ctx.returns_id, (id, "return of another function"))] (INL ()) in
+    with2 shape r (λ_ ((ss, vs), n).
+        case convert_operands n (expr_id e) (return_ids e (LENGTH vs))
                 (values_of (MAP SND ctx.returns)) (MAP INL vs) of
            INL (cs, _, atoms, next) => run_rule next (do
              rule_splice ss;
@@ -4151,7 +4149,7 @@ Definition return_values_def:
              rule_splice [ReturnStmt atoms];
              return ctx
            od)
-         | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs)))
+         | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs))
 End
 
 Definition event_arguments_def:
@@ -4168,21 +4166,23 @@ Definition event_arguments_def:
                          (id, "unsupported event parameter type"))] (INL (e, ps)))
 End
 
+Definition argument_statement_def:
+  argument_statement ctx id ids order checked args types make_stmt =
+    case checked of
+      INR bs => with2 checked (operand_values args) (λ_ _. INR bs)
+    | INL info =>
+        with1 (convert_arguments id order (encoded_as (types info)) ids args)
+          (λ((ss, atoms), n). run_rule n (do
+             rule_splice ss;
+             rule_splice [make_stmt info atoms];
+             return ctx
+           od))
+End
+
 Definition emit_statement_def:
   emit_statement ctx id ev ids order args =
-    with2 (event_arguments ctx id ev order (LENGTH ids)) (operand_values args)
-      (λ(e, ps) ((ss, vs0), n).
-        case (arrange order vs0, arrange order ids) of
-          (SOME vs, SOME ids) =>
-            (case convert_operands n id ids (encoded_as (MAP FST ps)) (MAP INL vs) of
-               INR bs => INR bs
-             | INL (cs, _, atoms, next) => run_rule next (do
-                 rule_splice ss;
-                 rule_splice cs;
-                 rule_splice [EmitStmt (event_topic e) (emit_arguments ps atoms)];
-                 return ctx
-               od))
-        | _ => INR [(id, "argument order")])
+    argument_statement ctx id ids order (event_arguments ctx id ev order (LENGTH ids)) args
+      (λ(e, ps). MAP FST ps) (λ(e, ps) atoms. EmitStmt (event_topic e) (emit_arguments ps atoms))
 End
 
 Definition revert_statement_def:
@@ -4190,19 +4190,12 @@ Definition revert_statement_def:
     let types = with1 (error_argument_types err) (λparams.
           require [(revert_shape ctx.enums ctx.structs err.error_selector params order (LENGTH ids),
                     (id, "revert does not match the error"))] (INL params)) in
-    with2 types (operand_values args) (λparams ((ss, vs), n).
-      case revert_arguments ctx.enums ctx.structs n id err.error_selector params order ids vs of
-        INR bs => INR bs
-      | INL (cs, failure, next) => run_rule next (do
-          rule_splice ss;
-          rule_splice cs;
-          rule_splice [failure];
-          return ctx
-        od))
+    argument_statement ctx id ids order types args (λps. ps)
+      (λps atoms. RevertErrorStmt err.error_selector ps atoms)
 End
 
 Definition assembly_statement_def:
-  assembly_statement ctx id code refs r =
+  assembly_statement ctx id code (refs : (string # src_assembly_reference) list) r =
     let shape = require
           [(assembly_stmts_ok assembly_unsupported code, (id, "unsupported assembly instruction"));
            (assembly_gas_ok code, (id, "unsupported assembly gas or return data use"));
@@ -4594,7 +4587,7 @@ Definition getter_step_def:
   getter_step n ref ty p =
     run_rule n (case ty of
       MappingT key value => do
-        r <- rule_product (ReferenceType value)
+        r <- rule_fresh_binding (ReferenceType value)
                (NavigateOperation value ref (IndexNavigation (BoundAtom (AstId p))));
         return (r, value)
       od
@@ -4604,7 +4597,7 @@ Definition getter_step_def:
         ok <- rule_fresh BoolT (ScalarOperation (UintT 256) UncheckedArithmetic LessThanOp
                                [BoundAtom (AstId p); length]);
         rule_splice [IfStmt ok [] [RevertStmt (ConstantAtom (BytesValue []))]];
-        r <- rule_product (ReferenceType element)
+        r <- rule_fresh_binding (ReferenceType element)
                (NavigateOperation element ref (IndexNavigation (BoundAtom (AstId p))));
         return (r, element)
       od
@@ -4624,7 +4617,7 @@ Definition getter_read_def:
   getter_read n ref (field, ty) =
     run_rule n (do
       r <- (case field of NONE => return ref
-                        | SOME f => rule_product (ReferenceType ty)
+                        | SOME f => rule_fresh_binding (ReferenceType ty)
                                       (NavigateOperation ty ref (FieldNavigation (AstId f))));
       a <- rule_fresh (read_value_type ty) (ReadOperation ty r);
       rule_at 0 (rule_coerce (getter_result ty) a (ElabType (read_value_type ty)))
@@ -4652,7 +4645,7 @@ Definition getter_body_def:
   getter_body state n x ty keys results =
     with1 (run_rule n (do
       params <- rule_parameters keys;
-      ref <- rule_product (ReferenceType ty)
+      ref <- rule_fresh_binding (ReferenceType ty)
                (if IS_SOME (ALOOKUP state x) then StateReferenceOperation (AstId x)
                                             else ImmutableReferenceOperation (AstId x));
       return (params, ref)
@@ -4836,7 +4829,7 @@ Definition constructor_body_def:
         case contract_constructor x c.contract_functions of
           NONE => return ()
         | SOME f => do
-            rule_product (call_result_type []) (InternalCallOperation (AstId f.fn_info.node_id)
+            rule_fresh_binding (call_result_type []) (InternalCallOperation (AstId f.fn_info.node_id)
                  (MAP (λv. BoundAtom (AstId v.var_info.node_id)) f.fn_parameters));
             return ()
           od
@@ -5293,10 +5286,10 @@ val rule_case_rators = map
    “:index_plan”, “:α + β”, “:α option”, “:α # β”, “:α list”];
 val rule_ss = rule_case_rators @
   [COND_RATOR, LET_RATOR, pairTheory.UNCURRY,
-   with1_def, with2_def, with3_def, require_def, with_type_name_def,
+   with1_def, with2_def, with3_def, require_def, with_type_name_def, argument_statement_def,
    run_rule_def, rule_return_def, rule_bind_def, rule_ignore_def, rule_fail_def,
    rule_splice_def, rule_reserve_def, rule_bind_at_def, rule_fresh_def,
-   rule_flag_def, rule_product_def, rule_components_def, rule_parameters_def,
+   rule_flag_def, rule_fresh_binding_def, rule_components_def, rule_parameters_def,
    rule_keep_def, rule_coerce_def, rule_at_def, rule_read_def, rule_capture_def,
    rule_write_def, rule_assign_converted_def, assignment_value_def, rule_call_def, LET_THM];
 fun cv_rule th = cv_auto_trans (SIMP_RULE std_ss rule_ss th);

@@ -957,7 +957,39 @@ Theorem statement_operands_all_report:
                    (SOME (SrcTupleExpression ^(at 31)
                             [SOME ^(string_at 32); SOME ^(string_at 33)]
                             "t_tuple$_t_uint256_$_t_uint256_$")))”
-     string_32_33)
+     string_32_33) ∧
+  elab_stmt ^ctx0 10
+    (SrcIfStatement ^(at 30) ^(bad_at 32) ^local_declaration NONE) =
+    INR [(30, "declaration as a body"); (32, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcReturn ^(at 30) 999 (SOME ^(bad_at 32))) =
+    INR [(30, "return of another function"); (32, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcWhileStatement ^(at 30) ^(bad_at 32) ^local_declaration) =
+    INR [(30, "declaration as a body"); (32, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcDoWhileStatement ^(at 30) ^local_declaration ^(bad_at 32)) =
+    INR [(30, "declaration as a body"); (32, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcForStatement ^(at 30) (SOME (SrcBlock ^(at 31) []))
+       (SOME ^(bad_at 32)) NONE (SrcBlock ^(at 33) [])) =
+    INR [(30, "unsupported for statement"); (32, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcVariableDeclarationStatement ^(at 30) [SOME 4; SOME 5]
+      [SOME ^unsupported_y; SOME (^supported_y with <| var_info := ^(at 5); var_name := "z" |>)]
+      (SOME (SrcTupleExpression ^(at 31) [SOME ^(one_at 32); SOME ^(string_at 33)]
+        "t_tuple$_t_rational_1_by_1_$_t_stringliteral_a_$"))) =
+    INR [(7, "function type"); (5, "string literal conversion")] ∧
+  elab_stmt (^ctx0 with events := [(40, <| event_info := ^(at 40);
+    event_selector := REPLICATE 32 0w; event_anonymous := F;
+    event_parameters := [(^supported_y, F); (^supported_y, F)] |>)]) 10
+    (SrcEmit ^(at 30) 40 [^(string_at 32); ^(bad_at 33)] [1; 0]) =
+    INR [(32, "string literal conversion"); (33, "bad")] ∧
+  elab_stmt ^ctx0 10
+    (SrcRevertError ^(at 30)
+      <| error_selector := [0w;0w;0w;0w]; error_parameters := [^supported_y; ^supported_y] |>
+      [^(string_at 32); ^(bad_at 33)] [1; 0]) =
+    INR [(32, "string literal conversion"); (33, "bad")]
 Proof
   EVAL_TAC
 QED
