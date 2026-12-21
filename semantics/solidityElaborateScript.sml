@@ -3290,7 +3290,7 @@ Definition elab_expr_def:
                let r = tuple_assignment_base (elab_values ctx n rhs) in
                let l = elab_destinations ctx (elab_after n r) cs in
                finish_tuple_assignment ctx info.node_id linfo.node_id op r l
-           | _ => INR [(info.node_id, "unsupported tuple assignment")])
+           | _ => reject (info.node_id, "unsupported tuple assignment") (INL ()))
         else
           let r = assignment_snapshot lhs (elab_expr ctx n rhs) in
           let l = target_access (expr_id lhs) (elab_base ctx (elab_after n r) lhs) in
@@ -3299,7 +3299,7 @@ Definition elab_expr_def:
         read_access info.node_id (elab_access ctx n expression)
     | SrcTupleExpression info cs tid =>
         tuple_expression info.node_id cs (elab_components ctx n cs)
-    | SrcArrayMember info _ _ _ => INR [(info.node_id, "array member as a value")]
+    | SrcArrayMember info _ _ _ => reject (info.node_id, "array member as a value") (INL ())
     | SrcFunctionCall info through_value callee args order tid =>
         (* the other callees are not matched as patterns, which would copy
            their code into a clause per callee constructor *)
@@ -3323,7 +3323,7 @@ Definition elab_expr_def:
                                (operand_values (elab_arg_values ctx n args))
                     | _ => refused_array_call info.node_id base
                              (operand_values (elab_arg_values ctx n args)))
-           | _ => INR [(info.node_id, "unsupported callee")])
+           | _ => reject (info.node_id, "unsupported callee") (INL ()))
         else if IS_SOME (direct_callee ctx callee) then
           (let target = call_target ctx n expression in
            let operands =
