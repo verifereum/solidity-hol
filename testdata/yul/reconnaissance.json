@@ -81817,6 +81817,1064 @@
     {
       "contracts": [
         {
+          "contract": "AbiWitnesses",
+          "objects": [
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AbiWitnesses_553",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 6,
+                "functionCall": 13,
+                "functionDefinition": 3,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 94,
+                "address": 1,
+                "and": 19,
+                "calldataload": 4,
+                "calldatasize": 13,
+                "callvalue": 12,
+                "div": 4,
+                "eq": 4,
+                "gt": 13,
+                "iszero": 14,
+                "keccak256": 5,
+                "lt": 10,
+                "mcopy": 1,
+                "memoryguard": 1,
+                "mload": 8,
+                "mod": 3,
+                "mstore": 44,
+                "mul": 9,
+                "not": 6,
+                "or": 5,
+                "return": 12,
+                "revert": 15,
+                "shl": 4,
+                "shr": 3,
+                "sload": 12,
+                "slt": 7,
+                "sstore": 6,
+                "sub": 43
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AbiWitnesses_553_deployed",
+              "nodeKinds": {
+                "assignment": 235,
+                "block": 262,
+                "case": 17,
+                "default": 2,
+                "expressionStatement": 176,
+                "for": 3,
+                "functionCall": 866,
+                "functionDefinition": 184,
+                "identifier": 920,
+                "if": 42,
+                "leave": 20,
+                "literal:number": 317,
+                "literal:string": 3,
+                "switch": 4,
+                "variableDeclaration": 450
+              },
+              "role": "runtime",
+              "stage": "ir",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AbiWitnesses_553",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 5,
+                "functionCall": 12,
+                "functionDefinition": 2,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir-optimized-off",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 94,
+                "address": 1,
+                "and": 19,
+                "calldataload": 4,
+                "calldatasize": 13,
+                "callvalue": 12,
+                "div": 4,
+                "eq": 4,
+                "gt": 13,
+                "iszero": 14,
+                "keccak256": 4,
+                "lt": 10,
+                "mcopy": 1,
+                "memoryguard": 1,
+                "mload": 8,
+                "mod": 3,
+                "mstore": 41,
+                "mul": 9,
+                "not": 8,
+                "or": 5,
+                "pop": 7,
+                "return": 12,
+                "revert": 14,
+                "shl": 15,
+                "shr": 3,
+                "sload": 12,
+                "slt": 7,
+                "sstore": 6,
+                "sub": 44
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AbiWitnesses_553_deployed",
+              "nodeKinds": {
+                "assignment": 232,
+                "block": 253,
+                "case": 17,
+                "default": 2,
+                "expressionStatement": 179,
+                "for": 3,
+                "functionCall": 879,
+                "functionDefinition": 181,
+                "identifier": 908,
+                "if": 42,
+                "leave": 20,
+                "literal:number": 317,
+                "literal:string": 3,
+                "switch": 4,
+                "variableDeclaration": 431
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-off",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 1,
+                "memoryguard": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AbiWitnesses_553",
+              "nodeKinds": {
+                "block": 3,
+                "expressionStatement": 4,
+                "functionCall": 8,
+                "identifier": 5,
+                "if": 1,
+                "literal:number": 4,
+                "literal:string": 2,
+                "variableDeclaration": 2
+              },
+              "role": "creation",
+              "stage": "ir-optimized-on",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 121,
+                "address": 1,
+                "and": 22,
+                "calldataload": 7,
+                "calldatasize": 15,
+                "callvalue": 12,
+                "div": 10,
+                "eq": 12,
+                "gt": 21,
+                "iszero": 28,
+                "keccak256": 6,
+                "lt": 9,
+                "mcopy": 3,
+                "memoryguard": 1,
+                "mload": 50,
+                "mod": 6,
+                "mstore": 127,
+                "mul": 11,
+                "not": 20,
+                "or": 8,
+                "pop": 7,
+                "return": 12,
+                "revert": 62,
+                "shl": 48,
+                "shr": 8,
+                "sload": 25,
+                "slt": 17,
+                "sstore": 12,
+                "sub": 7
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AbiWitnesses_553_deployed",
+              "nodeKinds": {
+                "assignment": 46,
+                "block": 114,
+                "case": 17,
+                "default": 1,
+                "expressionStatement": 240,
+                "for": 4,
+                "functionCall": 741,
+                "functionDefinition": 14,
+                "identifier": 374,
+                "if": 68,
+                "literal:number": 651,
+                "literal:string": 3,
+                "switch": 4,
+                "variableDeclaration": 153
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-on",
+              "subobjects": 0
+            }
+          ]
+        }
+      ],
+      "sha256": "a896e70084899566063ba7bc4ab343757dcccbfe598ce8ae6ca8a5653220f5ab",
+      "source": "testdata/differential/witness_expression_abi.sol"
+    },
+    {
+      "contracts": [
+        {
+          "contract": "AggregateWitnesses",
+          "objects": [
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AggregateWitnesses_995",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 6,
+                "functionCall": 13,
+                "functionDefinition": 3,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 83,
+                "and": 18,
+                "calldatacopy": 2,
+                "calldataload": 9,
+                "calldatasize": 28,
+                "callvalue": 24,
+                "div": 4,
+                "eq": 9,
+                "gt": 19,
+                "iszero": 17,
+                "keccak256": 2,
+                "lt": 17,
+                "mload": 14,
+                "mod": 4,
+                "mstore": 32,
+                "mul": 16,
+                "not": 6,
+                "or": 5,
+                "return": 24,
+                "revert": 16,
+                "shl": 4,
+                "shr": 4,
+                "sload": 14,
+                "slt": 5,
+                "sstore": 6,
+                "sub": 41
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AggregateWitnesses_995_deployed",
+              "nodeKinds": {
+                "assignment": 315,
+                "block": 349,
+                "case": 35,
+                "default": 8,
+                "expressionStatement": 232,
+                "for": 3,
+                "functionCall": 1162,
+                "functionDefinition": 226,
+                "identifier": 1369,
+                "if": 61,
+                "leave": 31,
+                "literal:number": 434,
+                "switch": 10,
+                "variableDeclaration": 866
+              },
+              "role": "runtime",
+              "stage": "ir",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AggregateWitnesses_995",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 5,
+                "functionCall": 12,
+                "functionDefinition": 2,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir-optimized-off",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 83,
+                "and": 16,
+                "calldatacopy": 2,
+                "calldataload": 9,
+                "calldatasize": 28,
+                "callvalue": 24,
+                "div": 4,
+                "eq": 9,
+                "gt": 19,
+                "iszero": 17,
+                "keccak256": 2,
+                "lt": 17,
+                "mload": 14,
+                "mod": 4,
+                "mstore": 30,
+                "mul": 16,
+                "not": 8,
+                "or": 5,
+                "pop": 7,
+                "return": 24,
+                "revert": 15,
+                "shl": 15,
+                "shr": 4,
+                "sload": 14,
+                "slt": 5,
+                "sstore": 6,
+                "sub": 41
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AggregateWitnesses_995_deployed",
+              "nodeKinds": {
+                "assignment": 310,
+                "block": 335,
+                "case": 35,
+                "default": 8,
+                "expressionStatement": 236,
+                "for": 3,
+                "functionCall": 1169,
+                "functionDefinition": 220,
+                "identifier": 1346,
+                "if": 61,
+                "leave": 31,
+                "literal:number": 420,
+                "switch": 10,
+                "variableDeclaration": 824
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-off",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 1,
+                "memoryguard": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "AggregateWitnesses_995",
+              "nodeKinds": {
+                "block": 3,
+                "expressionStatement": 4,
+                "functionCall": 8,
+                "identifier": 5,
+                "if": 1,
+                "literal:number": 4,
+                "literal:string": 2,
+                "variableDeclaration": 2
+              },
+              "role": "creation",
+              "stage": "ir-optimized-on",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 130,
+                "and": 23,
+                "calldatacopy": 2,
+                "calldataload": 9,
+                "calldatasize": 30,
+                "callvalue": 24,
+                "div": 14,
+                "eq": 22,
+                "gt": 42,
+                "iszero": 42,
+                "keccak256": 8,
+                "lt": 15,
+                "mload": 79,
+                "mod": 10,
+                "mstore": 58,
+                "mul": 15,
+                "not": 31,
+                "or": 15,
+                "pop": 19,
+                "return": 24,
+                "revert": 63,
+                "shl": 33,
+                "shr": 12,
+                "sload": 59,
+                "slt": 22,
+                "sstore": 28,
+                "sub": 44
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "AggregateWitnesses_995_deployed",
+              "nodeKinds": {
+                "assignment": 94,
+                "block": 241,
+                "case": 37,
+                "default": 7,
+                "expressionStatement": 302,
+                "for": 6,
+                "functionCall": 1115,
+                "functionDefinition": 64,
+                "identifier": 585,
+                "if": 113,
+                "literal:number": 720,
+                "switch": 11,
+                "variableDeclaration": 240
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-on",
+              "subobjects": 0
+            }
+          ]
+        }
+      ],
+      "sha256": "7fa28011e3aaa836233f6cef87d4c6d01e60cb894878bea3e756e17dd089f6f2",
+      "source": "testdata/differential/witness_expression_aggregates.sol"
+    },
+    {
+      "contracts": [
+        {
+          "contract": "BuiltinWitnesses",
+          "objects": [
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "BuiltinWitnesses_452",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 6,
+                "functionCall": 13,
+                "functionDefinition": 3,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 36,
+                "addmod": 1,
+                "and": 5,
+                "balance": 1,
+                "calldataload": 2,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 1,
+                "eq": 10,
+                "gas": 1,
+                "gt": 3,
+                "iszero": 12,
+                "keccak256": 1,
+                "lt": 1,
+                "mcopy": 1,
+                "memoryguard": 1,
+                "mload": 4,
+                "mod": 1,
+                "mstore": 27,
+                "mul": 1,
+                "mulmod": 2,
+                "not": 2,
+                "or": 3,
+                "return": 15,
+                "returndatacopy": 1,
+                "returndatasize": 2,
+                "revert": 15,
+                "selfdestruct": 1,
+                "shl": 2,
+                "shr": 2,
+                "sload": 2,
+                "slt": 2,
+                "sstore": 1,
+                "staticcall": 1,
+                "sub": 26
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "BuiltinWitnesses_452_deployed",
+              "nodeKinds": {
+                "assignment": 133,
+                "block": 186,
+                "case": 16,
+                "default": 2,
+                "expressionStatement": 145,
+                "functionCall": 615,
+                "functionDefinition": 132,
+                "identifier": 606,
+                "if": 32,
+                "leave": 13,
+                "literal:number": 219,
+                "switch": 2,
+                "variableDeclaration": 359
+              },
+              "role": "runtime",
+              "stage": "ir",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "BuiltinWitnesses_452",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 5,
+                "functionCall": 12,
+                "functionDefinition": 2,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir-optimized-off",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 36,
+                "addmod": 1,
+                "and": 5,
+                "balance": 1,
+                "calldataload": 2,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 1,
+                "eq": 10,
+                "gas": 1,
+                "gt": 3,
+                "iszero": 12,
+                "keccak256": 1,
+                "lt": 1,
+                "mcopy": 1,
+                "memoryguard": 1,
+                "mload": 4,
+                "mod": 1,
+                "mstore": 27,
+                "mul": 1,
+                "mulmod": 2,
+                "not": 3,
+                "or": 3,
+                "pop": 1,
+                "return": 15,
+                "returndatacopy": 1,
+                "returndatasize": 2,
+                "revert": 14,
+                "selfdestruct": 1,
+                "shl": 12,
+                "shr": 2,
+                "sload": 2,
+                "slt": 2,
+                "sstore": 1,
+                "staticcall": 1,
+                "sub": 27
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "BuiltinWitnesses_452_deployed",
+              "nodeKinds": {
+                "assignment": 133,
+                "block": 183,
+                "case": 16,
+                "default": 2,
+                "expressionStatement": 145,
+                "functionCall": 627,
+                "functionDefinition": 131,
+                "identifier": 605,
+                "if": 32,
+                "leave": 13,
+                "literal:number": 228,
+                "switch": 2,
+                "variableDeclaration": 357
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-off",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 1,
+                "memoryguard": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "BuiltinWitnesses_452",
+              "nodeKinds": {
+                "block": 3,
+                "expressionStatement": 4,
+                "functionCall": 8,
+                "identifier": 5,
+                "if": 1,
+                "literal:number": 4,
+                "literal:string": 2,
+                "variableDeclaration": 2
+              },
+              "role": "creation",
+              "stage": "ir-optimized-on",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 51,
+                "addmod": 1,
+                "and": 6,
+                "balance": 1,
+                "calldataload": 2,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 11,
+                "eq": 18,
+                "gas": 1,
+                "gt": 13,
+                "iszero": 30,
+                "keccak256": 1,
+                "lt": 1,
+                "mcopy": 1,
+                "memoryguard": 1,
+                "mload": 18,
+                "mod": 11,
+                "mstore": 94,
+                "mul": 11,
+                "mulmod": 2,
+                "not": 16,
+                "or": 12,
+                "pop": 1,
+                "return": 13,
+                "returndatacopy": 1,
+                "returndatasize": 2,
+                "revert": 63,
+                "selfdestruct": 1,
+                "shl": 36,
+                "shr": 1,
+                "sload": 23,
+                "slt": 15,
+                "sstore": 11,
+                "staticcall": 1,
+                "sub": 5
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "BuiltinWitnesses_452_deployed",
+              "nodeKinds": {
+                "assignment": 14,
+                "block": 91,
+                "case": 15,
+                "expressionStatement": 190,
+                "functionCall": 542,
+                "functionDefinition": 12,
+                "identifier": 200,
+                "if": 62,
+                "literal:number": 507,
+                "switch": 1,
+                "variableDeclaration": 90
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-on",
+              "subobjects": 0
+            }
+          ]
+        }
+      ],
+      "sha256": "66f48bd6ccad4f288469eef6762a03b5c2f3f2ad085c7a72a1046879ec289949",
+      "source": "testdata/differential/witness_expression_builtins.sol"
+    },
+    {
+      "contracts": [
+        {
+          "contract": "OperatorWitnesses",
+          "objects": [
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "OperatorWitnesses_489",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 6,
+                "functionCall": 13,
+                "functionDefinition": 3,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 4,
+                "and": 3,
+                "calldataload": 1,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 1,
+                "eq": 2,
+                "gt": 3,
+                "iszero": 6,
+                "lt": 1,
+                "memoryguard": 1,
+                "mload": 1,
+                "mod": 1,
+                "mstore": 6,
+                "mul": 1,
+                "not": 1,
+                "or": 2,
+                "return": 15,
+                "revert": 5,
+                "shl": 2,
+                "shr": 2,
+                "sload": 2,
+                "slt": 1,
+                "sstore": 1,
+                "sub": 18
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "OperatorWitnesses_489_deployed",
+              "nodeKinds": {
+                "assignment": 165,
+                "block": 158,
+                "case": 25,
+                "default": 11,
+                "expressionStatement": 82,
+                "functionCall": 461,
+                "functionDefinition": 94,
+                "identifier": 577,
+                "if": 27,
+                "leave": 18,
+                "literal:number": 173,
+                "switch": 11,
+                "variableDeclaration": 422
+              },
+              "role": "runtime",
+              "stage": "ir",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 2,
+                "memoryguard": 1,
+                "mload": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "OperatorWitnesses_489",
+              "nodeKinds": {
+                "assignment": 1,
+                "block": 5,
+                "expressionStatement": 5,
+                "functionCall": 12,
+                "functionDefinition": 2,
+                "identifier": 2,
+                "if": 1,
+                "literal:number": 5,
+                "literal:string": 3,
+                "variableDeclaration": 1
+              },
+              "role": "creation",
+              "stage": "ir-optimized-off",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 4,
+                "and": 3,
+                "calldataload": 1,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 1,
+                "eq": 2,
+                "gt": 3,
+                "iszero": 6,
+                "lt": 1,
+                "memoryguard": 1,
+                "mload": 1,
+                "mod": 1,
+                "mstore": 6,
+                "mul": 1,
+                "not": 2,
+                "or": 2,
+                "pop": 1,
+                "return": 15,
+                "revert": 5,
+                "shl": 5,
+                "shr": 2,
+                "sload": 2,
+                "slt": 1,
+                "sstore": 1,
+                "sub": 18
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "OperatorWitnesses_489_deployed",
+              "nodeKinds": {
+                "assignment": 165,
+                "block": 159,
+                "case": 25,
+                "default": 11,
+                "expressionStatement": 83,
+                "functionCall": 466,
+                "functionDefinition": 94,
+                "identifier": 576,
+                "if": 27,
+                "leave": 18,
+                "literal:number": 176,
+                "switch": 11,
+                "variableDeclaration": 420
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-off",
+              "subobjects": 0
+            },
+            {
+              "builtins": {
+                "callvalue": 1,
+                "codecopy": 1,
+                "dataoffset": 1,
+                "datasize": 1,
+                "memoryguard": 1,
+                "mstore": 1,
+                "return": 1,
+                "revert": 1
+              },
+              "dataSections": 0,
+              "depth": 0,
+              "name": "OperatorWitnesses_489",
+              "nodeKinds": {
+                "block": 3,
+                "expressionStatement": 4,
+                "functionCall": 8,
+                "identifier": 5,
+                "if": 1,
+                "literal:number": 4,
+                "literal:string": 2,
+                "variableDeclaration": 2
+              },
+              "role": "creation",
+              "stage": "ir-optimized-on",
+              "subobjects": 1
+            },
+            {
+              "builtins": {
+                "add": 43,
+                "and": 2,
+                "calldataload": 1,
+                "calldatasize": 16,
+                "callvalue": 15,
+                "div": 16,
+                "eq": 17,
+                "gt": 14,
+                "iszero": 31,
+                "lt": 1,
+                "memoryguard": 1,
+                "mload": 15,
+                "mod": 14,
+                "mstore": 91,
+                "mul": 16,
+                "not": 15,
+                "or": 14,
+                "pop": 11,
+                "return": 15,
+                "revert": 61,
+                "shl": 31,
+                "shr": 1,
+                "sload": 29,
+                "slt": 15,
+                "sstore": 14,
+                "sub": 1
+              },
+              "dataSections": 1,
+              "depth": 1,
+              "name": "OperatorWitnesses_489_deployed",
+              "nodeKinds": {
+                "assignment": 45,
+                "block": 88,
+                "case": 17,
+                "default": 2,
+                "expressionStatement": 192,
+                "functionCall": 521,
+                "functionDefinition": 6,
+                "identifier": 286,
+                "if": 61,
+                "literal:number": 462,
+                "switch": 3,
+                "variableDeclaration": 104
+              },
+              "role": "runtime",
+              "stage": "ir-optimized-on",
+              "subobjects": 0
+            }
+          ]
+        }
+      ],
+      "sha256": "30f7a74ccd27900842aa27eaf6a07046d712628124662b24b5c7a8a64fd158ce",
+      "source": "testdata/differential/witness_expression_operators.sol"
+    },
+    {
+      "contracts": [
+        {
           "contract": "WrappedStructLayout",
           "objects": [
             {
@@ -96459,6 +97517,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -96495,15 +97557,16 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 16321,
+          "runtime": 16538,
           "subobject": 148
         },
         "addmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 7,
+          "runtime": 8,
           "subobject": 0
         },
         "address": {
@@ -96582,6 +97645,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
             "testdata/frontend/assembly_library_reference.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -96594,7 +97658,7 @@
             "testdata/frontend/recursive_calldata.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 233,
+          "runtime": 234,
           "subobject": 0
         },
         "and": {
@@ -96824,6 +97888,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -96850,7 +97918,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1979,
+          "runtime": 2024,
           "subobject": 45
         },
         "balance": {
@@ -96860,9 +97928,10 @@
             "testdata/differential/contract_creation.sol",
             "testdata/differential/expression_members.sol",
             "testdata/differential/low_level_calls_peer.sol",
-            "testdata/differential/transfers.sol"
+            "testdata/differential/transfers.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 15,
+          "runtime": 16,
           "subobject": 0
         },
         "basefee": {
@@ -97070,13 +98139,14 @@
             "testdata/differential/witness_access_array_memory.sol",
             "testdata/differential/witness_access_assignments.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/fallback_params.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol"
           ],
-          "runtime": 140,
+          "runtime": 142,
           "subobject": 0
         },
         "calldataload": {
@@ -97312,6 +98382,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -97348,7 +98422,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1532,
+          "runtime": 1548,
           "subobject": 0
         },
         "calldatasize": {
@@ -97584,6 +98658,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -97620,7 +98698,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3092,
+          "runtime": 3165,
           "subobject": 0
         },
         "caller": {
@@ -97649,7 +98727,7 @@
           "subobject": 0
         },
         "callvalue": {
-          "creation": 383,
+          "creation": 387,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -97891,6 +98969,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -97927,7 +99009,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2461,
+          "runtime": 2527,
           "subobject": 13
         },
         "chainid": {
@@ -97947,7 +99029,7 @@
           "subobject": 0
         },
         "codecopy": {
-          "creation": 426,
+          "creation": 430,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -98189,6 +99271,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -98325,7 +99411,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -98567,6 +99653,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -98607,7 +99697,7 @@
           "subobject": 17
         },
         "datasize": {
-          "creation": 815,
+          "creation": 823,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -98849,6 +99939,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -99055,6 +100149,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/evaluation_order.sol",
@@ -99063,7 +100161,7 @@
             "testdata/frontend/pure_core.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 495,
+          "runtime": 505,
           "subobject": 5
         },
         "eq": {
@@ -99292,6 +100390,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -99317,7 +100419,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1134,
+          "runtime": 1159,
           "subobject": 20
         },
         "exp": {
@@ -99430,13 +100532,14 @@
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 282,
+          "runtime": 283,
           "subobject": 1
         },
         "gaslimit": {
@@ -99691,6 +100794,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -99727,7 +100834,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2579,
+          "runtime": 2617,
           "subobject": 32
         },
         "invalid": {
@@ -99970,6 +101077,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -99996,7 +101107,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2853,
+          "runtime": 2902,
           "subobject": 39
         },
         "keccak256": {
@@ -100121,6 +101232,9 @@
             "testdata/differential/witness_access_push_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/library_mapping_results.sol",
@@ -100128,7 +101242,7 @@
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 614,
+          "runtime": 622,
           "subobject": 2
         },
         "linkersymbol": {
@@ -100516,6 +101630,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -100537,7 +101655,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2053,
+          "runtime": 2082,
           "subobject": 22
         },
         "mcopy": {
@@ -100615,17 +101733,19 @@
             "testdata/differential/witness_access_bytes_mapping_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/creation_argument.sol",
             "testdata/frontend/helper_creation_code.sol",
             "testdata/frontend/helper_library.sol",
             "testdata/frontend/helper_name.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 78,
+          "runtime": 80,
           "subobject": 2
         },
         "memoryguard": {
-          "creation": 380,
+          "creation": 384,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -100865,6 +101985,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -100901,11 +102025,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 346,
+          "runtime": 349,
           "subobject": 17
         },
         "mload": {
-          "creation": 556,
+          "creation": 560,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -101147,6 +102271,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -101183,7 +102311,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1838,
+          "runtime": 1865,
           "subobject": 55
         },
         "mod": {
@@ -101282,16 +102410,20 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/pure_core.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 228,
+          "runtime": 237,
           "subobject": 2
         },
         "mstore": {
-          "creation": 828,
+          "creation": 832,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -101533,6 +102665,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -101569,7 +102705,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 6263,
+          "runtime": 6372,
           "subobject": 115
         },
         "mstore8": {
@@ -101796,6 +102932,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -101814,15 +102954,16 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1746,
+          "runtime": 1773,
           "subobject": 10
         },
         "mulmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 8,
+          "runtime": 10,
           "subobject": 0
         },
         "not": {
@@ -102041,6 +103182,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -102066,7 +103211,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 754,
+          "runtime": 769,
           "subobject": 23
         },
         "number": {
@@ -102298,6 +103443,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -102323,7 +103472,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 753,
+          "runtime": 768,
           "subobject": 23
         },
         "origin": {
@@ -102352,7 +103501,7 @@
           "subobject": 0
         },
         "return": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -102594,6 +103743,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -102630,7 +103783,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2605,
+          "runtime": 2671,
           "subobject": 17
         },
         "returndatacopy": {
@@ -102693,6 +103846,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
@@ -102700,7 +103854,7 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 143,
+          "runtime": 144,
           "subobject": 1
         },
         "returndatasize": {
@@ -102764,6 +103918,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
@@ -102771,11 +103926,11 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 642,
+          "runtime": 644,
           "subobject": 4
         },
         "revert": {
-          "creation": 675,
+          "creation": 679,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -103017,6 +104172,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -103053,7 +104212,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3207,
+          "runtime": 3258,
           "subobject": 85
         },
         "sar": {
@@ -103085,9 +104244,10 @@
           "creation": 2,
           "fixtures": [
             "testdata/differential/selfdestruct_source.sol",
-            "testdata/differential/selfdestructs_peer.sol"
+            "testdata/differential/selfdestructs_peer.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 3,
+          "runtime": 4,
           "subobject": 0
         },
         "setimmutable": {
@@ -103397,6 +104557,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -103415,7 +104579,7 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 446,
+          "runtime": 458,
           "subobject": 13
         },
         "shr": {
@@ -103661,6 +104825,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -103697,7 +104865,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1057,
+          "runtime": 1068,
           "subobject": 3
         },
         "signextend": {
@@ -103934,6 +105102,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -103953,7 +105125,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 1637,
+          "runtime": 1667,
           "subobject": 16
         },
         "slt": {
@@ -104189,6 +105361,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -104225,7 +105401,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1499,
+          "runtime": 1514,
           "subobject": 17
         },
         "smod": {
@@ -104417,6 +105593,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -104433,7 +105613,7 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 1049,
+          "runtime": 1063,
           "subobject": 13
         },
         "staticcall": {
@@ -104478,9 +105658,10 @@
             "testdata/differential/udvt.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/external_function_limits.sol"
           ],
-          "runtime": 133,
+          "runtime": 134,
           "subobject": 1
         },
         "stop": {
@@ -104742,6 +105923,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -104778,7 +105963,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 6026,
+          "runtime": 6154,
           "subobject": 37
         },
         "timestamp": {
@@ -104826,7 +106011,7 @@
       },
       "nodeKinds": {
         "assignment": {
-          "creation": 2280,
+          "creation": 2284,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -105068,6 +106253,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -105104,11 +106293,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 37936,
+          "runtime": 38784,
           "subobject": 342
         },
         "block": {
-          "creation": 4539,
+          "creation": 4559,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -105350,6 +106539,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -105386,7 +106579,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 51026,
+          "runtime": 51981,
           "subobject": 541
         },
         "break": {
@@ -105654,6 +106847,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -105690,7 +106887,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3143,
+          "runtime": 3236,
           "subobject": 3
         },
         "continue": {
@@ -105935,6 +107132,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -105971,11 +107172,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 734,
+          "runtime": 757,
           "subobject": 1
         },
         "expressionStatement": {
-          "creation": 3949,
+          "creation": 3973,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -106217,6 +107418,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -106253,7 +107458,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 33300,
+          "runtime": 33935,
           "subobject": 402
         },
         "for": {
@@ -106350,17 +107555,19 @@
             "testdata/differential/witness_access_bytes_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/pure_core.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 720,
+          "runtime": 726,
           "subobject": 4
         },
         "functionCall": {
-          "creation": 11459,
+          "creation": 11511,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -106602,6 +107809,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -106638,11 +107849,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 138621,
+          "runtime": 141725,
           "subobject": 1397
         },
         "functionDefinition": {
-          "creation": 3185,
+          "creation": 3197,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -106884,6 +108095,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -106920,11 +108135,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 32512,
+          "runtime": 33148,
           "subobject": 395
         },
         "identifier": {
-          "creation": 7027,
+          "creation": 7035,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -107166,6 +108381,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -107202,11 +108421,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 148628,
+          "runtime": 152100,
           "subobject": 1155
         },
         "if": {
-          "creation": 746,
+          "creation": 750,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -107448,6 +108667,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -107484,7 +108707,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 9626,
+          "runtime": 9788,
           "subobject": 90
         },
         "leave": {
@@ -107702,6 +108925,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -107736,7 +108963,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2272,
+          "runtime": 2354,
           "subobject": 2
         },
         "literal:bool": {
@@ -107751,7 +108978,7 @@
           "subobject": 0
         },
         "literal:number": {
-          "creation": 4604,
+          "creation": 4624,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -107993,6 +109220,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -108029,11 +109260,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 54300,
+          "runtime": 55443,
           "subobject": 582
         },
         "literal:string": {
-          "creation": 1309,
+          "creation": 1321,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -108275,6 +109506,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -108311,7 +109546,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 526,
+          "runtime": 529,
           "subobject": 70
         },
         "switch": {
@@ -108546,6 +109781,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -108582,11 +109821,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 825,
+          "runtime": 852,
           "subobject": 2
         },
         "variableDeclaration": {
-          "creation": 2371,
+          "creation": 2375,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -108828,6 +110067,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -108864,7 +110107,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 66271,
+          "runtime": 68368,
           "subobject": 304
         }
       },
@@ -109112,6 +110355,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -109148,7 +110395,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 404,
+          "runtime": 408,
           "subobject": 0
         },
         "datacopy": {
@@ -109171,7 +110418,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -109413,6 +110660,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -109453,7 +110704,7 @@
           "subobject": 17
         },
         "datasize": {
-          "creation": 815,
+          "creation": 823,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -109695,6 +110946,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -109735,7 +110990,7 @@
           "subobject": 43
         },
         "subobject": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -109977,6 +111232,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -110264,6 +111523,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -110300,15 +111563,16 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 16201,
+          "runtime": 16418,
           "subobject": 148
         },
         "addmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 7,
+          "runtime": 8,
           "subobject": 0
         },
         "address": {
@@ -110383,6 +111647,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
             "testdata/frontend/assembly_library_reference.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -110395,7 +111660,7 @@
             "testdata/frontend/recursive_calldata.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 136,
+          "runtime": 137,
           "subobject": 0
         },
         "and": {
@@ -110625,6 +111890,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -110651,7 +111920,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1958,
+          "runtime": 2001,
           "subobject": 45
         },
         "balance": {
@@ -110661,9 +111930,10 @@
             "testdata/differential/contract_creation.sol",
             "testdata/differential/expression_members.sol",
             "testdata/differential/low_level_calls_peer.sol",
-            "testdata/differential/transfers.sol"
+            "testdata/differential/transfers.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 15,
+          "runtime": 16,
           "subobject": 0
         },
         "basefee": {
@@ -110871,13 +112141,14 @@
             "testdata/differential/witness_access_array_memory.sol",
             "testdata/differential/witness_access_assignments.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/fallback_params.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol"
           ],
-          "runtime": 140,
+          "runtime": 142,
           "subobject": 0
         },
         "calldataload": {
@@ -111113,6 +112384,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -111149,7 +112424,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1531,
+          "runtime": 1547,
           "subobject": 0
         },
         "calldatasize": {
@@ -111385,6 +112660,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -111421,7 +112700,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3092,
+          "runtime": 3165,
           "subobject": 0
         },
         "caller": {
@@ -111450,7 +112729,7 @@
           "subobject": 0
         },
         "callvalue": {
-          "creation": 383,
+          "creation": 387,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -111692,6 +112971,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -111728,7 +113011,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2461,
+          "runtime": 2527,
           "subobject": 13
         },
         "chainid": {
@@ -111748,7 +113031,7 @@
           "subobject": 0
         },
         "codecopy": {
-          "creation": 426,
+          "creation": 430,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -111990,6 +113273,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -112126,7 +113413,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -112368,6 +113655,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -112408,7 +113699,7 @@
           "subobject": 17
         },
         "datasize": {
-          "creation": 815,
+          "creation": 823,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -112650,6 +113941,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -112848,13 +114143,17 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/evaluation_order.sol",
             "testdata/frontend/failed_modifier_invoker.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 407,
+          "runtime": 417,
           "subobject": 5
         },
         "eq": {
@@ -113079,6 +114378,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -113100,7 +114403,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1059,
+          "runtime": 1084,
           "subobject": 20
         },
         "exp": {
@@ -113213,13 +114516,14 @@
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 282,
+          "runtime": 283,
           "subobject": 1
         },
         "gaslimit": {
@@ -113474,6 +114778,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -113510,7 +114818,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2578,
+          "runtime": 2616,
           "subobject": 32
         },
         "invalid": {
@@ -113750,6 +115058,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -113772,7 +115084,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2764,
+          "runtime": 2813,
           "subobject": 39
         },
         "keccak256": {
@@ -113892,13 +115204,16 @@
             "testdata/differential/witness_access_push_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 547,
+          "runtime": 554,
           "subobject": 1
         },
         "linkersymbol": {
@@ -114210,6 +115525,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -114231,7 +115550,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2050,
+          "runtime": 2079,
           "subobject": 22
         },
         "mcopy": {
@@ -114309,17 +115628,19 @@
             "testdata/differential/witness_access_bytes_mapping_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/creation_argument.sol",
             "testdata/frontend/helper_creation_code.sol",
             "testdata/frontend/helper_library.sol",
             "testdata/frontend/helper_name.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 78,
+          "runtime": 80,
           "subobject": 2
         },
         "memoryguard": {
-          "creation": 380,
+          "creation": 384,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -114559,6 +115880,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -114595,11 +115920,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 346,
+          "runtime": 349,
           "subobject": 17
         },
         "mload": {
-          "creation": 555,
+          "creation": 559,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -114841,6 +116166,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -114877,7 +116206,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1742,
+          "runtime": 1769,
           "subobject": 55
         },
         "mod": {
@@ -114949,14 +116278,18 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 169,
+          "runtime": 178,
           "subobject": 2
         },
         "mstore": {
-          "creation": 806,
+          "creation": 810,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -115198,6 +116531,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -115234,7 +116571,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 6131,
+          "runtime": 6235,
           "subobject": 110
         },
         "mstore8": {
@@ -115461,6 +116798,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -115479,15 +116820,16 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1711,
+          "runtime": 1738,
           "subobject": 10
         },
         "mulmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 8,
+          "runtime": 10,
           "subobject": 0
         },
         "not": {
@@ -115713,6 +117055,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -115738,7 +117084,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1078,
+          "runtime": 1099,
           "subobject": 35
         },
         "number": {
@@ -115970,6 +117316,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -115995,7 +117345,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 738,
+          "runtime": 753,
           "subobject": 23
         },
         "origin": {
@@ -116065,11 +117415,15 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/frontend/creation_argument.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol"
           ],
-          "runtime": 176,
+          "runtime": 192,
           "subobject": 0
         },
         "prevrandao": {
@@ -116081,7 +117435,7 @@
           "subobject": 0
         },
         "return": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -116323,6 +117677,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -116359,7 +117717,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2605,
+          "runtime": 2671,
           "subobject": 17
         },
         "returndatacopy": {
@@ -116422,13 +117780,14 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
             "testdata/frontend/helper_free_function.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 140,
+          "runtime": 141,
           "subobject": 1
         },
         "returndatasize": {
@@ -116492,6 +117851,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
@@ -116499,11 +117859,11 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 636,
+          "runtime": 638,
           "subobject": 4
         },
         "revert": {
-          "creation": 633,
+          "creation": 637,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -116745,6 +118105,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -116781,7 +118145,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2976,
+          "runtime": 3024,
           "subobject": 75
         },
         "sar": {
@@ -116813,9 +118177,10 @@
           "creation": 2,
           "fixtures": [
             "testdata/differential/selfdestruct_source.sol",
-            "testdata/differential/selfdestructs_peer.sol"
+            "testdata/differential/selfdestructs_peer.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 3,
+          "runtime": 4,
           "subobject": 0
         },
         "setimmutable": {
@@ -117149,6 +118514,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -117178,7 +118547,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1702,
+          "runtime": 1749,
           "subobject": 62
         },
         "shr": {
@@ -117416,6 +118785,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -117452,7 +118825,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 979,
+          "runtime": 990,
           "subobject": 3
         },
         "signextend": {
@@ -117689,6 +119062,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -117708,7 +119085,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 1621,
+          "runtime": 1651,
           "subobject": 16
         },
         "slt": {
@@ -117944,6 +119321,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -117980,7 +119361,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1499,
+          "runtime": 1514,
           "subobject": 17
         },
         "smod": {
@@ -118172,6 +119553,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -118188,7 +119573,7 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 1042,
+          "runtime": 1056,
           "subobject": 13
         },
         "staticcall": {
@@ -118233,9 +119618,10 @@
             "testdata/differential/udvt.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/external_function_limits.sol"
           ],
-          "runtime": 133,
+          "runtime": 134,
           "subobject": 1
         },
         "stop": {
@@ -118498,6 +119884,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -118534,7 +119924,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 6139,
+          "runtime": 6269,
           "subobject": 60
         },
         "timestamp": {
@@ -118581,7 +119971,7 @@
       },
       "nodeKinds": {
         "assignment": {
-          "creation": 2258,
+          "creation": 2262,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -118823,6 +120213,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -118859,11 +120253,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 37290,
+          "runtime": 38130,
           "subobject": 340
         },
         "block": {
-          "creation": 4370,
+          "creation": 4390,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -119105,6 +120499,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -119141,7 +120539,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 48204,
+          "runtime": 49134,
           "subobject": 522
         },
         "break": {
@@ -119409,6 +120807,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -119445,7 +120847,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3134,
+          "runtime": 3227,
           "subobject": 3
         },
         "continue": {
@@ -119690,6 +121092,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -119726,11 +121132,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 727,
+          "runtime": 750,
           "subobject": 1
         },
         "expressionStatement": {
-          "creation": 3564,
+          "creation": 3584,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -119972,6 +121378,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -120008,7 +121418,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 33037,
+          "runtime": 33680,
           "subobject": 385
         },
         "for": {
@@ -120105,17 +121515,19 @@
             "testdata/differential/witness_access_bytes_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/pure_core.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 717,
+          "runtime": 723,
           "subobject": 4
         },
         "functionCall": {
-          "creation": 11427,
+          "creation": 11475,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -120357,6 +121769,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -120393,11 +121809,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 138538,
+          "runtime": 141679,
           "subobject": 1463
         },
         "functionDefinition": {
-          "creation": 2744,
+          "creation": 2752,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -120639,6 +122055,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -120675,11 +122095,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 31775,
+          "runtime": 32401,
           "subobject": 382
         },
         "identifier": {
-          "creation": 6875,
+          "creation": 6883,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -120921,6 +122341,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -120957,11 +122381,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 145418,
+          "runtime": 148853,
           "subobject": 1141
         },
         "if": {
-          "creation": 745,
+          "creation": 749,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -121203,6 +122627,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -121239,7 +122667,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 9609,
+          "runtime": 9771,
           "subobject": 90
         },
         "leave": {
@@ -121457,6 +122885,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -121491,7 +122923,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2262,
+          "runtime": 2344,
           "subobject": 2
         },
         "literal:bool": {
@@ -121506,7 +122938,7 @@
           "subobject": 0
         },
         "literal:number": {
-          "creation": 4775,
+          "creation": 4795,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -121748,6 +123180,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -121784,11 +123220,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 54104,
+          "runtime": 55245,
           "subobject": 622
         },
         "literal:string": {
-          "creation": 1308,
+          "creation": 1320,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -122030,6 +123466,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -122066,7 +123506,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 383,
+          "runtime": 386,
           "subobject": 70
         },
         "switch": {
@@ -122301,6 +123741,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -122337,11 +123781,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 818,
+          "runtime": 845,
           "subobject": 2
         },
         "variableDeclaration": {
-          "creation": 2233,
+          "creation": 2237,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -122583,6 +124027,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -122619,7 +124067,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 63123,
+          "runtime": 65155,
           "subobject": 291
         }
       },
@@ -122867,6 +124315,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -122903,7 +124355,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 404,
+          "runtime": 408,
           "subobject": 0
         },
         "datacopy": {
@@ -122926,7 +124378,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -123168,6 +124620,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -123208,7 +124664,7 @@
           "subobject": 17
         },
         "datasize": {
-          "creation": 815,
+          "creation": 823,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -123450,6 +124906,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -123490,7 +124950,7 @@
           "subobject": 43
         },
         "subobject": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -123732,6 +125192,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -124018,6 +125482,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -124054,15 +125522,16 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 14804,
+          "runtime": 15149,
           "subobject": 120
         },
         "addmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 5,
+          "runtime": 6,
           "subobject": 0
         },
         "address": {
@@ -124135,6 +125604,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
             "testdata/frontend/assembly_library_reference.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -124147,7 +125617,7 @@
             "testdata/frontend/recursive_calldata.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 119,
+          "runtime": 120,
           "subobject": 0
         },
         "and": {
@@ -124344,6 +125814,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -124364,7 +125838,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3572,
+          "runtime": 3625,
           "subobject": 23
         },
         "balance": {
@@ -124374,9 +125848,10 @@
             "testdata/differential/contract_creation.sol",
             "testdata/differential/expression_members.sol",
             "testdata/differential/low_level_calls_peer.sol",
-            "testdata/differential/transfers.sol"
+            "testdata/differential/transfers.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 9,
+          "runtime": 10,
           "subobject": 0
         },
         "basefee": {
@@ -124568,13 +126043,14 @@
             "testdata/differential/witness_access_array_memory.sol",
             "testdata/differential/witness_access_assignments.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/fallback_params.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol"
           ],
-          "runtime": 293,
+          "runtime": 295,
           "subobject": 0
         },
         "calldataload": {
@@ -124810,6 +126286,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -124846,7 +126326,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2162,
+          "runtime": 2181,
           "subobject": 0
         },
         "calldatasize": {
@@ -125082,6 +126562,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -125118,7 +126602,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3544,
+          "runtime": 3621,
           "subobject": 0
         },
         "caller": {
@@ -125147,7 +126631,7 @@
           "subobject": 0
         },
         "callvalue": {
-          "creation": 383,
+          "creation": 387,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -125389,6 +126873,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -125425,7 +126913,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2441,
+          "runtime": 2507,
           "subobject": 13
         },
         "chainid": {
@@ -125445,7 +126933,7 @@
           "subobject": 0
         },
         "codecopy": {
-          "creation": 423,
+          "creation": 427,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -125687,6 +127175,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -125823,7 +127315,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 385,
+          "creation": 389,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -126065,6 +127557,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -126105,7 +127601,7 @@
           "subobject": 16
         },
         "datasize": {
-          "creation": 424,
+          "creation": 428,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -126347,6 +127843,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -126491,12 +127991,16 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/frontend/evaluation_order.sol",
             "testdata/frontend/failed_modifier_invoker.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 321,
+          "runtime": 372,
           "subobject": 2
         },
         "eq": {
@@ -126708,6 +128212,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -126736,7 +128244,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1091,
+          "runtime": 1160,
           "subobject": 10
         },
         "exp": {
@@ -126849,13 +128357,14 @@
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 272,
+          "runtime": 273,
           "subobject": 1
         },
         "gaslimit": {
@@ -127109,6 +128618,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -127145,7 +128658,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2769,
+          "runtime": 2859,
           "subobject": 35
         },
         "invalid": {
@@ -127369,6 +128882,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -127386,7 +128903,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3464,
+          "runtime": 3595,
           "subobject": 19
         },
         "keccak256": {
@@ -127502,13 +129019,16 @@
             "testdata/differential/witness_access_push_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 1136,
+          "runtime": 1151,
           "subobject": 3
         },
         "linkersymbol": {
@@ -127814,6 +129334,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -127834,7 +129358,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2187,
+          "runtime": 2213,
           "subobject": 21
         },
         "mcopy": {
@@ -127912,17 +129436,19 @@
             "testdata/differential/witness_access_bytes_mapping_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/creation_argument.sol",
             "testdata/frontend/helper_creation_code.sol",
             "testdata/frontend/helper_library.sol",
             "testdata/frontend/helper_name.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 118,
+          "runtime": 122,
           "subobject": 2
         },
         "memoryguard": {
-          "creation": 379,
+          "creation": 383,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -128162,6 +129688,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -128198,7 +129728,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 280,
+          "runtime": 283,
           "subobject": 17
         },
         "mload": {
@@ -128426,6 +129956,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -128453,7 +129987,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 5476,
+          "runtime": 5638,
           "subobject": 65
         },
         "mod": {
@@ -128487,13 +130021,17 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 108,
+          "runtime": 149,
           "subobject": 0
         },
         "mstore": {
-          "creation": 943,
+          "creation": 947,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -128735,6 +130273,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -128771,7 +130313,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 13366,
+          "runtime": 13736,
           "subobject": 127
         },
         "mstore8": {
@@ -128892,19 +130434,24 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/frontend/evaluation_order.sol",
             "testdata/frontend/failed_modifier_invoker.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 341,
+          "runtime": 394,
           "subobject": 2
         },
         "mulmod": {
           "creation": 0,
           "fixtures": [
-            "testdata/differential/modular.sol"
+            "testdata/differential/modular.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 7,
+          "runtime": 9,
           "subobject": 0
         },
         "not": {
@@ -129140,6 +130687,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -129176,7 +130727,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3995,
+          "runtime": 4077,
           "subobject": 15
         },
         "number": {
@@ -129378,6 +130929,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -129400,7 +130955,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 949,
+          "runtime": 998,
           "subobject": 14
         },
         "origin": {
@@ -129467,11 +131022,15 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/frontend/creation_argument.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 258,
+          "runtime": 296,
           "subobject": 0
         },
         "prevrandao": {
@@ -129483,7 +131042,7 @@
           "subobject": 0
         },
         "return": {
-          "creation": 385,
+          "creation": 389,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -129725,6 +131284,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -129761,7 +131324,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2443,
+          "runtime": 2507,
           "subobject": 16
         },
         "returndatacopy": {
@@ -129824,13 +131387,14 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
             "testdata/frontend/helper_free_function.sol",
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 231,
+          "runtime": 232,
           "subobject": 1
         },
         "returndatasize": {
@@ -129894,6 +131458,7 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
             "testdata/frontend/external_library.sol",
@@ -129901,11 +131466,11 @@
             "testdata/frontend/library_mapping_results.sol",
             "testdata/frontend/partial.sol"
           ],
-          "runtime": 781,
+          "runtime": 783,
           "subobject": 4
         },
         "revert": {
-          "creation": 696,
+          "creation": 700,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -130147,6 +131712,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -130183,7 +131752,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 9143,
+          "runtime": 9392,
           "subobject": 78
         },
         "sar": {
@@ -130217,9 +131786,10 @@
           "creation": 2,
           "fixtures": [
             "testdata/differential/selfdestruct_source.sol",
-            "testdata/differential/selfdestructs_peer.sol"
+            "testdata/differential/selfdestructs_peer.sol",
+            "testdata/differential/witness_expression_builtins.sol"
           ],
-          "runtime": 3,
+          "runtime": 4,
           "subobject": 0
         },
         "setimmutable": {
@@ -130551,6 +132121,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
@@ -130577,7 +132151,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 4815,
+          "runtime": 4963,
           "subobject": 69
         },
         "shr": {
@@ -130811,6 +132385,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -130847,7 +132425,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 1615,
+          "runtime": 1637,
           "subobject": 4
         },
         "signextend": {
@@ -131077,6 +132655,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -131095,7 +132677,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/struct_state.sol"
           ],
-          "runtime": 3051,
+          "runtime": 3187,
           "subobject": 4
         },
         "slt": {
@@ -131331,6 +132913,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -131367,7 +132953,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2747,
+          "runtime": 2816,
           "subobject": 17
         },
         "smod": {
@@ -131557,6 +133143,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
@@ -131573,7 +133163,7 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 1941,
+          "runtime": 2006,
           "subobject": 13
         },
         "staticcall": {
@@ -131618,9 +133208,10 @@
             "testdata/differential/udvt.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_builtins.sol",
             "testdata/frontend/external_function_limits.sol"
           ],
-          "runtime": 131,
+          "runtime": 132,
           "subobject": 1
         },
         "stop": {
@@ -131822,6 +133413,10 @@
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/creation_argument.sol",
@@ -131839,7 +133434,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 2124,
+          "runtime": 2181,
           "subobject": 49
         },
         "timestamp": {
@@ -132093,6 +133688,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -132110,11 +133709,11 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 8661,
+          "runtime": 8860,
           "subobject": 25
         },
         "block": {
-          "creation": 1695,
+          "creation": 1707,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -132356,6 +133955,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -132392,7 +133995,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 20629,
+          "runtime": 21163,
           "subobject": 137
         },
         "break": {
@@ -132634,6 +134237,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/dropped_getters.sol",
@@ -132653,7 +134260,7 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 3052,
+          "runtime": 3138,
           "subobject": 3
         },
         "continue": {
@@ -132755,6 +134362,9 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/dropped_struct_bindings.sol",
             "testdata/frontend/external_function_limits.sol",
@@ -132762,11 +134372,11 @@
             "testdata/frontend/partial.sol",
             "testdata/frontend/pure_core.sol"
           ],
-          "runtime": 381,
+          "runtime": 391,
           "subobject": 1
         },
         "expressionStatement": {
-          "creation": 2757,
+          "creation": 2773,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -133008,6 +134618,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -133044,7 +134658,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 31508,
+          "runtime": 32432,
           "subobject": 270
         },
         "for": {
@@ -133141,17 +134755,19 @@
             "testdata/differential/witness_access_bytes_storage.sol",
             "testdata/differential/witness_call_creation.sol",
             "testdata/differential/witness_call_internal.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/partial.sol",
             "testdata/frontend/propagated_refusals.sol",
             "testdata/frontend/pure_core.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 754,
+          "runtime": 764,
           "subobject": 4
         },
         "functionCall": {
-          "creation": 6974,
+          "creation": 7006,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -133393,6 +135009,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -133429,7 +135049,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 102053,
+          "runtime": 104972,
           "subobject": 841
         },
         "functionDefinition": {
@@ -133628,6 +135248,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/creation_argument.sol",
@@ -133643,11 +135267,11 @@
             "testdata/frontend/stack_depth.sol",
             "testdata/frontend/storage_references.sol"
           ],
-          "runtime": 2965,
+          "runtime": 3061,
           "subobject": 5
         },
         "identifier": {
-          "creation": 4007,
+          "creation": 4027,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -133889,6 +135513,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -133925,11 +135553,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 53451,
+          "runtime": 54896,
           "subobject": 497
         },
         "if": {
-          "creation": 750,
+          "creation": 754,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -134171,6 +135799,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -134207,7 +135839,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 11161,
+          "runtime": 11465,
           "subobject": 82
         },
         "leave": {
@@ -134272,7 +135904,7 @@
           "subobject": 0
         },
         "literal:number": {
-          "creation": 4945,
+          "creation": 4961,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -134514,6 +136146,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -134550,11 +136186,11 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 84126,
+          "runtime": 86466,
           "subobject": 653
         },
         "literal:string": {
-          "creation": 914,
+          "creation": 922,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -134796,6 +136432,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -134832,7 +136472,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 349,
+          "runtime": 352,
           "subobject": 51
         },
         "switch": {
@@ -135054,6 +136694,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/binding_layout_limits.sol",
             "testdata/frontend/dropped_getters.sol",
@@ -135073,11 +136717,11 @@
             "testdata/frontend/storage_references.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 723,
+          "runtime": 742,
           "subobject": 2
         },
         "variableDeclaration": {
-          "creation": 1429,
+          "creation": 1437,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -135319,6 +136963,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -135355,7 +137003,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 18955,
+          "runtime": 19542,
           "subobject": 160
         }
       },
@@ -135603,6 +137251,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -135639,7 +137291,7 @@
             "testdata/frontend/struct_state.sol",
             "testdata/frontend/types.sol"
           ],
-          "runtime": 404,
+          "runtime": 408,
           "subobject": 0
         },
         "datacopy": {
@@ -135662,7 +137314,7 @@
           "subobject": 0
         },
         "dataoffset": {
-          "creation": 385,
+          "creation": 389,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -135904,6 +137556,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -135944,7 +137600,7 @@
           "subobject": 16
         },
         "datasize": {
-          "creation": 424,
+          "creation": 428,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -136186,6 +137842,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
@@ -136226,7 +137886,7 @@
           "subobject": 25
         },
         "subobject": {
-          "creation": 388,
+          "creation": 392,
           "fixtures": [
             "testdata/differential/abi_arrays.sol",
             "testdata/differential/abi_decode_operands.sol",
@@ -136468,6 +138128,10 @@
             "testdata/differential/witness_call_external.sol",
             "testdata/differential/witness_call_internal.sol",
             "testdata/differential/witness_call_low_level.sol",
+            "testdata/differential/witness_expression_abi.sol",
+            "testdata/differential/witness_expression_aggregates.sol",
+            "testdata/differential/witness_expression_builtins.sol",
+            "testdata/differential/witness_expression_operators.sol",
             "testdata/differential/wrapped_struct_layout.sol",
             "testdata/differential/zero_reset.sol",
             "testdata/frontend/assembly_library_reference.sol",
