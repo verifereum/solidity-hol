@@ -1,0 +1,58 @@
+{
+  "artifact": "testdata/differential/expected/witness_statement_modifiers.json",
+  "cases": [
+    {
+      "calldata": "0x1ff52550",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000004d20000000000000000000000000000000000000000000000000000000000000049"
+      },
+      "final_storage": {
+        "0": "12345",
+        "1": "4070815637249397495359917441711684260466522898401426079512180687778195963906",
+        "2": "73"
+      },
+      "logs": [],
+      "name": "modifier_conversion",
+      "storage": {}
+    },
+    {
+      "calldata": "0xf6bced0f",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "final_storage": {
+        "0": "12"
+      },
+      "logs": [],
+      "name": "modifier_skips",
+      "storage": {}
+    },
+    {
+      "calldata": "0xa48bc63c",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000000c"
+      },
+      "final_storage": {
+        "0": "123"
+      },
+      "logs": [],
+      "name": "modifier_runs",
+      "storage": {}
+    },
+    {
+      "calldata": "0xd52997a0",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "final_storage": {
+        "0": "12343"
+      },
+      "logs": [],
+      "name": "modifier_twice",
+      "storage": {}
+    }
+  ],
+  "contract": "StatementModifierWitnesses",
+  "name": "witness_statement_modifiers",
+  "source": "testdata/differential/witness_statement_modifiers.sol"
+}
