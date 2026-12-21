@@ -27,7 +27,7 @@ class OrderWitnessTests(unittest.TestCase):
     def test_witness_families_exist_for_implemented_steps(self):
         names = {group.name for group in groups()}
         for form in FORM_PLAN:
-            if form.step > 2:
+            if form.step > 3:
                 continue
             with self.subTest(constructor=form.constructor):
                 self.assertTrue(form.families or form.reason)

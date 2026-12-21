@@ -103,47 +103,47 @@ class FormPlan:
 # as their rules move onto the new layer.
 FORM_PLAN = (
     FormPlan("SrcIdentifier", 1, reason="a leaf, with roots exercised by all access families"),
-    FormPlan("SrcArrayLength", 3),
+    FormPlan("SrcArrayLength", 3, ("expression_aggregates",), "receiver evaluated even for a fixed length"),
     FormPlan("SrcMemberAccess", 1, ("access_member", "access_aggregate_array", "access_mapping", "access_bytes_mapping", "access_push")),
     FormPlan("SrcArrayMember", 1, reason="callee syntax, ordered by the push or pop rule"),
-    FormPlan("SrcLiteral", 3),
-    FormPlan("SrcUnaryOperation", 1, ("access_assignments",),
-             "increment, decrement, delete including memory default before target capture; remaining operators step 3"),
-    FormPlan("SrcBinaryOperation", 3),
-    FormPlan("SrcConditional", 3),
+    FormPlan("SrcLiteral", 3, reason="literal leaves do not order effects"),
+    FormPlan("SrcUnaryOperation", 1, ("access_assignments", "expression_operators"),
+             "increment, decrement, delete including memory default before target capture; ordinary operators evaluate their operand before applying the operation"),
+    FormPlan("SrcBinaryOperation", 3, ("expression_operators",), "short-circuit phases, left snapshot, arithmetic and comparisons"),
+    FormPlan("SrcConditional", 3, ("expression_operators", "expression_aggregates",), "only the selected arm runs and converts its values"),
     FormPlan("SrcAssignment", 1, ("access_assignments", "access_member", "access_array", "access_bytes", "access_mapping", "access_bytes_mapping", "access_aggregate_array", "access_push", "access_bytes_push"),
              "reference-valued memory element assignment rechecks the index after the write"),
     FormPlan("SrcIndexAccess", 1, ("access_array", "access_aggregate_array", "access_mapping", "access_bytes_mapping", "access_bytes", "access_fixed_bytes", "access_assignments")),
-    FormPlan("SrcIndexRangeAccess", 3),
-    FormPlan("SrcTupleExpression", 1, ("access_assignments",), "parentheses and tuple targets; ordinary tuples step 3"),
-    FormPlan("SrcInlineArray", 3),
+    FormPlan("SrcIndexRangeAccess", 3, ("expression_aggregates",), "base before start and end bounds"),
+    FormPlan("SrcTupleExpression", 1, ("access_assignments", "expression_operators"), "parentheses, tuple targets and value snapshots"),
+    FormPlan("SrcInlineArray", 3, ("expression_aggregates",), "allocation before all elements; each element written before the next"),
     FormPlan("SrcFunctionCall", 1, ("access_push", "access_bytes_push", "access_assignments", "call_internal")),
     FormPlan("SrcBaseCall", 2, ("call_base",), "explicit base and super"),
     FormPlan("SrcStaticFunction", 2, reason="a leaf that binds a resolved procedure"),
     FormPlan("SrcAttachedFunction", 2, ("call_internal",), "discarded receiver and early conversion"),
-    FormPlan("SrcBuiltinCall", 3),
-    FormPlan("SrcRequireError", 3),
-    FormPlan("SrcTypeConversion", 3),
-    FormPlan("SrcEnvironment", 3),
+    FormPlan("SrcBuiltinCall", 3, ("expression_builtins",), "condition before eager failure-message evaluation"),
+    FormPlan("SrcRequireError", 3, ("expression_builtins",), "condition before error operands and failure encoding"),
+    FormPlan("SrcTypeConversion", 3, ("expression_aggregates", "expression_operators",), "operand before conversion"),
+    FormPlan("SrcEnvironment", 3, reason="leaf reading one environment value"),
     FormPlan("SrcExternalCall", 2, ("call_external", "call_internal"), "target, options and positional or named operands"),
-    FormPlan("SrcTypeMember", 3),
-    FormPlan("SrcNew", 3),
+    FormPlan("SrcTypeMember", 3, reason="leaf binding a compile-time type bound"),
+    FormPlan("SrcNew", 3, ("expression_aggregates",), "length before allocation"),
     FormPlan("SrcCreate", 2, ("call_creation",), "options and constructor operands"),
-    FormPlan("SrcStructConstructor", 3),
-    FormPlan("SrcEnumValue", 3),
-    FormPlan("SrcBuiltinOperation", 3),
-    FormPlan("SrcModular", 3),
-    FormPlan("SrcSelector", 3),
-    FormPlan("SrcContractCode", 3),
+    FormPlan("SrcStructConstructor", 3, ("expression_aggregates",), "arguments before allocation, followed by conversions and writes in field order"),
+    FormPlan("SrcEnumValue", 3, reason="leaf binding a compile-time enum member"),
+    FormPlan("SrcBuiltinOperation", 3, ("expression_builtins",), "operand evaluation before conversion and operation"),
+    FormPlan("SrcModular", 3, ("expression_builtins",), "operand evaluation before modulus check"),
+    FormPlan("SrcSelector", 3, ("expression_abi",), "receiver before selector binding"),
+    FormPlan("SrcContractCode", 3, reason="one code copy without operands"),
     FormPlan("SrcExternalFunction", 2, ("call_external",), "receiver at function value construction"),
     FormPlan("SrcFunctionMember", 2, ("call_external",), "one receiver before projecting address or selector"),
     FormPlan("SrcExternalFunctionCall", 2, ("call_external",), "capture the address and selector before arguments"),
     FormPlan("SrcCallOptions", 2, ("call_external",), "discarding a value with options still evaluates them"),
-    FormPlan("SrcAbiEncode", 3),
-    FormPlan("SrcAbiDecode", 3),
+    FormPlan("SrcAbiEncode", 3, ("expression_abi",), "selector or receiver before arguments; encoding after operand evaluation"),
+    FormPlan("SrcAbiDecode", 3, ("expression_abi",), "source before decoding"),
     FormPlan("SrcLowLevelCall", 2, ("call_low_level",), "target, options and data"),
     FormPlan("SrcTransfer", 2, ("call_low_level",), "receiver before amount for transfer and send"),
-    FormPlan("SrcUnsupportedExpr", 3),
+    FormPlan("SrcUnsupportedExpr", 3, reason="refuses and collects children, with no emitted code"),
     FormPlan("SrcBlock", 4),
     FormPlan("SrcUncheckedBlock", 4),
     FormPlan("SrcExpressionStatement", 4),
@@ -512,12 +512,189 @@ contract Derived is ConstructorBase {
 """, "CreationCallWitnesses")
 
 
+def expression_groups() -> Iterator[Group]:
+    yield Group("witness_expression_operators", [], [
+        "function truth(uint256 code, bool value) internal returns (bool) { mark(code, 0); return value; }",
+        "function pair(uint256 code) internal returns (uint256, uint256) { return (mark(code, 5), mark(code + 1, 6)); }",
+    ], [
+        call_witness("conditional_true", "uint256 r = truth(1, true) ? mark(2, 7) : mark(3, 9);", "return (trace, r);"),
+        call_witness("conditional_false", "uint256 r = truth(1, false) ? mark(2, 7) : mark(3, 9);", "return (trace, r);"),
+        call_witness("tuple_true", "(uint256 a, uint256 b) = truth(1, true) ? pair(2) : pair(4);", "return (trace, 10 * a + b);"),
+        call_witness("tuple_false", "(uint256 a, uint256 b) = truth(1, false) ? pair(2) : pair(4);", "return (trace, 10 * a + b);"),
+        call_witness("tuple_alias", "uint256 a = 7;", "(uint256 x, uint256 y) = (a, a = uint256(mark(1, 9)));", "return (trace, 10 * x + y);"),
+        call_witness("and_skips", "bool r = truth(1, false) && truth(2, true);", "return (trace, r ? 1 : 0);"),
+        call_witness("and_runs", "bool r = truth(1, true) && truth(2, false);", "return (trace, r ? 1 : 0);"),
+        call_witness("or_skips", "bool r = truth(1, true) || truth(2, false);", "return (trace, r ? 1 : 0);"),
+        call_witness("or_runs", "bool r = truth(1, false) || truth(2, true);", "return (trace, r ? 1 : 0);"),
+        call_witness("logical_alias", "bool a = true;", "bool r = a && (a = truth(2, false));", "return (trace, r ? 1 : 0);"),
+        call_witness("arithmetic_order", "uint256 r = mark(1, 13) - mark(2, 3);", "return (trace, r);"),
+        call_witness("compare_order", "bool r = mark(1, 7) >= mark(2, 6);", "return (trace, r ? 1 : 0);"),
+        call_witness("binary_alias", "uint256 a = 7;", "uint256 r = a + (a = mark(2, 9));", "return (trace, r);"),
+        call_witness("shift_order", "uint256 r = mark(1, 3) << mark(2, 1);", "return (trace, r);"),
+        call_witness("unary_order", "uint256 r = uint256(-int256(mark(1, 7)));", "return (trace, r);"),
+    ], "// Generated operator witnesses.\n", "OperatorWitnesses")
+
+    yield Group("witness_expression_aggregates", ["bytes saved;", "bytes otherSaved;"], [
+        "function freePointer() internal pure returns (uint256 n) { assembly { n := mload(0x40) } }",
+        "function markedPointer(uint256 code) internal returns (uint256) { mark(code, 0); return freePointer(); }",
+        "function priorElement() internal returns (uint256 value) { mark(2, 0); assembly { value := mload(sub(mload(0x40), 64)) } }",
+        "function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
+        "function memoryReceiver() internal returns (bytes memory) { mark(2, 0); return saved; }",
+        "function secondReceiver() internal returns (bytes storage) { mark(2, 0); return otherSaved; }",
+        "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
+        "function receiver(bytes calldata b) internal returns (bytes calldata) { mark(1, 0); return b; }",
+        "function pair(bytes memory a, bytes memory b) internal pure returns (uint256 result) { assembly { result := lt(a, b) } }",
+    ], [
+        call_witness("inline_allocation", "uint256 beforePtr = freePointer();",
+                     "uint256[2] memory r = [markedPointer(1), markedPointer(2)];",
+                     "return (trace, (r[0] - beforePtr) * 1000 + r[1] - beforePtr);"),
+        call_witness("inline_element_write", "uint256[2] memory r = [mark(1, 7), priorElement()];", "return (trace, r[1]);"),
+        call_witness("inline_element_conversion", "saved = hex'07';",
+                     "bytes[2] memory r = [bytes(bytesReceiver()), abi.encodePacked(uint8(change()))];",
+                     "return (trace, uint8(r[0][0]));"),
+        call_witness("struct_arguments", "uint256 beforePtr = freePointer();",
+                     "Numbers memory r = Numbers(markedPointer(1), markedPointer(2));",
+                     "return (trace, (r.a - beforePtr) * 1000 + r.b - beforePtr);"),
+        call_witness("struct_conversion", "saved = hex'07';", "Record memory r = Record(bytesReceiver(), change());",
+                     "return (trace, 10 * uint8(r.data[0]) + r.value);"),
+        call_witness("struct_field_order", "saved = hex'07'; otherSaved = hex'09';",
+                     "BytePair memory r = BytePair({b: secondReceiver(), a: bytesReceiver()});",
+                     "return (trace, pair(r.a, r.b));"),
+        call_witness("struct_allocation_before_copy", "saved = hex'07'; otherSaved = hex'09';",
+                     "BytePair memory r = BytePair(bytesReceiver(), secondReceiver());",
+                     "bytes memory a = r.a; bytes memory b = r.b; uint256 beforeFields;",
+                     "assembly { beforeFields := and(lt(r, a), lt(r, b)) }", "return (trace, beforeFields);"),
+        call_witness("struct_named", "Numbers memory r = Numbers({b: mark(1, 7), a: mark(2, 9)});",
+                     "return (trace, 10 * r.a + r.b);"),
+        call_witness("new_array", "uint256 beforePtr = freePointer();", "uint256[] memory r = new uint256[](mark(1, 2));",
+                     "return (trace, 1000 * r.length + freePointer() - beforePtr);"),
+        call_witness("new_empty_array", "uint256[] memory r = new uint256[](mark(1, 0));", "return (trace, r.length);"),
+        call_witness("dynamic_length_receiver", "saved = hex'0708';", "uint256 r = bytesReceiver().length;", "return (trace, r);"),
+        call_witness("new_bytes", "bytes memory r = new bytes(mark(1, 3));", "return (trace, r.length);"),
+        call_witness("fixed_length_receiver", "uint256 r = bytes4(uint32(mark(1, 7))).length;", "return (trace, r);"),
+        call_witness("conditional_copy", "saved = hex'07';", "bytes memory unused = hex'09';",
+                     "bytes memory r = mark(1, 1) == 1 ? memoryReceiver() : unused;",
+                     "return (trace, uint8(r[0]));"),
+        call_witness("conditional_skips_copy", "saved = hex'07';", "bytes memory other = hex'09';",
+                     "uint256 beforePtr = freePointer();",
+                     "bytes memory r = mark(1, 0) == 1 ? saved : other;",
+                     "return (trace, 1000 * (freePointer() - beforePtr) + uint8(r[0]));"),
+        call_witness("conditional_storage", "saved = hex'07'; otherSaved = hex'09';",
+                     "bytes storage r = mark(1, 1) == 1 ? bytesReceiver() : otherSaved;",
+                     "return (trace, uint8(r[0]));"),
+        call_witness("tuple_conditional_copy", "saved = hex'07';", "bytes memory other = hex'05';",
+                     "(bytes memory r, uint256 value) = mark(1, 1) == 1 ? (saved, change()) : (other, uint256(5));",
+                     "return (trace, 10 * uint8(r[0]) + value);"),
+        call_witness("tuple_conditional_copy_order", "saved = hex'07'; otherSaved = hex'09';",
+                     "bytes memory m1 = hex'05'; bytes memory m2 = hex'06';",
+                     "(bytes memory a, bytes memory b) = mark(1, 1) == 1 ? (saved, otherSaved) : (m1, m2);",
+                     "return (trace, pair(a, b));"),
+        Witness("slice_bounds", """function slice_bounds(bytes calldata data) external returns (uint256, uint256) {
+    bytes calldata r = receiver(data)[mark(2, 1):mark(3, 3)];
+    return (trace, uint8(r[0]));
+}""", (bytes.fromhex("070809"),)),
+        Witness("slice_base_alias", """function slice_base_alias(bytes calldata data, bytes calldata other) external returns (uint256, uint256) {
+    bytes calldata r = data[0:(data = other).length];
+    return (trace, uint8(r[0]));
+}""", (bytes.fromhex("070809"), bytes.fromhex("0506"))),
+        Witness("slice_start_alias", """function slice_start_alias(bytes calldata data, uint256 index) external returns (uint256, uint256) {
+    bytes calldata r = data[index:index = 3];
+    return (trace, r.length);
+}""", (bytes.fromhex("070809"), 1)),
+        Witness("slice_start", """function slice_start(bytes calldata data) external returns (uint256, uint256) {
+    bytes calldata r = receiver(data)[mark(2, 1):];
+    return (trace, r.length);
+}""", (bytes.fromhex("070809"),)),
+        Witness("slice_full", """function slice_full(bytes calldata data) external returns (uint256, uint256) {
+    bytes calldata r = receiver(data)[:];
+    return (trace, r.length);
+}""", (bytes.fromhex("070809"),)),
+        Witness("slice_end", """function slice_end(bytes calldata data) external returns (uint256, uint256) {
+    bytes calldata r = receiver(data)[:mark(2, 1)];
+    return (trace, r.length);
+}""", (bytes.fromhex("070809"),)),
+    ], """// Generated aggregate witnesses.
+struct Numbers { uint256 a; uint256 b; }
+struct Record { bytes data; uint256 value; }
+struct BytePair { bytes a; bytes b; }
+""", "AggregateWitnesses")
+
+    yield Group("witness_expression_abi", ["bytes saved;", "string storedSignature;"], [
+        "function receiver() internal returns (Receiver) { mark(1, 0); return Receiver(address(this)); }",
+        "function chooseSelector() internal returns (bytes4) { mark(1, 0); return Receiver.consume.selector; }",
+        "function chooseSignature() internal returns (string memory) { mark(1, 0); return \"consume(uint256,uint256)\"; }",
+        "function changeSignature() internal returns (uint256) { storedSignature = \"b()\"; return mark(2, 7); }",
+        "function bytesReceiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
+        "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
+        "function encoded() internal returns (bytes memory) { mark(1, 0); return abi.encode(uint256(7), uint256(9)); }",
+        "function consume(uint256 a, uint256 b) external pure returns (uint256) { return 10 * a + b; }",
+    ], [
+        call_witness("plain_order", "bytes memory r = abi.encode(mark(1, 7), mark(2, 9));",
+                     "(uint256 a, uint256 b) = abi.decode(r, (uint256, uint256));", "return (trace, 10 * a + b);"),
+        call_witness("packed_order", "bytes memory r = abi.encodePacked(uint8(mark(1, 7)), uint8(mark(2, 9)));", "return (trace, 10 * uint8(r[0]) + uint8(r[1]));"),
+        call_witness("selector_order", "bytes memory r = abi.encodeWithSelector(chooseSelector(), mark(2, 7), mark(3, 9));", "return (trace, r.length);"),
+        call_witness("signature_order", "bytes memory r = abi.encodeWithSignature(chooseSignature(), mark(2, 7), mark(3, 9));", "return (trace, r.length);"),
+        call_witness("signature_live_reference", 'storedSignature = "a()";',
+                     "bytes memory r = abi.encodeWithSignature(storedSignature, changeSignature());",
+                     "return (trace, uint32(bytes4(r)));"),
+        call_witness("encode_call_receiver", "bytes memory r = abi.encodeCall(receiver().consume, (mark(2, 7), mark(3, 9)));", "return (trace, r.length);"),
+        call_witness("selector_receiver", "bytes4 r = receiver().consume.selector;", "return (trace, uint32(r));"),
+        call_witness("live_abi_reference", "saved = hex'07';", "bytes memory r = abi.encode(bytesReceiver(), change());",
+                     "(bytes memory value, uint256 k) = abi.decode(r, (bytes, uint256));", "return (trace, 10 * uint8(value[0]) + k);"),
+        Witness("decode_calldata", """function decode_calldata(bytes calldata data) external returns (uint256, uint256) {
+    (uint256 a, uint256 b) = abi.decode(data, (uint256, uint256));
+    return (trace, 10 * a + b);
+}""", ((7).to_bytes(32, "big") + (9).to_bytes(32, "big"),)),
+        call_witness("decode_receiver", "(uint256 a, uint256 b) = abi.decode(encoded(), (uint256, uint256));", "return (trace, 10 * a + b);"),
+        call_witness("string_concat", "string memory r = string.concat(chooseSignature(), string(abi.encodePacked(uint8(mark(2, 7)))));",
+                     "return (trace, bytes(r).length);"),
+    ], """// Generated ABI witnesses.
+interface Receiver { function consume(uint256 a, uint256 b) external pure returns (uint256); }
+""", "AbiWitnesses")
+
+    yield Group("witness_expression_builtins", [], [
+        "error Failure(uint256 a, uint256 b);",
+        "function message() internal returns (string memory) { mark(2, 0); return string(abi.encodePacked(uint8(trace))); }",
+        "function stop(uint256 k) internal pure returns (uint256) { if (k == 0) revert Failure(7, 9); return k; }",
+    ], [
+        call_witness("require_eager_message", "require(mark(1, 1) == 1, message());", "return (trace, 0);"),
+        call_witness("require_named_error", "require(mark(1, 1) == 1, Failure({b: mark(2, 7), a: mark(3, 9)}));", "return (trace, 0);"),
+        call_witness("require_eager_error", "require(mark(1, 1) == 1, Failure(mark(2, 7), mark(3, 9)));", "return (trace, 0);"),
+        Witness("require_failure", """function require_failure() external {
+    require(mark(1, 0) == 1, message());
+}""", (), True),
+        Witness("require_error_failure", """function require_error_failure() external {
+    require(mark(1, 0) == 1, Failure(mark(2, trace), mark(3, trace)));
+}""", (), True),
+        Witness("require_condition_snapshot", """function require_condition_snapshot() external {
+    bool condition = mark(1, 0) == 1;
+    require(condition, Failure({b: (condition = true) ? 7 : 8, a: mark(2, 9)}));
+}""", (), True),
+        Witness("revert_message", """function revert_message() external {
+    revert(message());
+}""", (), True),
+        Witness("selfdestruct_beneficiary", """function selfdestruct_beneficiary() external {
+    selfdestruct(payable(address(uint160(mark(1, 7)))));
+}""", ()),
+        call_witness("assert_condition", "assert(mark(1, 1) == 1);", "return (trace, 0);"),
+        call_witness("addmod_order", "uint256 r = addmod(mark(1, 7), mark(2, 9), mark(3, 11));", "return (trace, r);"),
+        call_witness("mulmod_order", "uint256 r = mulmod(mark(1, 7), mark(2, 9), mark(3, 11));", "return (trace, r);"),
+        Witness("modular_operand_failure", """function modular_operand_failure(uint256 k) external returns (uint256) {
+    return mulmod(mark(1, 7), stop(k), k);
+}""", (0,), True),
+        call_witness("ecrecover_order", "address r = ecrecover(bytes32(mark(1, 7)), uint8(mark(2, 0)), bytes32(mark(3, 9)), bytes32(mark(4, 11)));", "return (trace, uint160(r));"),
+        call_witness("keccak_argument", "bytes32 r = keccak256(bytes(message()));", "return (trace, uint256(r));"),
+        call_witness("balance_argument", "uint256 r = address(uint160(mark(1, 7))).balance;", "return (trace, r);"),
+    ], "// Generated builtin witnesses.\n", "BuiltinWitnesses")
+
+
 def groups() -> Iterator[Group]:
     for shape in SHAPES:
         for location in shape.locations:
             yield render(shape, location)
     yield from extra_groups()
     yield from call_groups()
+    yield from expression_groups()
 
 
 def record(group: Group, solc: Path, out: Path) -> None:

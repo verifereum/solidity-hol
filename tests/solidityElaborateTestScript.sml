@@ -699,15 +699,34 @@ Proof
   EVAL_TAC
 QED
 
+Theorem tuple_conditional_conversion_failures_follow_arm_order:
+  elab_expr ^ctx0 40
+    (SrcConditional ^(at 30) ^true_condition
+       (SrcTupleExpression ^(at 31)
+          [SOME ^(one_at 32); SOME ^(string_at 33)]
+          "t_tuple$_t_rational_1_by_1_$_t_stringliteral_a_$")
+       (SrcTupleExpression ^(at 34)
+          [SOME ^(string_at 35); SOME ^(one_at 36)]
+          "t_tuple$_t_stringliteral_a_$_t_rational_1_by_1_$")
+       "t_tuple$_t_uint256_$_t_uint256_$") =
+    INR [(31, "string literal conversion"); (34, "string literal conversion")]
+Proof
+  EVAL_TAC
+QED
+
 Theorem binary_operand_conversion_count:
   convert_operands n id [l; r] [lt; rt] [lv; rv] = INL (cs, tys, atoms, next) ⇒
   ∃a b. atoms = [a; b]
 Proof
-  Cases_on ‘lv’ >> Cases_on ‘rv’ >> simp[convert_operands_def] >-
-    (rename1 ‘[INL left; INL right]’ >> Cases_on ‘left’ >> Cases_on ‘right’ >>
-     rw[convert_operands_def, AllCaseEqs()] >> gvs[]) >>
-  rename1 ‘[INL left; INR right]’ >> Cases_on ‘left’ >>
-  simp[convert_operands_def, AllCaseEqs()]
+  simp[convert_operands_def] >>
+  Cases_on ‘convert_operand_at n l lt lv’ >>
+  simp[prepend_converted_def, with2_def, rule_splice_def] >>
+  rename1 ‘convert_operand_at n l lt lv = INL left’ >>
+  PairCases_on ‘left’ >> gvs[elab_after_def] >>
+  Cases_on ‘convert_operand_at left3 r rt rv’ >>
+  gvs[elab_after_def] >>
+  rename1 ‘convert_operand_at left3 r rt rv = INL right’ >>
+  PairCases_on ‘right’ >> rw[elab_after_def]
 QED
 
 Theorem modular_operands_all_report:
@@ -811,6 +830,81 @@ Theorem binary_operands_all_report:
                (SrcBinaryOperation ^(at 30) SrcAnd ^(string_at 32) ^(string_at 33)
                   "t_bool" "t_bool")”
      string_32_33)
+Proof
+  EVAL_TAC
+QED
+
+Theorem expression_node_and_child_blockers:
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(bad_at 33)
+       "invalid" "t_uint256") =
+    INR [(30, "unsupported operator type"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcStructConstructor ^(at 30) 40 [^(bad_at 32)] []
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(30, "unsupported struct constructor"); (32, "bad")] ∧
+  elab_expr (^ctx0 with structs := [<| struct_info := ^(at 40);
+      struct_scope := 0; struct_members := [^supported_y]; struct_layout := NONE |>]) 10
+    (SrcStructConstructor ^(at 30) 40 [^(bad_at 32); ^(bad_at 33)] []
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(30, "unsupported struct constructor"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(bad_at 32)
+       [SrcUnsupportedTypeName ^(at 33) "bad type"] "t_uint256") =
+    INR [(32, "bad"); (33, "bad type")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem expression_annotation_and_child_blockers:
+  elab_expr ^ctx0 10
+    (SrcBuiltinOperation ^(at 30) NONE Keccak256Builtin [^(bad_at 32)] "t_uint256") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcModular ^(at 30) ^(at 31) AddModOp
+       [^(bad_at 32); ^(one_at 33); ^(one_at 34)] "t_bool") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiEncode ^(at 30) ^(at 31) AbiPlain [^(bad_at 32)] "t_uint256") =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcSelector ^(at 30) [] (SOME ^(bad_at 32)) "t_uint256") =
+    INR [(30, "unsupported selector"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(string_at 33)
+       "t_uint256" "t_bool") =
+    INR [(30, "type annotation mismatch"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcBinaryOperation ^(at 30) SrcAdd ^(one_at 32) ^(bad_at 33)
+       "t_uint256" "t_bool") =
+    INR [(30, "type annotation mismatch"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(bad_at 32)
+       [SrcElementaryTypeName ^(at 33) "uint256" NONE] "t_bool") =
+    INR [(32, "bad"); (30, "abi decoding of these types")] ∧
+  elab_expr ^ctx0 10
+    (SrcNew ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "t_uint256") =
+    INR [(32, "bad"); (30, "unsupported new expression")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "invalid") =
+    INR [(32, "bad"); (30, "unsupported conversion result type")] ∧
+  elab_expr ^ctx0 10
+    (SrcUnaryOperation ^(at 30) SrcNegate T ^(bad_at 32) "invalid") =
+    INR [(30, "unsupported operator type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcElementaryTypeName ^(at 31) "uint256" NONE)
+       ^(bad_at 32) "t_bool") =
+    INR [(32, "bad"); (30, "unsupported type conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(one_at 32)
+       [SrcElementaryTypeName ^(at 33) "uint256" NONE] "t_bool") =
+    INR [(32, "number literal conversion"); (30, "abi decoding of these types")] ∧
+  elab_expr ^ctx0 10
+    (SrcAbiDecode ^(at 30) ^(at 31) ^(one_at 32)
+       [SrcUnsupportedTypeName ^(at 33) "bad type"] "t_uint256") =
+    INR [(32, "number literal conversion"); (33, "bad type")]
 Proof
   EVAL_TAC
 QED
@@ -963,15 +1057,40 @@ QED
  * literal is converted to uint256 in the first call and to bytes1 in the
  * second, where it converts. *)
 Theorem named_call_mixed_operands_report:
-  ^(reports “elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-               [^(bad_at 32); ^(string_at 33)]”
-     [“(32, "bad")”, “(33, "string literal conversion")”]) ∧
-  ¬MEM (32, "string literal conversion")
-     (blockers (elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-                  [^(string_at 32); ^(bad_at 33)])) ∧
-  MEM (33, "bad")
-     (blockers (elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
-                  [^(string_at 32); ^(bad_at 33)]))
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(bad_at 32); ^(string_at 33)] =
+      INR [(32, "bad"); (33, "string literal conversion")] ∧
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(string_at 32); ^(bad_at 33)] = INR [(33, "bad")] ∧
+  elab_args ^ctx0 10 30 0 [1; 0] [ValueOf (UintT 256); ValueOf (FixedBytesT 1)]
+    [^(bad_at 32); ^(bad_at 33)] = INR [(32, "bad"); (33, "bad")]
+Proof
+  EVAL_TAC
+QED
+
+Theorem expression_blockers_follow_source_order:
+  elab_expr (^ctx0 with structs := [<| struct_info := ^(at 40);
+      struct_scope := 0; struct_members := [^supported_y;
+        ^supported_y with <| var_info := ^(at 41); var_name := "z" |>];
+      struct_layout := NONE |>]) 10
+    (SrcStructConstructor ^(at 30) 40 [^(string_at 32); ^(string_at 33)] [1; 0]
+       "t_struct$_S_$40_memory_ptr") =
+    INR [(32, "string literal conversion"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcRequireError ^(at 30) ^(at 31)
+       (SrcLiteral ^(at 34) BoolLiteral "true" "t_bool")
+       <| error_selector := [0w;0w;0w;0w]; error_parameters := [^supported_y;
+          ^supported_y with <| var_info := ^(at 41); var_name := "z" |>] |>
+       [^(string_at 32); ^(string_at 33)] [1;0] "t_tuple$__$") =
+    INR [(32, "string literal conversion"); (33, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcNew ^(at 30) (SrcUnsupportedTypeName ^(at 31) "bad type")
+       ^(bad_at 32) "t_uint256") = INR [(31, "bad type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcTypeConversion ^(at 30) (SrcUnsupportedTypeName ^(at 31) "bad type")
+       ^(bad_at 32) "t_uint256") = INR [(31, "bad type"); (32, "bad")] ∧
+  elab_expr ^ctx0 10 (SrcArrayMember ^(at 30) "push" ^(bad_at 32) "t_function") =
+    INR [(30, "array member as a value"); (32, "bad")]
 Proof
   EVAL_TAC
 QED
