@@ -560,6 +560,10 @@ def expression_groups() -> Iterator[Group]:
         call_witness("struct_field_order", "saved = hex'07'; otherSaved = hex'09';",
                      "BytePair memory r = BytePair({b: secondReceiver(), a: bytesReceiver()});",
                      "return (trace, pair(r.a, r.b));"),
+        call_witness("struct_allocation_before_copy", "saved = hex'07'; otherSaved = hex'09';",
+                     "BytePair memory r = BytePair(bytesReceiver(), secondReceiver());",
+                     "bytes memory a = r.a; bytes memory b = r.b; uint256 beforeFields;",
+                     "assembly { beforeFields := and(lt(r, a), lt(r, b)) }", "return (trace, beforeFields);"),
         call_witness("struct_named", "Numbers memory r = Numbers({b: mark(1, 7), a: mark(2, 9)});",
                      "return (trace, 10 * r.a + r.b);"),
         call_witness("new_array", "uint256 beforePtr = freePointer();", "uint256[] memory r = new uint256[](mark(1, 2));",
@@ -574,6 +578,9 @@ def expression_groups() -> Iterator[Group]:
         call_witness("conditional_storage", "saved = hex'07'; otherSaved = hex'09';",
                      "bytes storage r = mark(1, 1) == 1 ? bytesReceiver() : otherSaved;",
                      "return (trace, uint8(r[0]));"),
+        call_witness("tuple_conditional_copy", "saved = hex'07';", "bytes memory other = hex'05';",
+                     "(bytes memory r, uint256 value) = mark(1, 1) == 1 ? (saved, change()) : (other, uint256(5));",
+                     "return (trace, 10 * uint8(r[0]) + value);"),
         Witness("slice_bounds", """function slice_bounds(bytes calldata data) external returns (uint256, uint256) {
     bytes calldata r = receiver(data)[mark(2, 1):mark(3, 3)];
     return (trace, uint8(r[0]));

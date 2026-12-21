@@ -47,6 +47,13 @@ contract AggregateWitnesses {
         BytePair memory r = BytePair({b: secondReceiver(), a: bytesReceiver()});
         return (trace, pair(r.a, r.b));
     }
+    function struct_allocation_before_copy() external returns (uint256, uint256) {
+        saved = hex'07'; otherSaved = hex'09';
+        BytePair memory r = BytePair(bytesReceiver(), secondReceiver());
+        bytes memory a = r.a; bytes memory b = r.b; uint256 beforeFields;
+        assembly { beforeFields := and(lt(r, a), lt(r, b)) }
+        return (trace, beforeFields);
+    }
     function struct_named() external returns (uint256, uint256) {
         Numbers memory r = Numbers({b: mark(1, 7), a: mark(2, 9)});
         return (trace, 10 * r.a + r.b);
@@ -83,6 +90,12 @@ contract AggregateWitnesses {
         saved = hex'07'; otherSaved = hex'09';
         bytes storage r = mark(1, 1) == 1 ? bytesReceiver() : otherSaved;
         return (trace, uint8(r[0]));
+    }
+    function tuple_conditional_copy() external returns (uint256, uint256) {
+        saved = hex'07';
+        bytes memory other = hex'05';
+        (bytes memory r, uint256 value) = mark(1, 1) == 1 ? (saved, change()) : (other, uint256(5));
+        return (trace, 10 * uint8(r[0]) + value);
     }
     function slice_bounds(bytes calldata data) external returns (uint256, uint256) {
         bytes calldata r = receiver(data)[mark(2, 1):mark(3, 3)];
