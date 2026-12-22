@@ -1471,13 +1471,12 @@ Proof
   CONV_TAC cv_eval
 QED
 
-Theorem reset_accepts_scalar_and_located_memory_targets:
+Theorem reset_accepts_scalar_targets:
   EVERY (λty. IS_SOME (check_core_stmts test_env
     <| bindings := []; targets := [(AstId 1, ty)]; returns := []; in_loop := F |>
     [ResetTargetStmt (AstId 1) ty]))
     [UintT 8; BoolT; EnumT (AstId 900);
-     FunctionT InternalFn PureMut [] [];
-     LocatedT MemoryLoc BytesT; LocatedT MemoryLoc (ArrayT (UintT 8) (SOME 2))]
+     FunctionT InternalFn PureMut [] []]
 Proof
   EVAL_TAC
 QED
@@ -1493,11 +1492,12 @@ Proof
   EVAL_TAC
 QED
 
-Theorem reset_rejects_readonly_pointer_mapping_and_bad_targets:
+Theorem reset_rejects_located_mapping_and_bad_targets:
   EVERY (λty. ¬IS_SOME (check_core_stmts test_env
     <| bindings := []; targets := [(AstId 1, ty)]; returns := []; in_loop := F |>
     [ResetTargetStmt (AstId 1) ty]))
     [LocatedT CalldataLoc BytesT; LocatedT StorageLoc BytesT;
+     LocatedT MemoryLoc BytesT; LocatedT MemoryLoc (ArrayT (UintT 8) (SOME 2));
      MappingT (UintT 256) (UintT 256); StructT (AstId 999); UintT 7] ∧
   ¬IS_SOME (check_core_stmts test_env
     <| bindings := []; targets := [(AstId 1, UintT 8)]; returns := []; in_loop := F |>
