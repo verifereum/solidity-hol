@@ -1105,9 +1105,11 @@ fixtures derived from them.
 
 ## Elaboration
 
-`semantics/solidityElaborateScript.sml` elaborates a valid unit to
-`core_program`; its header records the evaluation schedules, read from the
-via-IR output in `testdata/frontend/expected/pure_core.json`.
+`elaborate_unit` in `semantics/solidityElaborateScript.sml` elaborates a valid
+unit to `core_program`. The [architecture
+notes](implementation-blueprint.md#elaborator-theories) say which theory holds
+which rules, and [Evaluation order](#evaluation-order) states the schedules
+they emit.
 `tests/solidityElaborateTestScript.sml` checks the elaborated fixture with
 `wf_core_program` and runs it in the evaluator. The differential corpus runs
 the same inputs, and a wider corpus of sources, through the deployed bytecode
@@ -1120,13 +1122,12 @@ Admitted: one contract, flattened along its bases, with
   variables and immutables, storage structs, value-type or bytes/string-key mappings and fixed or dynamic
   storage arrays; member and indexed scalar reads and updates, array lengths,
   push and pop through the element's storage layout and assignment rules;
-  bytes and string literals and memory or calldata
+  bytes and string literals and memory, calldata or storage
   values, which keep their locations (memory assignments alias,
-  calldata-to-memory assignments copy); storage byte sequences and dynamic
-  ABI values are rejected;
+  calldata-to-memory assignments copy);
 - locals, including tuple declarations with holes; simple and compound
   assignment to locals and state variables, tuple assignment, `++` and `--`;
-- literals (no subdenominations), explicit elementary conversions and
+- literals, explicit elementary conversions and
   `bytesN(b)` of dynamic bytes in memory, calldata or storage,
   `type(T).max` and `.min` of integer and enum types, unary, binary, comparison and
   short-circuit operators, conditional expressions over value types,
@@ -1194,12 +1195,15 @@ annotations, at the node whose type it computes:
   the placeholder never runs;
 - a fallback takes no parameters and returns nothing, or takes `bytes calldata`
   and returns `bytes memory`, as the core's does;
-- `delete` captures its destination once. Scalar resets preserve neighboring
-  packed storage. Storage objects clear their contents while preserving mapping
-  members. For a memory aggregate, `delete` computes its default before
-  capturing the destination for the write, which performs any element bounds
-  check. Aliases to the previous object stay intact. Calldata, local storage
-  pointers and direct mapping deletion are rejected;
+- `delete` captures its destination once. Scalars and storage objects use
+  `ResetTargetStmt`. Scalar resets preserve neighboring packed storage, and
+  storage objects clear their contents while preserving mapping members. A
+  memory aggregate is not reset: `delete` creates its default value with
+  `DefaultMemoryOperation`, then captures the destination, which performs any
+  element bounds check, and writes the new reference to it. Aliases to the
+  previous object stay intact. The core checker rejects `ResetTargetStmt` at
+  every located type. Deletion of calldata, of a local storage pointer or of a
+  mapping itself is rejected;
 - plain assignment to a reference-valued memory element re-reads the element
   after the write to produce the assignment expression's result;
 - scalar results match their type annotations. Tuple expressions check
@@ -1215,6 +1219,110 @@ annotations, at the node whose type it computes:
 Left to the compiler: supplied storage layout calculation, that view functions
 write no state variable, and the override metadata (which declarations each
 function overrides, and that functions come most derived first).
+
+### Evaluation order
+
+Solidity leaves the order of many evaluations open. Elaboration fixes the
+order the pinned compiler's via-IR code generator uses, so the order is
+explicit in the core's statement lists. The [order
+witnesses](differential-testing.md#order-witnesses) compare it with compiled
+bytecode.
+
+Evaluating an operand and converting it to the type its consumer needs are
+separate steps. A conversion can copy an object into memory, so its position
+is observable. An operand that is only a local variable is copied when a later
+operand contains an assignment, `++`, `--` or `delete`, so changing the
+variable does not change the operand. Copying a reference keeps the object it
+names, so later writes to that object stay visible.
+
+Operators:
+
+- A binary operator evaluates its left operand, then its right, converts both
+  and applies the operation.
+- `&&` and `||` evaluate the left operand, and the right one only inside the
+  branch that needs it.
+- A conditional evaluates its condition, then only the selected arm. That
+  arm's conversions and writes stay inside its branch.
+- An index evaluates its base, then the index, converts the index and accesses
+  the element. A slice evaluates its base, then its bounds in source order.
+
+Assignments:
+
+- A plain assignment evaluates the right-hand side, then the operands of the
+  left-hand side, converts the value and writes it.
+- A compound assignment evaluates the right-hand side and then the left-hand
+  side's operands. It converts the right-hand value before it reads the
+  target, then applies the operation and writes.
+- `++` and `--` evaluate the target's operands, read it once and write the new
+  value. The postfix forms return the value read.
+- A tuple assignment evaluates the right-hand side and copies its values,
+  then captures the targets left to right. It converts and writes the
+  components right to left. A memory element target is captured as its array
+  and index, so its bounds check happens at its write, after all targets are
+  captured. A hole discards its value.
+- `a.push(x)` evaluates the array, then `x`, grows the array, then converts
+  `x` and writes the new element.
+
+Calls and other operand lists:
+
+- Arguments are evaluated in source order, named arguments included. After the
+  last one they are converted in parameter order. Events, custom errors and
+  ordinary calls share this rule.
+- The receiver of an attached function is converted before the arguments are
+  evaluated. So are the target and receiver of a library call bound with
+  `using`.
+- An external call evaluates its target, its options in source order, then its
+  arguments. Calling a function value captures the value first: the dispatch
+  id of an internal function, or the address and selector of an external one.
+- `new C` evaluates its options, then its arguments. `transfer` and `send`
+  evaluate the recipient, then the amount.
+- `require` evaluates its condition and then its message or error arguments,
+  even when the condition holds.
+
+Allocation:
+
+- A struct constructor evaluates all arguments in source order, allocates the
+  struct, then converts and writes the fields in declaration order.
+- An inline array is allocated first. Each element is evaluated, converted and
+  written before the next is evaluated.
+- `new T[](n)` evaluates `n` before allocating.
+
+Declarations, returns and modifiers:
+
+- A declaration evaluates its initializer, then converts and defines its
+  variables left to right. A `return` evaluates all its values before it
+  converts them.
+- Modifier arguments are converted and bound one at a time, each before the
+  next is evaluated.
+
+Creation evaluates every base constructor's arguments before any initializer
+runs. Contracts supply those arguments in linearization order, most derived
+first. Each argument is converted before the next is evaluated, and the
+constructor's parameters are defined after its whole list. Then each contract,
+from the most base to the most derived, runs its state variable initializers
+in declaration order and its constructor body.
+
+### Loops
+
+The core has one loop statement, `WhileStmt prelude condition body`. Every
+iteration runs the prelude, tests the condition and runs the body. Both the
+end of the body and `continue` start the next iteration at the prelude, and
+`break` leaves the loop. Code that must run between iterations therefore goes
+in the prelude:
+
+- `while`: the prelude evaluates the condition.
+- `for`: the initializer runs once before the loop and a fresh flag marks the
+  first iteration. The prelude runs the update expression unless the flag is
+  set, clears the flag, then evaluates the condition. An omitted condition is
+  true.
+- `do`-`while`: a flag marks the first iteration and a second variable, first
+  true, holds the condition's value. Unless the flag is set, the prelude
+  evaluates the condition into that variable. It then clears the flag, and the
+  loop tests the variable. The first iteration therefore enters the body
+  without evaluating the condition.
+
+`continue` thus reaches the update of a `for` loop and the condition of all
+three loops.
 
 ## Import boundaries
 
