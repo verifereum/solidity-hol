@@ -75,7 +75,7 @@ a value, a storage location or an assignment destination. A plain value or
 calldata element or field cannot become an assignment destination.
 
 Assignment, compound assignment, increment and deletion share target capture.
-Deleting a memory aggregate first binds its default with
+Deleting a memory aggregate evaluates the target's path, binds the default with
 `DefaultMemoryOperation`, then writes the reference to the target. The default
 allocates for structs and fixed-size arrays. Dynamic arrays, bytes and strings
 use the shared zero slot. `ResetTargetStmt` handles the other deletions, those
@@ -144,10 +144,11 @@ The expression walk schedules each call's children. A receiver phase retains
 the internal function value or projects the external address and selector
 before the arguments can rebind it. The operand walk evaluates positional and
 named arguments in source order. The conversion rule arranges named argument
-values in parameter order. Attached receivers, the target and receiver of a
-bound library call, and base constructor arguments use the early conversion
-phase between operand evaluations. For ordinary
-arguments the conversion rule runs after the whole list has been evaluated.
+values in parameter order. Attached receivers and base constructor arguments
+use the early conversion phase between operand evaluations. An attached call
+into a linked library converts the library's address there too, before the
+receiver. For ordinary arguments the conversion rule runs after the whole list
+has been evaluated.
 
 High-level calls evaluate the target and options before arguments. Ordinary
 and caught calls use the same operand rules. The catch phase replaces the
