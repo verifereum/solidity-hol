@@ -1198,12 +1198,14 @@ annotations, at the node whose type it computes:
 - `delete` captures its destination once. Scalars and storage objects use
   `ResetTargetStmt`. Scalar resets preserve neighboring packed storage, and
   storage objects clear their contents while preserving mapping members. A
-  memory aggregate is not reset: `delete` creates its default value with
-  `DefaultMemoryOperation`, then captures the destination, which performs any
-  element bounds check, and writes the new reference to it. Aliases to the
-  previous object stay intact. The core checker rejects `ResetTargetStmt` at
-  every located type. Deletion of calldata, of a local storage pointer or of a
-  mapping itself is rejected;
+  memory aggregate is not reset: `delete` evaluates the destination's path,
+  creates the default value with `DefaultMemoryOperation`, then captures the
+  destination and writes the new reference to it. The capture checks the bounds
+  of the final element only. `delete a[i][j]` therefore checks the bounds of
+  `a[i]` before it creates the default, and those of the element at `j` after.
+  Aliases to the previous object stay intact. The core checker rejects
+  `ResetTargetStmt` at every located type. Deletion of calldata, of a local
+  storage pointer or of a mapping itself is rejected;
 - plain assignment to a reference-valued memory element re-reads the element
   after the write to produce the assignment expression's result;
 - scalar results match their type annotations. Tuple expressions check
@@ -1268,9 +1270,9 @@ Calls and other operand lists:
 - Arguments are evaluated in source order, named arguments included. After the
   last one they are converted in parameter order. Events, custom errors and
   ordinary calls share this rule.
-- The receiver of an attached function is converted before the arguments are
-  evaluated. So are the target and receiver of a library call bound with
-  `using`.
+- The receiver of a function attached with `using` is converted before the
+  arguments are evaluated. When the attached function is called in a linked
+  library, the library's address is converted first, then the receiver.
 - An external call evaluates its target, its options in source order, then its
   arguments. Calling a function value captures the value first: the dispatch
   id of an internal function, or the address and selector of an external one.
