@@ -1196,25 +1196,66 @@ QED
 (* The members of a dynamic storage array that the elaborator doesn't take
  * still report their arguments. *)
 val array_ctx = “^ctx0 with state := [(5, ArrayT (UintT 256) NONE)]”;
-fun array_call member args order =
+val array_receiver =
+  “SrcIdentifier ^(at 35) "a" 5 "t_array$_t_uint256_$dyn_storage"”;
+fun array_call member receiver args order tid =
   “SrcFunctionCall ^(at 30) F
-     (SrcArrayMember ^(at 31) ^member
-        (SrcIdentifier ^(at 35) "a" 5 "t_array$_t_uint256_$dyn_storage") "t_function")
-     ^args ^order "t_tuple$__$"”;
+     (SrcArrayMember ^(at 31) ^member ^receiver "t_function")
+     ^args ^order ^tid”;
+val void_annotation = “"t_tuple$__$"”;
 val array_reports = [“(30, "unsupported array member call")”, “(32, "bad")”];
 
 Theorem array_member_arguments_report:
   ^(reports “elab_expr ^array_ctx 10
-               ^(array_call “"pop"” “[^(bad_at 32)]” “[] : num list”)”
+               ^(array_call “"pop"” array_receiver “[^(bad_at 32)]” “[] : num list” void_annotation)”
      array_reports) ∧
   ^(reports “elab_expr ^array_ctx 10
-               ^(array_call “"push"” “[^(bad_at 32); ^(bad_at 33)]” “[] : num list”)”
+               ^(array_call “"push"” array_receiver “[^(bad_at 32); ^(bad_at 33)]” “[] : num list” void_annotation)”
      (“(33, "bad")” :: array_reports)) ∧
   ^(reports “elab_expr ^array_ctx 10
-               ^(array_call “"push"” “[^(bad_at 32)]” “[0]”)”
+               ^(array_call “"push"” array_receiver “[^(bad_at 32)]” “[0]” void_annotation)”
      array_reports)
 Proof
   EVAL_TAC
+QED
+
+Theorem call_shape_and_operand_blockers:
+  elab_expr ^ctx0 10
+    (SrcTransfer ^(at 30) ^(at 31) T ^(bad_at 32) ^(bad_at 33) "t_bool") =
+    INR [(30, "type annotation mismatch"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcTransfer ^(at 30) ^(at 31) F ^(bad_at 32) ^(one_at 33) ^void_annotation) =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcLowLevelCall ^(at 30) ^(at 31) LowLevelCall [] [^(bad_at 32); ^(bad_at 33)] "t_bool") =
+    INR [(30, "unsupported low-level call"); (32, "bad"); (33, "bad")] ∧
+  elab_expr ^array_ctx 10
+    ^(array_call “"push"” array_receiver “[^(bad_at 32)]” “[] : num list” “"t_bool"”) =
+    INR [(30, "type annotation mismatch"); (32, "bad")] ∧
+  elab_expr ^ctx0 10
+    (SrcCallOptions ^(at 30) ^(one_at 31) [GasOption] [^(bad_at 32)]) =
+    INR [(30, "call options on a non-external function"); (32, "bad")]
+Proof
+  REPEAT CONJ_TAC >> EVAL_TAC
+QED
+
+val view_function =
+  “SrcExternalFunction ^(at 31) (SrcEnvironment ^(at 34) SelfAddress "t_address")
+     [1w; 2w; 3w; 4w] "t_function_external_view$__$returns$__$"”;
+
+Theorem call_option_and_conversion_blockers:
+  elab_expr ^ctx0 10
+    (SrcCallOptions ^(at 30) ^view_function [ValueOption] [^(bad_at 32)]) =
+    INR [(30, "unsupported call options"); (32, "bad")] ∧
+  elab_expr (^ctx0 with variables := [(5, AddressT PayableAddress)]) 10
+    (SrcTransfer ^(at 30) ^(at 31) T
+       (SrcIdentifier ^(at 32) "target" 5 "t_address_payable") ^(string_at 33) "t_bool") =
+    INR [(30, "type annotation mismatch"); (33, "string literal conversion")] ∧
+  elab_expr ^array_ctx 10
+    ^(array_call “"push"” array_receiver “[^(string_at 32)]” “[] : num list” “"t_bool"”) =
+    INR [(30, "type annotation mismatch"); (32, "string literal conversion")]
+Proof
+  REPEAT CONJ_TAC >> EVAL_TAC
 QED
 
 (* Each level of a deep nesting of rejected operand lists reports its own
@@ -1500,6 +1541,21 @@ Theorem fixed_point_mapping_key_index_refused:
      [“(30, "index by a fixed-point key")”])
 Proof
   EVAL_TAC
+QED
+
+Theorem shape_and_conversion_blockers:
+  elab_expr (^ctx0 with structs := [<| struct_info := ^(at 40);
+      struct_scope := 0; struct_members := [^supported_y]; struct_layout := NONE |>]) 10
+    (SrcStructConstructor ^(at 30) 40 [^(string_at 32)] [] "t_bool") =
+    INR [(30, "unsupported struct constructor"); (32, "string literal conversion")] ∧
+  elab_expr ^ctx0 10
+    (SrcInlineArray ^(at 30) [^(string_at 32)] "t_array$_t_uint256_$2_memory_ptr") =
+    INR [(30, "unsupported inline array"); (32, "string literal conversion")] ∧
+  elab_stmt (^ctx0 with <| returns := [(1, UintT 256)]; returns_id := 3 |>) 10
+    (SrcReturn ^(at 30) 999 (SOME ^(string_at 32))) =
+    INR [(30, "return of another function"); (32, "string literal conversion")]
+Proof
+  REPEAT CONJ_TAC >> EVAL_TAC
 QED
 
 (* A signed fixed-point value packed beside another keeps its bits as stored,
