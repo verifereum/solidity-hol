@@ -1,0 +1,42 @@
+{
+  "artifact": "testdata/differential/expected/witness_call_creation.json",
+  "cases": [
+    {
+      "calldata": "0xc734c459",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000004d2000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "1234"
+      },
+      "logs": [],
+      "name": "new_order",
+      "storage": {}
+    },
+    {
+      "calldata": "0xfb5668f7",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049"
+      },
+      "final_storage": {},
+      "logs": [],
+      "name": "base_constructor",
+      "storage": {}
+    },
+    {
+      "calldata": "0xb87ad629",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000004d30000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "final_storage": {
+        "0": "1235"
+      },
+      "logs": [],
+      "name": "try_new",
+      "storage": {}
+    }
+  ],
+  "contract": "CreationCallWitnesses",
+  "name": "witness_call_creation",
+  "source": "testdata/differential/witness_call_creation.sol"
+}

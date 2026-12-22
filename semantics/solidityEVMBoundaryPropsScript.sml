@@ -404,3 +404,28 @@ Proof
   rw[] >>
   metis_tac[concrete_source_call_failed_world]
 QED
+
+Theorem select_source_call_static:
+  select_source_call kind target data value limit fr w outcomes sites =
+    INL (r,rest,sites') ∧
+  (kind = ExternalStaticCall ∨ fr.static_context) ∧
+  (kind = ExternalDelegateCall ∨ value = 0) ⇒
+  source_call_world w r = w ∧
+  ((r.call_success ∨ rest = NONE) ⇒
+   r.call_accounts = w.accounts ∧ r.call_transient = w.transient ∧
+   r.call_original = w.original ∧ r.call_logs = [] ∧ r.call_to_delete = [])
+Proof
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  Cases_on `outcomes`
+  >- (gvs[select_source_call_def, AllCaseEqs()] >>
+      drule concrete_source_call_admitted >> simp[] >> strip_tac >>
+      Cases_on `r.call_success` >>
+      gvs[source_call_admitted_def, source_call_world_def, source_world_component_equality] >>
+      drule_all concrete_source_call_failed_world >>
+      simp[source_call_world_def]) >>
+  rename1 `SOME tape` >> Cases_on `tape` >>
+  gvs[select_source_call_def, AllCaseEqs()] >>
+  rename1 `source_call_admitted _ fr w answer` >>
+  `source_call_world w answer = w` by metis_tac[source_call_static_world] >>
+  gvs[source_call_admitted_def]
+QED

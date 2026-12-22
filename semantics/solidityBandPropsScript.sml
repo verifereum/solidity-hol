@@ -1,6 +1,7 @@
 Theory solidityBandProps
 Ancestors
   arithmetic finite_map solidityScalar solidityState solidityMemory solidityEvaluator
+  solidityEvaluatorProps[qualified,ignore_grammar]
   solidityABIBandProps yulAST yulState yulEvaluator yulEvaluatorProps
 
 Definition memory_agrees_outside_band_def:
@@ -2234,11 +2235,7 @@ Proof
   Cases_on ‘outcome’ >> simp[outcome_result_def]
 QED
 
-Theorem memory_write_world[local,simp]:
-  (memory_write p bs st).world = st.world
-Proof
-  simp[memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [memory_write_world]];
 
 Theorem memory_byte_reference_band_value[local,simp]:
   source_band_inputs st1 st2 ⇒
@@ -3436,11 +3433,7 @@ Proof
   simp[source_band_effect_def] >> metis_tac[]
 QED
 
-Theorem scratch_write_world[local,simp]:
-  (scratch_write w st).world = st.world
-Proof
-  Cases_on ‘w’ >> simp[scratch_write_def, memory_store_def, memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [scratch_write_world]];
 
 Theorem store_storage_value_band_effect[local]:
   (∀env fuel addr slot layout src dst v st1 st2. source_band_inputs st1 st2 ⇒
@@ -4079,39 +4072,21 @@ QED
 
 Theorem reset_default_band_results[local]:
   source_band_inputs st1 st2 ⇒ source_band_results st1
-    (case (case ty of
-             LocatedT MemoryLoc element =>
-               (case zero_value env (LENGTH env.type_declarations) element st1 of
-                  INL (p, s) => INL (ReferenceValue (MemoryReference p element), s)
-                | INR c => INR c)
-           | _ => (case default_scalar env ty of SOME v => INL (ScalarValue v, st1)
-                   | NONE => INR (InvalidCompletion "bad reset type"))) of
-       INL (v, s) =>
-         (case write_target_value env t v s of SOME out => normal_result out gas
+    (case default_scalar env ty of
+       SOME v =>
+         (case write_target_value env t (ScalarValue v) st1 of
+            SOME out => normal_result out gas
           | NONE => abrupt_result (InvalidCompletion msg1) st1 gas)
-     | INR c => abrupt_result c st1 gas)
-    (case (case ty of
-             LocatedT MemoryLoc element =>
-               (case zero_value env (LENGTH env.type_declarations) element st2 of
-                  INL (p, s) => INL (ReferenceValue (MemoryReference p element), s)
-                | INR c => INR c)
-           | _ => (case default_scalar env ty of SOME v => INL (ScalarValue v, st2)
-                   | NONE => INR (InvalidCompletion "bad reset type"))) of
-       INL (v, s) =>
-         (case write_target_value env t v s of SOME out => normal_result out gas
+     | NONE => abrupt_result (InvalidCompletion "bad reset type") st1 gas)
+    (case default_scalar env ty of
+       SOME v =>
+         (case write_target_value env t (ScalarValue v) st2 of
+            SOME out => normal_result out gas
           | NONE => abrupt_result (InvalidCompletion msg2) st2 gas)
-     | INR c => abrupt_result c st2 gas)
+     | NONE => abrupt_result (InvalidCompletion "bad reset type") st2 gas)
 Proof
-  strip_tac >>
-  ho_match_mp_tac source_band_results_map_value >>
-  simp[write_target_value_band_results] >>
-  Cases_on ‘ty’ >> simp[]
-  >~ [‘LocatedT loc element’] >-
-    (rename1 ‘LocatedT loc element’ >> Cases_on ‘loc’ >> simp[]
-     >~ [‘zero_value env _ _ st1’] >-
-       (ho_match_mp_tac source_band_value_map >> simp[zero_value_band]) >>
-     BasicProvers.CASE_TAC >> simp[]) >>
-  BasicProvers.CASE_TAC >> simp[]
+  Cases_on ‘default_scalar env ty’ >>
+  simp[write_target_value_band_results]
 QED
 
 Theorem reset_target_band_results[local,simp]:
@@ -4879,11 +4854,7 @@ Proof
   simp[source_band_inputs_def] >> strip_tac >> simp[band_overlaps_def]
 QED
 
-Theorem memory_write_frame[local,simp]:
-  (memory_write p bs st).frame = st.frame
-Proof
-  simp[memory_write_def, memory_touch_def]
-QED
+val _ = augment_srw_ss [rewrites [memory_write_frame]];
 
 Theorem memory_write_call_fields[local,simp]:
   (memory_write p bs st).call_outcomes = st.call_outcomes ∧
@@ -4956,15 +4927,7 @@ Proof
       create_size_failure_tac, create_encode_tac]
 QED
 
-Theorem write_call_data_fields[local,simp]:
-  (write_call_data p selector bs st).world = st.world ∧
-  (write_call_data p selector bs st).frame = st.frame ∧
-  (st.band.violated ⇒ (write_call_data p selector bs st).band.violated) ∧
-  (write_call_data p selector bs st).call_outcomes = st.call_outcomes ∧
-  (write_call_data p selector bs st).call_trace = st.call_trace
-Proof
-  simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
-QED
+val _ = augment_srw_ss [rewrites [solidityEvaluatorPropsTheory.write_call_data_fields]];
 
 Theorem write_call_data_band[local,simp]:
   (write_call_data p selector bs st).band.base = st.band.base ∧
@@ -4973,14 +4936,7 @@ Proof
   simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem call_output_band_fields[local,simp]:
-  (call_output p len bs st).band.base = st.band.base ∧
-  (call_output p len bs st).band.reserve = st.band.reserve ∧
-  (call_output p len bs st).world = st.world ∧
-  (st.band.violated ⇒ (call_output p len bs st).band.violated)
-Proof
-  simp[call_output_def, SimpLHS] >> simp[memory_touch_def] >> IF_CASES_TAC >> simp[]
-QED
+val _ = augment_srw_ss [rewrites [solidityEvaluatorPropsTheory.call_output_band_fields]];
 
 Theorem call_output_band_inputs[local,simp]:
   source_band_inputs st1 st2 ⇒

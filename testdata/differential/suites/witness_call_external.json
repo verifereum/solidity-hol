@@ -1,0 +1,92 @@
+{
+  "artifact": "testdata/differential/expected/witness_call_external.json",
+  "cases": [
+    {
+      "calldata": "0x67867744",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000003039000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "12345"
+      },
+      "logs": [],
+      "name": "options_and_named",
+      "storage": {}
+    },
+    {
+      "calldata": "0xdf48c906",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000004d2000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "1234"
+      },
+      "logs": [],
+      "name": "receiver_alias",
+      "storage": {}
+    },
+    {
+      "calldata": "0xec602ebd",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000003039000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "12345"
+      },
+      "logs": [],
+      "name": "function_value",
+      "storage": {}
+    },
+    {
+      "calldata": "0x994f419d",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000000b0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "final_storage": {
+        "0": "11"
+      },
+      "logs": [],
+      "name": "function_members",
+      "storage": {}
+    },
+    {
+      "calldata": "0x3e6c9f92",
+      "expect": {
+        "returned": "0x000000000000000000000000000000000000000000000000000000000000007b0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "final_storage": {
+        "0": "123"
+      },
+      "logs": [],
+      "name": "discarded_options",
+      "storage": {}
+    },
+    {
+      "calldata": "0x31c8555b",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000003039000000000000000000000000000000000000000000000000000000000000002d"
+      },
+      "final_storage": {
+        "0": "12345"
+      },
+      "logs": [],
+      "name": "try_success",
+      "storage": {}
+    },
+    {
+      "calldata": "0xc88d1d68",
+      "expect": {
+        "returned": "0x00000000000000000000000000000000000000000000000000000000000004d50000000000000000000000000000000000000000000000000000000000000004"
+      },
+      "final_storage": {
+        "0": "1237"
+      },
+      "logs": [],
+      "name": "try_failure",
+      "storage": {}
+    }
+  ],
+  "contract": "ExternalCallWitnesses",
+  "name": "witness_call_external",
+  "source": "testdata/differential/witness_call_external.sol"
+}
