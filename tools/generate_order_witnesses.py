@@ -15,7 +15,7 @@ from typing import Iterator, Literal
 
 from export_solc_artifacts import build_artifact_from_sources, write_json_atomic
 from generate_solidity_programs import indent, mix
-from run_differential_fuzz import Call, Case, SENDER, Target, encode_tuple, screen, signature
+from run_differential_fuzz import Call, Case, Recording, SENDER, Target, encode_tuple, screen, signature
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / 'profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json'
@@ -70,6 +70,7 @@ class Witness:
     source: str
     arguments: tuple[Argument, ...]
     reverts: bool = False
+    deploy: bool = False
 
 @dataclass(frozen=True)
 class Group:
@@ -144,23 +145,23 @@ FORM_PLAN = (
     FormPlan("SrcLowLevelCall", 2, ("call_low_level",), "target, options and data"),
     FormPlan("SrcTransfer", 2, ("call_low_level",), "receiver before amount for transfer and send"),
     FormPlan("SrcUnsupportedExpr", 3, reason="refuses and collects children, with no emitted code"),
-    FormPlan("SrcBlock", 4),
-    FormPlan("SrcUncheckedBlock", 4),
-    FormPlan("SrcExpressionStatement", 4),
-    FormPlan("SrcVariableDeclarationStatement", 4),
-    FormPlan("SrcIfStatement", 4),
+    FormPlan("SrcBlock", 4, ("statement_control",), "statements execute in order"),
+    FormPlan("SrcUncheckedBlock", 4, ("statement_control",), "sequential statements in unchecked mode"),
+    FormPlan("SrcExpressionStatement", 4, ("statement_control",), "expression effects before next statement"),
+    FormPlan("SrcVariableDeclarationStatement", 4, ("statement_control", "statement_results"), "initializer effects before conversions, then conversions in declaration order"),
+    FormPlan("SrcIfStatement", 4, ("statement_control",), "condition then selected branch"),
     FormPlan("SrcTryStatement", 2, ("call_external", "call_creation"), "operands, success and catch order"),
-    FormPlan("SrcWhileStatement", 4),
-    FormPlan("SrcDoWhileStatement", 4),
-    FormPlan("SrcForStatement", 4),
-    FormPlan("SrcBreak", 4),
-    FormPlan("SrcContinue", 4),
-    FormPlan("SrcReturn", 4),
-    FormPlan("SrcEmit", 4),
-    FormPlan("SrcRevertError", 4),
-    FormPlan("SrcInlineAssembly", 4),
-    FormPlan("SrcPlaceholder", 4),
-    FormPlan("SrcUnsupportedStmt", 4),
+    FormPlan("SrcWhileStatement", 4, ("statement_control",), "condition before each iteration; continue and break"),
+    FormPlan("SrcDoWhileStatement", 4, ("statement_control",), "body first; continue goes to condition"),
+    FormPlan("SrcForStatement", 4, ("statement_control",), "init, condition, body, increment; continue and break"),
+    FormPlan("SrcBreak", 4, ("statement_control",), "skips remaining body and increment"),
+    FormPlan("SrcContinue", 4, ("statement_control",), "skips remaining body and resumes loop"),
+    FormPlan("SrcReturn", 4, ("statement_results",), "evaluate list then convert, and stop body"),
+    FormPlan("SrcEmit", 4, ("statement_results",), "argument order and encoding of the resulting values"),
+    FormPlan("SrcRevertError", 4, ("statement_results",), "argument order in the error payload"),
+    FormPlan("SrcInlineAssembly", 4, ("statement_control",), "assembly effects in statement order"),
+    FormPlan("SrcPlaceholder", 4, ("statement_modifiers",), "modifier arguments, frames, and placeholder invocation"),
+    FormPlan("SrcUnsupportedStmt", 4, reason="refuses and collects children, with no emitted code"),
     FormPlan("SrcCatchClause", 2, ("call_external", "call_creation"), "only the selected catch body runs"),
 )
 
@@ -688,6 +689,119 @@ interface Receiver { function consume(uint256 a, uint256 b) external pure return
     ], "// Generated builtin witnesses.\n", "BuiltinWitnesses")
 
 
+def statement_groups() -> Iterator[Group]:
+    yield Group("witness_statement_control", [], [
+        "function truth(uint256 code, bool value) internal returns (bool) { mark(code, 0); return value; }",
+    ], [
+        call_witness("blocks", "mark(1, 0); { mark(2, 0); mark(3, 0); }",
+                     "unchecked { mark(4, 0); mark(5, 0); }", "return (trace, 0);"),
+        call_witness("declaration", "(uint256 a, uint256 b) = (mark(1, 7), mark(2, 9));",
+                     "uint256 c = mark(3, a * 10 + b);", "return (trace, c);"),
+        call_witness("if_true", "uint256 v; if (truth(1, true)) v = mark(2, 7); else v = mark(3, 9);",
+                     "return (trace, v);"),
+        call_witness("if_false", "uint256 v; if (truth(1, false)) v = mark(2, 7); else v = mark(3, 9);",
+                     "return (trace, v);"),
+        call_witness("while_order", "uint256 i; while (truth(1, i < 2)) { mark(2, ++i); }",
+                     "return (trace, i);"),
+        call_witness("while_control", "uint256 i; while (truth(1, i < 3)) { ++i; mark(2, 0); if (i == 1) continue; if (i == 2) break; mark(3, 0); }",
+                     "return (trace, i);"),
+        call_witness("do_while_order", "uint256 i; do { mark(1, ++i); } while (truth(2, i < 2));",
+                     "return (trace, i);"),
+        call_witness("do_while_control", "uint256 i; do { ++i; mark(1, 0); if (i == 1) continue; if (i == 2) break; mark(3, 0); } while (truth(2, i < 3));",
+                     "return (trace, i);"),
+        call_witness("for_order", "uint256 total; for (uint256 i = mark(1, 0); truth(2, i < 2); i = mark(4, i + 1)) { total += mark(3, i); }",
+                     "return (trace, total);"),
+        call_witness("for_control", "uint256 total; for (uint256 i = mark(1, 0); truth(2, i < 3); i = mark(4, i + 1)) { mark(3, 0); if (i == 0) continue; if (i == 1) break; ++total; }",
+                     "return (trace, total);"),
+        call_witness("for_omissions", "uint256 i; for (;;) { mark(1, ++i); if (i == 1) continue; break; }",
+                     "return (trace, i);"),
+        call_witness("assembly_order", "uint256 a = mark(1, 7); assembly { a := add(a, 2) }",
+                     "uint256 b = mark(2, a);", "return (trace, b);"),
+    ], "// Generated statement control witnesses.\n", "StatementControlWitnesses")
+
+    yield Group("witness_statement_results", ["bytes saved;", "bytes other;"], [
+        "event Observed(uint256 indexed a, uint256 b);",
+        "event Copied(bytes a, uint256 b);",
+        "error Failure(uint256 a, uint256 b);",
+        "function receiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
+        "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
+        "function returned() internal returns (bytes memory, uint256) { return (receiver(), change()); }",
+        "function secondReceiver() internal returns (bytes storage) { mark(2, 0); return other; }",
+        "function returnedBoth() internal returns (bytes memory, bytes memory) { return (receiver(), secondReceiver()); }",
+        "function copyOrder(bytes memory a, bytes memory b) internal pure returns (uint256 earlier) { assembly { earlier := lt(a, b) } }",
+    ], [
+        call_witness("declaration_copy_order", "saved = hex'07'; other = hex'08'; (bytes memory a, bytes memory b) = (receiver(), secondReceiver());",
+                     "return (trace, copyOrder(a, b));"),
+        call_witness("declaration_conversion_after_all", "saved = hex'07'; (bytes memory a, uint256 b) = (receiver(), change());",
+                     "return (trace, uint8(a[0]) * 10 + b);"),
+        call_witness("return_copy_order", "saved = hex'07'; other = hex'08'; (bytes memory a, bytes memory b) = returnedBoth();",
+                     "return (trace, copyOrder(a, b));"),
+        call_witness("return_order", "return (mark(1, 7), mark(2, 9));"),
+        call_witness("return_alias", "uint256 a = 7; return (a, a = mark(1, 9));"),
+        call_witness("return_conversion", "saved = hex'07'; (bytes memory a, uint256 b) = returned();",
+                     "return (trace, uint8(a[0]) * 10 + b);"),
+        call_witness("emit_order", "emit Observed(mark(1, 7), mark(2, 9));", "return (trace, 0);"),
+        call_witness("emit_named", "emit Observed({b: mark(1, 9), a: mark(2, 7)});", "return (trace, 0);"),
+        call_witness("emit_alias", "uint256 a = 7; emit Observed(a, a = mark(1, 9));", "return (trace, a);"),
+        call_witness("emit_conversion", "saved = hex'07'; emit Copied(receiver(), change());", "return (trace, 0);"),
+        Witness("revert_order", "function revert_order() external { revert Failure(mark(1, trace), mark(2, trace)); }", (), True),
+        Witness("revert_named", "function revert_named() external { revert Failure({b: mark(1, trace), a: mark(2, trace)}); }", (), True),
+        Witness("revert_alias", "function revert_alias() external { uint256 a = 7; revert Failure(a, a = mark(1, 9)); }", (), True),
+    ], "// Generated declaration, return, event and error witnesses.\n", "StatementResultWitnesses")
+
+    yield Group("witness_statement_modifiers", ["bytes saved;", "uint256 seen;"], [
+        "function receiver() internal returns (bytes storage) { mark(1, 0); saved = hex'07'; return saved; }",
+        "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
+        "modifier record(bytes memory a, uint256 b) { seen = uint8(a[0]) * 10 + b; mark(3, 0); _; mark(5, 0); }",
+        "modifier gate(uint256 v) { mark(2, 0); if (v > 10) _; }",
+        "modifier twice(uint256) { mark(2, 0); _; mark(4, 0); _; }",
+    ], [
+        Witness("modifier_conversion", "function modifier_conversion() external record(receiver(), change()) returns (uint256, uint256) { mark(4, 0); return (trace, seen); }", ()),
+        Witness("modifier_skips", "function modifier_skips() external gate(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }", ()),
+        Witness("modifier_runs", "function modifier_runs() external gate(r = mark(1, 11)) returns (uint256 r) { r += mark(3, 1); }", ()),
+        Witness("modifier_twice", "function modifier_twice() external twice(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }", ()),
+        Witness("modifier_nested_twice", "function modifier_nested_twice() external twice(mark(1, 0)) gate(mark(3, 11)) returns (uint256 r) { r += mark(5, 1); }", ()),
+    ], "// Generated modifier argument and placeholder witnesses.\n", "StatementModifierWitnesses")
+
+    yield Group("witness_statement_creation", ["uint256 own = markBase(6, 4);"], [], [
+        Witness("base_argument_order", "constructor(uint256 k) Mid(markBase(1, k)) { markBase(7, 0); }", (7,), deploy=True),
+    ], """// Generated base argument and constructor execution witness.
+abstract contract Base {
+    uint256 traceBase;
+    bytes saved;
+    uint256 result;
+    uint256 initial = markBase(4, 3);
+    function markBase(uint256 code, uint256 v) internal returns (uint256) { traceBase = traceBase * 10 + code; return v; }
+    constructor(bytes memory a, uint256 b) { result = uint8(a[0]) * 10 + b; markBase(5, 0); }
+}
+abstract contract Mid is Base {
+    constructor(uint256 k) Base(first(k), second()) {}
+    function first(uint256 k) internal returns (bytes storage) { markBase(2, 0); saved = abi.encodePacked(uint8(k)); return saved; }
+    function second() internal returns (uint256) { saved[0] = 0x09; return markBase(3, 2); }
+}
+""", "StatementCreationWitnesses", " is Mid")
+
+
+def record_deployment(target: Target, witness: Witness) -> Case:
+    import json
+    import pyrevm
+
+    artifact = json.loads(target.artifact_path.read_text())
+    contract = artifact["output"]["contracts"][target.entry["source"]][target.entry["contract"]]
+    constructor = next(entry for entry in contract["abi"] if entry["type"] == "constructor")
+    arguments = encode_tuple(constructor["inputs"], list(witness.arguments))
+    code = bytes.fromhex(contract["evm"]["bytecode"]["object"]) + arguments
+    evm = pyrevm.EVM()
+    sender = f"0x{SENDER:040x}"
+    evm.set_balance(sender, 10**18)
+    deployed = evm.deploy(sender, code, gas=10**7, gas_price=0)
+    slots = {int(variable["slot"]) for variable in target.layout["storage"]}
+    storage = {slot: int(evm.storage(deployed, slot)) for slot in sorted(slots)}
+    recording = Recording({"returned": "0x"}, {slot: value for slot, value in storage.items() if value}, [])
+    call = Call("constructor", "typed", arguments, SENDER, 0, {}, {})
+    return Case(witness.name, call, recording)
+
+
 def groups() -> Iterator[Group]:
     for shape in SHAPES:
         for location in shape.locations:
@@ -695,6 +809,7 @@ def groups() -> Iterator[Group]:
     yield from extra_groups()
     yield from call_groups()
     yield from expression_groups()
+    yield from statement_groups()
 
 
 def record(group: Group, solc: Path, out: Path) -> None:
@@ -713,6 +828,12 @@ def record(group: Group, solc: Path, out: Path) -> None:
     functions = {f["name"]: f for f in target.functions}
     cases = []
     for witness in group.witnesses:
+        if witness.deploy:
+            case = record_deployment(target, witness).suite_case(metadata=False)
+            del case["storage"]
+            case["deploy"] = True
+            cases.append(case)
+            continue
         f = functions[witness.name]
         sig = signature(f)
         calldata = target.selectors[sig] + encode_tuple(f["inputs"], list(witness.arguments))
