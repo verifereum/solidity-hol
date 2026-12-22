@@ -750,10 +750,7 @@ Definition write_target_def:
     | NONE => NONE
 End
 
-(* A memory variable is reset by rebinding it to a new zero value, so aliases
- * retain their contents; a memory word (an array element or struct field)
- * gets the zero value's word. Storage references clear in place, using the
- * same rule as array pop. *)
+(* Storage references clear in place; other targets reset to a scalar. *)
 Definition reset_target_def:
   reset_target n env t ty (st : source_state) gas =
     case FLOOKUP st.targets (ast_key t) of
@@ -768,21 +765,11 @@ Definition reset_target_def:
                  (st with world := st.world with accounts := accounts)) gas
            | INR c => abrupt_result c st gas)
     | _ =>
-        let zero =
-          case ty of
-            LocatedT MemoryLoc element =>
-              (case zero_value env (LENGTH env.type_declarations) element st of
-                 INL (p, st1) => INL (ReferenceValue (MemoryReference p element), st1)
-               | INR c => INR c)
-          | _ =>
-              (case default_scalar env ty of
-                 SOME v => INL (ScalarValue v, st)
-               | NONE => INR (InvalidCompletion "bad reset type")) in
-        case zero of
-          INR c => abrupt_result c st gas
-        | INL (v, st') =>
-            case write_target_value env t v st' of
-              SOME st'' => normal_result st'' gas
+        case default_scalar env ty of
+          NONE => abrupt_result (InvalidCompletion "bad reset type") st gas
+        | SOME v =>
+            case write_target_value env t (ScalarValue v) st of
+              SOME st' => normal_result st' gas
             | NONE =>
                 abrupt_result (InvalidCompletion
                   (if static_storage_target st t then "transient reset in static frame"

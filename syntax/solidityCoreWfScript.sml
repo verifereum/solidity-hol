@@ -1727,8 +1727,7 @@ Definition check_core_stmts_def:
     if ALOOKUP ctx.targets t = SOME ty ∧
        (core_scalar_type env ty ∨
         case ty of
-          LocatedT MemoryLoc element => located_type_ok env MemoryLoc element
-        | LocatedT _ _ => F
+          LocatedT _ _ => F
         | MappingT _ _ => F
         | _ => located_type_ok env StorageLoc ty)
     then check_core_stmts env ctx ss else NONE) ∧

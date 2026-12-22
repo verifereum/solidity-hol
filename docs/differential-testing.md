@@ -216,6 +216,47 @@ it does not execute those tests' call expectations. The separate
 [expectation runner](semantic-expectations-runner.md) executes admitted tests
 in order against their upstream observations, outside per-PR CI.
 
+## Order witnesses
+
+A wrong evaluation order often gives the right answer, so ordinary suites can
+miss it. The `witness_*` suites are programs built to expose it.
+`tools/generate_order_witnesses.py` writes them. Their operands call a helper
+that appends a digit to a `trace` variable, and many operands also write to
+something an earlier operand read. Most functions return the trace with a
+value that depends on those writes. A reverting call rolls its trace back, so
+such a witness shows the order in its revert payload instead, or in which
+failure comes first.
+
+The generator's `FORM_PLAN` table has one row for each constructor of the
+source expressions, statements and catch clauses. A row names the witness
+families that exercise the form, or gives the reason it has none, such as a
+literal having no operands to order. `tests/test_order_witnesses.py` fails
+when a source constructor has no row or a row names a family that is not
+generated. The table shows that every form was considered. Each witness still
+checks only its own program.
+
+| Family | Programs |
+| --- | --- |
+| `witness_access_*` | reads, writes, compound assignments, deletions and storage pointer bindings, generated for each combination of path shape, data location and root that applies; separate suites cover fixed bytes and assignment forms |
+| `witness_call_*` | internal, base, external and low-level calls, and creation |
+| `witness_expression_*` | operators, aggregates, ABI coding and builtins |
+| `witness_statement_*` | control flow, results of declarations, returns, events and errors, modifiers, and creation with base constructors |
+
+The generator compiles each program with solc 0.8.39 and records what its
+bytecode does in pyrevm. The expectations therefore come from the compiler's
+output, never from the source evaluator. The suites are then ordinary corpus
+suites. For each case the kernel checks Verifereum's run of the bytecode
+against the recorded expectation, and the source evaluator's run against the
+same one, giving a `differential_agrees` theorem.
+
+After changing the generator, regenerate the suites and their wrappers:
+
+```sh
+uv run --python 3.11 --with pyrevm tools/generate_order_witnesses.py \
+  --solc /path/to/solc-0.8.39
+python3 tools/run_differential.py --write-theories --no-hol
+```
+
 ## The compiler's own Yul
 
 Neither run above sees the Yul the compiler emitted: one evaluates the core

@@ -5,7 +5,9 @@
  *)
 Theory solidityElaborateTest
 Ancestors
-  solidityElaborate solidityImportTest
+  solidityElaborate solidityElabBase solidityElabExpr solidityElabStmt
+  solidityElabAccess solidityElabCalls solidityElabOperators solidityElabStmtRules
+  solidityImportTest
 Libs
   cv_transLib intLib wordsLib solidityImportLib
 

@@ -2093,33 +2093,18 @@ Proof
   simp[static_storage_target_def]
 QED
 
-val reset_write_rules = source_write_target_value_transport :: target_write_rules;
-val reset_write_step = transport_step reset_write_rules;
-
 Triviality source_reset_default_transport:
   source_result_transport (λst.
-    case (case ty of
-            LocatedT MemoryLoc element =>
-              (case zero_value env (LENGTH env.type_declarations) element st of
-                 INL (p,s) => INL (ReferenceValue (MemoryReference p element),s)
-               | INR c => INR c)
-          | _ =>
-              (case default_scalar env ty of
-                 SOME v => INL (ScalarValue v,st)
-               | NONE => INR (InvalidCompletion "bad reset type"))) of
-      INR c => abrupt_result c st gas
-    | INL (v,s) =>
-        (case write_target_value env t v s of
+    case default_scalar env ty of
+      NONE => abrupt_result (InvalidCompletion "bad reset type") st gas
+    | SOME v =>
+        (case write_target_value env t (ScalarValue v) st of
            SOME out => normal_result out gas
          | NONE => abrupt_result (InvalidCompletion
             (if static_storage_target st t then "transient reset in static frame"
              else "bad reset target")) st gas))
 Proof
-  Cases_on `ty` >> transport_start reset_write_rules
-  >~ [`case dl of StorageLoc => _ | MemoryLoc => _ | CalldataLoc => _`] >-
-    (qmatch_goalsub_rename_tac `case loc of StorageLoc => _ | MemoryLoc => _ | CalldataLoc => _` >>
-     Cases_on `loc` >> simp[] >> reset_write_step >> reset_write_step >> reset_write_step) >>
-  reset_write_step >> reset_write_step
+  transport_tac (source_write_target_value_transport :: target_write_rules)
 QED
 
 Triviality source_reset_target_transport:
@@ -3165,21 +3150,7 @@ QED
 Triviality reset_static:
   st.frame.static_context ⇒ frame_world (reset_target fuel env t ty st gas).state = frame_world st
 Proof
-  strip_tac >>
-  qabbrev_tac ‘initial_value = case ty of
-    LocatedT MemoryLoc el =>
-      (case zero_value env (LENGTH env.type_declarations) el st of
-         INL (p,st1) => INL (ReferenceValue (MemoryReference p el),st1)
-       | INR c => INR c)
-  | _ => (case default_scalar env ty of
-           SOME v => INL (ScalarValue v,st)
-         | NONE => INR (InvalidCompletion "bad reset type"))’ >>
-  ‘∀v st1. initial_value = INL (v,st1) ⇒ frame_world st1 = frame_world st’ by
-    (unabbrev_all_tac >> Cases_on ‘ty’ >>
-     simp[] >> rpt (split_inner_case >> gvs[]) >>
-     strip_tac >> imp_res_tac (cj 1 zero_value_frame_world) >> gvs[]) >>
-  simp[reset_target_def, LET_THM] >>
-  qpat_x_assum ‘Abbrev (initial_value = _)’ (fn th => simp[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  strip_tac >> simp[reset_target_def] >>
   rpt (split_inner_case >> gvs[]) >>
   imp_res_tac write_target_static >> gvs[]
 QED
