@@ -12,7 +12,8 @@ Datatype:
 End
 
 (* The lexical, contract and procedure context for an elaboration step.
- * Failed declarations retain their own blockers in bad_ids. *)
+ * bad_ids holds the ids of declarations that failed: their blockers are
+ * reported at the declaration, so uses of them report nothing more. *)
 Datatype:
   elab_ctx = <|
     functions : (num # src_function) list;

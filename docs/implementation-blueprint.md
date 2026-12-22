@@ -39,6 +39,32 @@ only dispatch entry for that selector. Replaced implementations do not pull in
 unused library dependencies. Custom error arguments go through the shared ABI
 encoder; enums keep their declaration identity and encode as `uint8`.
 
+## Elaborator theories
+
+Elaboration is split into nine theories under `semantics/`. Two small
+recursive walks visit the expressions and the statements. At each node they
+call a non-recursive rule that receives the elaborated children and fixes the
+order of their effects.
+The rules for unrelated forms sit in separate theories, so a change to one
+family leaves the others' builds in place.
+
+| Theory | Owns |
+| --- | --- |
+| `solidityElabBase` | the context `elab_ctx`; results and blockers (`with1`, `with2`, `with3`, `require`); the emission layer (`run_rule` and the `rule_*` operations); type conversion, value snapshots, assignment destinations, the `access` type and its three uses, and operand conversion |
+| `solidityElabAccess` | identifier, member, index, slice and push access; assignment, compound assignment, increment and decrement, `delete`, tuple targets and writes, array push and pop |
+| `solidityElabOperators` | unary, binary, comparison and short-circuit operators, conditionals, tuples, literals, type conversions, struct constructors, inline arrays and `new` arrays |
+| `solidityElabCalls` | internal, base, attached and function-value calls; external calls and their options, creation, low-level calls, `transfer` and `send`; selectors, function members, ABI encoding and decoding |
+| `solidityElabBuiltins` | builtin operations, modular arithmetic, `require`, `assert`, `revert` and `selfdestruct`, environment reads and contract code |
+| `solidityElabExpr` | the recursive expression walk `elab_expr`, with its walks over operands, components and destinations |
+| `solidityElabStmtRules` | declarations, returns, events and errors, conditionals, loops and loop control, `try` handlers, the modifier placeholder and inline assembly |
+| `solidityElabStmt` | the recursive statement walk `elab_stmt` and `elab_stmts`, and the caught operation of a `try` |
+| `solidityElaborate` | modifiers, functions, getters, constants, creation and contracts; the entry point `elaborate_unit` and its failure reports |
+
+`solidityElabBase` comes first. The expression walk uses the access,
+operator, call and builtin rules. The statement walk uses the expression walk
+and the statement rules, and `solidityElaborate` uses both walks.
+`solidityElabLib.sml` holds the proof support the theories share.
+
 ## Destinations and storage
 
 `elab_base` dispatches access forms to `elab_access` and wraps other elaborated
@@ -52,14 +78,17 @@ Assignment, compound assignment, increment and deletion share target capture.
 Deleting a memory aggregate first binds its default with
 `DefaultMemoryOperation`, then writes the reference to the target. The default
 allocates for structs and fixed-size arrays. Dynamic arrays, bytes and strings
-use the shared zero slot. Other deletions use `ResetTargetStmt`. Scalar reset
-writes the default without reading the old value and preserves neighboring
-packed storage.
+use the shared zero slot. `ResetTargetStmt` handles the other deletions, those
+of scalars and of storage objects named by their unlocated type. The core
+checker rejects it at every located type and at mappings, so a reference is
+never reset in place. Scalar reset writes the default without reading the old
+value and preserves neighboring packed storage.
 
 The pinned profile evaluates the assignment RHS before capturing a computed
 LHS. Plain assignment to a reference-valued memory element reads that element
 after the write to produce the expression result. Tuple assignments evaluate
-RHS components and capture targets in order, then write right to left. Snapshots
+RHS components and capture targets in order, then write right to left. A memory
+element target keeps its index, and its bounds are checked at its write. Snapshots
 keep earlier values stable while later operands run. Postfix increment
 preserves its old value; compound assignment reads and writes the captured
 location once.
@@ -92,9 +121,8 @@ existing element readers. Bounds failures report panic `0x32`.
 
 The expression walk supplies children to phase and final rules. Rules combine
 independent results through `with1`, `with2` and `with3`. The emission layer
-allocates identifiers and builds statement sequences. Comparison, scalar
-operation, builtin failure, operand conversion, selector, length and ABI
-encoding use those rules in place of their separate statement builders.
+allocates identifiers and builds statement sequences. [Evaluation
+order](frontend-boundary.md#evaluation-order) lists the resulting schedules.
 
 A conditional evaluates its condition and only the selected value branch.
 Tuple joins reserve their result bindings before branching and put the
@@ -116,8 +144,9 @@ The expression walk schedules each call's children. A receiver phase retains
 the internal function value or projects the external address and selector
 before the arguments can rebind it. The operand walk evaluates positional and
 named arguments in source order. The conversion rule arranges named argument
-values in parameter order. Attached receivers and base constructor arguments
-use the early conversion phase between operand evaluations. For ordinary
+values in parameter order. Attached receivers, the target and receiver of a
+bound library call, and base constructor arguments use the early conversion
+phase between operand evaluations. For ordinary
 arguments the conversion rule runs after the whole list has been evaluated.
 
 High-level calls evaluate the target and options before arguments. Ordinary
@@ -146,7 +175,7 @@ Differential verdicts compare the complete committed contract storage, using
 Verifereum's canonical zero-omitting cv encoding of its total storage map.
 Explicit slot lists remain diagnostics. Revert/panic observations use the rolled
 back world. A checked mutant that writes an otherwise unlisted mapping slot
-proves why the former slot projection was incomplete. See
+proves that comparing only the listed slots would miss such a write. See
 [differential-testing.md](differential-testing.md) for execution checks and
 [semantic-tests-coverage.md](semantic-tests-coverage.md) for the separate
 acceptance census.
