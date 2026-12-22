@@ -148,7 +148,7 @@ FORM_PLAN = (
     FormPlan("SrcBlock", 4, ("statement_control",), "statements execute in order"),
     FormPlan("SrcUncheckedBlock", 4, ("statement_control",), "sequential statements in unchecked mode"),
     FormPlan("SrcExpressionStatement", 4, ("statement_control",), "expression effects before next statement"),
-    FormPlan("SrcVariableDeclarationStatement", 4, ("statement_control",), "initializer effects and conversions before following statement"),
+    FormPlan("SrcVariableDeclarationStatement", 4, ("statement_control", "statement_results"), "initializer effects before conversions, then conversions in declaration order"),
     FormPlan("SrcIfStatement", 4, ("statement_control",), "condition then selected branch"),
     FormPlan("SrcTryStatement", 2, ("call_external", "call_creation"), "operands, success and catch order"),
     FormPlan("SrcWhileStatement", 4, ("statement_control",), "condition before each iteration; continue and break"),
@@ -719,14 +719,23 @@ def statement_groups() -> Iterator[Group]:
                      "uint256 b = mark(2, a);", "return (trace, b);"),
     ], "// Generated statement control witnesses.\n", "StatementControlWitnesses")
 
-    yield Group("witness_statement_results", ["bytes saved;"], [
+    yield Group("witness_statement_results", ["bytes saved;", "bytes other;"], [
         "event Observed(uint256 indexed a, uint256 b);",
         "event Copied(bytes a, uint256 b);",
         "error Failure(uint256 a, uint256 b);",
         "function receiver() internal returns (bytes storage) { mark(1, 0); return saved; }",
         "function change() internal returns (uint256) { saved[0] = 0x09; return mark(2, 3); }",
         "function returned() internal returns (bytes memory, uint256) { return (receiver(), change()); }",
+        "function secondReceiver() internal returns (bytes storage) { mark(2, 0); return other; }",
+        "function returnedBoth() internal returns (bytes memory, bytes memory) { return (receiver(), secondReceiver()); }",
+        "function copyOrder(bytes memory a, bytes memory b) internal pure returns (uint256 earlier) { assembly { earlier := lt(a, b) } }",
     ], [
+        call_witness("declaration_copy_order", "saved = hex'07'; other = hex'08'; (bytes memory a, bytes memory b) = (receiver(), secondReceiver());",
+                     "return (trace, copyOrder(a, b));"),
+        call_witness("declaration_conversion_after_all", "saved = hex'07'; (bytes memory a, uint256 b) = (receiver(), change());",
+                     "return (trace, uint8(a[0]) * 10 + b);"),
+        call_witness("return_copy_order", "saved = hex'07'; other = hex'08'; (bytes memory a, bytes memory b) = returnedBoth();",
+                     "return (trace, copyOrder(a, b));"),
         call_witness("return_order", "return (mark(1, 7), mark(2, 9));"),
         call_witness("return_alias", "uint256 a = 7; return (a, a = mark(1, 9));"),
         call_witness("return_conversion", "saved = hex'07'; (bytes memory a, uint256 b) = returned();",
@@ -738,7 +747,7 @@ def statement_groups() -> Iterator[Group]:
         Witness("revert_order", "function revert_order() external { revert Failure(mark(1, trace), mark(2, trace)); }", (), True),
         Witness("revert_named", "function revert_named() external { revert Failure({b: mark(1, trace), a: mark(2, trace)}); }", (), True),
         Witness("revert_alias", "function revert_alias() external { uint256 a = 7; revert Failure(a, a = mark(1, 9)); }", (), True),
-    ], "// Generated return, event and error witnesses.\n", "StatementResultWitnesses")
+    ], "// Generated declaration, return, event and error witnesses.\n", "StatementResultWitnesses")
 
     yield Group("witness_statement_modifiers", ["bytes saved;", "uint256 seen;"], [
         "function receiver() internal returns (bytes storage) { mark(1, 0); saved = hex'07'; return saved; }",
@@ -751,6 +760,7 @@ def statement_groups() -> Iterator[Group]:
         Witness("modifier_skips", "function modifier_skips() external gate(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }", ()),
         Witness("modifier_runs", "function modifier_runs() external gate(r = mark(1, 11)) returns (uint256 r) { r += mark(3, 1); }", ()),
         Witness("modifier_twice", "function modifier_twice() external twice(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }", ()),
+        Witness("modifier_nested_twice", "function modifier_nested_twice() external twice(mark(1, 0)) gate(mark(3, 11)) returns (uint256 r) { r += mark(5, 1); }", ()),
     ], "// Generated modifier argument and placeholder witnesses.\n", "StatementModifierWitnesses")
 
     yield Group("witness_statement_creation", ["uint256 own = markBase(6, 4);"], [], [

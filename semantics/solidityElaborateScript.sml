@@ -4624,21 +4624,11 @@ Definition getter_read_def:
     od)
 End
 
-Definition prepend_atoms_def:
-  prepend_atoms head tail =
-    with2 head tail (λ((ss, a), _) ((ts, atoms), n).
-      run_rule n (do
-        rule_splice ss;
-        rule_splice ts;
-        return (a :: atoms)
-      od))
-End
-
 Definition getter_reads_def:
   (getter_reads n ref [] = INL (([], []), n)) ∧
   (getter_reads n ref (r :: rs) =
     let head = getter_read n ref r in
-    prepend_atoms head (getter_reads (elab_after n head) ref rs))
+    prepend_argument head (getter_reads (elab_after n head) ref rs))
 End
 
 Definition getter_body_def:
@@ -4666,26 +4656,29 @@ End
 Definition elab_getter_def:
   elab_getter enums structs state immutables n (x : num) =
     case ALOOKUP (state ++ immutables) x of
-      NONE => NONE
+      NONE => INR [(x, "unsupported getter")]
     | SOME ty =>
         case getter_shape structs ty of
-          NONE => NONE
+          NONE => INR [(x, "unsupported getter")]
         | SOME (keys, results) =>
-            if ¬EVERY (abi_binding_ok enums structs o getter_result o SND) results then NONE else
-            case getter_body state n x ty keys results of
-              INL r => SOME r
-            | INR _ => NONE
+            require [(EVERY (abi_binding_ok enums structs o getter_result o SND) results,
+                      (x, "unsupported getter"))]
+              (case getter_body state n x ty keys results of
+                 INL (p, next) => INL ([p], next)
+               | INR bs => INR (MAP (λ(_, why). (x, why)) bs))
 End
 
 Definition elab_getters_def:
-  (elab_getters enums structs state immutables n [] = SOME ([], n)) ∧
+  (elab_getters enums structs state immutables n [] = INL ([], n)) ∧
   (elab_getters enums structs state immutables n (x :: gs) =
-    case elab_getter enums structs state immutables n x of
-      SOME (p, n1) =>
-        (case elab_getters enums structs state immutables n1 gs of
-           SOME (ps, n2) => SOME (p :: ps, n2)
-         | NONE => NONE)
-    | NONE => NONE)
+    let head = elab_getter enums structs state immutables n x in
+    let tail = elab_getters enums structs state immutables (elab_after n head) gs in
+    prepend_procedures head tail)
+End
+
+Definition contract_getter_ids_def:
+  contract_getter_ids (c : src_contract) state immutables =
+    FILTER (λx. IS_SOME (ALOOKUP (state ++ immutables) x)) (MAP FST c.contract_getters)
 End
 
 (* The procedures of a constant, as the compiler's IR has them: one
@@ -5033,10 +5026,9 @@ Definition elaborate_contract_def:
         | INL (lfps, n0) =>
         let fps = cfps ++ lfps in
         (case elab_getters c.contract_enums c.contract_structs state immutables n0
-                (FILTER (λx. IS_SOME (ALOOKUP (state ++ immutables) x))
-                   (MAP FST c.contract_getters)) of
-           NONE => NONE
-         | SOME (gps, n1) =>
+                (contract_getter_ids c state immutables) of
+           INR _ => NONE
+         | INL (gps, n1) =>
         case elab_constants (contract_ctx c [] [] [] ctx.constants)
                n1 c.contract_constants of
           INR _ => NONE
@@ -5121,10 +5113,8 @@ Definition contract_blockers_def:
      | _ => []) ++
     blockers (elab_functions ctx c F n (elaborated_functions c)) ++
     blockers (elab_functions ctx c T n (elaborated_library_functions c)) ++
-    MAP (λx. (x, "unsupported getter"))
-      (FILTER (λx. IS_SOME (ALOOKUP (state ++ immutables) x) ∧
-                   IS_NONE (elab_getter c.contract_enums c.contract_structs state immutables n x))
-         (MAP FST c.contract_getters)) ++
+    blockers (elab_getters c.contract_enums c.contract_structs state immutables n
+                (contract_getter_ids c state immutables)) ++
     blockers (elab_constants (contract_ctx c [] [] [] ctx.constants) n
                 c.contract_constants) ++
     (if unsupported_creation c then []
@@ -5831,11 +5821,11 @@ val () = cv_auto_trans elab_functions_def;
 val () = cv_rule getter_step_def;
 val () = cv_auto_trans getter_location_def;
 val () = cv_rule getter_read_def;
-val () = cv_rule prepend_atoms_def;
 val () = cv_auto_trans getter_reads_def;
 val () = cv_rule getter_body_def;
-val () = cv_auto_trans elab_getter_def;
+val () = cv_rule elab_getter_def;
 val () = cv_auto_trans elab_getters_def;
+val () = cv_auto_trans contract_getter_ids_def;
 val () = cv_rule constant_procedure_def;
 val () = cv_rule elab_constant_procedures_def;
 val () = cv_auto_trans elab_constant_def;

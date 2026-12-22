@@ -1582,3 +1582,12 @@ Proof
   conj_tac >- (Cases >> simp[solidityCoreWfTheory.scalar_operator_signature_def]) >>
   EVAL_TAC
 QED
+
+Theorem getter_refusals_collect:
+  elab_getters [] [] [(1, ^ufixed); (2, UintT 256);
+                      (3, MappingT ^ufixed (UintT 256))] [] 10 [1; 2; 3; 4] =
+    INR [(1, "unsupported getter"); (3, "unsupported getter"); (4, "unsupported getter")] ∧
+  ISL (elab_getters [] [] [(2, UintT 256)] [] 10 [2])
+Proof
+  EVAL_TAC
+QED

@@ -50,6 +50,18 @@
       "logs": [],
       "name": "modifier_twice",
       "storage": {}
+    },
+    {
+      "calldata": "0x3991e510",
+      "expect": {
+        "returned": "0x0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "final_storage": {
+        "0": "3253965"
+      },
+      "logs": [],
+      "name": "modifier_nested_twice",
+      "storage": {}
     }
   ],
   "contract": "StatementModifierWitnesses",

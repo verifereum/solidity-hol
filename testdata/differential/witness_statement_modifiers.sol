@@ -15,4 +15,5 @@ contract StatementModifierWitnesses {
     function modifier_skips() external gate(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }
     function modifier_runs() external gate(r = mark(1, 11)) returns (uint256 r) { r += mark(3, 1); }
     function modifier_twice() external twice(r = mark(1, 7)) returns (uint256 r) { r += mark(3, 1); }
+    function modifier_nested_twice() external twice(mark(1, 0)) gate(mark(3, 11)) returns (uint256 r) { r += mark(5, 1); }
 }
