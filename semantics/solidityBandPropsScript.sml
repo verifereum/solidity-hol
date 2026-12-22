@@ -4072,39 +4072,21 @@ QED
 
 Theorem reset_default_band_results[local]:
   source_band_inputs st1 st2 ⇒ source_band_results st1
-    (case (case ty of
-             LocatedT MemoryLoc element =>
-               (case zero_value env (LENGTH env.type_declarations) element st1 of
-                  INL (p, s) => INL (ReferenceValue (MemoryReference p element), s)
-                | INR c => INR c)
-           | _ => (case default_scalar env ty of SOME v => INL (ScalarValue v, st1)
-                   | NONE => INR (InvalidCompletion "bad reset type"))) of
-       INL (v, s) =>
-         (case write_target_value env t v s of SOME out => normal_result out gas
+    (case default_scalar env ty of
+       SOME v =>
+         (case write_target_value env t (ScalarValue v) st1 of
+            SOME out => normal_result out gas
           | NONE => abrupt_result (InvalidCompletion msg1) st1 gas)
-     | INR c => abrupt_result c st1 gas)
-    (case (case ty of
-             LocatedT MemoryLoc element =>
-               (case zero_value env (LENGTH env.type_declarations) element st2 of
-                  INL (p, s) => INL (ReferenceValue (MemoryReference p element), s)
-                | INR c => INR c)
-           | _ => (case default_scalar env ty of SOME v => INL (ScalarValue v, st2)
-                   | NONE => INR (InvalidCompletion "bad reset type"))) of
-       INL (v, s) =>
-         (case write_target_value env t v s of SOME out => normal_result out gas
+     | NONE => abrupt_result (InvalidCompletion "bad reset type") st1 gas)
+    (case default_scalar env ty of
+       SOME v =>
+         (case write_target_value env t (ScalarValue v) st2 of
+            SOME out => normal_result out gas
           | NONE => abrupt_result (InvalidCompletion msg2) st2 gas)
-     | INR c => abrupt_result c st2 gas)
+     | NONE => abrupt_result (InvalidCompletion "bad reset type") st2 gas)
 Proof
-  strip_tac >>
-  ho_match_mp_tac source_band_results_map_value >>
-  simp[write_target_value_band_results] >>
-  Cases_on ‘ty’ >> simp[]
-  >~ [‘LocatedT loc element’] >-
-    (rename1 ‘LocatedT loc element’ >> Cases_on ‘loc’ >> simp[]
-     >~ [‘zero_value env _ _ st1’] >-
-       (ho_match_mp_tac source_band_value_map >> simp[zero_value_band]) >>
-     BasicProvers.CASE_TAC >> simp[]) >>
-  BasicProvers.CASE_TAC >> simp[]
+  Cases_on ‘default_scalar env ty’ >>
+  simp[write_target_value_band_results]
 QED
 
 Theorem reset_target_band_results[local,simp]:
