@@ -10,4 +10,4 @@ roots = ["solidityHolScript.sml"]
 
 [dependencies.verifereum]
 git = "https://github.com/verifereum/verifereum.git"
-rev = "3eb5531b404aad838031efcf2e22369948ee494d"
+rev = "d55439c893a80f7a07cb7e7be5bca0c04abb5a82"
