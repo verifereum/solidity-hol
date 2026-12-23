@@ -1189,10 +1189,10 @@ Unclassified builtin names (must be empty): none.
 - `testdata/frontend/assembly_library_reference.sol` `Library` (Library_2_deployed)
   - kinds: `assignment`, `block`, `expressionStatement`, `functionCall`, `functionDefinition`, `identifier`, `literal:number`, `literal:string`, `variableDeclaration`
   - builtins: `address`, `eq`, `iszero`, `loadimmutable`, `memoryguard`, `mload`, `mstore`, `revert`, `shr`
-- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_417_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_433_deployed)
   - kinds: `assignment`, `block`, `case`, `default`, `expressionStatement`, `functionCall`, `functionDefinition`, `identifier`, `if`, `leave`, `literal:number`, `switch`, `variableDeclaration`
   - builtins: `add`, `and`, `calldatacopy`, `calldataload`, `calldatasize`, `callvalue`, `eq`, `gt`, `iszero`, `lt`, `memoryguard`, `mload`, `mstore`, `mul`, `not`, `or`, `return`, `revert`, `shr`, `slt`, `sub`
-- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_430_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_446_deployed)
   - kinds: `assignment`, `block`, `expressionStatement`, `functionCall`, `functionDefinition`, `identifier`, `literal:number`, `literal:string`, `variableDeclaration`
   - builtins: `address`, `eq`, `iszero`, `loadimmutable`, `memoryguard`, `mload`, `mstore`, `revert`, `shr`
 - `testdata/frontend/creation_argument.sol` `Base` (Base_8_deployed)
@@ -2558,10 +2558,10 @@ Unclassified builtin names (must be empty): none.
 - `testdata/frontend/assembly_library_reference.sol` `Library` (Library_2_deployed)
   - kinds: `block`, `expressionStatement`, `functionCall`, `functionDefinition`, `literal:number`
   - builtins: `memoryguard`, `mstore`, `revert`
-- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_417_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_433_deployed)
   - kinds: `assignment`, `block`, `case`, `default`, `expressionStatement`, `functionCall`, `functionDefinition`, `identifier`, `if`, `leave`, `literal:number`, `switch`, `variableDeclaration`
   - builtins: `add`, `and`, `calldatacopy`, `calldataload`, `calldatasize`, `callvalue`, `eq`, `gt`, `iszero`, `lt`, `memoryguard`, `mload`, `mstore`, `mul`, `not`, `or`, `return`, `revert`, `shl`, `shr`, `slt`, `sub`
-- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_430_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_446_deployed)
   - kinds: `block`, `expressionStatement`, `functionCall`, `functionDefinition`, `literal:number`
   - builtins: `memoryguard`, `mstore`, `revert`
 - `testdata/frontend/creation_argument.sol` `Base` (Base_8_deployed)
@@ -3927,10 +3927,10 @@ Unclassified builtin names (must be empty): none.
 - `testdata/frontend/assembly_library_reference.sol` `Library` (Library_2_deployed)
   - kinds: `block`, `expressionStatement`, `functionCall`, `literal:number`
   - builtins: `revert`
-- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_417_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `BindingLayoutLimits` (BindingLayoutLimits_433_deployed)
   - kinds: `assignment`, `block`, `case`, `expressionStatement`, `functionCall`, `functionDefinition`, `identifier`, `if`, `literal:number`, `switch`, `variableDeclaration`
   - builtins: `add`, `and`, `calldatacopy`, `calldataload`, `calldatasize`, `callvalue`, `gt`, `iszero`, `lt`, `memoryguard`, `mload`, `mstore`, `not`, `or`, `return`, `revert`, `shl`, `shr`, `slt`
-- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_430_deployed)
+- `testdata/frontend/binding_layout_limits.sol` `FixedPointReceivers` (FixedPointReceivers_446_deployed)
   - kinds: `block`, `expressionStatement`, `functionCall`, `literal:number`
   - builtins: `revert`
 - `testdata/frontend/creation_argument.sol` `Base` (Base_8_deployed)
