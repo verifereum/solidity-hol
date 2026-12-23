@@ -84795,7 +84795,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "BindingLayoutLimits_417",
+              "name": "BindingLayoutLimits_433",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -84838,7 +84838,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "BindingLayoutLimits_417_deployed",
+              "name": "BindingLayoutLimits_433_deployed",
               "nodeKinds": {
                 "assignment": 71,
                 "block": 123,
@@ -84872,7 +84872,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "BindingLayoutLimits_417",
+              "name": "BindingLayoutLimits_433",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -84916,7 +84916,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "BindingLayoutLimits_417_deployed",
+              "name": "BindingLayoutLimits_433_deployed",
               "nodeKinds": {
                 "assignment": 71,
                 "block": 119,
@@ -84949,7 +84949,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "BindingLayoutLimits_417",
+              "name": "BindingLayoutLimits_433",
               "nodeKinds": {
                 "block": 3,
                 "expressionStatement": 4,
@@ -84988,7 +84988,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "BindingLayoutLimits_417_deployed",
+              "name": "BindingLayoutLimits_433_deployed",
               "nodeKinds": {
                 "assignment": 16,
                 "block": 49,
@@ -85027,7 +85027,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "FixedPointReceivers_430",
+              "name": "FixedPointReceivers_446",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -85058,7 +85058,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "FixedPointReceivers_430_deployed",
+              "name": "FixedPointReceivers_446_deployed",
               "nodeKinds": {
                 "assignment": 2,
                 "block": 4,
@@ -85090,7 +85090,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "FixedPointReceivers_430",
+              "name": "FixedPointReceivers_446",
               "nodeKinds": {
                 "assignment": 1,
                 "block": 5,
@@ -85115,7 +85115,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "FixedPointReceivers_430_deployed",
+              "name": "FixedPointReceivers_446_deployed",
               "nodeKinds": {
                 "block": 3,
                 "expressionStatement": 3,
@@ -85142,7 +85142,7 @@
               },
               "dataSections": 0,
               "depth": 0,
-              "name": "FixedPointReceivers_430",
+              "name": "FixedPointReceivers_446",
               "nodeKinds": {
                 "block": 3,
                 "expressionStatement": 5,
@@ -85163,7 +85163,7 @@
               },
               "dataSections": 1,
               "depth": 1,
-              "name": "FixedPointReceivers_430_deployed",
+              "name": "FixedPointReceivers_446_deployed",
               "nodeKinds": {
                 "block": 2,
                 "expressionStatement": 1,
@@ -85177,7 +85177,7 @@
           ]
         }
       ],
-      "sha256": "e09d42846a357030fb5aef4931229bc39fbdeed7c2f8c21d4c2ed981bc7b7f4b",
+      "sha256": "89395e20e07553875482140fc6ecde6df57ff8a6d8ab070124dd2ea09bf69a48",
       "source": "testdata/frontend/binding_layout_limits.sol"
     },
     {
