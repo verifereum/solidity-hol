@@ -223,17 +223,17 @@ End
 Definition inline_array_start_def:
   inline_array_start ctx n id tid count =
     case inline_array_type tid of
-      NONE => INR [(id, "unsupported inline array type")]
+      NONE => (INL (), INR [(id, "unsupported inline array type")])
     | SOME (element, k) =>
         let obj = ArrayT element (SOME k) in
         let ty = LocatedT MemoryLoc obj in
-        require [(k = count ∧ memory_binding_ok ctx.enums ctx.structs ty,
-                    (id, "unsupported inline array"))]
-          (run_rule n (do
-            a <- rule_fresh ty
-              (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&k))));
-            return (a, element, obj)
-          od))
+        (require [(k = count ∧ memory_binding_ok ctx.enums ctx.structs ty,
+                   (id, "unsupported inline array"))] (INL ()),
+         run_rule n (do
+           a <- rule_fresh ty
+             (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&k))));
+           return (a, element, obj)
+         od))
 End
 
 Definition inline_element_def:
@@ -243,8 +243,8 @@ Definition inline_element_def:
 End
 
 Definition inline_array_def:
-  inline_array allocation elements =
-    with2 allocation elements (λ((ss, a, _, obj), _) ((ws, ()), n).
+  inline_array shape allocation elements =
+    with3 shape allocation elements (λ_ ((ss, a, _, obj), _) ((ws, ()), n).
       run_rule n (do
         rule_splice ss;
         rule_splice ws;
@@ -337,36 +337,35 @@ Definition struct_constructor_def:
   struct_constructor ctx id struct_id args order tid r =
     let obj = StructT (AstId struct_id) in
     let ty = LocatedT MemoryLoc obj in
-    let checked =
-      case struct_constructor_fields ctx.structs struct_id of
-        NONE => INR [(id, "unsupported struct constructor")]
-      | SOME fields =>
-          require [(source_type_matches ty tid ∧ LENGTH args = LENGTH fields ∧
-                    argument_order_ok order (LENGTH args) ∧
-                    memory_binding_ok ctx.enums ctx.structs ty,
-                    (id, "unsupported struct constructor"))] (INL fields) in
-    with2 checked r (λfields ((ss, vs), n).
-      case (arrange order vs, arrange order (expr_ids args)) of
-        (SOME vs', SOME ids) =>
-          with1 (run_rule n (rule_fresh ty
-            (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&LENGTH fields))))))
-            (λ((ds, a), next).
-              let writes = field_writes next id a fields ids vs' in
-              let result =
-                if ISL writes ∨ order = [] then writes else
-                case OPTION_BIND (source_argument_order order) (λord. arrange ord fields) of
-                  SOME source_fields =>
-                    with1 (field_writes next id a source_fields (expr_ids args) vs)
-                      (λ_. writes)
-                | NONE => writes in
-              with1 result (λ((ws, ()), finish).
-                run_rule finish (do
-                  rule_splice ss;
-                  rule_splice ds;
-                  rule_splice ws;
-                  return (a, ElabType ty)
-                od)))
-      | _ => INR [(id, "argument order")])
+    let invalid = (id, "unsupported struct constructor") in
+    case struct_constructor_fields ctx.structs struct_id of
+      NONE => reject invalid r
+    | SOME fields =>
+        ensure (source_type_matches ty tid ∧ LENGTH args = LENGTH fields ∧
+                argument_order_ok order (LENGTH args) ∧
+                memory_binding_ok ctx.enums ctx.structs ty) invalid
+          (with1 r (λ((ss, vs), n).
+            case (arrange order vs, arrange order (expr_ids args)) of
+              (SOME vs', SOME ids) =>
+                with1 (run_rule n (rule_fresh ty
+                  (AllocateMemoryOperation obj (ConstantAtom (IntegerValue (&LENGTH fields))))))
+                  (λ((ds, a), next).
+                    let writes = field_writes next id a fields ids vs' in
+                    let result =
+                      if ISL writes ∨ order = [] then writes else
+                      case OPTION_BIND (source_argument_order order) (λord. arrange ord fields) of
+                        SOME source_fields =>
+                          with1 (field_writes next id a source_fields (expr_ids args) vs)
+                            (λ_. writes)
+                      | NONE => writes in
+                    with1 result (λ((ws, ()), finish).
+                      run_rule finish (do
+                        rule_splice ss;
+                        rule_splice ds;
+                        rule_splice ws;
+                        return (a, ElabType ty)
+                      od)))
+            | _ => INR [(id, "argument order")]))
 End
 
 Definition new_array_def:

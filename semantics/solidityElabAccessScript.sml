@@ -559,18 +559,22 @@ End
 
 Definition array_push_def:
   array_push ctx id arg_id tid r arg =
-    with2 r arg (λ((ss, array, element), _) ((sa, a, vt), n).
-      let target = ReferenceDestination (BoundAtom (AstId n)) element in
-      require [(tid = "t_tuple$__$", (id, "type annotation mismatch"));
-               (copy_target_ok ctx.enums ctx.structs target, (id, "storage copy of this type"))]
-        (run_rule n (do
-          rule_splice ss;
-          rule_splice sa;
-          x <- rule_reserve;
-          rule_bind_at x (ReferenceType element) (ArrayPushOperation F array);
-          rule_at arg_id (assignment_value F target a vt);
-          return (ConstantAtom (BoolValue F), ElabProduct [])
-        od)))
+    case r of
+      INR bs => INR (bs ++ blockers arg)
+    | INL ((ss, array, element), _) =>
+        ensure (tid = "t_tuple$__$") (id, "type annotation mismatch")
+          (with1 arg (λ((sa, a, vt), n).
+            let target = ReferenceDestination (BoundAtom (AstId n)) element in
+            require [(copy_target_ok ctx.enums ctx.structs target,
+                      (id, "storage copy of this type"))]
+              (run_rule n (do
+                rule_splice ss;
+                rule_splice sa;
+                x <- rule_reserve;
+                rule_bind_at x (ReferenceType element) (ArrayPushOperation F array);
+                rule_at arg_id (assignment_value F target a vt);
+                return (ConstantAtom (BoolValue F), ElabProduct [])
+              od))))
 End
 
 Definition refused_array_call_def:

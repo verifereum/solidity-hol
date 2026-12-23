@@ -140,7 +140,7 @@ Definition elab_expr_def:
         external_function_call opts target args
     | SrcCallOptions info f opts values =>
         let target = argument_snapshot (exprs_assign values) (elab_expr ctx n f) in
-        call_options info.node_id opts target
+        call_options info.node_id opts (LENGTH values) target
           (operand_values (elab_arg_values ctx (elab_after n target) values))
     | SrcCreate info callee opts operands order tid =>
         let params = creation_params ctx info.node_id callee opts
@@ -154,13 +154,13 @@ Definition elab_expr_def:
         struct_constructor ctx info.node_id id args order tid
           (operand_values (elab_arg_values ctx n args))
     | SrcInlineArray info es tid =>
-        let allocation = inline_array_start ctx n info.node_id tid (LENGTH es) in
+        let (shape, allocation) = inline_array_start ctx n info.node_id tid (LENGTH es) in
         let elements =
           case allocation of
             INL ((_, a, element, _), next) =>
               elab_inline_elements ctx next a element 0 es
           | INR _ => unchecked_elements (elab_arg_values ctx n es) in
-        inline_array allocation elements
+        inline_array shape allocation elements
     | SrcNew info tn e tid =>
         new_array ctx info.node_id (expr_id e) tn tid (elab_expr ctx n e)
     | SrcEnvironment info f tid => environment_expression n info.node_id f tid

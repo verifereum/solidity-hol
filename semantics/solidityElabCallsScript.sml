@@ -182,17 +182,17 @@ End
 
 Definition transfer_def:
   transfer revert_on_failure id value_id tid target amount =
-    with2 target amount (λ((ts, t, tt), _) ((vs, v, vt), n).
-      require [(tid = (if revert_on_failure then "t_tuple$__$" else "t_bool"),
-                (id, "type annotation mismatch"));
-               (tt = ElabType (AddressT PayableAddress), (id, "transfer operands"))]
-        (run_rule n (do
-          rule_splice ts;
-          rule_splice vs;
-          value <- rule_at value_id (rule_coerce (UintT 256) v vt);
-          rule_call (if revert_on_failure then [] else [BoolT])
-            (TransferOperation revert_on_failure t value)
-        od)))
+    ensure (tid = if revert_on_failure then "t_tuple$__$" else "t_bool")
+      (id, "type annotation mismatch")
+      (with2 target amount (λ((ts, t, tt), _) ((vs, v, vt), n).
+        require [(tt = ElabType (AddressT PayableAddress), (id, "transfer operands"))]
+          (run_rule n (do
+            rule_splice ts;
+            rule_splice vs;
+            value <- rule_at value_id (rule_coerce (UintT 256) v vt);
+            rule_call (if revert_on_failure then [] else [BoolT])
+              (TransferOperation revert_on_failure t value)
+          od))))
 End
 
 Definition selector_expression_def:
@@ -446,18 +446,19 @@ Definition external_function_call_def:
 End
 
 Definition call_options_def:
-  call_options id opts f r =
-    with2 f r (λ((fs, a, vt), _) ((ss, values), n).
+  call_options id opts count f r =
+    let callee = with1 f (λ((_, _, vt), _).
       case vt of
         ElabType (FunctionT ExternalFn m _ _) =>
           require [(¬MEM SaltOption opts ∧ (MEM ValueOption opts ⇒ m = PayableMut) ∧
-                    LENGTH opts = LENGTH values, (id, "unsupported call options"))]
-            (run_rule n (do
-              rule_splice fs;
-              rule_splice ss;
-              return (a, vt)
-            od))
-      | _ => INR [(id, "call options on a non-external function")])
+                    LENGTH opts = count, (id, "unsupported call options"))] f
+      | _ => INR [(id, "call options on a non-external function")]) in
+    with2 callee r (λ((fs, a, vt), _) ((ss, _), n).
+      run_rule n (do
+        rule_splice fs;
+        rule_splice ss;
+        return (a, vt)
+      od))
 End
 
 Definition creation_params_def:
@@ -497,30 +498,31 @@ End
 
 Definition low_level_call_def:
   low_level_call id kind opts ids tid r =
-    with1 r (λ((ss, vs), n).
-      let tys = [BoolT; LocatedT MemoryLoc BytesT] in
-      require [(decode_type_identifier tid = SOME (call_value_type tys) ∧
-                LENGTH ids = LENGTH opts + 2 ∧ ¬MEM SaltOption opts ∧
-                (kind ≠ LowLevelCall ⇒ ¬MEM ValueOption opts),
-                (id, "unsupported low-level call"))]
-        (case (REVERSE vs, REVERSE ids) of
-           ((d, vt) :: rvs, did :: rids) =>
-             (case (convert_operands n id (REVERSE rids)
-                      (ValueOf (AddressT NonpayableAddress) ::
-                       REPLICATE (LENGTH opts) (ValueOf (UintT 256)))
-                      (MAP INL (REVERSE rvs)),
-                    low_level_data d vt) of
-                (INL (cs, _, t :: atoms, next), SOME data) =>
-                  run_rule next (do
-                    rule_splice ss;
-                    rule_splice cs;
-                    rule_call tys (LowLevelCallOperation (low_level_external_kind kind)
-                      t (option_value opts atoms) (option_atom GasOption opts atoms) data)
-                  od)
-              | (INR bs, _) => INR bs
-              | (_, NONE) => INR [(did, "low-level call data not bytes")]
-              | _ => INR [(id, "unsupported low-level call")])
-         | _ => INR [(id, "unsupported low-level call")]))
+    let tys = [BoolT; LocatedT MemoryLoc BytesT] in
+    let shape_ok = (decode_type_identifier tid = SOME (call_value_type tys) ∧
+                    LENGTH ids = LENGTH opts + 2 ∧ ¬MEM SaltOption opts ∧
+                    (kind ≠ LowLevelCall ⇒ ¬MEM ValueOption opts)) in
+    ensure shape_ok (id, "unsupported low-level call")
+      (with1 r (λ((ss, vs), n).
+        if ¬shape_ok then INR [] else
+        case (REVERSE vs, REVERSE ids) of
+          ((d, vt) :: rvs, did :: rids) =>
+            (case (convert_operands n id (REVERSE rids)
+                     (ValueOf (AddressT NonpayableAddress) ::
+                      REPLICATE (LENGTH opts) (ValueOf (UintT 256)))
+                     (MAP INL (REVERSE rvs)),
+                   low_level_data d vt) of
+               (INL (cs, _, t :: atoms, next), SOME data) =>
+                 run_rule next (do
+                   rule_splice ss;
+                   rule_splice cs;
+                   rule_call tys (LowLevelCallOperation (low_level_external_kind kind)
+                     t (option_value opts atoms) (option_atom GasOption opts atoms) data)
+                 od)
+             | (INR bs, _) => INR bs
+             | (_, NONE) => INR [(did, "low-level call data not bytes")]
+             | _ => INR [(id, "unsupported low-level call")])
+        | _ => INR [(id, "unsupported low-level call")]))
 End
 
 Definition external_function_def:
