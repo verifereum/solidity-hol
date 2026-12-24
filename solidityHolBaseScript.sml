@@ -5,6 +5,7 @@ Ancestors
   solidityEVMCall solidityScalarTest
   solidityEVMBoundaryProps solidityCoreWfTest
   solidityEVMCallTest solidityEVMCreateTest solidityCreateCallTest solidityEVMFrameTest
+  solidityExternalCallEval
   solidityEVMReentryTest solidityEVMBookkeepingTest
   externalCall solidityMemory solidityEvaluator solidityABI solidityEntry solidityEntryProps solidityEvaluatorProps solidityEvaluatorTest
   solidityBandTest solidityBandProps
