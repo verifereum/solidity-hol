@@ -249,7 +249,7 @@ Definition run_entry_frame_with_calls_def:
     let result = case list_error of
       SOME failure => failure
     | NONE =>
-    if r.unused_gas_evidence ≠ [] then
+    if r.unused_gas_evidence ≠ [] ∧ r.completion ≠ FuelExhausted then
       ContractInvalid "unconsumed gas observation"
     else if (SND out).band.violated ∧ r.completion ≠ FuelExhausted then
       ContractInvalid "unsupported: reserved memory"
