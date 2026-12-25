@@ -2114,15 +2114,19 @@ Proof
   EVAL_TAC
 QED
 
-Definition gas_reads_def:
-  gas_reads gas =
-    eval_block 20 test_env
-      [DefineStmt (AstId 900) (SingleType u256) (EnvironmentOperation GasLeft);
-       DefineStmt (AstId 901) (SingleType u256) (EnvironmentOperation GasLeft);
-       ReturnStmt [BoundAtom (AstId 900); BoundAtom (AstId 901)]]
-      (initial_state with scopes := [FEMPTY]) gas
+Definition gas_read_body_def:
+  gas_read_body =
+    [DefineStmt (AstId 900) (SingleType u256) (EnvironmentOperation GasLeft);
+     DefineStmt (AstId 901) (SingleType u256) (EnvironmentOperation GasLeft);
+     ReturnStmt [BoundAtom (AstId 900); BoundAtom (AstId 901)]]
 End
 
+Definition gas_reads_def:
+  gas_reads gas =
+    eval_block 20 test_env gas_read_body (initial_state with scopes := [FEMPTY]) gas
+End
+
+val () = cv_auto_trans gas_read_body_def;
 val () = cv_auto_trans gas_reads_def;
 
 Theorem gas_reads_in_order:
@@ -2141,6 +2145,29 @@ Theorem gas_reads_fail_closed:
     InvalidCompletion "missing gasleft observation" ∧
   (gas_reads [CallGasObservation 100]).completion =
     InvalidCompletion "missing gasleft observation"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition gas_read_entry_def:
+  gas_read_entry fuel spins =
+    let proc = halt_proc with
+      <| return_bindings := [(AstId 902, u256); (AstId 903, u256)];
+         body := [IfStmt (ConstantAtom (BoolValue spins)) spin_proc.body gas_read_body] |> in
+    let env = (asm_env []) with procedures := [(proc.procedure_id, proc)] in
+    run_entry_with_gas fuel env proc [] initial_state.frame initial_state.world
+      (SOME FEMPTY) (runtime_band 0) NONE CallEntry
+      [GasLeftObservation 100; GasLeftObservation 80]
+End
+
+val () = cv_auto_trans gas_read_entry_def;
+
+Theorem fuel_exhaustion_precedes_unused_gas:
+  gas_read_entry 0 F = ContractOutOfFuel ∧
+  gas_read_entry 20 F =
+    ContractReturned (REPLICATE 31 0w ++ [100w] ++ REPLICATE 31 0w ++ [80w])
+      initial_state.world ∧
+  gas_read_entry 20 T = ContractOutOfFuel
 Proof
   CONV_TAC cv_eval
 QED
