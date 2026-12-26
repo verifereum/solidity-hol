@@ -225,10 +225,10 @@ val () = expect_lines "linkersymbol" (library_output [symbol])
 fun linked lookup output =
   yulImportLib.import_runtime_with lookup output "s.sol" "C" yulImportLib.Ir
 
-fun resolve "lib.sol:L" = SOME (wordsSyntax.mk_wordii (42, 256))
+fun resolve "lib.sol:L" = SOME (wordsSyntax.mk_wordii (42, 160))
   | resolve _ = NONE
 
-val () = if aconv (linked resolve (library_output [symbol]))
+val () = if aconv (rhs (concl (EVAL (linked resolve (library_output [symbol])))))
                   (import (output_with [runtime_object
                     [expression_statement (call "pop" [number "42"])]] creation_code))
          then () else raise Fail "wrong linked address"
@@ -239,6 +239,18 @@ fun reject_link lookup args =
 
 val () = reject_link (fn _ => NONE) [symbol]
 val () = reject_link resolve [symbol, symbol]
+val () = reject_link (fn _ => SOME (wordsSyntax.mk_wordii (42, 256))) [symbol]
+val () = reject_link resolve [obj [("nodeType", str "YulLiteral"),
+  ("kind", str "string"), ("hexValue", str "4c"), ("value", str "lib.sol:L")]]
+val () = reject_link resolve [call "unknown" []]
+
+fun nested name = (ignore (import (minimal_output ())); resolve name)
+val () =
+  (ignore (linked nested (output_with [runtime_object
+    [expression_statement (call "unknown" []),
+     expression_statement (call "pop" [call "linkersymbol" [symbol]])]] creation_code));
+   raise Fail "nested import erased an earlier rejection")
+  handle yulImportLib.ImportError _ => ()
 val () = reject_link resolve [number "1"]
 val () = reject_link (fn _ => SOME T) [symbol]
 

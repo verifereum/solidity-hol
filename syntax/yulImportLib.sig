@@ -36,7 +36,7 @@ sig
    *)
   val import_code : JSON.value -> term
 
-  (* Resolve unshadowed linkersymbol calls to 256-bit words. The caller
+  (* Resolve unshadowed linkersymbol calls to 160-bit addresses. The caller
    * supplies the link evidence. NONE rejects an unresolved name. *)
   type resolver = string -> term option
   val import_code_with : resolver -> JSON.value -> term
