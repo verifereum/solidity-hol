@@ -200,12 +200,13 @@ type resolver = string -> term option
 type hoisting = {next : int ref, functions : term list ref,
                  resolve : resolver, blockers : string list ref}
 
-fun import_symbol resolve v =
+fun import_symbol resolve v args =
   let
     fun refused () =
       fail (describe v ^ ": linkersymbol, the address of a linked library")
-    val arg = case array_field v "arguments" of [a] => a | _ => refused ()
-    val () = expect arg "YulLiteral"
+    fun malformed () = (ignore (args ()); refused ())
+    val arg = case array_field v "arguments" of [a] => a | _ => malformed ()
+    val () = if node_type arg = "YulLiteral" then () else malformed ()
     val () = if string_field arg "kind" = "string" then () else refused ()
     val name = String.implode (map Char.chr (hex_bytes (string_field arg "hexValue")))
     val () = case optional_field arg "value" of
@@ -227,7 +228,7 @@ fun import_call (state : hoisting) defined v =
     case List.find (fn (source, _) => source = name) defined of
       SOME (_, target) => yul "YulApply" [mk_str target, args ()]
     | NONE =>
-        if name = "linkersymbol" then import_symbol (#resolve state) v
+        if name = "linkersymbol" then import_symbol (#resolve state) v args
         else
           let val arguments = args () in
             case builtin_of name of

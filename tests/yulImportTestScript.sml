@@ -242,7 +242,8 @@ val () = reject_link resolve [symbol, symbol]
 val () = reject_link (fn _ => SOME (wordsSyntax.mk_wordii (42, 256))) [symbol]
 val () = reject_link resolve [obj [("nodeType", str "YulLiteral"),
   ("kind", str "string"), ("hexValue", str "4c"), ("value", str "lib.sol:L")]]
-val () = reject_link resolve [call "unknown" []]
+val () = expect_lines "invalid library argument" (library_output [call "unknown" []])
+  ["call to unknown", "linkersymbol, the address of a linked library"]
 
 fun nested name = (ignore (import (minimal_output ())); resolve name)
 val () =
