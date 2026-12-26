@@ -199,16 +199,36 @@ val dummy_literal = yul "LitNumber" [wordsSyntax.mk_wordii (0, 256)]
 val dummy_expr = yul "YulLit" [dummy_literal]
 val dummy_stmt = yul "YulBlock" [listSyntax.mk_nil stmt_ty]
 
-fun import_call defined v =
+type resolver = string -> term option
+
+fun import_symbol resolve v =
+  let
+    fun refused () =
+      fail (describe v ^ ": linkersymbol, the address of a linked library")
+    val arg = case array_field v "arguments" of [a] => a | _ => refused ()
+    val () = expect arg "YulLiteral"
+    val () = if string_field arg "kind" = "string" then () else refused ()
+    val name = String.implode (map Char.chr (hex_bytes (string_field arg "hexValue")))
+    val () = case optional_field arg "value" of
+               NONE => ()
+             | SOME text => if JSONUtil.asString text = name then () else refused ()
+    val addr = case resolve name of SOME w => w | NONE => refused ()
+    val () = if type_of addr = wordsSyntax.mk_int_word_type 256 then ()
+             else refused ()
+  in
+    yul "YulLit" [yul "LitNumber" [addr]]
+  end
+
+fun import_call resolve defined v =
   let
     val name = import_name (field v "functionName")
-    val args = expr_list (map (import_expr defined) (array_field v "arguments"))
+    val args =
+      expr_list (map (import_expr resolve defined) (array_field v "arguments"))
   in
     case List.find (fn (source, _) => source = name) defined of
       SOME (_, target) => yul "YulApply" [mk_str target, args]
     | NONE =>
-        if name = "linkersymbol" then
-          fail (describe v ^ ": linkersymbol, the address of a linked library")
+        if name = "linkersymbol" then import_symbol resolve v
         else case builtin_of name of
                SOME b => yul "YulBuiltin" [b, args]
              | NONE =>
@@ -216,9 +236,9 @@ fun import_call defined v =
                        \builtin nor a function in scope")
   end
 
-and import_expr defined v = recorded dummy_expr (fn v => within v (fn v =>
+and import_expr resolve defined v = recorded dummy_expr (fn v => within v (fn v =>
   case node_type v of
-    "YulFunctionCall" => import_call defined v
+    "YulFunctionCall" => import_call resolve defined v
   | "YulIdentifier" => yul "YulName" [mk_str (import_name v)]
   | "YulLiteral" => yul "YulLit" [import_literal v]
   | other => fail (describe v ^ ": unsupported expression " ^ other))) v
@@ -232,7 +252,7 @@ fun is_function v =
  * The counter is shared across the object, including sibling blocks. A
  * colon cannot occur in a compiler-emitted Yul identifier.
  *)
-type hoisting = {next : int ref, functions : term list ref}
+type hoisting = {next : int ref, functions : term list ref, resolve : resolver}
 
 fun import_block (state : hoisting) top defined v = within v (fn v =>
   let
@@ -272,29 +292,29 @@ and import_statement state defined v = recorded dummy_stmt (fn v => within v (fn
   case node_type v of
     "YulBlock" => yul "YulBlock" [import_body state defined v]
   | "YulExpressionStatement" =>
-      yul "YulExprStmt" [import_expr defined (field v "expression")]
+      yul "YulExprStmt" [import_expr (#resolve state) defined (field v "expression")]
   | "YulVariableDeclaration" =>
       let
         val value = case optional_field v "value" of
                       NONE => optionSyntax.mk_none expr_ty
-                    | SOME e => optionSyntax.mk_some (import_expr defined e)
+                    | SOME e => optionSyntax.mk_some (import_expr (#resolve state) defined e)
         val names = import_names (field v "variables")
       in
         yul "YulLet" [name_list names, value]
       end
   | "YulAssignment" =>
-      let val value = import_expr defined (field v "value") in
+      let val value = import_expr (#resolve state) defined (field v "value") in
         yul "YulAssign" [name_list (map import_name (array_field v "variableNames")),
                          value]
       end
   | "YulIf" =>
-      yul "YulIf" [import_expr defined (field v "condition"),
+      yul "YulIf" [import_expr (#resolve state) defined (field v "condition"),
                    import_body state defined (field v "body")]
   | "YulSwitch" => import_switch state defined v
   | "YulForLoop" =>
       let val (loop_scope, pre) = import_block state false defined (field v "pre") in
         yul "YulFor" [stmt_list pre,
-                      import_expr loop_scope (field v "condition"),
+                      import_expr (#resolve state) loop_scope (field v "condition"),
                       import_body state loop_scope (field v "post"),
                       import_body state loop_scope (field v "body")]
       end
@@ -320,7 +340,7 @@ and import_switch state defined v =
     val defaults = List.filter is_default cases
     val cases_ty =
       pairSyntax.mk_prod (literal_ty, listSyntax.mk_list_type stmt_ty)
-    val expression = import_expr defined (field v "expression")
+    val expression = import_expr (#resolve state) defined (field v "expression")
     val imported =
       map import_case (List.filter (fn c => not (is_default c)) cases)
     val default_bodies =
@@ -353,11 +373,12 @@ fun runtime_ast output source contract stage =
                         JSONUtil.exnMessage e)
   end
 
-fun import_code block =
+fun import_code_with resolve block =
   let
     val () = blockers := []
     val functions = ref []
-    val (_, body) = import_block {next = ref 0, functions = functions} true [] block
+    val (_, body) = import_block {next = ref 0, functions = functions,
+                                  resolve = resolve} true [] block
   in
     case !blockers of
       [] => stmt_list (body @ rev (!functions))
@@ -402,7 +423,7 @@ fun object_block obj = within obj (fn obj =>
     val code = field obj "code"
   in within code (fn code => (expect code "YulCode"; field code "block")) end)
 
-fun import_runtime output source contract stage =
+fun import_runtime_with resolve output source contract stage =
   let
     val (_, runtime) = contract_objects output source contract stage
     val block = object_block runtime
@@ -410,17 +431,22 @@ fun import_runtime output source contract stage =
       (expect block "YulBlock";
        require block (not (null (array_field block "statements")))
          "the runtime object's code block is empty"))
-    val imported = import_code block
+    val imported = import_code_with resolve block
     val _ = child_objects runtime
   in imported end
 
-fun import_creation output source contract stage =
+fun import_creation_with resolve output source contract stage =
   let
     val (creation, runtime) = contract_objects output source contract stage
   in
     (string_field creation "name", string_field runtime "name",
-     import_code (object_block creation))
+     import_code_with resolve (object_block creation))
   end
+
+fun unresolved _ = NONE
+val import_code = import_code_with unresolved
+val import_runtime = import_runtime_with unresolved
+val import_creation = import_creation_with unresolved
 
 fun import_runtime_artifact path source contract stage =
   let
