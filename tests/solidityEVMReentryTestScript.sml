@@ -118,3 +118,21 @@ Theorem bytecode_reentry_updates_resumed_world:
 Proof
   CONV_TAC cv_eval
 QED
+
+Triviality two_message_calls_keep_account:
+  concrete_source_call fr w
+    (CallRequest k1 t1 d1 v1 (SOME gas1)) = SOME out1 ∧
+  concrete_source_call fr (source_call_world w out1)
+    (CallRequest k2 t2 d2 v2 (SOME gas2)) = SOME out2 ∧
+  wf_accounts w.accounts ∧
+  ¬account_empty (lookup_account a w.original) ∧
+  account_already_created (lookup_account a w.accounts) ⇒
+  ¬MEM a out1.call_to_delete ∧ ¬MEM a out2.call_to_delete ∧
+  account_already_created
+    (lookup_account a (source_call_world (source_call_world w out1) out2).accounts)
+Proof
+  strip_tac >>
+  drule_all concrete_source_call_keeps_account >> strip_tac >>
+  qpat_x_assum ‘concrete_source_call _ w _ = _’ kall_tac >>
+  drule_all concrete_source_call_keeps_account >> simp[]
+QED
