@@ -5,6 +5,7 @@ Ancestors
   vfmRunCall vfmTxParams vfmWfState vfmExecutionProp vfmExecution
   vfmStaticCalls vfmSameFrame vfmStepLength vfmStoragePredicates
   vfmAccountDeletion vfmDecreasesGas vfmContext
+  vfmState vfmRunWithinFrame vfmAccountFrame
   While pair list combin arithmetic
 
 Theorem stepping_preserves_well_formedness:
@@ -381,6 +382,221 @@ Proof
   CASE_TAC >> simp[] >> CASE_TAC >> simp[] >>
   rw[AllCaseEqs(), create_result_outcome_def] >>
   drule create_frame_result >> gvs[]
+QED
+
+(* A return can restore a saved account. A code deposit at a requires
+   a positive nonce, and a frame pushed by this step returns to memory. *)
+Triviality terminal_step_preserves_created_account:
+  wf_state es ∧ step es = (INR NONE, final) ∧
+  account_already_created (lookup_account a es.rollback.accounts) ∧
+  ((FST (HD es.contexts)).msgParams.outputTo = Code a ⇒
+    0 < (lookup_account a es.rollback.accounts).nonce) ∧
+  (2 ≤ LENGTH es.contexts ⇒
+    account_already_created (lookup_account a (SND (HD es.contexts)).accounts)) ⇒
+  account_already_created (lookup_account a final.rollback.accounts)
+Proof
+  strip_tac >>
+  ‘es.contexts ≠ []’ by fs[wf_state_def] >>
+  qpat_x_assum ‘step _ = _’ mp_tac >>
+  simp[step_eq_handle_step_inner, handle_def] >>
+  Cases_on ‘step_inner es’ >> rename1 ‘step_inner es = (status,mid)’ >>
+  Cases_on ‘status’ >> simp[] >>
+  rename1 ‘step_inner es = (INR e, mid)’ >> strip_tac >>
+  ‘same_frame_or_grow step_inner’ by simp[] >>
+  ‘LENGTH es.contexts ≤ LENGTH mid.contexts’ by
+    (drule_all same_frame_or_grow_length >> simp[]) >>
+  ‘mid.contexts ≠ []’ by (strip_tac >> gvs[]) >>
+  ‘(lookup_account a es.rollback.accounts).nonce ≤
+   (lookup_account a mid.rollback.accounts).nonce ∧
+   (lookup_account a mid.rollback.accounts).code =
+   (lookup_account a es.rollback.accounts).code’ by
+    (irule (SRULE [] step_inner_nonce_code) >> simp[] >>
+     qexists_tac ‘INR e’ >> fs[step_inner_def]) >>
+  rewrite_tac[account_already_created_def, DE_MORGAN_THM] >>
+  irule handle_step_protected_account >>
+  qexistsl_tac [‘e’, ‘INR NONE’, ‘mid’] >>
+  simp[] >>
+  Cases_on ‘LENGTH mid.contexts = LENGTH es.contexts’
+  >- (drule_all same_frame_or_grow_eq_length >>
+      simp[same_frame_rel_def] >> strip_tac >>
+      gvs[account_already_created_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
+  fs[step_inner_def] >>
+  ‘LENGTH es.contexts < LENGTH mid.contexts’ by decide_tac >>
+  drule_at (Pat ‘bind _ _ _ = _’) step_inner_inr_grow_protected_head >>
+  disch_then (qspec_then ‘a’ mp_tac) >>
+  fs[account_already_created_def] >> rw[] >> fs[] >> decide_tac
+QED
+
+(* The outermost frame keeps its return destination across nested calls. *)
+Triviality step_preserves_root_destination:
+  wf_state es ∧ step es = (r,final) ⇒
+  (FST (LAST final.contexts)).msgParams.outputTo =
+  (FST (LAST es.contexts)).msgParams.outputTo
+Proof
+  strip_tac >>
+  ‘es.contexts ≠ []’ by fs[wf_state_def] >>
+  ‘final.contexts ≠ []’ by metis_tac[step_preserves_nonempty_contexts, SND] >>
+  Cases_on ‘LENGTH es.contexts = 1’
+  >- (Cases_on ‘LENGTH final.contexts = 1’
+      >- (‘outputTo_consistent es’ by
+            metis_tac[wf_state_def, outputTo_consistent_stack_imp_consistent] >>
+          drule step_same_frame >> simp[same_frame_rel_def] >>
+          strip_tac >> gvs[LENGTH_EQ_NUM_compute]) >>
+      ‘LENGTH es.contexts < LENGTH final.contexts’ by
+        (‘0 < LENGTH final.contexts’ by simp[LENGTH_NON_NIL] >> decide_tac) >>
+      drule_all step_push_foreign >>
+      strip_tac >> gvs[LENGTH_EQ_NUM_compute]) >>
+  ‘1 < LENGTH es.contexts’ by
+    (‘0 < LENGTH es.contexts’ by simp[LENGTH_NON_NIL] >> decide_tac) >>
+  drule_at (Pat ‘step _ = _’) step_outer_msgParams >>
+  disch_then (qspec_then ‘1’ mp_tac) >> simp[] >> strip_tac >>
+  qpat_x_assum ‘DROP _ _ = _’
+    (mp_tac o AP_TERM “HD : message_parameters list -> message_parameters”) >>
+  simp[HD_DROP, EL_MAP, LAST_EL, PRE_SUB1]
+QED
+
+(* At depth one the saved rollbacks and creation certificates are needed
+   only above the root. The deletion invariant covers continuing steps. *)
+Triviality run_call_preserves_original_and_created:
+  wf_state es ∧ LENGTH es.contexts = 1 ∧
+  (FST (HD es.contexts)).msgParams.outputTo ≠ Code a ∧
+  ¬MEM a es.rollback.toDelete ∧
+  ¬account_empty (lookup_account a es.originalAccounts) ∧
+  account_already_created (lookup_account a es.rollback.accounts) ∧
+  run_call es = SOME (INR NONE, final) ⇒
+  lookup_account a final.originalAccounts = lookup_account a es.originalAccounts ∧
+  account_already_created (lookup_account a final.rollback.accounts)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [‘s’ |-> ‘es’, ‘a’ |-> ‘a’] deletion_run_inv_initial) >>
+  simp[GSYM account_already_created_def] >> strip_tac >>
+  fs[run_call_def] >>
+  ‘(λp. (FST p = (INR NONE : unit + exception option) ⇒
+      lookup_account a (SND p).originalAccounts = lookup_account a es.originalAccounts ∧
+      account_already_created (lookup_account a (SND p).rollback.accounts)) ∧
+    (ISL (FST p) ⇒
+       wf_state (SND p) ∧ 1 ≤ LENGTH (SND p).contexts ∧
+       (FST (LAST (SND p).contexts)).msgParams.outputTo ≠ Code a ∧
+       ((lookup_account a (SND p).rollback.accounts).nonce ≠ 0 ∨
+        ¬NULL (lookup_account a (SND p).rollback.accounts).code) ∧
+       lookup_account a (SND p).originalAccounts = lookup_account a es.originalAccounts ∧
+       ¬MEM a (SND p).rollback.toDelete ∧
+       (∀i. i < LENGTH (SND p).contexts - 1 ⇒
+          ¬MEM a (SND (EL i (SND p).contexts)).toDelete) ∧
+       (∀i. i < LENGTH (SND p).contexts - 1 ⇒
+          (lookup_account a (SND (EL i (SND p).contexts)).accounts).nonce ≠ 0 ∨
+          ¬NULL (lookup_account a (SND (EL i (SND p).contexts)).accounts).code) ∧
+       (∀i. i < LENGTH (SND p).contexts - 1 ∧
+            (FST (EL i (SND p).contexts)).msgParams.outputTo = Code a ⇒
+          0 < (lookup_account a (SND p).rollback.accounts).nonce ∧
+          ∀j. j < i ⇒
+            0 < (lookup_account a (SND (EL j (SND p).contexts)).accounts).nonce)))
+    (INR NONE, final)’ suffices_by simp[] >>
+  irule (MP_CANON OWHILE_INV_IND) >>
+  goal_assum $ drule_at Any >>
+  simp[account_already_created_def] >> conj_tac
+  >- (Cases_on ‘es.contexts’ >> gvs[]) >>
+  rpt gen_tac >> pairarg_tac >> simp[] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  rename1 ‘LENGTH current.contexts ≥ 1’ >>
+  qpat_x_assum ‘ISL _ ⇒ _’ mp_tac >> simp[] >> strip_tac >>
+  Cases_on ‘step current’ >> rename1 ‘step current = (status,next)’ >>
+  Cases_on ‘status’ >> simp[]
+  >- (‘wf_state next’ by metis_tac[step_preserves_wf_state, SND] >>
+      ‘1 ≤ LENGTH next.contexts’ by (Cases_on ‘next.contexts’ >> fs[wf_state_def]) >>
+      ‘(FST (LAST next.contexts)).msgParams.outputTo ≠ Code a’ by
+        (drule_all step_preserves_root_destination >> simp[]) >>
+      mp_tac (Q.INST [‘s’ |-> ‘current’, ‘t’ |-> ‘next’, ‘n’ |-> ‘1’,
+                      ‘a’ |-> ‘a’, ‘original’ |-> ‘lookup_account a es.originalAccounts’]
+                step_deletion_continuing_inv) >> simp[] >> metis_tac[]) >>
+  strip_tac >>
+  ‘current.contexts ≠ []’ by fs[wf_state_def] >>
+  conj_tac
+  >- (drule_at (Pat ‘step _ = _’) step_protected_original >>
+      disch_then (qspec_then ‘a’ mp_tac) >> simp[]) >>
+  ‘account_already_created (lookup_account a next.rollback.accounts)’
+    suffices_by simp[account_already_created_def] >>
+  irule terminal_step_preserves_created_account >>
+  qexists_tac ‘current’ >> simp[account_already_created_def] >>
+  reverse conj_tac >> strip_tac
+  >- (Cases_on ‘LENGTH current.contexts = 1’
+      >- (Cases_on ‘current.contexts’ >> gvs[]) >>
+      irule (Q.INST [‘n’ |-> ‘1’] deletion_head_creation_certificate) >>
+      simp[] >> metis_tac[]) >>
+  qpat_x_assum ‘∀i. _ ⇒ (lookup_account _ _).nonce = 0 ⇒ _’
+    (qspec_then ‘0’ mp_tac) >> simp[EL] >> decide_tac
+QED
+
+Triviality successful_adapter_preserves_account:
+  wf_state es ∧ LENGTH es.contexts = 1 ∧
+  (FST (HD es.contexts)).msgParams.outputTo ≠ Code a ∧
+  es.rollback.toDelete = [] ∧
+  ¬account_empty (lookup_account a es.originalAccounts) ∧
+  account_already_created (lookup_account a es.rollback.accounts) ∧
+  (if fIN target precompile_addresses then
+     external_call_result accounts original transient (dispatch_precompiles target es)
+   else case run_call es of
+     SOME finished => external_call_result accounts original transient finished
+   | NONE => NONE) = SOME out ∧ out.call_success ⇒
+  ¬MEM a out.call_to_delete ∧ wf_accounts out.call_accounts ∧
+  lookup_account a out.call_original = lookup_account a es.originalAccounts ∧
+  account_already_created (lookup_account a out.call_accounts)
+Proof
+  strip_tac >> Cases_on ‘fIN target precompile_addresses’ >> fs[]
+  >- (Cases_on ‘dispatch_precompiles target es : unit execution_result’ >>
+      drule external_result_projects_world >> simp[] >> strip_tac >>
+      rename1 ‘dispatch_precompiles target es = (status,final)’ >>
+      ‘cp (dispatch_precompiles target : unit execution)’ by simp[] >>
+      pop_assum (mp_tac o REWRITE_RULE [cp_def]) >>
+      disch_then (qspecl_then [‘es’, ‘status’, ‘final’] mp_tac) >>
+      gvs[wf_state_def, all_accounts_def]) >>
+  Cases_on ‘run_call es’ >> gvs[] >>
+  rename1 ‘run_call es = SOME finished’ >> PairCases_on ‘finished’ >> fs[] >>
+  drule external_result_projects_world >> simp[] >> strip_tac >> gvs[] >>
+  drule_all run_call_preserves_wf_state >> simp[wf_state_def, all_accounts_def] >>
+  strip_tac >>
+  drule_at (Pat ‘run_call _ = _’) run_call_preserves_original_and_created >>
+  disch_then (qspec_then ‘a’ mp_tac) >> simp[] >>
+  strip_tac >>
+  drule_at (Pat ‘run_call _ = _’) run_call_to_delete >>
+  disch_then (qspec_then ‘a’ mp_tac) >>
+  fs[account_already_created_def] >> metis_tac[]
+QED
+
+Theorem concrete_source_call_keeps_account:
+  concrete_source_call fr w (CallRequest kind target data value (SOME limit)) = SOME out ∧
+  wf_accounts w.accounts ∧
+  ¬account_empty (lookup_account a w.original) ∧
+  account_already_created (lookup_account a w.accounts) ⇒
+  ¬MEM a out.call_to_delete ∧
+  wf_accounts (source_call_world w out).accounts ∧
+  ¬account_empty (lookup_account a (source_call_world w out).original) ∧
+  account_already_created (lookup_account a (source_call_world w out).accounts)
+Proof
+  strip_tac >> Cases_on ‘out.call_success’
+  >- (simp[source_call_world_def] >>
+      Cases_on ‘kind = ExternalDelegateCall’
+      >- (gvs[concrete_source_call_def, run_delegate_call_def] >>
+          drule_at (Pat ‘_ = SOME out’) successful_adapter_preserves_account >>
+          disch_then (qspec_then ‘a’ mp_tac) >>
+          simp[delegate_call_state_def, initial_context_def, initial_msg_params_def,
+               empty_return_destination_def, wf_context_def, wf_state_def,
+               all_accounts_def, stack_room_ok_def, gas_stack_ok_def,
+               outputTo_consistent_stack_def, outputTo_consistent_ctx_def]) >>
+      qpat_x_assum ‘concrete_source_call _ _ _ = _’ mp_tac >>
+      simp[concrete_source_call_def, run_external_call_def] >>
+      IF_CASES_TAC >- (strip_tac >> gvs[call_outcome_accessors]) >>
+      IF_CASES_TAC >> simp[] >> strip_tac >>
+      drule_at (Pat ‘_ = SOME out’) successful_adapter_preserves_account >>
+      disch_then (qspec_then ‘a’ mp_tac) >>
+      simp[external_call_state_def, initial_context_def, initial_msg_params_def,
+           empty_return_destination_def, wf_context_def, wf_state_def,
+           all_accounts_def, stack_room_ok_def, gas_stack_ok_def,
+           outputTo_consistent_stack_def, outputTo_consistent_ctx_def,
+           transfer_value_preserves_code, transfer_value_preserves_nonce,
+           account_already_created_def] >>
+      fs[account_already_created_def]) >>
+  drule_all concrete_source_call_failed_world >> simp[source_call_world_def]
 QED
 
 Theorem select_source_call_replay:
