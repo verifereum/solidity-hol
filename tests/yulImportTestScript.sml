@@ -245,6 +245,18 @@ val () = reject_link resolve [obj [("nodeType", str "YulLiteral"),
 val () = expect_lines "invalid library argument" (library_output [call "unknown" []])
   ["call to unknown", "linkersymbol, the address of a linked library"]
 
+val missing_value = obj [("nodeType", str "YulLiteral"), ("kind", str "number")]
+val () =
+  (ignore (linked resolve (library_output [missing_value])); raise Fail "missing literal value")
+  handle yulImportLib.MalformedInput _ => ()
+
+val () = expect_lines "bad boolean argument" (library_output
+  [obj [("nodeType", str "YulLiteral"), ("kind", str "bool"), ("value", str "maybe")]])
+  ["invalid boolean literal maybe", "linkersymbol, the address of a linked library"]
+val () = expect_lines "odd hex argument" (library_output
+  [obj [("nodeType", str "YulLiteral"), ("kind", str "string"), ("hexValue", str "a")]])
+  ["odd number of hex digits", "linkersymbol, the address of a linked library"]
+
 fun nested name = (ignore (import (minimal_output ())); resolve name)
 val () =
   (ignore (linked nested (output_with [runtime_object

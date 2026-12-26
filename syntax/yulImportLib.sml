@@ -200,15 +200,15 @@ type resolver = string -> term option
 type hoisting = {next : int ref, functions : term list ref,
                  resolve : resolver, blockers : string list ref}
 
-fun import_symbol resolve v args =
+fun import_symbol resolve v =
   let
     fun refused () =
       fail (describe v ^ ": linkersymbol, the address of a linked library")
-    fun malformed () = (ignore (args ()); refused ())
-    val arg = case array_field v "arguments" of [a] => a | _ => malformed ()
-    val () = if node_type arg = "YulLiteral" then () else malformed ()
+    val arg = case array_field v "arguments" of [a] => a | _ => refused ()
+    val () = if node_type arg = "YulLiteral" then () else refused ()
     val () = if string_field arg "kind" = "string" then () else refused ()
-    val name = String.implode (map Char.chr (hex_bytes (string_field arg "hexValue")))
+    val bytes = hex_bytes (string_field arg "hexValue") handle ImportError _ => refused ()
+    val name = String.implode (map Char.chr bytes)
     val () = case optional_field arg "value" of
                NONE => ()
              | SOME text => if JSONUtil.asString text = name then () else refused ()
@@ -222,21 +222,19 @@ fun import_symbol resolve v args =
 fun import_call (state : hoisting) defined v =
   let
     val name = import_name (field v "functionName")
-    fun args () =
+    val arguments =
       expr_list (map (import_expr state defined) (array_field v "arguments"))
   in
     case List.find (fn (source, _) => source = name) defined of
-      SOME (_, target) => yul "YulApply" [mk_str target, args ()]
+      SOME (_, target) => yul "YulApply" [mk_str target, arguments]
     | NONE =>
-        if name = "linkersymbol" then import_symbol (#resolve state) v args
+        if name = "linkersymbol" then import_symbol (#resolve state) v
         else
-          let val arguments = args () in
-            case builtin_of name of
+          (case builtin_of name of
               SOME b => yul "YulBuiltin" [b, arguments]
             | NONE =>
                 fail (describe v ^ ": call to " ^ name ^ ", which is neither a \
-                      \builtin nor a function in scope")
-          end
+                      \builtin nor a function in scope"))
   end
 
 and import_expr state defined v = recorded (#blockers state) dummy_expr (fn v => within v (fn v =>
