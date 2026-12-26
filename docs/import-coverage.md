@@ -474,11 +474,11 @@ sites of one message in one owner that differ in class take a row per class.
 | `hex_number` | `empty hex literal …` | 1 | guard | `empty hex literal …` |
 | `import_block` | `duplicate function name …` | 1 | guard | `Yul scopes` |
 | `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | guard | `Yul call resolution` |
-| `import_call` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
+| `import_symbol` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
 | `import_expr` | `unsupported expression …` | 1 | guard | `Yul expressions` |
 | `import_literal` | `invalid boolean literal …` | 1 | guard | `invalid boolean literal …` |
 | `import_literal` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
-| `import_runtime` | `the runtime object's code block is empty` | 1 | guard | `runtime code is never empty` |
+| `import_runtime_with` | `the runtime object's code block is empty` | 1 | guard | `runtime code is never empty` |
 | `import_runtime_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `import_statement` | `unsupported statement …` | 1 | guard | `unsupported statement …` |
 | `import_switch` | `more than one default case` | 1 | guard | `more than one default case` |

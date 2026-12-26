@@ -949,8 +949,8 @@ external call is; the success clause can't bind a storage return, which the
 compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list
 `using` directives are accepted: attached free and library functions use the
-same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
-library's address, is not admitted.
+same internal-call path. The default Yul importer rejects calls to `linkersymbol`
+without a library address.
 
 A named target may be a library. Creation rejects value, but its runtime
 entry wrappers do not check call value. Pure and view entries, including
@@ -1361,7 +1361,15 @@ the library's address until it is linked. The importer runs library calls
 against a deterministic linked address (above), but refuses a contract's code
 that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
 `new C`), or, where the artifact leaves the references out, still holds a
-link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+link placeholder instead of hex. The ordinary Yul entry points also reject
+`linkersymbol`.
+
+For linked Yul, `yulImportLib.import_runtime_with`, `import_creation_with`
+and `import_code_with` take a resolver. It receives the exact bytes of the
+string argument, usually a fully qualified `file:library` name. Return
+`SOME` of a HOL 160-bit word to import a zero-extended numeric literal.
+`NONE` rejects the call. The caller must establish the address against
+the linked code. Lexically bound functions still resolve first.
 
 A bare library name in inline assembly passes Solidity's type checker.
 The pinned via-IR generator rejects it in code it tries to emit (error

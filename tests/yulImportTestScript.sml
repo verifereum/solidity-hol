@@ -213,21 +213,69 @@ fun expect_lines what v expected =
       else raise ERR "yulImportTest" (what ^ ": " ^ msg)
     end
 
-(* The IR names an unlinked library's address with linkersymbol, which the
- * importer does not take. *)
-val () = expect_lines "linkersymbol"
-  (output_with [runtime_object
-     [expression_statement (call "pop" [call "linkersymbol"
-        [obj [("nodeType", str "YulLiteral"), ("kind", str "string"),
-              ("value", str "lib.sol:L"), ("hexValue", str "6c69622e736f6c3a4c"),
-              ("type", str "")]]])]]
-     creation_code)
+val symbol = obj [("nodeType", str "YulLiteral"), ("kind", str "string"),
+                  ("value", str "lib.sol:L"), ("hexValue", str "6c69622e736f6c3a4c"),
+                  ("type", str "")]
+fun library_output args = output_with [runtime_object
+  [expression_statement (call "pop" [call "linkersymbol" args])]] creation_code
+
+val () = expect_lines "linkersymbol" (library_output [symbol])
   ["linkersymbol, the address of a linked library"]
+
+fun linked lookup output =
+  yulImportLib.import_runtime_with lookup output "s.sol" "C" yulImportLib.Ir
+
+fun resolve "lib.sol:L" = SOME (wordsSyntax.mk_wordii (42, 160))
+  | resolve _ = NONE
+
+val () = if aconv (rhs (concl (EVAL (linked resolve (library_output [symbol])))))
+                  (import (output_with [runtime_object
+                    [expression_statement (call "pop" [number "42"])]] creation_code))
+         then () else raise Fail "wrong linked address"
+
+fun reject_link lookup args =
+  (ignore (linked lookup (library_output args)); raise Fail "bad link admitted")
+  handle yulImportLib.ImportError _ => ()
+
+val () = reject_link (fn _ => NONE) [symbol]
+val () = reject_link resolve [symbol, symbol]
+val () = reject_link (fn _ => SOME (wordsSyntax.mk_wordii (42, 256))) [symbol]
+val () = reject_link resolve [obj [("nodeType", str "YulLiteral"),
+  ("kind", str "string"), ("hexValue", str "4c"), ("value", str "lib.sol:L")]]
+val () = expect_lines "invalid library argument" (library_output [call "unknown" []])
+  ["call to unknown", "linkersymbol, the address of a linked library"]
+
+val missing_value = obj [("nodeType", str "YulLiteral"), ("kind", str "number")]
+val () =
+  (ignore (linked resolve (library_output [missing_value])); raise Fail "missing literal value")
+  handle yulImportLib.MalformedInput _ => ()
+
+val () = expect_lines "bad boolean argument" (library_output
+  [obj [("nodeType", str "YulLiteral"), ("kind", str "bool"), ("value", str "maybe")]])
+  ["invalid boolean literal maybe", "linkersymbol, the address of a linked library"]
+val () = expect_lines "odd hex argument" (library_output
+  [obj [("nodeType", str "YulLiteral"), ("kind", str "string"), ("hexValue", str "a")]])
+  ["odd number of hex digits", "linkersymbol, the address of a linked library"]
+
+fun nested name = (ignore (import (minimal_output ())); resolve name)
+val () =
+  (ignore (linked nested (output_with [runtime_object
+    [expression_statement (call "unknown" []),
+     expression_statement (call "pop" [call "linkersymbol" [symbol]])]] creation_code));
+   raise Fail "nested import erased an earlier rejection")
+  handle yulImportLib.ImportError _ => ()
+val () = reject_link resolve [number "1"]
+val () = reject_link (fn _ => SOME T) [symbol]
 
 fun function name body = obj [("nodeType", str "YulFunctionDefinition"),
   ("name", str name), ("body", block body)]
 
 fun stmt_call name args = expression_statement (call name args)
+
+val shadow = output_with [runtime_object
+  [function "linkersymbol" [], stmt_call "linkersymbol" []]] creation_code
+val () = if aconv (linked resolve shadow) (import shadow) then ()
+         else raise Fail "linker shadowed a local function"
 
 val () = expect_lines "nested blockers and out-of-scope function"
   (output_with [runtime_object
