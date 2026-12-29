@@ -177,6 +177,7 @@
     },
     {
       "name": "creation_code_through_base",
+      "optimized_return": "0xcbe57aaac79a5c786bed0b7e7e643f6b1a1f0e24b88ed806cc43edb82a628534",
       "function": "creationCodeHash",
       "args": [],
       "expect": {
@@ -187,6 +188,7 @@
     },
     {
       "name": "runtime_code",
+      "optimized_return": "0x000000000000000000000000000000000000000000000000000000000000003d",
       "function": "runtimeCodeLength",
       "args": [],
       "expect": {
@@ -209,6 +211,7 @@
     },
     {
       "name": "parenthesized_code_copies_to_memory",
+      "optimized_return": "0x00000000000000000000000000000000000000000000000000000000000008e300000000000000000000000000000000000000000000000000000000000009a0",
       "function": "codeLengthThenPointer",
       "args": [],
       "expect": {

@@ -787,12 +787,19 @@ fun run_yul_stage env (stage_tag, json_tag, ycode) =
     (* The expected memory size is the optimizer-off code's; the optimizer
      * can leave a different active memory, so the optimized stage does not
      * check it. *)
-    val case_tm =
-      if json_tag = "optimized" then
-        let val c = #case_tm env in “^c with case_memory_size := NONE” end
-      else #case_tm env
+    val (code, expect, case_tm) =
+      if json_tag <> "optimized" then (#code env, #expect env, #case_tm env)
+      else
+        let val c = #case_tm env in
+          case #optimized_expect env of
+            NONE => (#code env, #expect env, “^c with case_memory_size := NONE”)
+          | SOME expect =>
+              (“^ycode.runtime_bytes”, expect,
+               “^c with <| case_expect := ^expect; case_memory_size := NONE;
+                           case_immutable_refs := ^ycode.runtime_refs |>”)
+        end
     val tm = yul_verdict_term
-      {code = #code env, unit = #unit env, program = #program env,
+      {code = code, unit = #unit env, program = #program env,
        case_tm = case_tm, ycode = ycode}
     val th = cv_eval tm
     val verdict = rhs (concl th)
@@ -877,8 +884,7 @@ fun run_yul_stage env (stage_tag, json_tag, ycode) =
       (emit_status
          (String.map Char.toLower (fst (dest_const (fst (strip_comb verdict)))))
          ([("expected",
-            outcome_json (yul_expected_outcome (#unit env) (#input env)
-                            (#expect env)))]
+            outcome_json (yul_expected_outcome (#unit env) (#input env) expect))]
           @ both_sides ());
        false)
   end
@@ -897,32 +903,22 @@ fun run_case_three_way suite_name env c =
       {suite = suite_name, case_name = name_field c "name",
        case_tm = case_term (#fixture env) (#immutables env) input c, input = input,
        expect = expectation (field c "expect"),
+       optimized_expect = Option.map (fn bytes =>
+         expectation (JSON.OBJECT [("returned", bytes)])) (JSONUtil.findField c "optimized_return"),
        unit = #unit env, code = #code env, program = #program env}
-    val has_gas = not (null (fst (listSyntax.dest_list (record_field "case_gas" (#case_tm case_env)))))
-    val profile_dependent_return =
-      case JSONUtil.findField c "profile_dependent_return" of
-        NONE => false
-      | SOME value => JSONUtil.asBool value
-    fun check_stage tag =
-      let
-        val reason =
-          if has_gas then SOME "gas observations not modelled in raw Yul"
-          else if tag = "optimized" andalso profile_dependent_return then
-            SOME "return bytes depend on the compiler profile"
-          else NONE
-      in
-        case reason of
-          NONE => true
-        | SOME message =>
-            (emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),
-                       ("case", json_string (#case_name case_env)), ("stage", json_string tag),
-                       ("status", json_string "inconclusive"), ("message", json_string message)];
-             false)
-      end
   in
-    List.foldl (fn (stage as (_, tag, _), ok) =>
-      if check_stage tag then run_yul_stage case_env stage andalso ok
-      else ok) true (#stages env)
+    if null (fst (listSyntax.dest_list (record_field "case_gas" (#case_tm case_env)))) then
+      List.foldl (fn (stage, ok) => run_yul_stage case_env stage andalso ok)
+        true (#stages env)
+    else
+      (List.app (fn (_, json_tag, _) =>
+         emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),
+                   ("case", json_string (#case_name case_env)),
+                   ("stage", json_string json_tag),
+                   ("status", json_string "inconclusive"),
+                   ("message", json_string "gas observations not modelled in raw Yul")])
+         (#stages env);
+       true)
   end
   handle e =>
     (emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),

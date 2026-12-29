@@ -277,10 +277,10 @@ fails closed: a node kind, builtin or object form it does not know rejects the
 stage rather than being worked around. The report counts a rejected stage
 separately from a disagreement, and the stage's cases are not run there.
 
-The field `profile_dependent_return: true` marks a raw return expectation
-that includes compiler output, such as `type(C).creationCode`. Both
-optimizer-off stages still check the exact bytes. The optimizer-on comparison
-is reported as inconclusive because it compares against optimizer-off bytecode.
+A call that observes compiler output, such as `type(C).creationCode`, can
+supply its exact optimizer-on return bytes as `optimized_return`. The
+optimizer-on stage then checks that expectation against both optimizer-on
+bytecode and Yul. The optimizer-off stages use the ordinary expectation.
 
 Each checked case at each stage gets one `yul_agrees` theorem
 (`tests/yulDifferentialScript.sml`), which is the corpus's comparison with the
