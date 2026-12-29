@@ -898,19 +898,31 @@ fun run_case_three_way suite_name env c =
        case_tm = case_term (#fixture env) (#immutables env) input c, input = input,
        expect = expectation (field c "expect"),
        unit = #unit env, code = #code env, program = #program env}
+    val has_gas = not (null (fst (listSyntax.dest_list (record_field "case_gas" (#case_tm case_env)))))
+    val profile_dependent_return =
+      case JSONUtil.findField c "profile_dependent_return" of
+        NONE => false
+      | SOME value => JSONUtil.asBool value
+    fun check_stage tag =
+      let
+        val reason =
+          if has_gas then SOME "gas observations not modelled in raw Yul"
+          else if tag = "optimized" andalso profile_dependent_return then
+            SOME "return bytes depend on the compiler profile"
+          else NONE
+      in
+        case reason of
+          NONE => true
+        | SOME message =>
+            (emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),
+                       ("case", json_string (#case_name case_env)), ("stage", json_string tag),
+                       ("status", json_string "inconclusive"), ("message", json_string message)];
+             false)
+      end
   in
-    if null (fst (listSyntax.dest_list (record_field "case_gas" (#case_tm case_env)))) then
-      List.foldl (fn (stage, ok) => run_yul_stage case_env stage andalso ok)
-        true (#stages env)
-    else
-      (List.app (fn (_, json_tag, _) =>
-         emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),
-                   ("case", json_string (#case_name case_env)),
-                   ("stage", json_string json_tag),
-                   ("status", json_string "inconclusive"),
-                   ("message", json_string "gas observations not modelled in raw Yul")])
-         (#stages env);
-       true)
+    List.foldl (fn (stage as (_, tag, _), ok) =>
+      if check_stage tag then run_yul_stage case_env stage andalso ok
+      else ok) true (#stages env)
   end
   handle e =>
     (emit_yul [("kind", json_string "case"), ("suite", json_string suite_name),

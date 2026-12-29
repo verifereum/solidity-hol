@@ -277,7 +277,12 @@ fails closed: a node kind, builtin or object form it does not know rejects the
 stage rather than being worked around. The report counts a rejected stage
 separately from a disagreement, and the stage's cases are not run there.
 
-Each case at each stage gets one `yul_agrees` theorem
+The field `profile_dependent_return: true` marks a raw return expectation
+that includes compiler output, such as `type(C).creationCode`. Both
+optimizer-off stages still check the exact bytes. The optimizer-on comparison
+is reported as inconclusive because it compares against optimizer-off bytecode.
+
+Each checked case at each stage gets one `yul_agrees` theorem
 (`tests/yulDifferentialScript.sml`), which is the corpus's comparison with the
 Yul run standing where the core run stands: the same calldata, the same
 outcome, the complete committed storage, and the log the case declares. The

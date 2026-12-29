@@ -247,6 +247,9 @@ def load_corpus(path: Path) -> dict[str, Any]:
             if "logs" in case:
                 check_logs(case["logs"], f"{what}.logs")
             check_expectation(case.get("expect"), f"{what}.expect")
+            if "profile_dependent_return" in case and (
+                    case["profile_dependent_return"] is not True or "returned" not in case["expect"]):
+                raise CorpusError(f"{what}.profile_dependent_return requires a raw return expectation")
             if "gas" in case:
                 if not isinstance(case["gas"], list):
                     raise CorpusError(f"{what}.gas must be a list")
@@ -280,7 +283,7 @@ def load_corpus(path: Path) -> dict[str, Any]:
             unknown = set(case) - {"name", "function", "deploy", "args", "calldata", "sender",
                                    "value", "storage", "peer_storage", "expect",
                                    "final_storage", "logs", "fuel", "immutables", "gas",
-                                   "memory_size", "memory_image"}
+                                   "memory_size", "memory_image", "profile_dependent_return"}
             if unknown:
                 raise CorpusError(f"{what}: unknown fields {sorted(unknown)}")
     return corpus
