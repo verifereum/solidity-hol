@@ -54,12 +54,12 @@ with nonempty gas evidence as inconclusive because raw Yul does not model
 these observations.
 
 Library calls run the library's linked bytecode as `DELEGATECALL`, sharing the
-calling contract's storage, sender and value. The exporter records the
-deterministic addresses in `settings.libraries` (see [profiles.md](profiles.md));
-both executions install every linked library from that artifact in their initial
-accounts. No extra suite field is needed. The library's source body is not
-executed by the source evaluator. Storage-reference arguments cross the ABI as
-slot words, while ordinary arguments and results use the shared ABI codec.
+calling contract's storage, sender and value. A suite supplies
+`link_addresses` as source-unit names mapped to library names and 20-byte
+hexadecimal addresses. Both executions bind the unlinked compiler artifact
+to that assignment and install each supplied library's runtime code at its
+address. Storage-reference arguments cross the ABI as slot words, while
+ordinary arguments and results use the shared ABI codec.
 
 For a selected library target, the runtime harness relocates
 `library_deploy_address` to the installed address, just as for linked libraries.

@@ -1,5 +1,11 @@
 {
   "artifact": "testdata/differential/expected/witness_call_internal.json",
+  "link_addresses": {
+    "testdata/differential/witness_call_internal.sol": {
+      "CallLibrary": "0x0000000000000000000000000000000000100015",
+      "LinkedCalls": "0x0000000000000000000000000000000000100029"
+    }
+  },
   "cases": [
     {
       "calldata": "0x8a0495cd",

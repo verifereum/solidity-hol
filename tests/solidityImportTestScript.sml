@@ -1686,6 +1686,9 @@ val () = literal_error "short address literal" "addressValue"
 val () = literal_error "nonhex address literal" "addressValue"
   (set_field "value" (JSON.STRING "0xgg175474E89094C44Da98b954EedeAC495271d0F"))
 
+val () = literal_error "invalid hex string" "strings"
+  (set_field "hexValue" (JSON.STRING "gg"))
+
 val () = List.app (fn (name, spelling) =>
     literal_error name "addressValue" (set_field "value" (JSON.STRING spelling)))
   [("leading address separator", "0x_0000000000000000000000000000000000000001"),
@@ -1716,11 +1719,11 @@ val () =
       end
     val () = check "creation placeholder"
       (set_field "object" (JSON.STRING "__$0123456789012345678901234567890123$__"))
-      "invalid hex string"
+      "non-hexadecimal byte or unaccounted library placeholder"
     val () = check "creation nonempty link references"
       (fn JSON.OBJECT fields => JSON.OBJECT (("linkReferences",
          JSON.OBJECT [("library.sol", JSON.OBJECT [])]) :: fields)
-        | v => v) "creation bytecode has unresolved links"
+        | v => v) "legacy bytecode may contain library links"
     val (unit, blockers) = import_artifact_unit_blockers artifact source
     val () = if null blockers andalso null (function_reasons unit) then ()
              else raise Fail "hex creation bytecode with omitted links rejected"

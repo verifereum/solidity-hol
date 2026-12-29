@@ -1,7 +1,7 @@
 structure solidityPrepareLib :> solidityPrepareLib =
 struct
 
-open HolKernel boolLib solidityElaborateTheory solidityCoreWfTheory cv_transLib
+open HolKernel boolLib solidityElaborateTheory solidityCoreWfTheory solidityLinkTheory cv_transLib
 
 (* cv_eval sizes word literals (selectors, assembly numbers) with the rules
  * wordsLib adds to the compset when it loads; without it, it fails with
@@ -27,12 +27,14 @@ fun object (JSON.OBJECT fields) = fields
 
 (* Object order is immaterial; duplicate keys are not an exact contract. *)
 fun json_equal (JSON.OBJECT xs, JSON.OBJECT ys) =
-      length xs = length ys andalso
-      List.all (fn (key, value) =>
-        length (List.filter (fn (k, _) => k = key) xs) = 1 andalso
-        case List.filter (fn (k, _) => k = key) ys of
-          [(_, other)] => json_equal (value, other)
-        | _ => false) xs
+      let
+        fun sort fields = Listsort.sort (fn ((a, _), (b, _)) => String.compare (a, b)) fields
+        fun equal _ [] [] = true
+          | equal prev ((a, x) :: rest) ((b, y) :: others) =
+              a = b andalso prev <> SOME a andalso json_equal (x, y) andalso
+              equal (SOME a) rest others
+          | equal _ _ _ = false
+      in equal NONE (sort xs) (sort ys) end
   | json_equal (JSON.ARRAY xs, JSON.ARRAY ys) =
       length xs = length ys andalso ListPair.allEq json_equal (xs, ys)
   | json_equal (JSON.STRING x, JSON.STRING y) = x = y
@@ -70,6 +72,94 @@ val output_selection = JSON.OBJECT [("*", JSON.OBJECT [
     "evm.bytecode.object", "evm.deployedBytecode.object",
     "evm.deployedBytecode.immutableReferences", "evm.methodIdentifiers"]))])]
 
+val linked_output_selection =
+  let
+    val ordinary = field output_selection "*"
+    val fields = JSONUtil.asArray (field ordinary "*") |> Vector.foldr (op ::) []
+  in
+    JSON.OBJECT [("*", JSON.OBJECT [("", field ordinary ""),
+      ("*", JSON.ARRAY (fields @ map JSON.STRING
+        ["evm.bytecode.linkReferences", "evm.deployedBytecode.linkReferences"]))])]
+  end
+
+fun names entries = JSON.OBJECT (map (fn (key, _) => (key, JSON.NULL)) entries)
+
+fun declaration_ids ast =
+  let
+    fun collect (v as JSON.OBJECT fields) seen =
+          let
+            val next =
+              case (JSONUtil.findField v "id", JSONUtil.findField v "nodeType") of
+                (SOME (JSON.INT id), SOME (JSON.STRING kind)) =>
+                  (IntInf.toString id, JSON.ARRAY [JSON.STRING kind, field v "src"]) :: seen
+              | _ => seen
+          in
+            List.foldl (fn ((_, child), acc) => collect child acc) next fields
+          end
+      | collect (JSON.ARRAY xs) seen = List.foldl (fn (x, acc) => collect x acc) seen xs
+      | collect _ seen = seen
+  in JSON.OBJECT (collect ast []) end
+
+(* A skipped source leaves the compile inputs intact and removes its output
+ * selection only. Preserve each invocation's record and join its AST view. *)
+fun join_analysis require settings input_sources skipped analysis codegen =
+  let
+    val request = field analysis "input"
+    val output = field analysis "output"
+    val () = require (string_field request "language" = "Solidity" andalso
+      json_equal (field request "sources", JSON.OBJECT input_sources) andalso
+      json_equal (field request "settings", JSON.OBJECT (settings @
+        [("outputSelection", JSON.OBJECT [("*", JSON.OBJECT
+          [("", JSON.ARRAY [JSON.STRING "ast"])])])])))
+      "analysis request differs from codegen inputs or analysis-only settings"
+    val () = require (case JSONUtil.findField output "contracts" of
+      NONE => true | SOME x => json_equal (x, JSON.OBJECT []))
+      "analysis record has contract outputs"
+    val () = case JSONUtil.findField output "errors" of
+      NONE => ()
+    | SOME errors => List.app (fn error =>
+        require (string_field error "severity" <> "error") "analysis contains compiler errors")
+        (JSONUtil.arrayMap I errors)
+    val sources = field output "sources"
+    val analysis_sources = object sources
+    val retained = List.filter (fn (name, _) => name <> skipped) input_sources
+    val generated = object (field codegen "sources")
+    val () = require (json_equal (names input_sources, names analysis_sources) andalso
+      (json_equal (names retained, names generated) orelse
+       json_equal (names input_sources, names generated)))
+      "analysis and codegen source names differ from the requests"
+    fun validate_source (name, entry) =
+      let
+        val ast = field entry "ast"
+        val () = require (string_field ast "nodeType" = "SourceUnit" andalso
+          string_field ast "absolutePath" = name) "invalid analysis source AST"
+        val _ = JSONUtil.asIntInf (field entry "id")
+        val _ = JSONUtil.asIntInf (field ast "id")
+        val _ = JSONUtil.asArray (field ast "nodes")
+        val _ = object (field ast "exportedSymbols")
+      in () end
+    val () = List.app validate_source analysis_sources
+    val () = List.app (fn (name, entry) =>
+      let
+        val analysis_source = field sources name
+        val () = require (json_equal (field entry "id", field analysis_source "id"))
+          ("analysis/codegen source ID differs for " ^ name)
+      in
+        if name = skipped then
+          require (not (Option.isSome (JSONUtil.findField entry "ast")))
+            "omitted codegen source unexpectedly carries a codegen AST"
+        else
+          require (json_equal (declaration_ids (field entry "ast"),
+                               declaration_ids (field analysis_source "ast")))
+            ("analysis/codegen declaration IDs differ for " ^ name)
+      end) generated
+    val combined = (skipped, field sources skipped) ::
+      List.filter (fn (name, _) => name <> skipped) generated
+  in
+    JSON.OBJECT (map (fn ("sources", _) => ("sources", JSON.OBJECT combined)
+                      | other => other) (object codegen))
+  end
+
 fun skipped_codegen_source artifact =
   case List.filter (fn (key, _) => key = "skippedCodegenSource") (object artifact) of
     [] => NONE
@@ -91,8 +181,9 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
     fun require condition message =
       if condition then () else reject MalformedInput (path ^ ": " ^ message)
     val format = string_field artifact "format"
-    val () = require (format = "solidity-hol-solc-artifact-v1")
-      ("artifact format " ^ format ^ "; expected solidity-hol-solc-artifact-v1")
+    val unlinked = format = "solidity-hol-solc-artifact-v2"
+    val () = require (unlinked orelse format = "solidity-hol-solc-artifact-v1")
+      ("unsupported artifact format " ^ format)
     val compiler = field artifact "compiler"
     val () = require (string_field compiler "pin" = pin) "compiler pin differs from selected profile"
     val prefix = string_field default_profile "compilerVersion" ^ "+commit."
@@ -149,15 +240,10 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
     val settings = object (field profile "settings")
     val input = field artifact "input"
     val () = require (string_field input "language" = "Solidity") "input language must be Solidity"
-    val (libraries, ordinary_settings) = List.partition
-      (fn (key, _) => key = "libraries") (object (field input "settings"))
-    val () = require (case libraries of
-        [] => true
-      | [(_, links)] => json_equal (links, solidityLinkLib.settings (field artifact "output"))
-      | _ => false)
-      "input libraries differ from the deterministic link assignment"
     val (remappings, input_settings) = List.partition
-      (fn (key, _) => key = "remappings") ordinary_settings
+      (fn (key, _) => key = "remappings") (object (field input "settings"))
+    val () = require (not (List.exists (fn (key, _) => key = "libraries") input_settings))
+      "artifact records a library assignment; regenerate the unlinked compiler artifact"
     val () = require (case remappings of
         [] => true
       | [(_, JSON.ARRAY entries)] => List.all
@@ -165,15 +251,23 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
       | _ => false)
       "input remappings must be a single array of strings containing '='"
     val input_sources = object (field input "sources")
-    val output = field artifact "output"
+    val raw = field artifact "output"
+    val skipped = skipped_codegen_source artifact
+    val output =
+      case (unlinked, skipped, JSONUtil.findField artifact "analysis") of
+        (true, SOME name, SOME analysis) =>
+          join_analysis require (settings @ remappings) input_sources name analysis raw
+      | (true, SOME _, NONE) => reject MalformedInput "missing separate analysis record"
+      | (_, _, SOME _) => reject MalformedInput "unexpected analysis record"
+      | _ => raw
     val sources = field output "sources"
     val output_sources = object sources
+    val stock_selection = if unlinked then linked_output_selection else output_selection
     val expected_selection =
-      case skipped_codegen_source artifact of
-        NONE => output_selection
+      case skipped of
+        NONE => stock_selection
       | SOME skipped =>
           let
-            fun names fields = JSON.OBJECT (map (fn (key, _) => (key, JSON.NULL)) fields)
             fun has_source fields name = List.exists (fn (key, _) => key = name) fields
             val () = require (json_equal (profile, default_profile))
               "skipped code generation requires the unoptimized profile"
@@ -203,7 +297,7 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
                   json_equal (names contracts,
                     names (List.filter (fn (name, _) => has_source contracts name) retained))
               | _ => false) "contract outputs must belong to remaining sources"
-            val stock = field output_selection "*"
+            val stock = field stock_selection "*"
           in
             JSON.OBJECT (map (fn (name, _) => (name, stock)) retained)
           end
@@ -211,13 +305,35 @@ fun read_checked_artifact pin (unoptimized, optimized) path = json_input (fn () 
       JSON.OBJECT (settings @ [("outputSelection", expected_selection)])))
       "input settings differ from pinned profile/output selection"
     val () = require (not (null output_sources)) "artifact has no source units"
+    val () = if unlinked then
+      require (json_equal (names input_sources, names output_sources))
+        "unlinked artifact input and output sources differ"
+      else ()
     val () = case JSONUtil.findField output "errors" of
       NONE => ()
     | SOME errors => List.app (fn error =>
         require (string_field error "severity" <> "error") "artifact contains compiler errors")
         (JSONUtil.asArray errors |> Vector.foldr (op ::) [])
+    val () = if unlinked then
+      let
+        fun descriptors (_, contract) =
+          let val evm = field contract "evm" in
+            List.app (fn kind =>
+              let val image = field evm kind
+                  val _ = string_field image "object"
+                  val _ = object (field image "linkReferences")
+              in () end) ["bytecode", "deployedBytecode"]
+          end
+      in
+        case JSONUtil.findField output "contracts" of
+          NONE => ()
+        | SOME files => List.app (fn (_, cs) =>
+            List.app descriptors (object cs)) (object files)
+      end
+      else ()
   in
-    artifact
+    JSON.OBJECT (map (fn ("output", _) => ("output", output)
+                      | other => other) (object artifact))
   end)
 
 fun read_artifact_for_pin {root, path, pin} =
@@ -636,7 +752,16 @@ fun dropped_getters unit program loose =
       (#1 (listSyntax.dest_list (record_field (unit_record unit) "unit_contracts"))))
   end
 
-fun prepare_unit imported =
+type preparation_template =
+  {unit : term, program : term, source_valid : thm, elaborates : thm,
+   unit_def : thm, functions : function_outcome list, creation : string list,
+   literal_defs : thm list, keys : term list}
+
+fun distinct_terms terms =
+  rev (List.foldl (fn (tm, seen) =>
+    if List.exists (aconv tm) seen then seen else tm :: seen) [] terms)
+
+fun prepare_unit_template imported =
   let
     val (imported, literal_defs, code_defs) = abbreviate_literals (unit_record imported)
     val cv_form_conv = cv_form_conv (map cv_thm literal_defs)
@@ -666,21 +791,112 @@ fun prepare_unit imported =
       reject UnsupportedLowering
         (rejection_message "elaborate_unit returned NONE (unsupported lowering)" ())
       else optionSyntax.dest_some result
-    val program_def = embed "embedded_program" cv_form_conv program
+    val link_address = prim_mk_const {Thy = "solidityCore", Name = "LinkAddressOperation"}
+    val link_image = prim_mk_const {Thy = "solidityCore", Name = "LinkImage"}
+    fun applications c n = find_terms (fn tm =>
+      let val (head, args) = strip_comb tm in head ~~ c andalso length args = n end) program
+    fun image_keys tm = map (snd o pairSyntax.dest_pair)
+      (#1 (listSyntax.dest_list (rand tm)))
+    val keys = distinct_terms
+      (map rand (applications link_address 1) @ List.concat (map image_keys (applications link_image 2)))
+  in
+    {unit = unit, program = program,
+     source_valid = unembed RAND_CONV unit_def source_valid,
+     elaborates = unembed (LAND_CONV o RAND_CONV) unit_def elaborates,
+     unit_def = unit_def,
+     functions = function_outcomes constant @ dropped_getters unit program loose,
+     creation = creation_blockers unit program loose,
+     literal_defs = literal_defs, keys = keys}
+  end
+
+fun link_keys (template : preparation_template) = #keys template
+
+fun certify_closed (template : preparation_template) program =
+  let
+    val program_def = embed "embedded_program"
+      (cv_form_conv (map cv_thm (#literal_defs template))) program
     val embedded_program = lhs (concl program_def)
     val core_wf = checked_predicate InvalidCore
       (fn () => "generated program fails wf_core_program")
       “wf_core_program (core_program_environment ^embedded_program) ^embedded_program”
   in
-    {unit = unit, program = program,
-     source_valid = unembed RAND_CONV unit_def source_valid,
-     elaborates = unembed (LAND_CONV o RAND_CONV) unit_def elaborates,
+    {unit = #unit template, program = program, source_valid = #source_valid template,
+     elaborates = #elaborates template,
      core_wf = unembed (fn c => RAND_CONV c THENC LAND_CONV (RAND_CONV c))
                  program_def core_wf,
-     unit_def = unit_def, program_def = program_def,
-     functions = function_outcomes constant @ dropped_getters unit program loose,
-     creation = creation_blockers unit program loose}
+     unit_def = #unit_def template, program_def = program_def,
+     functions = #functions template, creation = #creation template}
   end
+
+fun key_name key =
+  case #2 (strip_comb key) of
+    [unit, name] => stringSyntax.fromHOLstring unit ^ ":" ^ stringSyntax.fromHOLstring name
+  | _ => raise mk_HOL_ERR "solidityPrepareLib" "key_name" "invalid library key"
+
+fun bind_template (template : preparation_template) addresses =
+  let
+    val keys = link_keys template
+    val supplied = map #1 addresses
+    val () = case List.filter (fn key => not (List.exists (aconv key) supplied)) keys of
+      [] => ()
+    | missing => reject InvalidCore
+        ("missing library address: " ^ String.concatWith ", " (map key_name missing))
+    val () = if length (distinct_terms supplied) = length supplied then ()
+             else reject InvalidCore "duplicate library address binding"
+    val bindings = listSyntax.mk_list (map pairSyntax.mk_pair addresses,
+      pairSyntax.mk_prod (mk_thy_type {Thy = "solidityAST", Tyop = "library_key", Args = []},
+                          wordsSyntax.mk_int_word_type 160))
+    val input = #program template
+    val updates = combinTheory.K_THM ::
+      (TypeBase.updates_of (type_of input) @ TypeBase.updates_of (type_of “p : core_procedure”))
+    val linker = prim_mk_const {Thy = "solidityLink", Name = "link_program"}
+    val application = list_mk_comb (linker, [bindings, input])
+    val specialization =
+      if null (free_vars application) then cv_eval application
+      else (RAND_CONV (PURE_REWRITE_CONV (#literal_defs template))
+        THENC computeLib.RESTR_EVAL_CONV [“num_to_bytes”]
+        THENC PURE_REWRITE_CONV updates) application
+    val result = rhs (concl specialization)
+    val program = if optionSyntax.is_some result then optionSyntax.dest_some result
+      else if optionSyntax.is_none result then reject InvalidCore "invalid linked preparation template"
+      else raise mk_HOL_ERR "solidityPrepareLib" "bind_template"
+        ("incomplete linker evaluation: " ^ term_to_string (fst (strip_comb result)))
+  in
+    {program = program, specialization = specialization}
+  end
+
+fun specialize template addresses =
+  let
+    val {program, specialization} = bind_template template addresses
+    val core_wf = if null (free_vars program) then #core_wf (certify_closed template program)
+      else
+        let val th = computeLib.RESTR_EVAL_CONV [“num_to_bytes”]
+          “wf_core_program (core_program_environment ^program) ^program”
+        in if rhs (concl th) ~~ T then EQT_ELIM th
+           else reject InvalidCore "generated linked program fails wf_core_program"
+        end
+  in
+    {program = program, specialization = specialization, core_wf = core_wf}
+  end
+
+fun prepare_bound template addresses =
+  if null (link_keys template) then certify_closed template (#program template)
+  else certify_closed template (#program (bind_template template addresses))
+
+fun template_certificates (template : preparation_template) =
+  {source_valid = #source_valid template, elaborates = #elaborates template,
+   unit = #unit template, program = #program template}
+
+fun template_outcomes (template : preparation_template) =
+  {functions = #functions template, creation = #creation template}
+
+fun prepare_no_links template =
+  case link_keys template of
+    [] => certify_closed template (#program template)
+  | keys => reject InvalidCore
+      ("missing library address: " ^ String.concatWith ", " (map key_name keys))
+
+fun prepare_unit unit = prepare_no_links (prepare_unit_template unit)
 
 (* A source of an artifact already checked by read_artifact, imported, with
  * the blockers outside its functions. *)
@@ -699,9 +915,9 @@ fun import_unit artifact source =
    | (_, blockers) => reject UnsupportedImport (String.concatWith "\n" blockers))
   handle PreparationError (kind, message) => reject kind (source ^ ": " ^ message)
 
-fun prepare_contract_source artifact source contract =
+fun prepare_contract_template artifact source contract =
   case import_unit_blockers artifact source contract of
-    (unit, []) => prepare_unit unit
+    (unit, []) => prepare_unit_template unit
   | (unit, blockers) =>
       let
         val (unit, literal_defs, _) = abbreviate_literals (unit_record unit)
@@ -711,6 +927,9 @@ fun prepare_contract_source artifact source contract =
         reject UnsupportedImport (String.concatWith "\n" (dedup (blockers @
           rejection_lines (unit, constant, elaboration_failures false constant))))
       end
+
+fun prepare_contract_source artifact source contract =
+  prepare_no_links (prepare_contract_template artifact source contract)
 
 fun prepare_source artifact source = prepare_contract_source artifact source NONE
 

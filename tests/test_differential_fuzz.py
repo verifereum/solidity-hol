@@ -452,11 +452,11 @@ class FuzzerTests(unittest.TestCase):
         alternate = ["--profile", str(PROFILE.unoptimized)]
 
         def compile_admitted(_solc: Path, _root: Path, name: str, work: Path, *,
-                             profile: Path) -> tuple[dict[str, str], dict[str, str]]:
+                             profile: Path) -> tuple[dict[str, str], dict[str, Any]]:
             artifact = work / stored.name
             artifact.write_bytes(original if profile == PROFILE.unoptimized else original + b"\n")
             return dict(test=name, artifact=str(artifact), source=suite["source"],
-                        contract=suite["contract"]), {}
+                        contract=suite["contract"]), json.loads(original)
 
         with patch.object(fuzz.fleet, "admitted_tests", return_value=["test.sol"]), \
                 patch.object(fuzz.fleet, "compile_admitted", side_effect=compile_admitted), \
@@ -621,7 +621,8 @@ class TargetTests(unittest.TestCase):
         def compile_admitted(solc: Path, root: Path, name: str, work: Path, *, profile: Path) -> tuple[dict[str, Any], dict[str, Any]]:
             compiled.append(name)
             return {"test": name, "artifact": str(ROOT / suite["artifact"]),
-                    "source": suite["source"], "contract": suite["contract"]}, {}
+                    "source": suite["source"], "contract": suite["contract"]}, \
+                json.loads((ROOT / suite["artifact"]).read_text())
 
         tests = ["a/b-c.sol", "d.sol", "e/f.sol"]
         with patch.object(fuzz.fleet, "admitted_tests", return_value=tests) as admitted, \

@@ -17,6 +17,9 @@ Definition elab_expr_def:
         array_length info.node_id tid (elab_expr ctx n root_expr)
     | SrcLiteral info kind value tid =>
         literal_expression n info.node_id kind value tid
+    | SrcLibraryAddress info key =>
+        typed_operation n info.node_id "library address" "t_address"
+          (AddressT NonpayableAddress) (LinkAddressOperation key)
     | SrcMemberAccess info root_expr member_id tid =>
         read_access info.node_id (elab_access ctx n expression)
     | SrcIndexAccess info root_expr index tid =>
@@ -193,6 +196,9 @@ Definition elab_expr_def:
                 | SOME e => discard_value (elab_expr ctx n e) in
         selector_expression info.node_id bs tid r
     | SrcContractCode info code tid => contract_code n info.node_id code tid
+    | SrcLinkedContractCode info image tid =>
+        typed_operation n info.node_id "unsupported contract code" tid
+          (LocatedT MemoryLoc BytesT) (LinkCodeCopyOperation image)
     | SrcExternalFunction info target selector tid =>
         external_function ctx info.node_id selector tid (elab_expr ctx n target)
     | SrcFunctionMember info member e tid =>

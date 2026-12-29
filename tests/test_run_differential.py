@@ -49,13 +49,13 @@ class FakeRoot:
         self.write_corpus(corpus())
         self.write(SOURCE, source)
         self.write(ARTIFACT, json.dumps({
-            "format": driver.ARTIFACT_FORMAT,
+            "format": driver.exporter.LEGACY_FORMAT,
             "compiler": {"pin": family.pin,
                          "reportedVersion": f"Version: {version}+commit.{family.pin[:8]}"},
             "profile": profile,
             "input": {
                 "settings": {**profile["settings"],
-                             "outputSelection": driver.exporter.OUTPUT_SELECTION},
+                             "outputSelection": driver.exporter.LEGACY_OUTPUT_SELECTION},
                 "sources": {SOURCE: {"content": "contract A {}\n"}},
             },
             "output": {"contracts": {SOURCE: {"A": {"evm": {"deployedBytecode": {"object": "00"}}}}}},
@@ -440,8 +440,13 @@ class CorpusTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))
             artifact = json.loads((fake.root / ARTIFACT).read_text(encoding="utf-8"))
+            artifact["format"] = driver.exporter.UNLINKED_FORMAT
             artifact["input"]["language"] = "Solidity"
+            artifact["input"]["settings"]["outputSelection"] = driver.exporter.OUTPUT_SELECTION
             artifact["input"]["settings"]["remappings"] = ["a/=b/"]
+            evm = artifact["output"]["contracts"][SOURCE]["A"]["evm"]
+            evm["deployedBytecode"]["linkReferences"] = {}
+            evm["bytecode"] = {"object": "00", "linkReferences": {}}
             fake.write(ARTIFACT, driver.exporter.json_text(artifact))
             with patch.object(driver.exporter, "ROOT", fake.root), \
                  patch.object(driver.exporter, "compiler_identity",

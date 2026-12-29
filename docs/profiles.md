@@ -143,18 +143,16 @@ import prefixes to source names without editing the source contents. This field
 must occur at most once and contain an array of strings, each containing `=`;
 it is retained in the artifact.
 
-External library calls need linked addresses in the compiler's bytecode. When
-unlinked placeholders occur, the exporter compiles again with `settings.libraries`:
-each library's address is `0x100000` plus its compilation-wide AST declaration ID.
-Source calls and `address(L)` use that same assignment. Artifact preparation
-accepts a library table only when it exactly matches the libraries in the
-recorded AST, including their source filenames. The differential harness installs
-their deployed bytecode at those addresses. Arbitrary link assignments are
-outside this profile. All remaining settings match the pinned profile and output
-selection exactly.
+The v2 artifact stores the actual Standard JSON input and output for an
+unlinked compile. The input omits `settings.libraries` and requests link
+references for both creation and deployed images. Each image carries an
+explicit descriptor, including an empty object for images with no sites.
+Library bindings are supplied separately when preparing a program or replaying
+a case.
 
 An unoptimized artifact can name one input source in `skippedCodegenSource`.
-The source must have an analyzed AST in `output.sources` and no entry in
-`output.contracts`. The `outputSelection` must list the stock outputs by name
-for every remaining input source. Checked preparation rejects the marked source
-as a target.
+The v2 exporter records the same source inputs in two invocations. The
+`analysis` record asks for ASTs only. The main record asks for the stock outputs
+by name for every retained source. Preparation checks the shared source and
+declaration identities before combining the analysis AST with the codegen
+record. The marked source is unavailable as a preparation target.

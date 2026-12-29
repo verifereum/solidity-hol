@@ -73,12 +73,12 @@ and update the rows the test reports.
 - Solidity node kinds: 58 imported, 0 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 189
-- refusal sites: 214
+- importer reasons: 191
+- refusal sites: 216
 - gap sites: 0
 - gap sites with reachability not shown: 0
-- boundary sites: 15
-- guard sites: 199
+- boundary sites: 16
+- guard sites: 200
 
 ## Solidity node kinds
 
@@ -116,10 +116,10 @@ and update the rows the test reports.
 | `InlineAssembly` | imported | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 3 | reclassified. Its Yul has its own rows. |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
+| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `legacy bytecode may contain library links; regenerate the unlinked compiler artifact`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
 | `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 4 | reclassified: its refusals are guards and boundaries |
 | `ModifierInvocation` | imported | `unsupported modifier invocation kind …`, `base constructor parameters` | 2 | reclassified: its refusals are guards and boundaries |
-| `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
+| `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `legacy bytecode may contain library links; regenerate the unlinked compiler artifact`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
 | `OverrideSpecifier` | imported | `only public state variables can override functions` | 2 | |
 | `ParameterList` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `PlaceholderStatement` | imported | | 0 | |
@@ -292,6 +292,8 @@ reasons above that the rows leave general:
 - `internalFunctionIDs key …`
 - `a struct record without members`
 - `unsupported artifact format …`
+- `missing qualified library declaration`
+- `no analyzed declaration of …:…`
 - `unsupported … …`, the general form of the decode reasons on the rows above
 - `creation bytecode`, `runtime bytecode`: what the elided part of the bytecode reasons on the MemberAccess and NewExpression rows names
 
@@ -343,7 +345,9 @@ sites of one message in one owner that differ in class take a row per class.
 | `contract_code` | `empty …` | 1 | guard | `embedded code is nonempty` |
 | `contract_code` | `no …` | 1 | boundary | [single-unit import](frontend-boundary.md#single-unit-import); `tests/solidityImportTestScript.sml` |
 | `contract_code` | `runtime bytecode` | 1 | guard | `message parts` |
-| `contract_code` | `… has unresolved links` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityImportTestScript.sml` |
+| `library_address` | `missing qualified library declaration` | 1 | guard | `qualified library keys` |
+| `read_code_image` | `no analyzed declaration of …:…` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
+| `legacy_image_reader` | `legacy bytecode may contain library links; regenerate the unlinked compiler artifact` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
 | `contract_declaration` | `unknown contract …` | 1 | guard | `declarations in the compilation` |
 | `contract_type_member` | `unsupported contract type member …` | 1 | guard | `unsupported contract type member …` |
 | `contract_type_member` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
@@ -540,6 +544,7 @@ Older entries are named by the reason they cover.
 
 | Invariant | Statement |
 |---|---|
+| `qualified library keys` | Each library declaration in the source-unit ASTs supplies a key indexed by its compiler AST ID ([contract kinds][contract-kinds], [AST declarations][ast-322]). |
 | `a conversion takes one argument` | Explicit conversions require exactly one argument ([conversion][conversion]). |
 | `a getter can only override external functions` | A public variable may override only an external function. Error 5225 covers the visibility check ([getter override][getter-override]). |
 | `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to `struct_declaration`, which always sets the HOL record's `struct_members` field. `struct_member_blockers` looks up that field. |

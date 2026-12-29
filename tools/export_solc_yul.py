@@ -6,8 +6,7 @@ the pinned compiler itself generated, as a JSON AST rather than as text: solc
 emits irAst (the code generator's output) and irOptimizedAst (after the Yul
 transformations) into the Standard JSON output, both of which are the tree the
 compiler's own converter walks. The ASTs need settings.experimental, which
-this exporter sets. The harness can also supply the corpus's library links
-to compile the same linked bytecode.
+this exporter sets. Code images retain the compiler's link references.
 """
 
 from __future__ import annotations
@@ -20,10 +19,13 @@ from typing import Any
 
 import export_solc_artifacts as exporter
 
+YUL_FORMAT = "solidity-hol-solc-yul-artifact-v2"
+
 OUTPUT_SELECTION: dict[str, dict[str, list[str]]] = {
     "*": {"*": ["irAst", "irOptimizedAst", "evm.deployedBytecode.object",
                "evm.bytecode.object", "evm.deployedBytecode.immutableReferences",
-               "evm.legacyAssembly"]}
+               "evm.legacyAssembly", "evm.bytecode.linkReferences",
+               "evm.deployedBytecode.linkReferences"]}
 }
 
 # The AST outputs are gated behind this option, which changes no codegen.
@@ -32,7 +34,7 @@ EXPERIMENTAL = True
 
 def build_yul_artifact(
     solc: Path, sources: dict[str, str], profile_path: Path | None,
-    libraries: dict[str, dict[str, str]] | None = None, *, root: Path | None = None,
+    *, root: Path | None = None,
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
     family = exporter.ProfileFamily.select(profile_path, root=root)
@@ -54,11 +56,9 @@ def build_yul_artifact(
             "outputSelection": OUTPUT_SELECTION,
         },
     }
-    if libraries is not None:
-        compiler_input["settings"]["libraries"] = libraries
     compiler_output = exporter.compile_standard_json(solc, compiler_input)
     return {
-        "format": "solidity-hol-solc-artifact-v1",
+        "format": YUL_FORMAT,
         "compiler": {"pin": family.pin, "reportedVersion": identity},
         "profile": profile,
         "input": compiler_input,

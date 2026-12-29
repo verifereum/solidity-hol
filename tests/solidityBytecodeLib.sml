@@ -252,25 +252,45 @@ fun code_definition name hex =
     lhs (concl def)
   end
 
-(* The deployed code ("deployedBytecode") or initcode ("bytecode"). *)
-fun code_constant name kind artifact source contract =
+fun materialized_hex links image =
   let
-    val hex = JSONUtil.asString (JSONUtil.get (artifact,
-      map JSONUtil.SEL ["output", "contracts", source, contract, "evm",
-                        kind, "object"]))
-      handle e as JSONUtil.JSONError _ => fail (JSONUtil.exnMessage e)
-           | e as JSONUtil.FieldNotFound _ => fail (JSONUtil.exnMessage e)
+    fun hex width digits = String.map Char.toLower (StringCvt.padLeft #"0" width digits)
+    fun byte_hex n = hex 2 (Int.fmt StringCvt.HEX n)
+    fun chunks _ bytes [] = map byte_hex bytes
+      | chunks pos bytes (({offset, key} : solidityLinkLib.site) :: rest) =
+          let
+            val prefix = offset - pos
+            val address = case List.find (fn (binding, _) => binding = key) links of
+                SOME (_, address) => address
+              | NONE => fail ("missing library binding for " ^ solidityLinkLib.qualified_name key)
+          in
+            map byte_hex (List.take (bytes, prefix)) @
+            [hex 40 (IntInf.fmt StringCvt.HEX address)] @
+            chunks (offset + 20) (List.drop (bytes, prefix + 20)) rest
+          end
+  in String.concat (chunks 0 (solidityLinkLib.bytes image) (solidityLinkLib.sites image)) end
+
+(* The deployed code ("deployedBytecode") or initcode ("bytecode"). *)
+fun code_constant name kind links artifact source contract =
+  let
+    val image = solidityImportLib.read_code_image artifact source contract kind
   in
-    code_definition name hex
+    code_definition name (materialized_hex links image)
   end
+  handle solidityLinkLib.LinkError msg => fail msg
+       | solidityImportLib.ImportError msg => fail msg
+       | e as JSONUtil.JSONError _ => fail (JSONUtil.exnMessage e)
+       | e as JSONUtil.FieldNotFound _ => fail (JSONUtil.exnMessage e)
 
 fun read_bytecode_artifact path =
   let
     val artifact = JSONParser.parseFile path
     val format = string_field artifact "format"
   in
-    if format = "solidity-hol-solc-artifact-v1" then artifact
-    else fail (path ^ ": expected solidity-hol-solc-artifact-v1, got " ^ format)
+    if List.exists (fn supported => format = supported)
+         ["solidity-hol-solc-artifact-v1", "solidity-hol-solc-artifact-v2",
+          "solidity-hol-solc-yul-artifact-v2"] then artifact
+    else fail (path ^ ": unsupported compiler artifact " ^ format)
   end
 
 fun artifact_contract artifact source contract =
@@ -286,9 +306,9 @@ fun library_address_offsets deployed =
       if integer (field entry "length") = 32 then num_term (integer (field entry "start"))
       else fail "library deployment address must occupy one ABI word") entries
 
-fun deployed_code_constant name artifact source contract address =
+fun deployed_code_constant name links artifact source contract address =
   let
-    val code = code_constant name "deployedBytecode" artifact source contract
+    val code = code_constant name "deployedBytecode" links artifact source contract
     val deployed = field (field (artifact_contract artifact source contract) "evm") "deployedBytecode"
   in
     case library_address_offsets deployed of
@@ -307,34 +327,48 @@ fun named_immutable_references refs =
 
 fun linked_library_terms prefix artifact links =
   let
-    fun linked_code (source, name, addr) =
+    fun linked_code (index, ((source, name), addr)) =
       let
-        val label = prefix ^ "_library_" ^ IntInf.toString addr
+        val label = prefix ^ "_library_" ^ Int.toString index
         val address = word_term 160 addr
       in
-        pairSyntax.mk_pair (address, deployed_code_constant label artifact source name address)
+        pairSyntax.mk_pair (address, deployed_code_constant label links artifact source name address)
       end
   in
-    listSyntax.mk_list (map linked_code links, “:address # byte list”)
+    listSyntax.mk_list (Portable.mapi (fn i => fn link => linked_code (i, link)) links,
+      pairSyntax.mk_prod (wordsSyntax.mk_int_word_type 160, listSyntax.mk_list_type byte_ty))
   end
 
-(* Peer code and every library linked by the suite's compiler artifact. *)
-fun fixture_code root prefix s =
+fun fixture_links s =
+  case JSONUtil.findField s "link_addresses" of
+    NONE => []
+  | SOME entries =>
+      let
+        fun source_entries (source, libs) =
+          map (fn (name, value) =>
+            let val address = integer value in
+              if 0 <= address andalso address < IntInf.pow (2, 160)
+              then ((source, name), address)
+              else fail ("invalid library address for " ^ source ^ ":" ^ name)
+            end) (object libs)
+        val links = List.concat (map source_entries (object entries))
+      in
+        if length (Lib.mk_set (map #1 links)) = length links then links
+        else fail "duplicate library address binding"
+      end
+
+(* Peer code and each explicitly assigned library account. *)
+fun fixture_code root prefix s artifact links =
   let
     val peer = case JSONUtil.findField s "peer" of
     NONE => listSyntax.mk_nil byte_ty
   | SOME p =>
-      code_constant (prefix ^ "_peer_code") "deployedBytecode"
+      code_constant (prefix ^ "_peer_code") "deployedBytecode" links
         (read_bytecode_artifact (root ^ "/" ^ string_field p "artifact"))
         (string_field p "source") (string_field p "contract")
-    val artifact = read_bytecode_artifact (root ^ "/" ^ string_field s "artifact")
-    val links = case JSONUtil.findField (field (field artifact "input") "settings") "libraries" of
-      NONE => []
-    | SOME _ => solidityLinkLib.libraries (field artifact "output")
   in
     {peer = peer, libraries = linked_library_terms prefix artifact links}
   end
-
 
 fun record_field name tm = Lib.assoc name (snd (TypeBase.dest_record tm))
 
@@ -628,12 +662,13 @@ fun run_suite_file {root, suite_file} =
     val artifact = read_bytecode_artifact (root ^ "/" ^ string_field s "artifact")
     val target = artifact_contract artifact source contract
     val prefix = "bytecode_" ^ suite
-    val code = deployed_code_constant (prefix ^ "_code") artifact source contract “contract_address”
-    val fixture = fixture_code root prefix s
+    val links = fixture_links s
+    val code = deployed_code_constant (prefix ^ "_code") links artifact source contract “contract_address”
+    val fixture = fixture_code root prefix s artifact links
     val init = ref NONE
     fun initcode () = case !init of
       SOME code => code
-    | NONE => let val code = code_constant (prefix ^ "_initcode") "bytecode" artifact source contract
+    | NONE => let val code = code_constant (prefix ^ "_initcode") "bytecode" links artifact source contract
               in init := SOME code; code end
     val (declarations, refs) = artifact_immutables artifact source contract
     val env =

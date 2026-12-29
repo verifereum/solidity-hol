@@ -3,6 +3,12 @@
   "source": "testdata/differential/audit_forms.sol",
   "contract": "AuditForms",
   "artifact": "testdata/differential/expected/audit_forms.json",
+  "link_addresses": {
+    "testdata/differential/audit_forms.sol": {
+      "Counter": "0x0000000000000000000000000000000000100023",
+      "PubMath": "0x0000000000000000000000000000000000100016"
+    }
+  },
   "cases": [
     {
       "name": "parenthesized_type_member",

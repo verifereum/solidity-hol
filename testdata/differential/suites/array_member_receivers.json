@@ -3,6 +3,11 @@
   "source": "testdata/differential/array_member_receivers.sol",
   "contract": "ArrayMemberReceivers",
   "artifact": "testdata/differential/expected/array_member_receivers.json",
+  "link_addresses": {
+    "testdata/differential/array_member_receivers.sol": {
+      "ArrayMemberLib": "0x0000000000000000000000000000000000100032"
+    }
+  },
   "cases": [
     {
       "name": "parenthesized_push_lvalues",

@@ -36,7 +36,6 @@ CORPUS = Path("testdata/differential/corpus.json")
 CORPUS_THEORY = "solidityDifferentialCorpusTheory"
 CORPUS_FORMAT = "solidity-hol-differential-corpus-v1"
 REPORT_FORMAT = "solidity-hol-differential-report-v1"
-ARTIFACT_FORMAT = "solidity-hol-solc-artifact-v1"
 RESULT_PREFIX = "differential-result: "
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 DECIMAL = re.compile(r"-?[0-9]+")
@@ -330,8 +329,10 @@ def compiled_contracts(suite: dict[str, Any]) -> list[dict[str, str]]:
 
 def read_artifact(root: Path, path: str) -> dict[str, Any]:
     artifact = exporter.read_json(root / path)
-    if not isinstance(artifact, dict) or artifact.get("format") != ARTIFACT_FORMAT:
-        raise CorpusError(f"{path}: format must be {ARTIFACT_FORMAT}")
+    if not isinstance(artifact, dict) or artifact.get("format") not in {
+        exporter.LEGACY_FORMAT, exporter.UNLINKED_FORMAT,
+    }:
+        raise CorpusError(f"{path}: unsupported compiler artifact format")
     return artifact
 
 
@@ -401,17 +402,18 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
                 f"reported compiler {reported_version!r} does not match "
                 f"{profile['compilerVersion']} at {pin}",
             ))
-            expected_settings = {**profile["settings"], "outputSelection": exporter.OUTPUT_SELECTION}
+            selection = (exporter.OUTPUT_SELECTION
+                         if artifact["format"] == exporter.UNLINKED_FORMAT
+                         else exporter.LEGACY_OUTPUT_SELECTION)
+            expected_settings = {**profile["settings"], "outputSelection": selection}
             input_settings = artifact.get("input", {}).get("settings")
             remappings = (input_settings.get("remappings", [])
                           if isinstance(input_settings, dict) else None)
             settings_match = (
                 isinstance(remappings, list)
                 and all(isinstance(entry, str) and "=" in entry for entry in remappings)
-                and ("libraries" not in input_settings or
-                     input_settings["libraries"] == exporter.library_addresses(artifact["output"]))
                 and {key: value for key, value in input_settings.items()
-                     if key not in {"remappings", "libraries"}}
+                     if key != "remappings"}
                 == expected_settings
             )
             checks.append(check(
@@ -502,6 +504,7 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             fresh = exporter.build_artifact_from_sources(
                 solc, sources, family.unoptimized,
                 remappings=remappings,
+                skip_codegen_source=committed.get("skippedCodegenSource"),
             )
         except (OSError, KeyError, json.JSONDecodeError, CorpusError, SystemExit) as error:
             checks.append(check("artifact-reproducible", path, str(error)))
@@ -510,6 +513,15 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             exporter.write_json_atomic(root / path, fresh)
             checks.append(check("artifact-regenerated", path, None))
         else:
+            if committed["format"] == exporter.LEGACY_FORMAT:
+                fresh["format"] = exporter.LEGACY_FORMAT
+                fresh["input"]["settings"]["outputSelection"] = exporter.LEGACY_OUTPUT_SELECTION
+                for contracts in fresh["output"].get("contracts", {}).values():
+                    for contract in contracts.values():
+                        for kind in ("bytecode", "deployedBytecode"):
+                            image = contract["evm"][kind]
+                            if image["linkReferences"] == {}:
+                                del image["linkReferences"]
             same = exporter.json_text(fresh) == (root / path).read_text(encoding="utf-8")
             checks.append(check(
                 "artifact-reproducible", path,

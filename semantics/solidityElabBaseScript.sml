@@ -119,6 +119,7 @@ Definition expr_id_def:
   (expr_id (SrcMemberAccess info _ _ _) = info.node_id) ∧
   (expr_id (SrcArrayMember info _ _ _) = info.node_id) ∧
   (expr_id (SrcLiteral info _ _ _) = info.node_id) ∧
+  (expr_id (SrcLibraryAddress info _) = info.node_id) ∧
   (expr_id (SrcUnaryOperation info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcBinaryOperation info _ _ _ _ _) = info.node_id) ∧
   (expr_id (SrcConditional info _ _ _ _) = info.node_id) ∧
@@ -145,6 +146,7 @@ Definition expr_id_def:
   (expr_id (SrcModular info _ _ _ _) = info.node_id) ∧
   (expr_id (SrcSelector info _ _ _) = info.node_id) ∧
   (expr_id (SrcContractCode info _ _) = info.node_id) ∧
+  (expr_id (SrcLinkedContractCode info _ _) = info.node_id) ∧
   (expr_id (SrcExternalFunction info _ _ _) = info.node_id) ∧
   (expr_id (SrcFunctionMember info _ _ _) = info.node_id) ∧
   (expr_id (SrcExternalFunctionCall info _ _ _ _) = info.node_id) ∧

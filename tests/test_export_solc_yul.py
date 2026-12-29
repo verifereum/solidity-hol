@@ -60,7 +60,8 @@ class ExportTests(unittest.TestCase):
             settings["outputSelection"],
             {"*": {"*": ["irAst", "irOptimizedAst", "evm.deployedBytecode.object",
                            "evm.bytecode.object", "evm.deployedBytecode.immutableReferences",
-                           "evm.legacyAssembly"]}},
+                           "evm.legacyAssembly", "evm.bytecode.linkReferences",
+                           "evm.deployedBytecode.linkReferences"]}},
         )
 
     def test_the_profile_is_the_only_other_setting(self) -> None:

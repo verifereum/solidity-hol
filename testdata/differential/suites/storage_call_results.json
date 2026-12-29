@@ -3,6 +3,11 @@
   "source": "testdata/differential/storage_call_results.sol",
   "contract": "StorageCallResults",
   "artifact": "testdata/differential/expected/storage_call_results.json",
+  "link_addresses": {
+    "testdata/differential/storage_call_results.sol": {
+      "MappingResults": "0x000000000000000000000000000000000010001c"
+    }
+  },
   "cases": [
     {
       "name": "direct",

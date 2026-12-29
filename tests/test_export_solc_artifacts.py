@@ -54,26 +54,18 @@ class ExporterTests(unittest.TestCase):
                     exporter.build_artifact_from_sources(solc, {}, None)
                 self.assertEqual(compile_json.call_count, 1)
 
-    def test_links_distinct_libraries_before_recording_bytecode(self) -> None:
-        output = {"sources": {
-            source: {"ast": {"nodes": [{"nodeType": "ContractDefinition",
-              "contractKind": "library", "name": "L", "id": node_id}]}}
-            for source, node_id in [("a.sol", 12), ("b.sol", 35)]
-        }, "contracts": {"a.sol": {"C": {"evm": {
-            "deployedBytecode": {"object": "__$unlinked$__"}}}}}}
-        linked = copy.deepcopy(output)
-        linked["contracts"]["a.sol"]["C"]["evm"]["deployedBytecode"]["object"] = "00"
+    def test_records_unlinked_bytecode_and_descriptors(self) -> None:
+        refs = {"a.sol": {"L": [{"start": 1, "length": 20}]}}
+        output = {"contracts": {"a.sol": {"C": {"evm": {
+            "deployedBytecode": {"object": "73__$unlinked$__", "linkReferences": refs},
+        }}}}}
         with patch.object(exporter, "compiler_identity", return_value="test"), \
-             patch.object(exporter, "compile_standard_json", side_effect=[output, linked]) as compile_json:
-            artifact = exporter.build_artifact_from_sources(
-                Path("solc"), {}, None)
-        self.assertEqual(compile_json.call_count, 2)
-        self.assertEqual(artifact["input"]["settings"]["libraries"], {
-            "a.sol": {"L": "0x000000000000000000000000000000000010000c"},
-            "b.sol": {"L": "0x0000000000000000000000000000000000100023"},
-        })
-        self.assertEqual(artifact["output"], linked)
-        self.assertNotIn("libraries", artifact["profile"]["settings"])
+             patch.object(exporter, "compile_standard_json", return_value=output) as compile_json:
+            artifact = exporter.build_artifact_from_sources(Path("solc"), {}, None)
+        self.assertEqual(artifact["format"], exporter.UNLINKED_FORMAT)
+        self.assertNotIn("libraries", artifact["input"]["settings"])
+        compile_json.assert_called_once_with(Path("solc"), artifact["input"])
+        self.assertEqual(artifact["output"], output)
 
     def test_remappings_reach_compiler_and_artifact(self) -> None:
         remappings = ("a/=b/", "c/=b/")

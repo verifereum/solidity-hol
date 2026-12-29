@@ -175,6 +175,10 @@ Datatype:
 End
 
 Datatype:
+  link_image = LinkImage (byte list) ((num # library_key) list)
+End
+
+Datatype:
   core_operation
   = ScalarOperation sol_type arithmetic_mode core_operator (core_atom list)
   | ConvertOperation sol_type core_atom
@@ -237,6 +241,10 @@ Datatype:
   | TryExternalCallOperation external_kind core_atom (sol_type list)
       (sol_type list) core_atom core_atom (core_atom option) (core_atom list)
   | EnvironmentOperation environment_field
+  | LinkAddressOperation library_key
+  | LinkCodeCopyOperation link_image
+  | LinkCreateContractOperation bool link_image (sol_type list) core_atom
+      (core_atom option) (core_atom list)
 End
 
 (* What an inline assembly block's Yul variable stands for: a local of value

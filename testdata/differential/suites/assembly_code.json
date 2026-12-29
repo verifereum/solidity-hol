@@ -3,6 +3,11 @@
   "source": "testdata/differential/assembly_code.sol",
   "contract": "AssemblyCode",
   "artifact": "testdata/differential/expected/assembly_code.json",
+  "link_addresses": {
+    "testdata/differential/assembly_code.sol": {
+      "CodeLib": "0x0000000000000000000000000000000000100019"
+    }
+  },
   "peer": {
     "source": "testdata/differential/token.sol",
     "contract": "Token",

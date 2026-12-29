@@ -50,7 +50,8 @@ local
     | status_name solidityPrepareLib.UnsupportedLowering = "elaboration-rejected"
     | status_name kind = solidityPrepareLib.failure_name kind
 
-  datatype outcome = Prepared of solidityPrepareLib.prepared
+  datatype outcome = Prepared of
+      {functions : solidityPrepareLib.function_outcome list, creation : string list}
                    | Rejected of solidityPrepareLib.failure * string list
 
   (* A test is judged by the targets of its manifest line, each a contract
@@ -61,7 +62,14 @@ local
     let
       val artifact = read {root = ".", path = path}
       fun prepare (source, contract) =
-        Prepared (solidityPrepareLib.prepare_contract_source artifact source contract)
+        let
+          val template = solidityPrepareLib.prepare_contract_template artifact source contract
+          val addr = wordsSyntax.mk_int_word_type 160
+          val bindings = Portable.mapi (fn i => fn key =>
+            (key, mk_var ("library_" ^ Int.toString i, addr)))
+            (solidityPrepareLib.link_keys template)
+          val _ = solidityPrepareLib.specialize template bindings
+        in Prepared (solidityPrepareLib.template_outcomes template) end
         handle solidityPrepareLib.PreparationError (kind, message) =>
           Rejected (kind, String.fields (fn c => c = #"\n") message)
       val outcomes = map prepare targets
