@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 import json
 import os
@@ -128,6 +128,17 @@ OUTPUT_SELECTION = {"*": {
         "evm.deployedBytecode.linkReferences",
     ],
 }}
+
+
+def codegen_output_selection(sources: Collection[str], skipped: str | None) -> dict[str, dict[str, list[str]]]:
+    if skipped is None:
+        return OUTPUT_SELECTION
+    if not isinstance(skipped, str):
+        raise ValueError("skipped code generation requires a source name")
+    retained = sorted(set(sources) - {skipped})
+    if skipped not in sources or not retained or {"", "*"} & set(retained):
+        raise ValueError("skipped code generation requires a source and named retained sources")
+    return {source: OUTPUT_SELECTION["*"] for source in retained}
 
 
 def read_json(path: Path) -> Any:
@@ -285,16 +296,15 @@ def build_artifact_from_sources(
         compiler_input["settings"]["remappings"] = list(remappings)
     analysis = None
     if skip_codegen_source is not None:
-        retained = sorted(sources.keys() - {skip_codegen_source})
-        if skip_codegen_source not in sources or not retained or {"", "*"} & set(retained):
-            raise SystemExit("skipped code generation requires a source and named retained sources")
+        try:
+            selection = codegen_output_selection(sources.keys(), skip_codegen_source)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
         analysis_input = {**compiler_input, "settings": {
             **compiler_input["settings"], "outputSelection": {"*": {"": ["ast"]}},
         }}
         analysis = {"input": analysis_input, "output": compile_standard_json(solc, analysis_input)}
-        compiler_input["settings"]["outputSelection"] = {
-            source: OUTPUT_SELECTION["*"] for source in retained
-        }
+        compiler_input["settings"]["outputSelection"] = selection
     failure = None
     try:
         compiler_output = compile_standard_json(solc, compiler_input)

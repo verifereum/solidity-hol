@@ -405,10 +405,14 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
                 f"reported compiler {reported_version!r} does not match "
                 f"{profile['compilerVersion']} at {pin}",
             ))
-            selection = (exporter.OUTPUT_SELECTION
-                         if artifact["format"] == exporter.UNLINKED_FORMAT
-                         else exporter.LEGACY_OUTPUT_SELECTION)
-            expected_settings = {**profile["settings"], "outputSelection": selection}
+            try:
+                selection = (exporter.codegen_output_selection(
+                    artifact["input"]["sources"].keys(), artifact.get("skippedCodegenSource"))
+                    if artifact["format"] == exporter.UNLINKED_FORMAT
+                    else exporter.LEGACY_OUTPUT_SELECTION)
+                expected_settings = {**profile["settings"], "outputSelection": selection}
+            except (AttributeError, KeyError, ValueError):
+                expected_settings = None
             input_settings = artifact.get("input", {}).get("settings")
             remappings = (input_settings.get("remappings", [])
                           if isinstance(input_settings, dict) else None)
@@ -487,6 +491,18 @@ def check_staging(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict
                  if stale else None)
 
 
+def legacy_projection(artifact: dict[str, Any]) -> dict[str, Any]:
+    artifact["format"] = exporter.LEGACY_FORMAT
+    artifact["input"]["settings"]["outputSelection"] = exporter.LEGACY_OUTPUT_SELECTION
+    for contracts in artifact["output"].get("contracts", {}).values():
+        for contract in contracts.values():
+            for kind in ("bytecode", "deployedBytecode"):
+                image = contract["evm"][kind]
+                if image["linkReferences"] == {}:
+                    del image["linkReferences"]
+    return artifact
+
+
 def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool, *,
                         family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
     family = family or exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
@@ -517,14 +533,7 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             checks.append(check("artifact-regenerated", path, None))
         else:
             if committed["format"] == exporter.LEGACY_FORMAT:
-                fresh["format"] = exporter.LEGACY_FORMAT
-                fresh["input"]["settings"]["outputSelection"] = exporter.LEGACY_OUTPUT_SELECTION
-                for contracts in fresh["output"].get("contracts", {}).values():
-                    for contract in contracts.values():
-                        for kind in ("bytecode", "deployedBytecode"):
-                            image = contract["evm"][kind]
-                            if image["linkReferences"] == {}:
-                                del image["linkReferences"]
+                fresh = legacy_projection(fresh)
             same = exporter.json_text(fresh) == (root / path).read_text(encoding="utf-8")
             checks.append(check(
                 "artifact-reproducible", path,
