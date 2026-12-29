@@ -73,12 +73,12 @@ and update the rows the test reports.
 - Solidity node kinds: 58 imported, 0 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 191
-- refusal sites: 216
+- importer reasons: 193
+- refusal sites: 218
 - gap sites: 0
 - gap sites with reachability not shown: 0
 - boundary sites: 16
-- guard sites: 200
+- guard sites: 202
 
 ## Solidity node kinds
 
@@ -292,6 +292,8 @@ reasons above that the rows leave general:
 - `internalFunctionIDs key …`
 - `a struct record without members`
 - `unsupported artifact format …`
+- `unsupported Solidity artifact format`
+- `unsupported Solidity artifact format …`
 - `missing qualified library declaration`
 - `no analyzed declaration of …:…`
 - `unsupported … …`, the general form of the decode reasons on the rows above
@@ -346,6 +348,8 @@ sites of one message in one owner that differ in class take a row per class.
 | `contract_code` | `no …` | 1 | boundary | [single-unit import](frontend-boundary.md#single-unit-import); `tests/solidityImportTestScript.sml` |
 | `contract_code` | `runtime bytecode` | 1 | guard | `message parts` |
 | `library_address` | `missing qualified library declaration` | 1 | guard | `qualified library keys` |
+| `import_contract_artifact_unit_blockers` | `unsupported Solidity artifact format` | 1 | guard | `artifact format` |
+| `read_code_image` | `unsupported Solidity artifact format …` | 1 | guard | `artifact format` |
 | `read_code_image` | `no analyzed declaration of …:…` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
 | `legacy_image_reader` | `legacy bytecode may contain library links; regenerate the unlinked compiler artifact` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
 | `contract_declaration` | `unknown contract …` | 1 | guard | `declarations in the compilation` |
@@ -554,7 +558,7 @@ Older entries are named by the reason they cover.
 | `an overloaded operator must name a pure free function` | User-defined operator resolution rejects anything other than a pure free function ([operator definitions][operators]). |
 | `array length is not a positive integer constant` | The [declaration checker][array-length] and [array type expression checker][index-type] require integer constants. The [array identifier][array-id] supplies the evaluated dimension for a non-rational length on a declaration. |
 | `array type expressions` | An index on a type produces another type ([index access on a type][index-type]). Calls that take a type use the type reader, and discarded tuple components use the same reader as discarded statements. |
-| `artifact format` | Both artifact exporters write `format` as `solidity-hol-solc-artifact-v1` ([artifact exporter](../tools/export_solc_artifacts.py#L305), [Yul exporter](../tools/export_solc_yul.py#L61)). |
+| `artifact format` | The Solidity exporter writes `solidity-hol-solc-artifact-v2`. The Yul exporter writes `solidity-hol-solc-yul-artifact-v2`. The readers also accept compatible v1 artifacts ([profiles](profiles.md)). |
 | `blobhash takes one argument` | The global declaration for `blobhash` takes one argument ([Osaka globals][global-extra]). The [call checker][call-arity] requires the declared arity. |
 | `blockhash takes one argument` | The global declaration for `blockhash` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `built-in failure overloads` | `require` takes a condition and an optional string or error, `assert` a condition, and `revert` nothing or a string ([global declarations][global]); the [call checker][call-arity] requires a declared overload. `require` with an error is read before this check. |
