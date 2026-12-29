@@ -310,7 +310,9 @@ fun check_supported (prepared : solidityPrepareLib.prepared) =
 fun prepare_fixture artifact source contract links =
   let
     val template = solidityPrepareLib.prepare_contract_template artifact source contract
-    val prepared = solidityPrepareLib.prepare_bound template (link_terms links)
+    val addresses = map (fn (key, address) =>
+      (solidityLinkLib.key_term key, word_term 160 address)) links
+    val prepared = solidityPrepareLib.prepare_bound template addresses
   in
     {artifact = artifact, prepared = prepared}
   end
