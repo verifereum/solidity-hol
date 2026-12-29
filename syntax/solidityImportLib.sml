@@ -1057,7 +1057,9 @@ fun embedded_code v id kind =
   let val image = contract_code kind v id in
     if null (solidityLinkLib.sites image)
     then con "SrcContractCode" [info v, code_bytes image, type_id v]
-    else con "SrcLinkedContractCode" [info v, solidityLinkLib.image_term image, type_id v]
+    else con "SrcLinkedContractCode"
+      [info v, list_mk_comb (prim_mk_const {Thy = "solidityCore", Name = "LinkImage"},
+         [code_bytes image, solidityLinkLib.sites_term image]), type_id v]
   end
 
 (* type(C).interfaceId, a selector; type(C).name, a string literal converted
@@ -3145,25 +3147,50 @@ fun legacy_image_reader units contract =
           in List.foldl (fn ((_, child), acc) => add_nodes child acc) next fields end
       | add_nodes (JSON.ARRAY xs) index = List.foldl (fn (x, acc) => add_nodes x acc) index xs
       | add_nodes _ index = index
-    fun library_reference by_id v =
-      case optional_field v "referencedDeclaration" of
-        SOME (JSON.INT id) =>
+    fun is_library by_id (SOME (JSON.INT id)) =
           (case Binarymap.peek (by_id, id) of
              SOME node => node_type node = "ContractDefinition" andalso
                string_field node "contractKind" = "library"
            | NONE => false)
-      | _ => false
+      | is_library _ _ = false
+    fun library_reference by_id v = is_library by_id (optional_field v "referencedDeclaration")
     fun uses_link by_id (v as JSON.OBJECT fields) =
           (case optional_field v "nodeType" of
              SOME (JSON.STRING "MemberAccess") =>
-               library_reference by_id v orelse
-               String.isPrefix "t_function_delegatecall_" (raw_type_id v) orelse
+               library_reference by_id v orelse is_delegate_call_reference v orelse
                (not (library_reference by_id (field v "expression")) andalso
                  uses_link by_id (field v "expression"))
            | SOME (JSON.STRING "Identifier") => library_reference by_id v
-           | _ => List.exists (uses_link by_id o #2) fields)
+           | _ => is_library by_id (optional_field v "declaration") orelse
+                  List.exists (uses_link by_id o #2) fields)
       | uses_link by_id (JSON.ARRAY xs) = List.exists (uses_link by_id) xs
       | uses_link _ _ = false
+    fun declaration v =
+      case optional_field v "referencedDeclaration" of SOME (JSON.INT id) => [id] | _ => []
+    fun type_code_target v =
+      let
+        val base = unparenthesized (field v "expression")
+        val member = string_field v "memberName"
+      in
+        if (member = "creationCode" orelse member = "runtimeCode") andalso
+           node_type base = "FunctionCall" then
+          let val callee = unparenthesized (field base "expression") in
+            if node_type callee = "Identifier" andalso string_field callee "name" = "type"
+               andalso int_field callee "referencedDeclaration" < 0 then
+              List.concat (map (declaration o unparenthesized)
+                (JSONUtil.arrayMap I (field base "arguments")))
+            else []
+          end
+        else []
+      end
+    (* solc's call graph can omit embedded code used by constant getters. *)
+    fun code_targets (v as JSON.OBJECT fields) =
+          (case optional_field v "nodeType" of
+             SOME (JSON.STRING "MemberAccess") => type_code_target v
+           | SOME (JSON.STRING "NewExpression") => declaration (field v "typeName")
+           | _ => []) @ List.concat (map (code_targets o #2) fields)
+      | code_targets (JSON.ARRAY xs) = List.concat (map code_targets xs)
+      | code_targets _ = []
     fun dependencies node name = case optional_field node name of
         NONE => NONE
       | SOME xs => SOME (JSONUtil.arrayMap JSONUtil.asIntInf xs)
@@ -3194,7 +3221,8 @@ fun legacy_image_reader units contract =
                       (case more of
                          NONE => false
                        | SOME edges =>
-                           visit (id :: seen) (edges @ List.filter code_ref (references node) @ rest))
+                           visit (id :: seen)
+                             (edges @ code_targets node @ List.filter code_ref (references node) @ rest))
                     end
       in
         visit [] [int_field contract "id"]
@@ -3236,7 +3264,8 @@ fun import_contract_artifact_unit_blockers artifact source selected =
     val asts = map (fn (path, s) => (path, field s "ast")) sources
     val unlinked = case optional_field artifact "format" of
         SOME (JSON.STRING "solidity-hol-solc-artifact-v2") => true
-      | _ => false
+      | SOME (JSON.STRING "solidity-hol-solc-artifact-v1") => false
+      | _ => fail "unsupported Solidity artifact format"
     val declared = if unlinked then map #1 (solidityLinkLib.library_declarations output) else []
     fun reader c =
       if unlinked then solidityLinkLib.read_image declared else legacy_image_reader (map #2 asts) c
@@ -3261,7 +3290,7 @@ fun read_code_image artifact source contract kind =
     case string_field artifact "format" of
       "solidity-hol-solc-artifact-v2" =>
         solidityLinkLib.read_image (map #1 (solidityLinkLib.library_declarations output)) object_code
-    | _ =>
+    | "solidity-hol-solc-artifact-v1" =>
         let
           val sources = field output "sources"
           val asts = map (fn (_, unit) => field unit "ast") (object sources)
@@ -3274,6 +3303,7 @@ fun read_code_image artifact source contract kind =
             SOME c => legacy_image_reader asts c object_code
           | NONE => fail ("no analyzed declaration of " ^ source ^ ":" ^ contract)
         end
+    | format => fail ("unsupported Solidity artifact format " ^ format)
   end
 
 fun import_artifact_unit_blockers artifact source =

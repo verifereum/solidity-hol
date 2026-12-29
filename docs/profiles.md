@@ -153,6 +153,6 @@ a case.
 An unoptimized artifact can name one input source in `skippedCodegenSource`.
 The v2 exporter records the same source inputs in two invocations. The
 `analysis` record asks for ASTs only. The main record asks for the stock outputs
-by name for every retained source. Preparation checks the shared source and
-declaration identities before combining the analysis AST with the codegen
+by name for every retained source. Preparation checks the source IDs and retained ASTs before combining the
+analysis AST with the codegen
 record. The marked source is unavailable as a preparation target.

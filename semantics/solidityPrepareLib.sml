@@ -84,21 +84,26 @@ val linked_output_selection =
 
 fun names entries = JSON.OBJECT (map (fn (key, _) => (key, JSON.NULL)) entries)
 
-fun declaration_ids ast =
+fun node_ids ast =
   let
     fun collect (v as JSON.OBJECT fields) seen =
           let
             val next =
               case (JSONUtil.findField v "id", JSONUtil.findField v "nodeType") of
-                (SOME (JSON.INT id), SOME (JSON.STRING kind)) =>
-                  (IntInf.toString id, JSON.ARRAY [JSON.STRING kind, field v "src"]) :: seen
+                (SOME (JSON.INT id), SOME (JSON.STRING _)) => id :: seen
               | _ => seen
           in
             List.foldl (fn ((_, child), acc) => collect child acc) next fields
           end
       | collect (JSON.ARRAY xs) seen = List.foldl (fn (x, acc) => collect x acc) seen xs
       | collect _ seen = seen
-  in JSON.OBJECT (collect ast []) end
+  in collect ast [] end
+
+fun distinct_ids ids =
+  let
+    fun adjacent (first :: (rest as second :: _)) = first <> second andalso adjacent rest
+      | adjacent _ = true
+  in adjacent (Listsort.sort IntInf.compare ids) end
 
 (* A skipped source leaves the compile inputs intact and removes its output
  * selection only. Preserve each invocation's record and join its AST view. *)
@@ -122,11 +127,9 @@ fun join_analysis require settings input_sources skipped analysis codegen =
         (JSONUtil.arrayMap I errors)
     val sources = field output "sources"
     val analysis_sources = object sources
-    val retained = List.filter (fn (name, _) => name <> skipped) input_sources
     val generated = object (field codegen "sources")
     val () = require (json_equal (names input_sources, names analysis_sources) andalso
-      (json_equal (names retained, names generated) orelse
-       json_equal (names input_sources, names generated)))
+      json_equal (names input_sources, names generated))
       "analysis and codegen source names differ from the requests"
     fun validate_source (name, entry) =
       let
@@ -139,6 +142,10 @@ fun join_analysis require settings input_sources skipped analysis codegen =
         val _ = object (field ast "exportedSymbols")
       in () end
     val () = List.app validate_source analysis_sources
+    val () = require
+      (distinct_ids (map (fn (_, entry) => JSONUtil.asIntInf (field entry "id")) analysis_sources)
+      andalso distinct_ids (List.concat (map (fn (_, entry) => node_ids (field entry "ast")) analysis_sources)))
+      "analysis reuses source or AST node IDs"
     val () = List.app (fn (name, entry) =>
       let
         val analysis_source = field sources name
@@ -149,9 +156,8 @@ fun join_analysis require settings input_sources skipped analysis codegen =
           require (not (Option.isSome (JSONUtil.findField entry "ast")))
             "omitted codegen source unexpectedly carries a codegen AST"
         else
-          require (json_equal (declaration_ids (field entry "ast"),
-                               declaration_ids (field analysis_source "ast")))
-            ("analysis/codegen declaration IDs differ for " ^ name)
+          require (json_equal (field entry "ast", field analysis_source "ast"))
+            ("analysis and codegen ASTs differ for " ^ name)
       end) generated
     val combined = (skipped, field sources skipped) ::
       List.filter (fn (name, _) => name <> skipped) generated
@@ -652,6 +658,8 @@ fun creation_code_definitions unit =
     val byte_defs = map (embed "embedded_creation_code" computeLib.EVAL_CONV)
       (distinct (map code (find_terms (applications "SrcCreate" 6) unit) @
                  map contract_code (find_terms (applications "SrcContractCode" 3) unit) @
+                 map (rand o rator o contract_code)
+                   (find_terms (applications "SrcLinkedContractCode" 3) unit) @
                  map bytes literals))
     val literal_defs = map (embed "embedded_literal" computeLib.EVAL_CONV)
       (distinct literals)
@@ -755,7 +763,7 @@ fun dropped_getters unit program loose =
 type preparation_template =
   {unit : term, program : term, source_valid : thm, elaborates : thm,
    unit_def : thm, functions : function_outcome list, creation : string list,
-   literal_defs : thm list, keys : term list}
+   literal_defs : thm list, keys : term list, links : bool}
 
 fun distinct_terms terms =
   rev (List.foldl (fn (tm, seen) =>
@@ -797,8 +805,9 @@ fun prepare_unit_template imported =
       let val (head, args) = strip_comb tm in head ~~ c andalso length args = n end) program
     fun image_keys tm = map (snd o pairSyntax.dest_pair)
       (#1 (listSyntax.dest_list (rand tm)))
+    val images = applications link_image 2
     val keys = distinct_terms
-      (map rand (applications link_address 1) @ List.concat (map image_keys (applications link_image 2)))
+      (map rand (applications link_address 1) @ List.concat (map image_keys images))
   in
     {unit = unit, program = program,
      source_valid = unembed RAND_CONV unit_def source_valid,
@@ -806,7 +815,7 @@ fun prepare_unit_template imported =
      unit_def = unit_def,
      functions = function_outcomes constant @ dropped_getters unit program loose,
      creation = creation_blockers unit program loose,
-     literal_defs = literal_defs, keys = keys}
+     literal_defs = literal_defs, keys = keys, links = not (null keys andalso null images)}
   end
 
 fun link_keys (template : preparation_template) = #keys template
@@ -879,9 +888,14 @@ fun specialize template addresses =
     {program = program, specialization = specialization, core_wf = core_wf}
   end
 
-fun prepare_bound template addresses =
-  if null (link_keys template) then certify_closed template (#program template)
-  else certify_closed template (#program (bind_template template addresses))
+fun prepare_bound (template : preparation_template) addresses =
+  let
+    val () = if List.all (null o free_vars o #2) addresses then ()
+             else reject InvalidCore "concrete library address binding required"
+    val program = if #links template orelse not (null addresses)
+                  then #program (bind_template template addresses)
+                  else #program template
+  in certify_closed template program end
 
 fun template_certificates (template : preparation_template) =
   {source_valid = #source_valid template, elaborates = #elaborates template,
@@ -890,11 +904,7 @@ fun template_certificates (template : preparation_template) =
 fun template_outcomes (template : preparation_template) =
   {functions = #functions template, creation = #creation template}
 
-fun prepare_no_links template =
-  case link_keys template of
-    [] => certify_closed template (#program template)
-  | keys => reject InvalidCore
-      ("missing library address: " ^ String.concatWith ", " (map key_name keys))
+fun prepare_no_links template = prepare_bound template []
 
 fun prepare_unit unit = prepare_no_links (prepare_unit_template unit)
 

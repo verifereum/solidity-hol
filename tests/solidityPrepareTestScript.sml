@@ -561,6 +561,7 @@ fun set_json_path [] value object = value
 val () = let
   val source = "testdata/differential/open_library.sol"
   val prelinked = "../testdata/frontend/expected/prelinked_library.json"
+  val prelinked_source = "testdata/frontend/prelinked_library.sol"
   val skipped = "../testdata/frontend/expected/skipped_codegen.json"
   val unlinked = "../testdata/differential/expected/open_library.json"
   val read = fn path => read_compat {root = "..", path = path}
@@ -580,9 +581,10 @@ val () = let
   val legacy = (Substring.string before_links ^ Substring.string after_links)
     |> replace_text "solidity-hol-solc-artifact-v2" "solidity-hol-solc-artifact-v1"
     |> replace_text ",\n            \"evm.bytecode.linkReferences\",\n            \"evm.deployedBytecode.linkReferences\"" ""
-  val () = with_artifact_text legacy (fn path =>
+  val () = with_artifact_text legacy (fn path => List.app (fn contract =>
     link_error "legacy bytecode may contain library links; regenerate the unlinked compiler artifact"
-      (fn () => solidityImportLib.read_code_image (read path) source "User" "bytecode"))
+      (fn () => solidityImportLib.read_code_image (read path) prelinked_source contract "bytecode"))
+    ["User", "ViaConstant"])
   val old_source = "testdata/differential/function_references.sol"
   val old = read "../testdata/differential/expected/function_references.json"
   val () = ignore (solidityImportLib.read_code_image old old_source "FunctionReferences" "bytecode")
@@ -619,6 +621,7 @@ val () = let
   val () = malformed_analysis "\"analysis\":" "\"missingAnalysis\":"
   val () = malformed_analysis "\"id\": 0\n" "\"id\": 7\n"
   val () = malformed_analysis "\"content\": \"pragma solidity" "\"content\": \"// omitted"
+  val () = malformed_analysis "\"contractKind\": \"library\"" "\"contractKind\": \"contract\""
 in () end;
 val large_creation_artifact = set_json_path
   ["output", "contracts", "testdata/differential/contract_creation_child.sol",
