@@ -8,6 +8,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -317,7 +318,10 @@ class GeneratedArtifactTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
-    def fake_solc(self, directory: Path, ir: str) -> Path:
+    def fake_solc(
+        self, directory: Path, ir: str, source: str, imports: tuple[str, ...],
+        remapping: str,
+    ) -> Path:
         """A solc that answers with `ir`, and with `irOptimized` that differs
         from it only when the request turns the optimizer on."""
         path = directory / "solc"
@@ -332,7 +336,10 @@ class DriverTests(unittest.TestCase):
                     print({version!r})
                 else:
                     request = json.load(sys.stdin)
-                    name = next(iter(request["sources"]))
+                    name = {source!r}
+                    assert "--no-import-callback" in sys.argv
+                    assert {{name, *{imports!r}}} <= request["sources"].keys()
+                    assert request["settings"]["remappings"] == [{remapping!r}]
                     ir = {ir!r}
                     optimized = ir
                     if request["settings"]["optimizer"]["enabled"]:
@@ -346,16 +353,25 @@ class DriverTests(unittest.TestCase):
         path.chmod(0o755)
         return path
 
-    def test_builds_the_report_from_the_compiler(self) -> None:
+    def test_builds_the_report_with_remapped_transitive_imports(self) -> None:
         ir = 'object "A_1" { code { mstore(0, 1) } object "A_1_deployed" { code { stop() } } }'
+        source = "testdata/differential/oz_erc20.sol"
+        imports = (
+            "testdata/yul/openzeppelin/contracts/token/ERC20/ERC20.sol",
+            "testdata/yul/openzeppelin/contracts/utils/Context.sol",
+        )
+        remapping = "@oz/=testdata/yul/openzeppelin/contracts/"
+        compiled = json.loads(
+            (ROOT / "testdata/differential/expected/oz_erc20.json").read_text(encoding="utf-8")
+        )
+        compiled["input"]["settings"]["remappings"] = [remapping]
         with tempfile.TemporaryDirectory() as temporary:
-            solc = self.fake_solc(Path(temporary), ir)
-            original = recon.fixture_sources
-            recon.fixture_sources = lambda: [ROOT / "testdata" / "frontend" / "types.sol"]
-            try:
+            solc = self.fake_solc(Path(temporary), ir, source, imports, remapping)
+            with (
+                patch.object(recon, "fixture_sources", return_value=[ROOT / source]),
+                patch.object(recon, "read_artifact", return_value=compiled),
+            ):
                 artifact = recon.build_artifact(solc, None)
-            finally:
-                recon.fixture_sources = original
         self.assertEqual(artifact["compiler"]["pin"], json.loads((ROOT / "testdata/differential/corpus.json").read_text())["compiler_pin"])
         for stage in ("ir", "ir-optimized-off"):
             summary = artifact["summary"][stage]
@@ -385,6 +401,30 @@ class DriverTests(unittest.TestCase):
                 recon.ProfileFamily.select().unoptimized, False,
             )
         self.assertEqual(artifacts, {})
+
+    def test_shared_import_has_one_fixture_row_across_remappings(self) -> None:
+        source = ROOT / "testdata/differential/call_calldata_types.sol"
+        read_artifact = recon.read_artifact
+
+        def with_remapping(root: Path, name: str) -> dict:
+            artifact = read_artifact(root, name)
+            if name == "testdata/differential/expected/call_calldata.json":
+                artifact["input"]["settings"]["remappings"] = [
+                    "@oz/=testdata/yul/openzeppelin/contracts/"
+                ]
+            return artifact
+
+        with (
+            patch.object(recon, "fixture_sources", return_value=[source]),
+            patch.object(recon, "read_artifact", side_effect=with_remapping),
+            patch.object(recon, "compiler_identity", return_value="pinned solc"),
+            patch.object(recon, "compile_fixture", return_value={}) as compile_fixture,
+        ):
+            report = recon.build_artifact(Path("solc"), None)
+        self.assertEqual([fixture["source"] for fixture in report["fixtures"]],
+                         [source.relative_to(ROOT).as_posix()])
+        self.assertEqual([call.args[3] for call in compile_fixture.call_args_list],
+                         [False, True])
 
 
 class CliTests(unittest.TestCase):
