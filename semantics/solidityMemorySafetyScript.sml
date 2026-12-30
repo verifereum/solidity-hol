@@ -372,3 +372,186 @@ Proof
   Cases_on `s` >> fs[scalar_has_type_def] >>
   irule (SIMP_RULE (srw_ss()) [] memory_word_external_roundtrip) >> simp[]
 QED
+
+Triviality bytes_of_num_value:
+  ∀k x. x < 256 ** k ⇒ num_of_be_bytes (num_to_bytes k x) = x
+Proof
+  simp[num_of_be_bytes_def, num_to_bytes_def] >>
+  Induct >- simp[bytes_of_num_def, l2n_def] >>
+  rw[EXP] >>
+  ‘x DIV 256 < 256 ** k’ by simp[DIV_LT_X] >>
+  simp[bytes_of_num_def, l2n_def, w2n_n2w, dimword_8] >>
+  qspec_then ‘256’ mp_tac DIVISION >> simp[] >>
+  disch_then (qspec_then ‘x’ mp_tac) >> simp[ADD_COMM, MULT_COMM]
+QED
+
+Triviality mem_write_lookup_disjoint:
+  ∀bs mem a x. (x < a ∨ a + LENGTH bs ≤ x) ⇒
+    FLOOKUP (yul_mem_write mem a bs) x = FLOOKUP mem x
+Proof
+  Induct >> simp[yulEvaluatorTheory.yul_mem_write_def] >>
+  rpt gen_tac >> disch_tac >>
+  ‘x ≠ a’ by decide_tac >>
+  first_x_assum (qspecl_then [‘mem |+ (a,h)’, ‘a + 1’, ‘x’] mp_tac) >>
+  impl_tac >- decide_tac >> simp[finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Triviality mem_read_write_same:
+  ∀bs mem a. yul_mem_read (yul_mem_write mem a bs) a (LENGTH bs) = bs
+Proof
+  Induct >> simp[yulEvaluatorTheory.yul_mem_read_def, yulEvaluatorTheory.yul_mem_write_def] >>
+  rpt gen_tac >>
+  qspecl_then [‘bs’, ‘mem |+ (a,h)’, ‘a + 1’, ‘a’] mp_tac mem_write_lookup_disjoint >>
+  simp[finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Theorem memory_store_load:
+  w < 2 ** 256 ⇒ FST (memory_load a (memory_store a w st)) = w
+Proof
+  simp[memory_load_def, memory_store_def, memory_read_def, memory_write_def] >>
+  ‘∀p. yul_mem_read (yul_mem_write st.memory p (num_to_bytes 32 w)) p 32 =
+       num_to_bytes 32 w’ by
+    (gen_tac >>
+     qspecl_then [‘num_to_bytes 32 w’, ‘st.memory’, ‘p’] mp_tac mem_read_write_same >>
+     simp[num_to_bytes_length]) >>
+  simp[] >> strip_tac >> irule bytes_of_num_value >> simp[]
+QED
+
+Theorem scalar_memory_write_read:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_scalar_type env ty ∧ scalar_has_type env ty s ∧
+  (∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)) ⇒
+  ∃st'. write_memory_word env ty a (ScalarValue s) st = INL st' ∧
+        FST (read_memory_word env ty a st') = INL (ScalarValue s)
+Proof
+  strip_tac >> drule_all scalar_memory_word_roundtrip >> strip_tac >>
+  simp[write_memory_word_def, read_memory_word_def, LET_THM, pairTheory.ELIM_UNCURRY,
+       memory_store_load]
+QED
+
+Triviality mem_read_write_disjoint:
+  ∀n mem a b bs. (a + n ≤ b ∨ b + LENGTH bs ≤ a) ⇒
+    yul_mem_read (yul_mem_write mem b bs) a n = yul_mem_read mem a n
+Proof
+  Induct >> simp[yulEvaluatorTheory.yul_mem_read_def] >>
+  rpt gen_tac >> disch_tac >>
+  ‘FLOOKUP (yul_mem_write mem b bs) a = FLOOKUP mem a’ by
+    (irule mem_write_lookup_disjoint >> decide_tac) >> simp[] >>
+  first_x_assum (qspecl_then [‘mem’, ‘a + 1’, ‘b’, ‘bs’] mp_tac) >>
+  impl_tac >- decide_tac >> simp[]
+QED
+
+Theorem memory_read_write_disjoint:
+  (a MOD 2 ** 256 + n ≤ b MOD 2 ** 256 ∨
+   b MOD 2 ** 256 + LENGTH bs ≤ a MOD 2 ** 256) ⇒
+  FST (memory_read a n (memory_write b bs st)) = FST (memory_read a n st)
+Proof
+  simp[memory_read_def, memory_write_def] >> strip_tac >>
+  irule mem_read_write_disjoint >> decide_tac
+QED
+
+Theorem memory_load_store_disjoint:
+  (a MOD 2 ** 256 + 32 ≤ b MOD 2 ** 256 ∨
+   b MOD 2 ** 256 + 32 ≤ a MOD 2 ** 256) ⇒
+  FST (memory_load a (memory_store b w st)) = FST (memory_load a st)
+Proof
+  strip_tac >>
+  ‘FST (memory_read a 32 (memory_write b (num_to_bytes 32 w) st)) =
+   FST (memory_read a 32 st)’ by (irule memory_read_write_disjoint >> gvs[num_to_bytes_length]) >>
+  fs[memory_load_def, memory_read_def, memory_store_def]
+QED
+
+(* The allocator header is separate from the typed words in live objects. *)
+Definition core_heap_header_def:
+  core_heap_header (st : source_state) ⇔
+    128 ≤ st.band.base ∧
+    st.band.base + st.band.reserve ≤ FST (memory_load 64 st) ∧
+    FST (memory_load 64 st) < 2 ** 64 ∧ FST (memory_load 96 st) = 0
+End
+
+Theorem finalize_allocation_heap_header:
+  core_heap_header st ∧ p = FST (memory_load 64 st) ⇒
+  (∃st'. finalize_allocation p bytes_needed st = INL st' ∧
+         core_heap_header st' ∧ p ≤ FST (memory_load 64 st')) ∨
+  finalize_allocation p bytes_needed st = INR (PanicCompletion 65)
+Proof
+  strip_tac >> qpat_x_assum ‘p = _’ SUBST_ALL_TAC >>
+  PURE_REWRITE_TAC[finalize_allocation_def, LET_THM] >>
+  qabbrev_tac ‘q = (FST (memory_load 64 st) +
+                    (bytes_needed + 31) MOD 2 ** 256 DIV 32 * 32) MOD 2 ** 256’ >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> IF_CASES_TAC >> simp[] >>
+  ‘q < 2 ** 256’ by simp[Abbr ‘q’] >>
+  ‘FST (memory_load 64 (memory_store 64 q st)) = q’ by simp[memory_store_load] >>
+  ‘FST (memory_load 96 (memory_store 64 q st)) = FST (memory_load 96 st)’ by
+    (irule memory_load_store_disjoint >> simp[]) >>
+  gvs[core_heap_header_def, memory_store_def, memory_write_def, memory_touch_def] >>
+  IF_CASES_TAC >> simp[] >> decide_tac
+QED
+
+Theorem memory_write_band_fields:
+  (memory_write a bs st).band.base = st.band.base ∧
+  (memory_write a bs st).band.reserve = st.band.reserve ∧
+  ((memory_write a bs st).band.violated ⇔
+     st.band.violated ∨ band_overlaps st.band.base st.band.reserve
+       (a MOD 2 ** 256) (LENGTH bs))
+Proof
+  simp[memory_write_def, memory_touch_def] >> rw[] >> gvs[]
+QED
+
+Theorem memory_write_heap_header:
+  core_heap_header st ∧ (a MOD 2 ** 256 + LENGTH bs ≤ 64 ∨
+                         128 ≤ a MOD 2 ** 256) ⇒
+  core_heap_header (memory_write a bs st)
+Proof
+  simp[core_heap_header_def, memory_write_band_fields] >> disch_tac >>
+  ‘∀p. p = 64 ∨ p = 96 ⇒
+      FST (memory_read p 32 (memory_write a bs st)) = FST (memory_read p 32 st)’ by
+    (rw[] >> irule memory_read_write_disjoint >> simp[] >> decide_tac) >>
+  gvs[memory_load_def, memory_read_def]
+QED
+
+Theorem allocate_memory_heap_header:
+  core_heap_header st ⇒
+  (∃p st'. allocate_memory bytes_needed st = INL (p, st') ∧
+           p = FST (memory_load 64 st) ∧ core_heap_header st' ∧
+           p ≤ FST (memory_load 64 st')) ∨
+  allocate_memory bytes_needed st = INR (PanicCompletion 65)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘p = FST (memory_load 64 st)’ >>
+  qabbrev_tac ‘read_st = SND (memory_load 64 st)’ >>
+  ‘core_heap_header read_st ∧ p = FST (memory_load 64 read_st)’ by
+    (simp[Abbr ‘p’, Abbr ‘read_st’, core_heap_header_def,
+          memory_load_def, memory_read_def, memory_touch_def] >>
+     rpt (IF_CASES_TAC >> gvs[core_heap_header_def, memory_load_def, memory_read_def])) >>
+  drule_all (Q.INST [‘st’ |-> ‘read_st’] finalize_allocation_heap_header) >>
+  disch_then (qspec_then ‘bytes_needed’ strip_assume_tac) >>
+  ‘memory_load 64 st = (p,read_st)’ by simp[Abbr ‘p’, Abbr ‘read_st’, pairTheory.PAIR] >>
+  qpat_x_assum ‘p = FST (memory_load 64 read_st)’ (K ALL_TAC) >>
+  simp[allocate_memory_def, LET_THM, pairTheory.UNCURRY]
+QED
+
+Triviality empty_memory_reads:
+  ∀n a. yul_mem_read FEMPTY a n = REPLICATE n 0w
+Proof
+  Induct >> simp[yulEvaluatorTheory.yul_mem_read_def]
+QED
+
+Theorem initial_memory_heap_header:
+  st.memory = FEMPTY ∧ 128 ≤ st.band.base ∧
+  st.band.base + st.band.reserve < 2 ** 64 ⇒
+  core_heap_header (memory_store 64 (st.band.base + st.band.reserve) st)
+Proof
+  strip_tac >> qabbrev_tac ‘p = st.band.base + st.band.reserve’ >>
+  ‘p < 2 ** 64’ by simp[Abbr ‘p’] >>
+  ‘p < 2 ** 256’ by (fs[] >> decide_tac) >>
+  simp[core_heap_header_def, memory_store_load] >>
+  ‘FST (memory_load 96 (memory_store 64 p st)) = FST (memory_load 96 st)’ by
+    (irule memory_load_store_disjoint >> simp[]) >>
+  ‘FST (memory_load 96 st) = 0’ by
+    (simp[memory_load_def, memory_read_def, empty_memory_reads] >> EVAL_TAC) >>
+  ‘(memory_store 64 p st).band.base = st.band.base ∧
+   (memory_store 64 p st).band.reserve = st.band.reserve’ by
+    simp[memory_store_def, memory_write_band_fields] >>
+  fs[Abbr ‘p’]
+QED
