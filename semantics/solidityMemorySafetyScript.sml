@@ -776,6 +776,102 @@ Proof
   metis_tac[core_heap_ready_extends]
 QED
 
+Triviality core_heap_allocation_extends:
+  core_heap_typing_extends heap next ∧ heap.initialized_words = next.initialized_words ∧
+  core_heap_allocation_typed env heap st p ty length ⇒
+  core_heap_allocation_typed env next st p ty length
+Proof
+  rw[core_heap_allocation_typed_def] >> metis_tac[core_heap_word_extends]
+QED
+
+Theorem core_heap_register_allocation:
+  core_heap_typed env heap st ∧ core_heap_allocation_typed env heap st p ty length ∧
+  (∀n. FLOOKUP heap.allocations (p,ty) = SOME n ⇒ n = length) ∧
+  (∀q qty n. FLOOKUP heap.allocations (q,qty) = SOME n ⇒ q + core_heap_extent qty n ≤ p) ⇒
+  core_heap_typed env (heap with allocations := heap.allocations |+ ((p,ty),length)) st
+Proof
+  strip_tac >>
+  qabbrev_tac `updated = heap with allocations := heap.allocations |+ ((p,ty),length)` >>
+  `updated.initialized_words = heap.initialized_words` by simp[Abbr `updated`] >>
+  `core_heap_typing_extends heap updated` by
+    (simp[core_heap_typing_extends_def, Abbr `updated`, finite_mapTheory.FLOOKUP_UPDATE] >>
+     Cases_on `key` >> simp[] >> metis_tac[]) >>
+  fs[core_heap_typed_def] >> rpt conj_tac
+  >- (rpt strip_tac >> irule core_heap_allocation_extends >> qexists_tac `heap` >> simp[] >>
+      pop_assum mp_tac >> simp[Abbr `updated`, finite_mapTheory.FLOOKUP_UPDATE] >>
+      IF_CASES_TAC >> gvs[] >> metis_tac[])
+  >- (fs[core_heap_typing_extends_def] >> metis_tac[]) >>
+  rpt gen_tac >> simp[Abbr `updated`, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]
+QED
+
+Theorem core_heap_initialized_span:
+  core_heap_typed env heap st ∧ a ∈ heap.initialized_words ⇒
+  128 ≤ a ∧ a + 32 ≤ FST (memory_load 64 st)
+Proof
+  rw[core_heap_typed_def] >>
+  `∃p ty length i item. FLOOKUP heap.allocations (p,ty) = SOME length ∧
+     core_heap_slot_type env ty length i = SOME item ∧ a = core_heap_slot_address p ty i`
+     by metis_tac[] >>
+  drule core_heap_slot_span >> disch_then (qspec_then `p` strip_assume_tac) >>
+  `core_heap_allocation_typed env heap st p ty length` by metis_tac[] >>
+  fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac
+QED
+
+Theorem core_heap_lookup_allocation:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ⇒
+  core_heap_allocation_typed env heap st p ty length
+Proof
+  simp[core_heap_typed_def]
+QED
+
+Theorem allocate_memory_shell_typed:
+  core_heap_typed env heap st ∧ 32 * length + 31 + 2 ** 64 ≤ 2 ** 256 ∧
+  ((∃element. ty = ArrayT element (SOME length)) ∨
+   (∃id fields. ty = StructT id ∧ lookup_struct env id = SOME fields ∧ length = LENGTH fields)) ⇒
+  case allocate_memory (32 * length) st of
+    INL (p,next) =>
+      p = FST (memory_load 64 st) ∧ next.band = st.band ∧
+      core_heap_typed env (heap with allocations := heap.allocations |+ ((p,ty),length)) next
+  | INR c => c = PanicCompletion 65
+Proof
+  disch_then (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)) >>
+  `core_heap_header st` by fs[core_heap_typed_def] >>
+  drule_all (Q.INST [`bytes_needed` |-> `32 * length`] allocate_memory_span) >>
+  Cases_on `allocate_memory (32 * length) st` >> simp[] >>
+  rename1 `allocate_memory _ _ = INL allocation` >> PairCases_on `allocation` >>
+  simp[] >> strip_tac >>
+  `memory_preserves_heap_prefix st allocation1` by
+    metis_tac[allocate_memory_preserves_heap_prefix] >>
+  `core_heap_typed env heap allocation1` by
+    (irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac `st` >> simp[]) >>
+  `∀q qty n. FLOOKUP heap.allocations (q,qty) = SOME n ⇒ q + core_heap_extent qty n ≤ allocation0`
+    by (rpt strip_tac >>
+        `core_heap_allocation_typed env heap st q qty n` by simp[core_heap_lookup_allocation] >>
+        fs[core_heap_allocation_typed_def]) >>
+  `∀n. FLOOKUP heap.allocations (allocation0,ty) = SOME n ⇒ n = length` by
+    (rpt strip_tac >>
+     `core_heap_allocation_typed env heap st allocation0 ty n` by simp[core_heap_lookup_allocation] >>
+     qpat_x_assum `(∃element. _) ∨ _` strip_assume_tac >> gvs[core_heap_allocation_typed_def]) >>
+  `allocation1.band.base + allocation1.band.reserve ≤ allocation0` by
+    (qpat_x_assum `(allocation1 : source_state).band = st.band` SUBST1_TAC >>
+     qpat_x_assum `allocation0 = FST (memory_load 64 st)` SUBST1_TAC >>
+     qpat_x_assum `core_heap_header st` mp_tac >> simp_tac bool_ss [core_heap_header_def]) >>
+  `∀i item. core_heap_slot_type env ty length i = SOME item ⇒
+    core_heap_slot_address allocation0 ty i ∉ heap.initialized_words` by
+    (rpt strip_tac >>
+     imp_res_tac core_heap_initialized_span >>
+     drule core_heap_slot_span >> disch_then (qspec_then `allocation0` strip_assume_tac) >>
+     decide_tac) >>
+  `core_heap_allocation_typed env heap allocation1 allocation0 ty length` by
+    (qpat_x_assum `∀n. FLOOKUP heap.allocations _ = SOME n ⇒ n = length` (K ALL_TAC) >>
+     qpat_x_assum `(∃element. _) ∨ _` strip_assume_tac >>
+     simp[core_heap_allocation_typed_def, memory_allocation_type_def, core_heap_extent_def,
+          byte_sequence_type_def] >> metis_tac[]) >>
+  qpat_x_assum `allocation0 = FST (memory_load 64 st)` (SUBST_ALL_TAC o SYM) >>
+  irule core_heap_register_allocation >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality empty_memory_reads:
   ∀n a. yul_mem_read FEMPTY a n = REPLICATE n 0w
 Proof
