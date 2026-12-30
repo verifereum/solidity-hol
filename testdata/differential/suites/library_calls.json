@@ -3,6 +3,12 @@
   "source": "testdata/differential/library_calls.sol",
   "contract": "LibraryCalls",
   "artifact": "testdata/differential/expected/library_calls.json",
+  "link_addresses": {
+    "testdata/differential/library_calls.sol": {
+      "Logic": "0x000000000000000000000000000000000010011b",
+      "OtherLogic": "0x000000000000000000000000000000000010012a"
+    }
+  },
   "fuel": 500,
   "cases": [
     {

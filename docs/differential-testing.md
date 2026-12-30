@@ -54,12 +54,16 @@ with nonempty gas evidence as inconclusive because raw Yul does not model
 these observations.
 
 Library calls run the library's linked bytecode as `DELEGATECALL`, sharing the
-calling contract's storage, sender and value. The exporter records the
-deterministic addresses in `settings.libraries` (see [profiles.md](profiles.md));
-both executions install every linked library from that artifact in their initial
-accounts. No extra suite field is needed. The library's source body is not
-executed by the source evaluator. Storage-reference arguments cross the ABI as
-slot words, while ordinary arguments and results use the shared ABI codec.
+calling contract's storage, sender and value. A suite supplies
+`link_addresses` as source-unit names mapped to library names and 20-byte
+hexadecimal addresses. Both executions bind the unlinked compiler artifact
+to that assignment and install each supplied library's runtime code at its
+address, using the main and peer artifacts for their respective libraries.
+Distinct qualified libraries can share an account if their installed code
+is identical. Conflicting library code and assignments to the reserved
+main and peer fixture addresses fail before replay.
+Storage-reference arguments cross the ABI as slot words, while
+ordinary arguments and results use the shared ABI codec.
 
 For a selected library target, the runtime harness relocates
 `library_deploy_address` to the installed address, just as for linked libraries.
@@ -277,7 +281,12 @@ fails closed: a node kind, builtin or object form it does not know rejects the
 stage rather than being worked around. The report counts a rejected stage
 separately from a disagreement, and the stage's cases are not run there.
 
-Each case at each stage gets one `yul_agrees` theorem
+A call that observes compiler output, such as `type(C).creationCode`, can
+supply its exact optimizer-on return bytes as `optimized_return`. The
+optimizer-on stage then checks that expectation against both optimizer-on
+bytecode and Yul. The optimizer-off stages use the ordinary expectation.
+
+Each checked case at each stage gets one `yul_agrees` theorem
 (`tests/yulDifferentialScript.sml`), which is the corpus's comparison with the
 Yul run standing where the core run stands: the same calldata, the same
 outcome, the complete committed storage, and the log the case declares. The

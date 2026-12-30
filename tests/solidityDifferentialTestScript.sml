@@ -94,7 +94,7 @@ val library_target_installed =
     val artifact = solidityBytecodeLib.read_bytecode_artifact
       "../testdata/differential/expected/library_target.json"
   in
-    solidityBytecodeLib.deployed_code_constant "installed_library_target_code"
+    solidityBytecodeLib.deployed_code_constant "installed_library_target_code" []
       artifact "testdata/differential/library_target.sol" "LibraryTarget"
       library_target_address
   end;

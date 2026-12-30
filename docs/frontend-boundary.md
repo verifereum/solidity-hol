@@ -938,7 +938,7 @@ them. This matters when later arguments mutate the copied object or rebind the
 receiver variable. A calldata struct's fields are read in place, each
 scalar validated as it is read and a dynamic field reached through its
 offset, and copying it to memory decodes it as an ABI argument. Public and
-external library functions use `DELEGATECALL` to a deterministic linked address,
+external library functions use `DELEGATECALL` to the supplied library address,
 also used by `address(L)` and fixture deployment. Storage reference arguments
 are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
@@ -1356,13 +1356,29 @@ refusals in `testdata/frontend/binding_layout_limits.sol`.
 
 ### Unlinked libraries
 
-Code calling a public or external library function holds a placeholder for
-the library's address until it is linked. The importer runs library calls
-against a deterministic linked address (above), but refuses a contract's code
-that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
-`new C`), or, where the artifact leaves the references out, still holds a
-link placeholder instead of hex. The ordinary Yul entry points also reject
-`linkersymbol`.
+Checked artifacts retain the compiler's unlinked images and their named
+20-byte relocation sites. The importer uses the exact source-unit name and
+library name as the identity. Preparation uses the supplied address for source
+references, library call targets and the image bytes observed by
+`type(C).creationCode`, `type(C).runtimeCode` and `new C`.
+
+Call `solidityPrepareLib.prepare_contract_template` with a checked artifact
+and a selected source and contract. `link_keys` lists the keys used by that
+template. `specialize` accepts typed 160-bit words and returns the program,
+the specialization equation and its well-formedness theorem. For concrete
+assignments, `prepare_bound` also provides the computation-ready definitions
+used by the replay harness. The old preparation entry points still apply to
+programs with no link keys.
+
+Legacy images must consist of hexadecimal bytes, and the analyzed declaration
+closure of the requested image must rule out a link. The old request can
+record library assignments for unrelated contracts in the same compilation.
+Preparation does not use those numbers as bindings.
+A legacy image whose closure may contain links requires regeneration through
+the unlinked exporter. This includes closures where `msize()` can preserve
+otherwise unused library references in the compiler output. The ordinary Yul
+entry points reject `linkersymbol`
+without a resolver.
 
 For linked Yul, `yulImportLib.import_runtime_with`, `import_creation_with`
 and `import_code_with` take a resolver. It receives the exact bytes of the

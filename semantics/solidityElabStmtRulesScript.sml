@@ -245,6 +245,10 @@ Definition caught_operation_def:
         SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
                            RevertDataType],
               TryCreateContractOperation code params value salt args)
+    | LinkCreateContractOperation F image params value salt args =>
+        SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
+                           RevertDataType],
+              LinkCreateContractOperation T image params value salt args)
     | _ => NONE
 End
 

@@ -10,6 +10,7 @@ from export_solc_artifacts import (
     OUTPUT_SELECTION,
     ProfileFamily,
     CompilationError,
+    build_artifact,
     compile_standard_json,
     compiler_identity,
     read_json,
@@ -54,6 +55,14 @@ class SolcFrontendGuards(unittest.TestCase):
             with self.subTest(body=body):
                 self.assert_rejected(f"contract C {{ function f(bool b) external {{ {body} }} }}",
                                      *codes)
+
+    def test_artifact_export_requires_all_imported_sources(self):
+        source = ROOT / "testdata/frontend/link_names.sol"
+        dependency = source.with_name("link_names_other.sol")
+        with self.assertRaisesRegex(CompilationError, dependency.name):
+            build_artifact(self.solc, [source], self.profiles[0])
+        artifact = build_artifact(self.solc, [source, dependency], self.profiles[0])
+        self.assertEqual(set(artifact["output"]["sources"]), set(artifact["input"]["sources"]))
 
     def test_chained_creation_options(self):
         for expression in ("new D{value: 1}{salt: bytes32(0)}",

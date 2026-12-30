@@ -36,7 +36,6 @@ CORPUS = Path("testdata/differential/corpus.json")
 CORPUS_THEORY = "solidityDifferentialCorpusTheory"
 CORPUS_FORMAT = "solidity-hol-differential-corpus-v1"
 REPORT_FORMAT = "solidity-hol-differential-report-v1"
-ARTIFACT_FORMAT = "solidity-hol-solc-artifact-v1"
 RESULT_PREFIX = "differential-result: "
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 DECIMAL = re.compile(r"-?[0-9]+")
@@ -248,6 +247,10 @@ def load_corpus(path: Path) -> dict[str, Any]:
             if "logs" in case:
                 check_logs(case["logs"], f"{what}.logs")
             check_expectation(case.get("expect"), f"{what}.expect")
+            if "optimized_return" in case:
+                if case.get("deploy") or not ({"return", "returned"} & case["expect"].keys()):
+                    raise CorpusError(f"{what}.optimized_return requires a successful call")
+                check_expectation({"returned": case["optimized_return"]}, f"{what}.optimized_return")
             if "gas" in case:
                 if not isinstance(case["gas"], list):
                     raise CorpusError(f"{what}.gas must be a list")
@@ -281,7 +284,7 @@ def load_corpus(path: Path) -> dict[str, Any]:
             unknown = set(case) - {"name", "function", "deploy", "args", "calldata", "sender",
                                    "value", "storage", "peer_storage", "expect",
                                    "final_storage", "logs", "fuel", "immutables", "gas",
-                                   "memory_size", "memory_image"}
+                                   "memory_size", "memory_image", "optimized_return"}
             if unknown:
                 raise CorpusError(f"{what}: unknown fields {sorted(unknown)}")
     return corpus
@@ -330,8 +333,10 @@ def compiled_contracts(suite: dict[str, Any]) -> list[dict[str, str]]:
 
 def read_artifact(root: Path, path: str) -> dict[str, Any]:
     artifact = exporter.read_json(root / path)
-    if not isinstance(artifact, dict) or artifact.get("format") != ARTIFACT_FORMAT:
-        raise CorpusError(f"{path}: format must be {ARTIFACT_FORMAT}")
+    if not isinstance(artifact, dict) or artifact.get("format") not in {
+        exporter.LEGACY_FORMAT, exporter.UNLINKED_FORMAT,
+    }:
+        raise CorpusError(f"{path}: unsupported compiler artifact format")
     return artifact
 
 
@@ -401,17 +406,26 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
                 f"reported compiler {reported_version!r} does not match "
                 f"{profile['compilerVersion']} at {pin}",
             ))
-            expected_settings = {**profile["settings"], "outputSelection": exporter.OUTPUT_SELECTION}
+            try:
+                selection = (exporter.codegen_output_selection(
+                    artifact["input"]["sources"].keys(), artifact.get("skippedCodegenSource"))
+                    if artifact["format"] == exporter.UNLINKED_FORMAT
+                    else exporter.LEGACY_OUTPUT_SELECTION)
+                expected_settings = {**profile["settings"], "outputSelection": selection}
+            except (AttributeError, KeyError, ValueError):
+                expected_settings = None
             input_settings = artifact.get("input", {}).get("settings")
             remappings = (input_settings.get("remappings", [])
                           if isinstance(input_settings, dict) else None)
+            ignored_settings = {"remappings"}
+            if (artifact["format"] == exporter.LEGACY_FORMAT and isinstance(input_settings, dict)
+                    and isinstance(input_settings.get("libraries"), dict)):
+                ignored_settings.add("libraries")
             settings_match = (
                 isinstance(remappings, list)
                 and all(isinstance(entry, str) and "=" in entry for entry in remappings)
-                and ("libraries" not in input_settings or
-                     input_settings["libraries"] == exporter.library_addresses(artifact["output"]))
                 and {key: value for key, value in input_settings.items()
-                     if key not in {"remappings", "libraries"}}
+                     if key not in ignored_settings}
                 == expected_settings
             )
             checks.append(check(
@@ -482,6 +496,18 @@ def check_staging(root: Path, corpus_path: Path, corpus: dict[str, Any]) -> dict
                  if stale else None)
 
 
+def legacy_projection(artifact: dict[str, Any]) -> dict[str, Any]:
+    artifact["format"] = exporter.LEGACY_FORMAT
+    artifact["input"]["settings"]["outputSelection"] = exporter.LEGACY_OUTPUT_SELECTION
+    for contracts in artifact["output"].get("contracts", {}).values():
+        for contract in contracts.values():
+            for kind in ("bytecode", "deployedBytecode"):
+                image = contract["evm"][kind]
+                if image["linkReferences"] == {}:
+                    del image["linkReferences"]
+    return artifact
+
+
 def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenerate: bool, *,
                         family: exporter.ProfileFamily | None = None) -> list[dict[str, str]]:
     family = family or exporter.ProfileFamily.select(root=root, pin=corpus.get("compiler_pin"))
@@ -499,10 +525,33 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
                 raise CorpusError("input remappings must be an array of strings containing '='")
             sources = {name: (root / name).read_text(encoding="utf-8")
                        for name in committed["input"]["sources"]}
-            fresh = exporter.build_artifact_from_sources(
-                solc, sources, family.unoptimized,
-                remappings=remappings,
-            )
+            replay_legacy = not regenerate and committed["format"] == exporter.LEGACY_FORMAT and "libraries" in settings
+            if replay_legacy:
+                recorded = committed["input"]
+                compiler_input = {**recorded, "sources": {
+                    name: {"content": content} for name, content in sources.items()}}
+                profile = exporter.read_json(family.unoptimized)
+                if "unoptimizedFailure" in committed:
+                    unoptimized = {**compiler_input, "settings": {**settings, **profile["settings"]}}
+                    try:
+                        exporter.compile_standard_json(solc, unoptimized)
+                    except exporter.CompilationError as error:
+                        if (not exporter.stack_depth_errors(error.errors) or
+                            committed["unoptimizedFailure"] != {"profile": profile, "errors": error.errors}):
+                            raise CorpusError("the pinned unoptimized request produces different diagnostics")
+                    else:
+                        raise CorpusError("the pinned unoptimized request no longer fails compilation")
+                fresh = {**committed, "input": compiler_input,
+                         "compiler": {"pin": family.pin,
+                                      "reportedVersion": exporter.compiler_identity(
+                                          solc, profile["compilerVersion"], family.pin)},
+                         "output": exporter.compile_standard_json(solc, compiler_input)}
+            else:
+                fresh = exporter.build_artifact_from_sources(
+                    solc, sources, family.unoptimized,
+                    remappings=remappings,
+                    skip_codegen_source=committed.get("skippedCodegenSource"),
+                )
         except (OSError, KeyError, json.JSONDecodeError, CorpusError, SystemExit) as error:
             checks.append(check("artifact-reproducible", path, str(error)))
             continue
@@ -510,6 +559,8 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             exporter.write_json_atomic(root / path, fresh)
             checks.append(check("artifact-regenerated", path, None))
         else:
+            if fresh["format"] != committed["format"] and committed["format"] == exporter.LEGACY_FORMAT:
+                fresh = legacy_projection(fresh)
             same = exporter.json_text(fresh) == (root / path).read_text(encoding="utf-8")
             checks.append(check(
                 "artifact-reproducible", path,
@@ -625,7 +676,7 @@ def write_reproduction(root: Path, directory: Path, suite: dict[str, Any],
     except (OSError, json.JSONDecodeError, CorpusError):
         artifact = None
     inputs = {"suite": suite["name"]}
-    inputs.update({key: suite[key] for key in ("source", "contract", "artifact", "peer")
+    inputs.update({key: suite[key] for key in ("source", "contract", "artifact", "peer", "link_addresses")
                    if key in suite})
     if case is not None:
         inputs.update({"case": case["name"],

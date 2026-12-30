@@ -11,7 +11,7 @@ Ancestors
   solidityBandTest solidityBandProps
   solidityCoreProgramsTest solidityImport solidityImportTest
   solidityElaborate solidityElaborateTest solidityPrepareTest solidityPartialTest
-  solidityDifferential solidityDifferentialTest solidityDirtyBitsTest
+  solidityDifferential solidityDifferentialTest solidityDirtyBitsTest solidityOpenLibraryTest
   yulAST yulDialect yulState yulEvaluator yulEvaluatorProps yulEvaluatorTest
   yulImportTest yulContractTest yulConvTest yulDifferential yulDifferentialTest
   verifereum

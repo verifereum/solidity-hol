@@ -456,7 +456,8 @@ fun import_runtime_artifact path source contract stage =
     val format = string_field artifact "format"
       handle e => fail (path ^ ": " ^ JSONUtil.exnMessage e)
   in
-    if format <> "solidity-hol-solc-artifact-v1" then
+    if format <> "solidity-hol-solc-artifact-v1" andalso
+      format <> "solidity-hol-solc-yul-artifact-v2" then
       fail (path ^ ": unsupported artifact format " ^ format)
     else import_runtime (field artifact "output") source contract stage
   end

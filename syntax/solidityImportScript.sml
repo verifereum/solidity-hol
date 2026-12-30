@@ -176,6 +176,7 @@ End
 Datatype:
   src_create = <|
     create_bytecode : byte list;
+    create_links : (num # library_key) list;
     create_mutability : state_mutability;
     create_parameters : src_variable list
   |>
@@ -198,6 +199,7 @@ Datatype:
   | SrcMemberAccess node_info src_expr num string
   | SrcArrayMember node_info string src_expr string
   | SrcLiteral node_info literal_kind string string
+  | SrcLibraryAddress node_info library_key
   | SrcUnaryOperation node_info src_unary_operator bool src_expr string
   | SrcBinaryOperation node_info src_binary_operator src_expr src_expr string string
   | SrcConditional node_info src_expr src_expr src_expr string
@@ -241,6 +243,7 @@ Datatype:
   | SrcSelector node_info (byte list) (src_expr option) string
   (* type(C).creationCode or type(C).runtimeCode: the code's bytes *)
   | SrcContractCode node_info (byte list) string
+  | SrcLinkedContractCode node_info link_image string
   | SrcExternalFunction node_info src_expr (byte list) string
   | SrcFunctionMember node_info function_member src_expr string
   | SrcExternalFunctionCall node_info src_expr (call_option list) (src_expr list) string
@@ -1237,6 +1240,7 @@ Definition expr_ids_def:
   (expr_ids (SrcArrayLength info root_expr _) =
     info.node_id :: expr_ids root_expr) ∧
   (expr_ids (SrcLiteral info _ _ _) = [info.node_id]) ∧
+  (expr_ids (SrcLibraryAddress info _) = [info.node_id]) ∧
   (expr_ids (SrcUnaryOperation info _ _ e _) = info.node_id :: expr_ids e) ∧
   (expr_ids (SrcBinaryOperation info _ l r _ _) =
     info.node_id :: expr_ids l ++ expr_ids r) ∧
@@ -1278,6 +1282,7 @@ Definition expr_ids_def:
   (expr_ids (SrcSelector info _ receiver _) =
     info.node_id :: (case receiver of NONE => [] | SOME e => expr_ids e)) ∧
   (expr_ids (SrcContractCode info _ _) = [info.node_id]) ∧
+  (expr_ids (SrcLinkedContractCode info _ _) = [info.node_id]) ∧
   (expr_ids (SrcExternalFunction info target _ _) = info.node_id :: expr_ids target) ∧
   (expr_ids (SrcFunctionMember info _ e _) = info.node_id :: expr_ids e) ∧
   (expr_ids (SrcExternalFunctionCall info f _ operands _) =

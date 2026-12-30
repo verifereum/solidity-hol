@@ -1,11 +1,15 @@
 Theory solidityAST
 Ancestors
-  arithmetic list
+  arithmetic list string
 Libs
   cv_transLib
 
 Datatype:
   ast_id = AstId num
+End
+
+Datatype:
+  library_key = LibraryKey string string
 End
 
 Datatype:

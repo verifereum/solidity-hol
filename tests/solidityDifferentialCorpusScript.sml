@@ -135,6 +135,10 @@ Ancestors
   solidityDifferentialCorpus_nested_tuple_values
   solidityDifferentialCorpus_no_value_statements
   solidityDifferentialCorpus_opaque_external_abi
+  solidityDifferentialCorpus_open_library_1
+  solidityDifferentialCorpus_open_library_2
+  solidityDifferentialCorpus_open_library_chain_1
+  solidityDifferentialCorpus_open_library_chain_2
   solidityDifferentialCorpus_override_getters
   solidityDifferentialCorpus_oz_erc20
   solidityDifferentialCorpus_parenthesized_selectors

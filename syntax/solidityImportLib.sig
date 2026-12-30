@@ -43,5 +43,7 @@ sig
   val import_artifact : string -> string -> term
 
   (* The deployed bytecode of a contract of an artifact, as hex digits. *)
+  val read_code_image : JSON.value -> string -> string -> string -> solidityLinkLib.image
+
   val artifact_deployed_bytecode : string -> string -> string -> string
 end

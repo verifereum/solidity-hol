@@ -3,6 +3,11 @@
   "source": "testdata/differential/caught_call_shapes.sol",
   "contract": "CaughtCallShapes",
   "artifact": "testdata/differential/expected/caught_call_shapes.json",
+  "link_addresses": {
+    "testdata/differential/caught_call_shapes.sol": {
+      "ShapeTree": "0x0000000000000000000000000000000000100063"
+    }
+  },
   "cases": [
     {
       "name": "library_storage",

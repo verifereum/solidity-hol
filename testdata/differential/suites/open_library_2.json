@@ -1,0 +1,33 @@
+{
+  "artifact": "testdata/differential/expected/open_library.json",
+  "cases": [
+    {
+      "args": [
+        3
+      ],
+      "expect": {
+        "return": [
+          6
+        ]
+      },
+      "function": "go",
+      "name": "doubles"
+    },
+    {
+      "args": [],
+      "expect": {
+        "returned": "0x000000000000000000000000e2112233445566778899aabbccddeeff12345671"
+      },
+      "function": "where_",
+      "name": "address"
+    }
+  ],
+  "contract": "User",
+  "link_addresses": {
+    "testdata/differential/open_library.sol": {
+      "Dbl": "0xe2112233445566778899aabbccddeeff12345671"
+    }
+  },
+  "name": "open_library_2",
+  "source": "testdata/differential/open_library.sol"
+}

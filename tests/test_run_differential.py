@@ -49,13 +49,13 @@ class FakeRoot:
         self.write_corpus(corpus())
         self.write(SOURCE, source)
         self.write(ARTIFACT, json.dumps({
-            "format": driver.ARTIFACT_FORMAT,
+            "format": driver.exporter.LEGACY_FORMAT,
             "compiler": {"pin": family.pin,
                          "reportedVersion": f"Version: {version}+commit.{family.pin[:8]}"},
             "profile": profile,
             "input": {
                 "settings": {**profile["settings"],
-                             "outputSelection": driver.exporter.OUTPUT_SELECTION},
+                             "outputSelection": driver.exporter.LEGACY_OUTPUT_SELECTION},
                 "sources": {SOURCE: {"content": "contract A {}\n"}},
             },
             "output": {"contracts": {SOURCE: {"A": {"evm": {"deployedBytecode": {"object": "00"}}}}}},
@@ -440,8 +440,13 @@ class CorpusTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))
             artifact = json.loads((fake.root / ARTIFACT).read_text(encoding="utf-8"))
+            artifact["format"] = driver.exporter.UNLINKED_FORMAT
             artifact["input"]["language"] = "Solidity"
+            artifact["input"]["settings"]["outputSelection"] = driver.exporter.OUTPUT_SELECTION
             artifact["input"]["settings"]["remappings"] = ["a/=b/"]
+            evm = artifact["output"]["contracts"][SOURCE]["A"]["evm"]
+            evm["deployedBytecode"]["linkReferences"] = {}
+            evm["bytecode"] = {"object": "00", "linkReferences": {}}
             fake.write(ARTIFACT, driver.exporter.json_text(artifact))
             with patch.object(driver.exporter, "ROOT", fake.root), \
                  patch.object(driver.exporter, "compiler_identity",
@@ -451,6 +456,38 @@ class CorpusTests(unittest.TestCase):
                 checks = driver.reproduce_artifacts(fake.root, corpus(), Path("solc"), False)
             self.assertEqual([c for c in checks if c["status"] != "pass"], [])
             self.assertEqual(compile_json.call_args.args[1], artifact["input"])
+
+    def test_reproduces_prelinked_legacy_stack_depth_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            fake = FakeRoot(Path(temporary))
+            family = driver.exporter.ProfileFamily.select(root=fake.root)
+            artifact = json.loads((fake.root / ARTIFACT).read_text())
+            default = artifact["profile"]
+            optimized = driver.exporter.read_json(family.optimized)
+            stack = {"severity": "error", "type": "YulException", "message": "stack too deep"}
+            artifact["profile"] = optimized
+            artifact["unoptimizedFailure"] = {"profile": default, "errors": [stack]}
+            compiler_input = artifact["input"]
+            compiler_input["settings"].update(optimized["settings"])
+            compiler_input["settings"]["libraries"] = {SOURCE: {"L": "0x" + "12" * 20}}
+            fake.write(ARTIFACT, driver.exporter.json_text(artifact))
+
+            for diagnostics, accepted in (([stack], True), ([], False),
+                                          ([{**stack, "message": "other stack too deep"}], False)):
+                with self.subTest(diagnostics=diagnostics):
+                    attempts = ([driver.exporter.CompilationError(diagnostics), artifact["output"]]
+                                if diagnostics else [artifact["output"]])
+                    with patch.object(driver.exporter, "compiler_identity",
+                                      return_value=artifact["compiler"]["reportedVersion"]), \
+                         patch.object(driver.exporter, "compile_standard_json",
+                                      side_effect=attempts) as compile_json:
+                        checks = driver.reproduce_artifacts(fake.root, corpus(), Path("solc"), False,
+                                                            family=family)
+                    self.assertEqual([check["status"] for check in checks], ["pass" if accepted else "fail"])
+                    self.assertEqual(compile_json.call_args_list[0].args[1], {
+                        **compiler_input, "settings": {**compiler_input["settings"], **default["settings"]},
+                    })
+                    self.assertEqual(compile_json.call_count, 2 if accepted else 1)
 
     def test_reproduction_rejects_malformed_remappings_before_compiling(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -605,6 +642,11 @@ class DriverTests(unittest.TestCase):
     def test_altered_expectation_fails_with_reproduction(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))
+            manifest = corpus()
+            address = "0x0000000000000000000000000000000000004567"
+            links = {SOURCE: {"L": address}}
+            manifest["suites"][0]["link_addresses"] = links
+            fake.write_corpus(manifest)
             unexpected = {"kind": "case", "suite": "a", "case": "f_returns",
                           "status": "unexpected", "bytecode": RETURNED, "source": RETURNED,
                           "expected": {"returned": "0x" + "00" * 31 + "03"}}
@@ -617,6 +659,8 @@ class DriverTests(unittest.TestCase):
                 self.assertTrue((directory / name).is_file(), name)
             outcomes = json.loads((directory / "outcomes.json").read_text(encoding="utf-8"))
             self.assertEqual(outcomes["bytecode"], RETURNED)
+            inputs = json.loads((directory / "inputs.json").read_text(encoding="utf-8"))
+            self.assertEqual(inputs["link_addresses"], links)
 
     def test_suite_rejection_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

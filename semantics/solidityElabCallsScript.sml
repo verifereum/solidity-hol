@@ -489,10 +489,14 @@ Definition create_contract_def:
           run_rule n (do
             rule_splice ss;
             options <<- TAKE (LENGTH opts) atoms;
+            value <<- option_value opts options;
+            salt <<- option_atom SaltOption opts options;
+            args <<- DROP (LENGTH opts) atoms;
             rule_call [AddressT NonpayableAddress]
-              (CreateContractOperation callee.create_bytecode ps
-                (option_value opts options) (option_atom SaltOption opts options)
-                (DROP (LENGTH opts) atoms))
+              (if callee.create_links = [] then
+                 CreateContractOperation callee.create_bytecode ps value salt args
+               else LinkCreateContractOperation F
+                 (LinkImage callee.create_bytecode callee.create_links) ps value salt args)
           od))
 End
 
