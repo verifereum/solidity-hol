@@ -39,6 +39,7 @@ family:
 
 | Field | What the call family reads it for |
 | --- | --- |
+| `static_context` | inherited from the enclosing frame, including across assembly blocks |
 | `self_address` | the caller of every message call the frame makes |
 | `accounts`, `transient`, `logs` | the world a call starts from and the world it leaves |
 | `call_value`, `call_data` | the callee sees them only through its own frame; the caller's are untouched by a call |
@@ -53,8 +54,16 @@ frame's caller supplies them, and nothing in the frame writes `gas_limit`.
 
 ## The callee's run
 
-`call` and `staticcall` share one definition, `yul_call`, differing only in the
-`static` flag; `delegatecall` is the third use of it, below. It reads the input region out of the caller's memory, the bytes inside a nonempty reserved band from the band's stream (moving its cursor), then hands
+Inline assembly inherits the frame's static flag. Standalone harnesses start
+with the flag clear. A static frame aborts on an executed storage or transient
+write, log, creation, `selfdestruct` or nonzero-value `call`. The evaluator
+checks the operation after evaluating its arguments. A failed child returns
+zero and leaves the caller free to inspect the return data or revert.
+
+`call` and `delegatecall` pass the frame's static flag to the callee.
+`staticcall` always sets it. Supplied outcomes use the same caller frame and
+must preserve its world on static success. All three use `yul_call`.
+It reads the input region out of the caller's memory, the bytes inside a nonempty reserved band from the band's stream (moving its cursor), then hands
 the call to `run_external_call`:
 
 ```
@@ -149,7 +158,8 @@ low-level `a.delegatecall(data)` uses:
 
 ```
 run_delegate_call m.self_address m.caller_address m.call_value callee calldata
-  static (min gas m.gas_limit) m.accounts m.transient m.transaction_parameters
+  m.static_context (min gas m.gas_limit) m.accounts m.original m.transient
+  m.transaction_parameters
 ```
 
 Its state's `to` is the frame's own address and its code the callee's (a
@@ -170,16 +180,12 @@ follow the same table as `call`'s.
   what the callee runs with. Since the
   callee runs as bytecode, *its* gas is accounted for by Verifereum, and a
   callee that needs more than the budget fails here as it would on chain.
-- **A Yul frame is never entered by a static call.** The frame's own
-  static-ness is not a field, so a `staticcall` *into* the top-level Yul frame
-  would let it write storage and transient storage. The callee's static-ness
-  is Verifereum's and is right. No corpus case needs the top-level frame to be static; giving the
-  frame a static flag is a small change if one does.
 
 ## `callcode`
 
 `callcode` uses the target's code in the current account and takes an
 explicit call value. The child sees the current account as both its address
 and its caller. The current account must be able to cover the value, which
-adds the call stipend when positive. The call moves no funds. It shares the
+adds the call stipend when positive. The call moves no funds, so a static caller may supply a value. The child
+inherits static mode. It shares the
 input memory, output copying and return-data handling of the call family.

@@ -181,14 +181,14 @@ Definition run_delegate_call_def:
 End
 
 Definition run_call_code_def:
-  run_call_code self value target calldata gas accounts original transient
+  run_call_code self value target calldata static gas accounts original transient
                 tx_params =
     if (lookup_account self accounts).balance < value then
       SOME <| call_success := F; call_return := []; call_accounts := accounts;
               call_transient := transient; call_logs := [];
               call_original := original; call_to_delete := [] |>
     else
-      run_delegate_call self self value target calldata F
+      run_delegate_call self self value target calldata static
         (gas + (if value = 0 then 0 else call_stipend))
         accounts original transient tx_params
 End

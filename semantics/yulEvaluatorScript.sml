@@ -321,8 +321,7 @@ Definition yul_sstore_def:
           m.accounts
 End
 
-(* Transient storage, the executing account's part of the frame's.  The frame
- * has no static mode, so tstore always takes effect, as sstore does. *)
+(* Transient storage, the executing account's part of the frame's. A static frame forbids tstore. *)
 
 Definition yul_tload_def:
   yul_tload m slot =
@@ -461,7 +460,7 @@ Definition yul_call_with_result_def:
          | NONE =>
              <| self_address := m1.self_address; code_address := m1.self_address;
                 sender_address := m1.caller_address; call_value := w2n m1.call_value;
-                call_data := m1.call_data; static_context := static;
+                call_data := m1.call_data; static_context := m1.static_context;
                 tx_params := m1.transaction_parameters |> in
        case select_source_call kind (w2w callee) args (w2n value) limit fr w
               (OPTION_MAP SND m1.call_input) m1.call_trace of
@@ -479,7 +478,7 @@ Theorem yul_call_def:
         | NONE =>
             <| self_address := m1.self_address; code_address := m1.self_address;
                sender_address := m1.caller_address; call_value := w2n m1.call_value;
-               call_data := m1.call_data; static_context := static;
+               call_data := m1.call_data; static_context := m1.static_context;
                tx_params := m1.transaction_parameters |>) ⇒
   yul_call m static delegate gas callee value input input_size output output_size =
     with_yul_memory m [(w2n input, w2n input_size); (w2n output, w2n output_size)]
@@ -525,7 +524,7 @@ Definition yul_call_code_def:
       with_yul_memory m [(w2n input, w2n input_size); (w2n output, w2n output_size)]
         (let (m1, args) = yul_memory_region m (w2n input) (w2n input_size) in
          finish_yul_call m1 output output_size
-           (run_call_code m1.self_address (w2n value) (w2w callee) args
+           (run_call_code m1.self_address (w2n value) (w2w callee) args m1.static_context
              (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
              m1.transient m1.transaction_parameters))
 End
@@ -567,7 +566,7 @@ End
  * stops. An account the transaction created -- empty in its original
  * accounts -- also loses a balance it sent to itself, and is left pending
  * deletion, which the transaction's end carries out; any other account keeps
- * its code and storage. The frame has no static mode, as for sstore.
+ * its code and storage. The builtin checks static mode before reaching this helper.
  *)
 Definition yul_self_destruct_def:
   yul_self_destruct (m : yul_machine) (beneficiary : address) =
@@ -640,11 +639,32 @@ Definition ext_code_hash_def:
       else word_of_bytes_be (Keccak_256_w64 account.code)
 End
 
+(* The frame checks writes after evaluating the arguments. CALLCODE can
+ * carry a value without transferring it. DELEGATECALL inherits the value. *)
+Definition yul_static_violation_def:
+  yul_static_violation op (args : bytes32 list) ⇔
+    MEM op [YSStore; YTStore; YLog0; YLog1; YLog2; YLog3; YLog4;
+            YCreate; YCreate2; YSelfDestruct] ∨
+    (op = YCall ∧ case args of [gl; ad; v; p; n; dst; sz] => v ≠ 0w | _ => F)
+End
+
+Definition yul_call_mode_ok_def:
+  yul_call_mode_ok (m : yul_machine) ⇔
+    case m.call_input of
+      NONE => T
+    | SOME (caller,_) => caller.static_context = m.static_context
+End
+
 (* One builtin on evaluated values. Literal-name operands are dispatched by
  * eval_yul_builtin_call; unsupported builtins and wrong arities fail closed.
  *)
 Definition eval_yul_builtin_def:
   eval_yul_builtin op args m =
+    if m.static_context ∧ yul_static_violation op args then EvalAbrupt YulAbort m
+    else if (op = YCall ∨ op = YDelegateCall ∨ op = YStaticCall) ∧
+            ¬yul_call_mode_ok m then
+      EvalAbrupt (YulInvalid "inconsistent static context") m
+    else
     case (op, args) of
       (YAdd, [a; b]) => EvalValues [a + b] m
     | (YSub, [a; b]) => EvalValues [a - b] m
@@ -1218,6 +1238,8 @@ Proof
 QED
 
 val () = cv_auto_trans blob_hash_word_def;
+val () = cv_auto_trans yul_static_violation_def;
+val () = cv_auto_trans yul_call_mode_ok_def;
 val () = cv_auto_trans
   (REWRITE_RULE [modular_word_def] eval_yul_builtin_def);
 val () = cv_auto_trans yul_call_budget_def;

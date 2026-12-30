@@ -793,12 +793,12 @@ Theorem yul_call_concrete:
         finish_yul_call m1 output output_size
           (if delegate then
              run_delegate_call m1.self_address m1.caller_address
-               (w2n m1.call_value) (w2w callee) args static
+               (w2n m1.call_value) (w2w callee) args m1.static_context
                (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
                m1.transient m1.transaction_parameters
            else
              run_external_call m1.self_address (w2w callee) args (w2n value)
-               static (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
+               (static ∨ m1.static_context) (MIN (w2n gas) m1.gas_limit) m1.accounts m1.original
                m1.transient m1.transaction_parameters))
         (yul_memory_region m (w2n input) (w2n input_size))
     else EvalAbrupt (YulInvalid "unsupported: memory access at or past 2^64") m
@@ -879,6 +879,7 @@ Proof
   strip_tac >> Cases_on `opc` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
+   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    gvs[yul_mload_def, yul_mstore_def, yul_memory_region_zero_reserve,
@@ -1072,6 +1073,7 @@ QED
 Triviality yul_memory_region_call_fields:
   yul_memory_region (erase_yul_calls m) p sz =
     (erase_yul_calls (FST (yul_memory_region m p sz)), SND (yul_memory_region m p sz)) ∧
+  (FST (yul_memory_region m p sz)).static_context = m.static_context ∧
   (FST (yul_memory_region m p sz)).call_input = m.call_input ∧
   (FST (yul_memory_region m p sz)).call_trace = m.call_trace ∧
   (FST (yul_memory_region m p sz)).accounts = m.accounts ∧
@@ -1095,6 +1097,7 @@ QED
 Triviality yul_memory_store_call_fields:
   yul_memory_store (erase_yul_calls m) p sz bs =
     erase_yul_calls (yul_memory_store m p sz bs) ∧
+  (yul_memory_store m p sz bs).static_context = m.static_context ∧
   (yul_memory_store m p sz bs).call_input = m.call_input ∧
   (yul_memory_store m p sz bs).call_trace = m.call_trace ∧
   (yul_memory_store m p sz bs).self_address = m.self_address ∧
@@ -1123,7 +1126,7 @@ Proof
 QED
 
 Triviality yul_call_replays:
-  selector_replays ∧ (fr.static_context ⇒ static) ∧ (delegate ⇒ ¬static) ∧
+  selector_replays ∧ fr.static_context = m.static_context ∧
   (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
   yul_expr_replays fr m.call_trace
     (yul_call m static delegate gas target value inp isz out osz)
@@ -1183,14 +1186,15 @@ QED
 
 Triviality eval_yul_builtin_replays:
   selector_replays ⇒
-  ∀fr op m vs. (fr.static_context ⇒ op ≠ YCall ∧ op ≠ YDelegateCall) ∧
-  (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
+  ∀fr op m vs. (∃tape. m.call_input = SOME (fr,tape)) ∧ yul_caller_matches fr m ⇒
   yul_expr_replays fr m.call_trace (eval_yul_builtin op vs m)
     (eval_yul_builtin op vs (erase_yul_calls m))
 Proof
   rpt strip_tac >> Cases_on `op` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
+   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
+   rpt (IF_CASES_TAC >> gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
@@ -1203,7 +1207,7 @@ Proof
     rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
          gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
     irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_call_replays) >>
-    simp[] >> first_assum ACCEPT_TAC) >>~-
+    gvs[] >> first_assum ACCEPT_TAC) >>~-
    ([`yul_create (erase_yul_calls _) _ _ _ _`],
     rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
          gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
@@ -1231,7 +1235,6 @@ QED
 
 Triviality eval_yul_builtin_call_replays:
   selector_replays ∧
-  (fr.static_context ⇒ op ≠ YCall ∧ op ≠ YDelegateCall) ∧
   m.call_input = SOME (fr,tape) ∧ yul_caller_matches fr m ⇒
   yul_expr_replays fr m.call_trace (eval_yul_builtin_call op args vs m)
     (eval_yul_builtin_call op args vs (erase_yul_calls m))
@@ -1354,7 +1357,7 @@ local
     strip_tac >> simp[yul_replay_fields]
 in
 Triviality eval_yul_call_replay:
-  ∀fr bad. selector_replays ∧ (fr.static_context ⇒ MEM YCall bad ∧ MEM YDelegateCall bad) ⇒
+  ∀fr bad. selector_replays ⇒
   (∀n fns ss m. yul_replay_input fr bad fns m ∧
                 (fr.static_context ⇒ assembly_stmts_ok bad ss) ⇒
     yul_result_replays fr m.call_trace (eval_yul_block n fns ss m)
@@ -1503,9 +1506,8 @@ Proof
 QED
 end
 
-Theorem run_yul_call_replay:
+Theorem run_yul_checked_call_replay:
   selector_replays ∧
-  (fr.static_context ⇒ MEM YCall bad ∧ MEM YDelegateCall bad) ∧
   (fr.static_context ⇒ assembly_stmts_ok bad code) ∧
   m.call_input = SOME (fr,tape) ∧ yul_caller_matches fr m ⇒
   yul_result_replays fr m.call_trace (run_yul n code m)
@@ -1514,10 +1516,23 @@ Proof
   strip_tac >>
   simp[run_yul_def, GSYM yul_push_scope_def, yul_scope_erase_calls] >>
   qspecl_then [`fr`, `bad`] mp_tac eval_yul_call_replay >>
-  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then (mp_tac o CONJUNCT1) >>
   disch_then (qspecl_then [`n`, `yul_env code`, `code`, `yul_push_scope m`] mp_tac) >>
   simp[yul_scope_call_fields] >> metis_tac[checked_yul_env_lookup]
+QED
+
+Theorem run_yul_call_replay:
+  selector_replays ∧
+  (fr.static_context ⇒ MEM YCall bad ∧ MEM YDelegateCall bad) ∧
+  (fr.static_context ⇒ assembly_stmts_ok bad code) ∧
+  m.call_input = SOME (fr,tape) ∧ yul_caller_matches fr m ⇒
+  yul_result_replays fr m.call_trace (run_yul n code m)
+    (run_yul n code (erase_yul_calls m))
+Proof
+  disch_then (fn th =>
+    MATCH_ACCEPT_TAC (MP run_yul_checked_call_replay
+      (CONJ (CONJUNCT1 th) (CONJUNCT2 (CONJUNCT2 th)))))
 QED
 
 (* Bookkeeping does not depend on whether the supplied caller matches the
@@ -1589,6 +1604,7 @@ Proof
   strip_tac >> Cases_on `op` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
+   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
@@ -1687,12 +1703,14 @@ Proof
 QED
 
 Overload yul_world[local] =
-  Term `λ(m : yul_machine). (m.accounts,m.transient,m.logs,m.original,m.to_delete)`
+  Term `λ(m : yul_machine). (m.static_context,m.accounts,m.transient,m.logs,m.original,m.to_delete)`
 
-Triviality yul_staticcall_world:
-  yul_world (yul_expr_machine (yul_call m T F gas target 0w inp isz out osz)) =
+Triviality yul_static_call_world:
+  yul_call_mode_ok m ∧ ((static ∧ ¬delegate) ∨ m.static_context) ∧ (delegate ∨ value = 0w) ⇒
+  yul_world (yul_expr_machine (yul_call m static delegate gas target value inp isz out osz)) =
     yul_world m
 Proof
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   Cases_on `yul_memory_in_bounds (w2n inp) (w2n isz) ∧
             yul_memory_in_bounds (w2n out) (w2n osz)` >>
   simp[yul_call_with_result_def, pairTheory.UNCURRY, yul_memory_region_call_fields] >>
@@ -1701,35 +1719,64 @@ Proof
   rename1 `Abbrev (INL triple = _)` >> PairCases_on `triple` >>
   qpat_x_assum `Abbrev (INL _ = _)`
     (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  drule solidityEVMBoundaryPropsTheory.select_source_call_static >> simp[] >>
+  drule solidityEVMBoundaryPropsTheory.select_source_call_static >>
+  (impl_tac >-
+    (Cases_on `m.call_input`
+     >- (Cases_on `delegate` >> Cases_on `static` >> gvs[]) >>
+     rename1 `m.call_input = SOME pair` >> PairCases_on `pair` >>
+     Cases_on `delegate` >> Cases_on `static` >> gvs[yul_call_mode_ok_def])) >>
   strip_tac >>
   simp[finish_yul_call_def, yul_memory_store_def, yul_memory_write_mem,
        yul_memory_touch_def, yul_memory_region_call_fields] >>
   IF_CASES_TAC >> gvs[yul_memory_region_call_fields]
 QED
 
+Triviality yul_static_call_code_world:
+  m.static_context ⇒
+  yul_world (yul_expr_machine (yul_call_code m gas target value inp isz out osz)) =
+    yul_world m
+Proof
+  strip_tac >>
+  simp[yul_call_code_def, pairTheory.UNCURRY, yul_memory_region_call_fields] >>
+  rpt (IF_CASES_TAC >> simp[yul_memory_region_call_fields]) >>
+  qmatch_goalsub_abbrev_tac `finish_yul_call mid _ _ outcome` >>
+  Cases_on `outcome` >> simp[finish_yul_call_def, Abbr `mid`, yul_memory_region_call_fields] >>
+  qpat_x_assum `Abbrev (SOME _ = _)`
+    (mp_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  disch_then (mp_tac o MATCH_MP
+    (SIMP_RULE (srw_ss()) [] (Q.INST [`w` |-> `<|accounts := m.accounts; transient := m.transient; logs := m.logs;
+                       original := m.original; to_delete := m.to_delete|>`]
+     solidityEVMBoundaryPropsTheory.static_call_code_preserves_world))) >>
+  strip_tac >> IF_CASES_TAC >>
+  simp[yul_memory_store_def, yul_memory_write_mem, yul_memory_touch_def,
+       yul_memory_region_call_fields]
+QED
+
 Triviality eval_yul_builtin_world:
-  ¬MEM op assembly_state_writes ⇒
+  (MEM op assembly_state_writes ⇒ m.static_context) ⇒
   yul_world (yul_expr_machine (eval_yul_builtin op vs m)) = yul_world m
 Proof
-  Cases_on `op` >>~- ([`eval_yul_builtin _ _ _`],
-    simp[assembly_state_writes_def] >>
+  strip_tac >> Cases_on `op` >> (
+    gvs[assembly_state_writes_def] >>
     once_rewrite_tac[eval_yul_builtin_def] >>
+    gvs[yul_static_violation_def] >>
     CONV_TAC (DEPTH_CONV BETA_CONV) >>
     CONV_TAC BasicProvers.CASE_SIMP_CONV >>
     simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
          yul_memory_store_def, yul_memory_write_mem, yul_memory_touch_def,
          yul_return_data_copy_def, pairTheory.UNCURRY] >>
     rpt (BasicProvers.CASE_TAC >>
-         gvs[yul_staticcall_world, yul_memory_store_def, yul_memory_touch_def,
+         gvs[yul_static_violation_def, yul_memory_store_def, yul_memory_touch_def,
              yul_memory_write_mem, yul_memory_region_call_fields, pairTheory.UNCURRY]) >>
-    qpat_x_assum `yul_call _ T F _ _ 0w _ _ _ _ = _`
-      (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”) >>
-    simp[yul_staticcall_world])
+    FIRST [qpat_x_assum `yul_call_code _ _ _ _ _ _ _ _ = _`
+             (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”),
+           qpat_x_assum `yul_call _ _ _ _ _ _ _ _ _ _ = _`
+             (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”)] >>
+    simp[yul_static_call_world, yul_static_call_code_world])
 QED
 
 Triviality eval_yul_builtin_call_world:
-  ¬MEM op assembly_state_writes ∧ ¬MEM op assembly_unsupported ⇒
+  (MEM op assembly_state_writes ⇒ m.static_context) ∧ ¬MEM op assembly_unsupported ⇒
   yul_world (yul_expr_machine (eval_yul_builtin_call op args vs m)) = yul_world m
 Proof
   strip_tac >> Cases_on `yul_call_budget op args`
@@ -1770,33 +1817,40 @@ local
     Q.SELECT_GOALS_LT_THEN [`"break or continue in loop post"`] (tac >> gvs world_simps)
 in
 Triviality eval_yul_world:
-  (∀b. MEM b assembly_state_writes ∨ MEM b assembly_unsupported ⇒ MEM b bad) ⇒
+  (∀b. MEM b assembly_unsupported ⇒ MEM b bad) ⇒
   ((∀n fns ss m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       assembly_stmts_ok bad ss ⇒
       yul_world (eval_yul_block n fns ss m).machine = yul_world m) ∧
    (∀n fns s m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       assembly_stmt_ok bad s ⇒
       yul_world (eval_yul_stmt n fns s m).machine = yul_world m) ∧
    (∀n fns e m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       (assembly_expr_ok bad e ∨ assembly_stmt_ok bad (YulExprStmt e)) ⇒
       yul_world (yul_expr_machine (eval_yul_expr n fns e m)) = yul_world m) ∧
    (∀n fns es m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       assembly_exprs_ok bad es ⇒
       yul_world (yul_expr_machine (eval_yul_args n fns es m)) = yul_world m) ∧
    (∀n fns cond post body m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       assembly_expr_ok bad cond ∧ assembly_stmts_ok bad post ∧
       assembly_stmts_ok bad body ⇒
       yul_world (eval_yul_loop n fns cond post body m).machine = yul_world m) ∧
    (∀n fns v cases default m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ∧
       assembly_cases_ok bad cases ∧ assembly_stmts_ok bad default ⇒
       yul_world (eval_yul_cases n fns v cases default m).machine = yul_world m) ∧
    (∀n fns name args m.
+      (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
       (∀name fd. FLOOKUP fns name = SOME fd ⇒ assembly_stmts_ok bad fd.function_body) ⇒
       yul_world (yul_expr_machine (invoke_yul n fns name args m)) = yul_world m))
 Proof
@@ -1828,9 +1882,33 @@ Proof
    rpt (qpat_x_assum `eval_yul_builtin_call _ _ _ _ = _`
      (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”)) >>
    gvs world_simps >>
-   metis_tac (map (SIMP_RULE (srw_ss()) []) world_facts))
+   rpt (qpat_x_assum `(∀name fd. FLOOKUP _ name = SOME fd ⇒ _) ⇒ _`
+      (fn ih => first_assum (strip_assume_tac o MATCH_MP ih)) >> gvs world_simps) >>
+   FIRST [qmatch_goalsub_rename_tac `eval_yul_builtin_call op args vs mid` >>
+          `yul_world (yul_expr_machine (eval_yul_builtin_call op args vs mid)) = yul_world mid`
+            by (irule eval_yul_builtin_call_world >> metis_tac[]) >>
+          gvs[],
+          metis_tac[]])
 QED
 end
+
+Theorem run_yul_read_only_world:
+  (∀b. MEM b assembly_unsupported ⇒ MEM b bad) ∧
+  (∀b. MEM b assembly_state_writes ⇒ m.static_context ∨ MEM b bad) ∧
+  assembly_stmts_ok bad code ⇒
+  (run_yul n code m).machine.accounts = m.accounts ∧
+  (run_yul n code m).machine.transient = m.transient ∧
+  (run_yul n code m).machine.logs = m.logs ∧
+  (run_yul n code m).machine.original = m.original ∧
+  (run_yul n code m).machine.to_delete = m.to_delete
+Proof
+  strip_tac >>
+  drule eval_yul_world >>
+  disch_then (mp_tac o CONJUNCT1) >>
+  disch_then (qspecl_then [`n`,`yul_env code`,`code`,`yul_push_scope m`] mp_tac) >>
+  simp[GSYM run_yul_def, yul_push_scope_def] >>
+  metis_tac[checked_yul_env_lookup]
+QED
 
 Theorem run_yul_static_world:
   assembly_stmts_ok (assembly_unsupported ++ assembly_state_writes ++ extra) code ⇒
@@ -1840,12 +1918,16 @@ Theorem run_yul_static_world:
   (run_yul n code m).machine.original = m.original ∧
   (run_yul n code m).machine.to_delete = m.to_delete
 Proof
-  strip_tac >>
-  `∀b. MEM b assembly_state_writes ∨ MEM b assembly_unsupported ⇒
-       MEM b (assembly_unsupported ++ assembly_state_writes ++ extra)` by (rw[] >> simp[]) >>
-  drule eval_yul_world >>
-  disch_then (mp_tac o CONJUNCT1) >>
-  disch_then (qspecl_then [`n`,`yul_env code`,`code`,`yul_push_scope m`] mp_tac) >>
-  simp[GSYM run_yul_def, yul_push_scope_def] >>
-  metis_tac[checked_yul_env_lookup]
+  strip_tac >> drule_at Any run_yul_read_only_world >> simp[]
+QED
+
+Theorem run_yul_static_frame_world:
+  m.static_context ∧ assembly_stmts_ok (assembly_unsupported ++ extra) code ⇒
+  (run_yul n code m).machine.accounts = m.accounts ∧
+  (run_yul n code m).machine.transient = m.transient ∧
+  (run_yul n code m).machine.logs = m.logs ∧
+  (run_yul n code m).machine.original = m.original ∧
+  (run_yul n code m).machine.to_delete = m.to_delete
+Proof
+  strip_tac >> drule_at Any run_yul_read_only_world >> simp[]
 QED

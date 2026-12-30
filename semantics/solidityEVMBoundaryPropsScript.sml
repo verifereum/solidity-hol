@@ -384,6 +384,28 @@ Proof
   drule create_frame_result >> gvs[]
 QED
 
+Theorem static_call_code_preserves_world:
+  run_call_code self value target data T limit w.accounts w.original
+    w.transient tx = SOME result ⇒
+  result.call_accounts = w.accounts ∧ result.call_transient = w.transient ∧
+  result.call_original = w.original ∧ result.call_logs = [] ∧ result.call_to_delete = []
+Proof
+  rewrite_tac[externalCallTheory.run_call_code_def] >> IF_CASES_TAC
+  >- (simp[] >> strip_tac >> gvs[]) >>
+  strip_tac >>
+  qabbrev_tac `caller : source_frame =
+    <| self_address := self; code_address := target; sender_address := self;
+       call_value := value; call_data := data; static_context := T; tx_params := tx |>` >>
+  `concrete_source_call caller w
+     (CallRequest ExternalDelegateCall target data 0
+        (SOME (limit + (if value = 0 then 0 else call_stipend)))) = SOME result` by
+    (simp[Abbr `caller`, concrete_source_call_def] >> gvs[]) >>
+  Cases_on `result.call_success`
+  >- (drule concrete_source_call_admitted >>
+      simp[source_call_admitted_def, Abbr `caller`]) >>
+  metis_tac[concrete_source_call_failed_world]
+QED
+
 (* A return can restore a saved account. A code deposit at a requires
    a positive nonce, and a frame pushed by this step returns to memory. *)
 Triviality terminal_step_preserves_created_account:

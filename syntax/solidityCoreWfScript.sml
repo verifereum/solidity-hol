@@ -1362,10 +1362,8 @@ Definition assembly_unsupported_def:
     [YDataCopy; YDataSize; YDataOffset; YSetImmutable; YLinkerSymbol]
 End
 
-(* The builtins that change the world, which a static frame forbids. A call
- * may move value, and a delegatecall runs code that may write this account,
- * as a call the block's machine never makes static; staticcall is a static
- * frame's call. *)
+(* Conservative effects for blocks run without a static frame. The evaluator
+ * checks static restrictions when an operation executes. *)
 Definition assembly_state_writes_def:
   assembly_state_writes =
     [YSStore; YTStore; YLog0; YLog1; YLog2; YLog3; YLog4; YCall; YDelegateCall; YCallCode;

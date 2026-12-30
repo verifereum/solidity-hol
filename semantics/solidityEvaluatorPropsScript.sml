@@ -2629,17 +2629,13 @@ Proof
   pop_assum (fn th => once_rewrite_tac[GSYM th]) >>
   qabbrev_tac `code_bad = if (lookup_account st.frame.code_address st.world.accounts).code = []
                            then [YCodeSize; YCodeCopy] else []` >>
-  qabbrev_tac `bad = if st.frame.static_context
-                    then assembly_unsupported ++ assembly_state_writes ++ code_bad
-                    else assembly_unsupported ++ code_bad` >>
+  qabbrev_tac `bad = assembly_unsupported ++ code_bad` >>
   qpat_assum `m.call_input = SOME (st.frame,tape)`
     (mp_then (Pat `_.call_input = SOME (_,_)`)
       (qspecl_then [`ss`, `n`, `bad`] mp_tac)
-      (Q.INST [`code` |-> `ss`] run_yul_call_replay)) >>
+      (Q.INST [`code` |-> `ss`] run_yul_checked_call_replay)) >>
   impl_tac
   >- (conj_tac >- concrete_selector_replay_tac >>
-      conj_tac >-
-       simp[Abbr `bad`, solidityCoreWfTheory.assembly_state_writes_def] >>
       conj_tac >- gvs[Abbr `ss`, yul_substitute_stmt_checked] >>
       asm_simp_tac (srw_ss() ++ wordsLib.SIZES_ss)
         [Abbr `m`, assembly_machine_def, wordsTheory.dimword_def, arithmeticTheory.LESS_MOD]) >>
@@ -3392,7 +3388,7 @@ Proof
     (mp_tac (Q.INST [‘n’ |-> ‘n’, ‘m’ |-> ‘assembly_machine st scope with gas_observations := gas’,
        ‘code’ |-> ‘yul_substitute_stmts literals code’,
        ‘extra’ |-> ‘if (lookup_account st.frame.code_address st.world.accounts).code = []
-                    then [YCodeSize; YCodeCopy] else []’] run_yul_static_world) >>
+                    then [YCodeSize; YCodeCopy] else []’] run_yul_static_frame_world) >>
      simp[Abbr ‘result’, assembly_world_def, assembly_machine_def,
           solidityStateTheory.source_world_component_equality, yul_substitute_stmt_checked]) >>
   Cases_on ‘result.completion’ >>

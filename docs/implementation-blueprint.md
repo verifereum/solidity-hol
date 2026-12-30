@@ -255,7 +255,7 @@ adapter's required inputs and entry/exit correspondence obligations.
 - Successful SSTORE persists; SSTORE followed by REVERT restores storage while
   retaining revert bytes.
 - INVALID is a low-level failed call, not an adapter semantic abort.
-- STATICCALL rejects SSTORE; DELEGATECALL writes the caller's storage.
+- A static frame rejects SSTORE even through DELEGATECALL. A writable frame can update the caller's storage.
 - Empty-code calls succeed; identity precompile completion during entry does
   not accidentally execute the caller suffix. Insufficient balance returns a
   failed call; successful value transfer occurs once; domain errors remain

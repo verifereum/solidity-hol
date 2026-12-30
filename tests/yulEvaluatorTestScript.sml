@@ -32,7 +32,8 @@ Definition yul_test_machine_def:
        memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band; call_input := NONE; call_trace := [] |>
+       band := no_yul_band; static_context := F;
+       call_input := NONE; call_trace := [] |>
 End
 
 Definition run_def:
@@ -55,7 +56,8 @@ Definition yul_frame_machine_def:
        memory := FEMPTY; memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band; call_input := NONE; call_trace := [] |>
+       band := no_yul_band; static_context := F;
+       call_input := NONE; call_trace := [] |>
 End
 
 Definition run_frame_def:
@@ -910,7 +912,8 @@ Definition yul_call_machine_def:
        memory_size := 0; gas_limit := 100000; gas_observations := []; scopes := [];
        transaction_parameters := yul_test_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band; call_input := NONE; call_trace := [] |>
+       band := no_yul_band; static_context := F;
+       call_input := NONE; call_trace := [] |>
 End
 
 Definition run_call_frame_def:
@@ -1147,6 +1150,45 @@ Theorem a_non_static_call_keeps_the_callees_writes:
     empty_storage
 Proof
   CONV_TAC cv_eval
+QED
+
+(* The same callee writes slot zero. A failed child returns zero to the
+ * caller. A value-bearing CALL instead halts the caller before entry.
+ * CALLCODE keeps its balance check but makes no transfer. *)
+Definition static_caller_def:
+  static_caller = yul_call_machine with static_context := T
+End
+
+val () = cv_auto_trans static_caller_def;
+
+Definition static_builtin_result_def:
+  static_builtin_result op args =
+    case eval_yul_builtin op args static_caller of
+      EvalValues vals m =>
+        INR (vals, lookup_storage 0w (lookup_account 0x1234w m.accounts).storage)
+    | EvalAbrupt c _ => INL c
+End
+
+val () = cv_auto_trans static_builtin_result_def;
+
+Theorem static_call_family:
+  (run_yul 20 writing_call_builtin_code static_caller).completion =
+    YulReturn (word_to_bytes_be (0w : bytes32)) ∧
+  static_builtin_result YCall [100000w; 0x77w; 1w; 0w; 0w; 0w; 0w] = INL YulAbort ∧
+  static_builtin_result YCallCode [100000w; 0x77w; 1w; 0w; 0w; 0w; 0w] = INR ([1w],0w) ∧
+  static_builtin_result YCallCode [100000w; 0x78w; 1w; 0w; 0w; 0w; 0w] = INR ([0w],0w)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_writes_abort:
+  EVERY (λ(op,args). static_builtin_result op args = INL YulAbort)
+    [(YSStore,[0w; 1w]); (YTStore,[0w; 1w]); (YLog0,[0w; 0w]);
+     (YLog1,[0w; 0w; 1w]); (YLog2,[0w; 0w; 1w; 2w]); (YLog3,[0w; 0w; 1w; 2w; 3w]);
+     (YLog4,[0w; 0w; 1w; 2w; 3w; 4w]); (YCreate,[0w; 0w; 0w]);
+     (YCreate2,[0w; 0w; 0w; 0w]); (YSelfDestruct,[1w])]
+Proof
+  simp[] >> rpt conj_tac >> CONV_TAC cv_eval
 QED
 
 (* The call frame with one more callee, 0x7d, which returns its caller. *)

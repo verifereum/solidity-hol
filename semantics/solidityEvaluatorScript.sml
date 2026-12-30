@@ -1813,7 +1813,7 @@ Definition assembly_machine_def:
        logs := st.world.logs; self_address := st.frame.self_address;
        caller_address := st.frame.sender_address;
        call_value := n2w st.frame.call_value;
-       call_data := st.frame.call_data;
+       call_data := st.frame.call_data; static_context := st.frame.static_context;
        return_data := (case st.return_data of NONE => [] | SOME bs => bs);
        code := (lookup_account st.frame.code_address st.world.accounts).code;
        objects := FEMPTY; immutable_offsets := FEMPTY;
@@ -2020,26 +2020,14 @@ Definition assembly_result_def:
           st gas
 End
 
-(* Why a block naming a builtin it may not run is rejected: a state write
- * in a static frame, or a builtin the block may never run here. *)
-Definition assembly_rejection_def:
-  assembly_rejection static code_bad code =
-    if static ∧ assembly_stmts_ok (assembly_unsupported ++ code_bad) code
-    then "assembly state write in static frame"
-    else "unsupported assembly builtin"
-End
-
 Definition eval_assembly_def:
   eval_assembly n env code refs (st : source_state) gas =
     let code_bad =
           if (lookup_account st.frame.code_address st.world.accounts).code = []
           then [YCodeSize; YCodeCopy] else [];
-        bad = if st.frame.static_context
-              then assembly_unsupported ++ assembly_state_writes ++ code_bad
-              else assembly_unsupported ++ code_bad in
+        bad = assembly_unsupported ++ code_bad in
     if ¬assembly_stmts_ok bad code then
-      abrupt_result (InvalidCompletion
-        (assembly_rejection st.frame.static_context code_bad code)) st gas
+      abrupt_result (InvalidCompletion "unsupported assembly builtin") st gas
     else if st.return_data = NONE ∧ ¬assembly_calls_ok code then
       abrupt_result (InvalidCompletion "assembly reads return data the source does not know") st gas
     else
@@ -2250,7 +2238,6 @@ val () = cv_auto_trans assembly_calldata_ok_def;
 val () = cv_auto_trans assembly_write_back_def;
 val () = cv_auto_trans assembly_band_def;
 val () = cv_auto_trans assembly_result_def;
-val () = cv_auto_trans assembly_rejection_def;
 val () = cv_auto_trans eval_assembly_def;
 val () = cv_auto_trans bind_call_result_def;
 val () = cv_auto_trans procedure_completion_def;

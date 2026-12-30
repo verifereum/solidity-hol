@@ -586,13 +586,13 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* A static frame rejects a block naming sstore, even on a path not taken. *)
-Theorem asm_static_store_invalid:
+(* SSTORE halts a static frame only on the path that executes it. *)
+Theorem asm_static_store:
   run_asm [store_x] static_state (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame" ∧
+    AbortCompletion ∧
   run_asm [YulIf (ylit 0w) [store_x]] static_state (AstId 110)
     [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 7)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -1421,7 +1421,7 @@ val () = cv_auto_trans call_state_def;
 (* A call runs the callee and leaves its output and return data; a failed one
  * is bubbled through the free memory pointer, as SafeERC20 does; a callee
  * returning less than asked leaves the scratch as it was. A static frame
- * refuses call but runs staticcall. *)
+ * runs both zero-value call and staticcall. *)
 Theorem asm_calls_run:
   run_asm [YulExprStmt (YulBuiltin YPop [ycall (ylit 0x5000w) 0w 0w 0w 32w]);
            YulAssign ["x"] (yadd (YulBuiltin YMLoad [ylit 0w])
@@ -1443,7 +1443,7 @@ Theorem asm_calls_run:
   run_asm [YulAssign ["x"] (ycall (ylit 0x5000w) 0w 0w 0w 32w)]
     (call_state with frame := call_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 1)] ∧
   run_asm [YulAssign ["x"] (YulBuiltin YStaticCall
              [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 32w])]
     (call_state with frame := call_state.frame with static_context := T)
@@ -1459,7 +1459,7 @@ Theorem asm_callcode_in_static_frame:
               ylit 0w; ylit 32w])]
     (call_state with frame := call_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 1)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -1485,7 +1485,7 @@ val () = cv_auto_trans ydelegate_def;
 
 (* A delegatecall is a call to the static rules: gas() as its gas argument,
  * and return data after it. It runs the callee's code as this account (0
- * here), where a call runs it as the callee; a static frame refuses it. *)
+ * here), where a call runs it as the callee; the callee inherits static mode. *)
 Theorem asm_delegate_call:
   assembly_calls_ok
     [YulLet ["s"] (SOME (ydelegate (YulName "t") 0w 32w));
@@ -1503,7 +1503,7 @@ Theorem asm_delegate_call:
   run_asm [YulAssign ["x"] (ydelegate (ylit 0x5005w) 0w 32w)]
     (delegate_state with frame := delegate_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 1)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -3053,6 +3053,21 @@ Theorem supplied_static_outcomes_check_all_world_fields:
 Proof
   simp[] >> rpt conj_tac >>
   CONV_TAC (LHS_CONV cv_eval) >> simp[]
+QED
+
+(* CALL and DELEGATECALL in a static frame check the supplied outcome
+ * against the caller's world, just as an explicit STATICCALL does. *)
+Theorem supplied_assembly_inherits_static_context:
+  EVERY (λcall.
+    (eval_assembly 20 (asm_env []) [YulExprStmt (YulBuiltin YPop [call])]
+      [] (static_state with call_outcomes := SOME [^unchanged_supplied_result]) []).completion =
+      NormalCompletion ∧
+    (eval_assembly 20 (asm_env []) [YulExprStmt (YulBuiltin YPop [call])]
+      [] (static_state with call_outcomes := SOME [supplied_result]) []).completion =
+      InvalidCompletion "inconsistent static call outcome")
+    [ycall (ylit 0x5000w) 0w 0w 0w 0w; ydelegate (ylit 0x5000w) 0w 0w]
+Proof
+  simp[] >> rpt conj_tac >> CONV_TAC (LHS_CONV cv_eval) >> simp[]
 QED
 
 val empty_supplied_state = “initial_state with call_outcomes := SOME []”;
