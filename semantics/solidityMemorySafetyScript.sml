@@ -717,32 +717,50 @@ Proof
   gvs[byte_sequence_type_def] >> decide_tac
 QED
 
-Theorem core_heap_preserved_by_prefix:
+Theorem core_heap_preserved_by_words:
   core_heap_typed env heap old ∧ core_heap_header next ∧
-  memory_preserves_heap_prefix old next ⇒ core_heap_typed env heap next
+  old.band.base + old.band.reserve = next.band.base + next.band.reserve ∧
+  old.memory_size ≤ next.memory_size ∧
+  FST (memory_load 64 old) ≤ FST (memory_load 64 next) ∧
+  (∀a. old.band.base + old.band.reserve ≤ a ∧ a + 32 ≤ FST (memory_load 64 old) ⇒
+       FST (memory_load a next) = FST (memory_load a old)) ⇒
+  core_heap_typed env heap next
 Proof
   rw[core_heap_typed_def] >>
   `core_heap_allocation_typed env heap old p ty length` by metis_tac[] >>
-  `128 ≤ p` by (fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac) >>
+  `old.band.base + old.band.reserve ≤ p` by fs[core_heap_allocation_typed_def] >>
   `byte_sequence_type ty ∨ (∃element. ty = ArrayT element NONE) ⇒
      FST (memory_load p next) = FST (memory_load p old)` by
-    (strip_tac >> irule memory_load_preserves_heap_prefix >>
-     metis_tac[core_heap_allocated_header_span]) >>
+    (strip_tac >> first_x_assum irule >> metis_tac[core_heap_allocated_header_span]) >>
   `∀i item. core_heap_slot_type env ty length i = SOME item ⇒
      FST (read_memory_word env item (core_heap_slot_address p ty i) next) =
      FST (read_memory_word env item (core_heap_slot_address p ty i) old)` by
     (rpt strip_tac >> drule core_heap_slot_span >>
      disch_then (qspec_then `p` strip_assume_tac) >>
-     `128 ≤ core_heap_slot_address p ty i ∧
-      core_heap_slot_address p ty i + 32 ≤ FST (memory_load 64 old)` by
-       (fs[core_heap_allocation_typed_def] >> decide_tac) >>
-     drule_all memory_load_preserves_heap_prefix >>
+     qpat_x_assum `∀a. _ ≤ a ∧ _ ⇒ _`
+       (qspec_then `core_heap_slot_address p ty i` mp_tac) >>
+     impl_tac >- (fs[core_heap_allocation_typed_def] >> decide_tac) >>
      simp[read_memory_word_def, LET_THM, pairTheory.ELIM_UNCURRY]) >>
-  fs[memory_preserves_heap_prefix_def, core_heap_allocation_typed_def] >>
+  fs[core_heap_allocation_typed_def] >>
   conj_tac
   >- (Cases_on `ty` >> gvs[byte_sequence_type_def] >>
       rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> decide_tac) >>
   rw[core_heap_word_typed_def] >> metis_tac[core_heap_word_typed_def]
+QED
+
+Theorem core_heap_preserved_by_prefix:
+  core_heap_typed env heap old ∧ core_heap_header next ∧
+  memory_preserves_heap_prefix old next ⇒ core_heap_typed env heap next
+Proof
+  strip_tac >> irule core_heap_preserved_by_words >> simp[] >>
+  qexists_tac `old` >> simp[] >>
+  `old.band.base = next.band.base ∧ old.band.reserve = next.band.reserve ∧
+   old.memory_size ≤ next.memory_size ∧
+   FST (memory_load 64 old) ≤ FST (memory_load 64 next)` by
+    fs[memory_preserves_heap_prefix_def] >>
+  simp[] >>
+  rw[] >> irule memory_load_preserves_heap_prefix >> simp[] >>
+  fs[core_heap_typed_def, core_heap_header_def] >> decide_tac
 QED
 
 Theorem allocate_memory_preserves_heap_prefix:
