@@ -293,3 +293,149 @@ Proof
   simp[read_storage_reference_def] >>
   BasicProvers.TOP_CASE_TAC >> simp[] >> metis_tac[read_storage_word_typed]
 QED
+
+Theorem state_reference_typed:
+  wf_core_environment env ∧ lookup_state_variable env x = SOME v ⇒
+  ∃r. state_reference env addr x = SOME r ∧
+    value_has_type env (ReferenceType v.state_type) (ReferenceValue r)
+Proof
+  Cases_on ‘x’ >> simp[state_reference_def] >>
+  rw[wf_core_environment_def, lookup_state_variable_def] >>
+  drule alistTheory.ALOOKUP_MEM >>
+  qpat_x_assum ‘EVERY _ env.state_variables’
+    (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  rw[] >> res_tac >> gvs[wf_core_state_variable_def, value_has_type_def] >>
+  Cases_on ‘storage_bytes v.state_type’ >> gvs[]
+QED
+
+Theorem navigate_storage_field_typed:
+  wf_core_environment env ∧ storage_type_ok env (StructT id) ∧
+  lookup_struct env id = SOME fields ∧ ALOOKUP fields member_id = SOME ty ⇒
+  ∃r. navigate_storage_field env
+         (StorageReference PersistentStorage addr slot 0 (StructT id) layout) member_id =
+       ValueOk (ReferenceValue r) ∧
+       value_has_type env (ReferenceType ty) (ReferenceValue r)
+Proof
+  rw[storage_type_ok_def, optionTheory.IS_SOME_EXISTS] >>
+  rename1 ‘lookup_struct_layout env id = SOME specs’ >>
+  drule_all storage_abi_struct_lookups >>
+  ‘MEM (member_id,ty) fields’ by metis_tac[alistTheory.ALOOKUP_MEM] >>
+  simp[listTheory.EVERY_MEM] >> disch_then drule >>
+  Cases_on ‘ALOOKUP (MAP (λv. (v.state_id,v)) specs.struct_fields) member_id’ >>
+  simp[] >> strip_tac >>
+  ‘wf_core_struct_layout env specs’ by
+    (fs[lookup_struct_layout_def, wf_core_environment_def] >>
+     qpat_assum ‘ALOOKUP env.struct_layouts _ = SOME _’
+       (assume_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+     qpat_x_assum ‘EVERY _ env.struct_layouts’
+       (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+     disch_then drule >> simp[]) >>
+  gvs[navigate_storage_field_def, value_has_type_def, wf_core_struct_layout_def] >>
+  rename1 ‘ALOOKUP (MAP _ specs.struct_fields) member_id = SOME v’ >>
+  ‘MEM v specs.struct_fields’ by
+    (qpat_assum ‘ALOOKUP (MAP _ specs.struct_fields) _ = SOME _’
+       (mp_tac o MATCH_MP alistTheory.ALOOKUP_MEM) >>
+     simp[listTheory.MEM_MAP] >> metis_tac[]) >>
+  gvs[listTheory.EVERY_MEM] >> res_tac >> gvs[wf_core_state_variable_def] >>
+  Cases_on ‘storage_bytes v.state_type’ >> gvs[]
+QED
+
+Theorem fixed_array_element_typed:
+  storage_type_ok env ty ⇒
+  (∃r. fixed_array_element env addr slot ty length layout i =
+         ValueOk (ReferenceValue r) ∧
+       value_has_type env (ReferenceType ty) (ReferenceValue r)) ∨
+  fixed_array_element env addr slot ty length layout i =
+    ValueAbrupt (PanicCompletion 50)
+Proof
+  strip_tac >> simp[fixed_array_element_def] >> IF_CASES_TAC >> simp[] >>
+  ‘IS_SOME (storage_element_location env slot ty (Num i))’ by
+    simp[storage_type_ok_element_location] >>
+  Cases_on ‘storage_bytes ty’ >>
+  gvs[storage_element_location_def]
+  >- (Cases_on ‘fixed_storage_slots env ty’ >> gvs[value_has_type_def]) >>
+  drule_all storage_bytes_bounds >> strip_tac >> gvs[value_has_type_def] >>
+  rename1 ‘storage_bytes ty = SOME b’ >>
+  ‘0 < b’ by decide_tac >>
+  ‘1 ≤ 32 DIV b’ by simp[arithmeticTheory.X_LE_DIV] >>
+  ‘0 < 32 DIV b’ by decide_tac >>
+  ‘Num i MOD (32 DIV b) < 32 DIV b’ by simp[arithmeticTheory.MOD_LESS] >>
+  ‘b * (32 DIV b) ≤ 32’ by
+    (qspec_then ‘b’ mp_tac arithmeticTheory.DIVISION >>
+     simp[] >> disch_then (qspec_then ‘32’ mp_tac) >>
+     simp[arithmeticTheory.MULT_COMM] >> decide_tac) >>
+  ‘b * (Num i MOD (32 DIV b) + 1) ≤ b * (32 DIV b)’ by
+    (simp[arithmeticTheory.LE_MULT_LCANCEL] >> decide_tac) >>
+  simp[arithmeticTheory.LEFT_ADD_DISTRIB] >> decide_tac
+QED
+
+Theorem mapping_key_bytes_scalar:
+  is_stored_scalar_type ty ∧ ¬is_function_type ty ∧ storage_type_ok env ty ∧
+  scalar_has_type env ty scalar ⇒
+  ∃bs. mapping_key_bytes env ty scalar = SOME bs
+Proof
+  Cases_on ‘ty’ >> Cases_on ‘scalar’ >>
+  simp[mapping_key_bytes_def, byte_sequence_type_def, scalar_has_type_def,
+       elementary_scalar_has_type_def,
+       stored_number_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem write_storage_word_scalar:
+  storage_bytes ty = SOME b ∧ scalar_has_type env ty scalar ∧
+  (∀f. scalar = InternalFunctionValue (INL f) ⇒
+       IS_SOME (ALOOKUP env.function_ids f)) ⇒
+  ∃next. write_storage_word env word offset ty scalar = SOME next
+Proof
+  Cases_on ‘ty’ >> Cases_on ‘scalar’ >>
+  simp[write_storage_word_def, storage_bytes_def, scalar_has_type_def,
+       elementary_scalar_has_type_def, scalar_number_def, stored_number_def,
+       AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs()]) >>
+  rename1 ‘word_id = INR _’ >> Cases_on ‘word_id’ >>
+  gvs[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem navigate_storage_array_typed:
+  storage_type_ok env element ⇒
+  (∃r. navigate_storage env accounts
+         (StorageReference PersistentStorage addr slot 0 (ArrayT element len) layout)
+         (IntegerValue i) = ValueOk (ReferenceValue r) ∧
+       value_has_type env (ReferenceType element) (ReferenceValue r)) ∨
+  navigate_storage env accounts
+    (StorageReference PersistentStorage addr slot 0 (ArrayT element len) layout)
+    (IntegerValue i) = ValueAbrupt (PanicCompletion 50)
+Proof
+  Cases_on ‘len’ >> simp[navigate_storage_def, fixed_array_element_typed]
+QED
+
+Theorem navigate_storage_bytes_typed:
+  (∃r. navigate_storage env accounts
+         (StorageReference PersistentStorage addr slot 0 BytesT layout)
+         (IntegerValue i) = ValueOk (ReferenceValue r) ∧
+       value_has_type env (ReferenceType (FixedBytesT 1)) (ReferenceValue r)) ∨
+  (∃code. navigate_storage env accounts
+      (StorageReference PersistentStorage addr slot 0 BytesT layout)
+      (IntegerValue i) = ValueAbrupt (PanicCompletion code))
+Proof
+  simp[navigate_storage_def, navigate_storage_byte_def] >>
+  Cases_on ‘storage_byte_length accounts addr slot’
+  >- (gvs[storage_byte_location_def, LET_THM] >>
+      IF_CASES_TAC >> simp[] >> IF_CASES_TAC >>
+      simp[value_has_type_def, storage_type_ok_def, elementary_storage_type_ok_def,
+           solidityASTTheory.valid_fixed_bytes_width_def, storage_bytes_def] >>
+      decide_tac) >>
+  gvs[storage_byte_length_def, LET_THM] >> BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem navigate_storage_mapping_typed:
+  storage_type_ok env value ∧ mapping_key_bytes env key scalar = SOME bs ⇒
+  ∃r. navigate_storage env accounts
+         (StorageReference PersistentStorage addr slot 0 (MappingT key value) layout)
+         scalar = ValueOk (ReferenceValue r) ∧
+       value_has_type env (ReferenceType value) (ReferenceValue r)
+Proof
+  Cases_on ‘storage_bytes value’ >>
+  simp[navigate_storage_def, value_has_type_def] >>
+  strip_tac >> drule_all storage_bytes_bounds >> simp[]
+QED
