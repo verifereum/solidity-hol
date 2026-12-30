@@ -2,7 +2,7 @@ Theory solidityEntryOutputSafety
 Ancestors
   solidityABI solidityABIEncodeSafety solidityAST solidityBandProps solidityCoreWf
   solidityEntry solidityEntryProps solidityEntrySafety solidityEvaluator
-  solidityFlowSafety solidityMemory solidityMemorySafety solidityScalar solidityState
+  solidityFlowSafety solidityImmutableSafety solidityMemory solidityMemorySafety solidityScalar solidityState
   solidityStorageSafety yulEvaluator integer words
 
 Triviality entry_return_value_typed:
@@ -230,4 +230,68 @@ Proof
      qpat_x_assum ‘∀g. MEM g prog.unsupported_procedures ⇒ _’ (qspec_then ‘f’ mp_tac) >>
      simp[optionTheory.NOT_NONE_SOME]) >>
   gvs[]
+QED
+
+Theorem run_entry_frame_success_boundary:
+  initial = <|
+    world := (if kind = CreationEntry then
+      w with original := update_account fr.self_address empty_account_state w.original
+      else w);
+    frame := fr; immutables := imm; scopes := [];
+    memory := FEMPTY; memory_size := 0; targets := FEMPTY;
+    return_data := SOME []; band := reserved; call_outcomes := outcomes; call_trace := []
+  |> ∧
+  entry_memory copy initial = INL initialized ∧
+  materialize_arguments env (MAP SND p.parameters) args initialized = INL (values,prepared) ∧
+  invoke_source fuel env p.procedure_id values prepared gas = r ∧
+  finish_source_frame w r.state.world r.completion = FrameSuccess vs final ∧
+  wf_core_environment env ∧ core_heap_typed env heap r.state ∧
+  LIST_REL (λty v. value_has_type env (SingleType ty) v) (MAP SND p.return_bindings) vs ∧
+  core_ready_values env heap r.state.frame.self_address vs ∧
+  (kind = CallEntry ⇒ EVERY (abi_type_ok env o external_abi_type) (MAP SND p.return_bindings)) ∧
+  (kind = FallbackEntry ⇒ fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)) ∧
+  (kind = CreationEntry ⇒ p.return_bindings = [] ∧ creation_immutables_typed env r.state) ∧
+  (r.state.band.reserve = 0 ⇒ ¬r.state.band.violated) ∧
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
+    ContractInvalid reason ⇒
+  storage_abi_boundary reason ∨
+  (r.unused_gas_evidence ≠ [] ∧ reason = "unconsumed gas observation") ∨
+  (r.state.band.reserve ≠ 0 ∧ (SND (entry_output env p kind r.state vs)).band.violated ∧
+    reason = "unsupported: reserved memory") ∨
+  (IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] ∧ reason = "unconsumed call outcome")
+Proof
+  rpt strip_tac >>
+  ‘r.completion ≠ FuelExhausted ∧ ∀msg. r.completion ≠ InvalidCompletion msg’ by
+    (Cases_on ‘r.completion’ >> fs[finish_source_frame_def]) >>
+  ‘r.state.band.base + r.state.band.reserve ≤ FST (memory_load 64 r.state)’ by
+    fs[core_heap_typed_def, core_heap_header_def] >>
+  ‘EVERY (abi_type_ok env o external_abi_type) (MAP SND p.return_bindings)’ by
+    (Cases_on ‘kind’ >> gvs[fallback_signature_ok_def, abi_type_ok_def, external_abi_type_def,
+       abi_scalar_type_def, is_stored_scalar_type_def, located_type_ok_def,
+       located_layout_ok_def, located_object_shape_def, abi_object_leaves_ok_def,
+       Once memory_type_ok_def, declared_type_ok_def, byte_sequence_type_def] >>
+     simp[Once mapping_reachable_def]) >>
+  ‘r.state.band.reserve = 0 ⇒ ¬(SND (entry_output env p kind r.state vs)).band.violated’ by
+    (strip_tac >>
+     ‘(SND (entry_output env p kind r.state vs)).band = r.state.band’ by
+       (simp[entry_output_def] >> irule entry_output_empty_band >> simp[] >> qexists_tac ‘heap’ >> simp[]) >>
+     simp[]) >>
+  ‘∀c. FST (entry_output env p kind r.state vs) = INR c ⇒
+     abi_read_failure c ∨ ∃reason. c = InvalidCompletion reason ∧ storage_abi_boundary reason’ by
+    (rpt strip_tac >> Cases_on ‘kind = FallbackEntry’
+     >- (fs[] >> drule_all entry_output_fallback_progress >>
+         disch_then (qspec_then ‘r.state’ strip_assume_tac) >> gvs[entry_output_def]) >>
+     fs[entry_output_def] >> drule_all entry_output_call_completion >> simp[]) >>
+  ‘kind = CreationEntry ⇒ ∃values. memory_immutables env 128 env.immutables r.state = SOME values’ by
+    (strip_tac >> fs[] >> drule creation_immutables_snapshot >> simp[] >> metis_tac[]) >>
+  qpat_x_assum ‘FST (FST (run_entry_frame_with_calls _ _ _ _ _ _ _ _ _ _ _ _ _)) = _’ mp_tac >>
+  qpat_x_assum ‘initial = _’ SUBST_ALL_TAC >>
+  PURE_ONCE_REWRITE_TAC [run_entry_frame_with_calls_def] >>
+  asm_simp_tac bool_ss [LET_THM, sumTheory.sum_case_def, pairTheory.FST, pairTheory.SND,
+    frame_observation_case_def] >>
+  ‘r.completion = NormalCompletion ∨ r.completion = ReturnCompletion vs’ by
+    (Cases_on ‘r.completion’ >> fs[finish_source_frame_def]) >>
+  simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs(), abi_read_failure_def]) >>
+  metis_tac[]
 QED
