@@ -2,12 +2,23 @@ Theory solidityImmutableSafety
 Ancestors
   solidityAST solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEntry solidityEntrySafety
   solidityEvaluator solidityMemory solidityMemoryDefault solidityMemorySafety solidityMemoryUpdate
-  solidityScalar solidityState solidityStorage solidityTypeSafety yulEvaluator
+  solidityScalar solidityState solidityStorage solidityTypeSafety solidityFlowSafety
+  solidityMemoryReadSafety yulEvaluator
 
 Definition core_immutable_value_typed_def:
   core_immutable_value_typed env ty s ⇔
     scalar_has_type env ty s ∧ core_atom_function_word_ok env (ConstantAtom s)
 End
+
+Theorem core_immutable_value_ready:
+  core_immutable_value_typed env ty s ⇔
+  scalar_has_type env ty s ∧ core_ready_value env heap self (ScalarValue s)
+Proof
+  Cases_on ‘s’ >> simp[core_immutable_value_typed_def, core_ready_value_def,
+    core_atom_function_word_ok_def] >>
+  rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >>
+  simp[core_immutable_value_typed_def, core_ready_value_def, core_atom_function_word_ok_def]
+QED
 
 Definition deployed_immutables_typed_def:
   deployed_immutables_typed env imm ⇔
@@ -209,4 +220,121 @@ Proof
   qexists_tac ‘imm’ >> simp[deployed_immutables_typed_def] >>
   rw[] >> first_x_assum (drule_then strip_assume_tac) >> simp[] >>
   qexists_tac ‘s’ >> simp[]
+QED
+
+Triviality immutable_offset_exists:
+  ALOOKUP fields x = SOME ty ⇒ ∃a. immutable_offset x fields = SOME (a,ty)
+Proof
+  strip_tac >> mp_tac (Q.SPECL [‘fields’, ‘x’] immutable_offset_lookup) >>
+  Cases_on ‘immutable_offset x fields’ >> simp[] >>
+  rename1 ‘immutable_offset x fields = SOME p’ >> Cases_on ‘p’ >> simp[]
+QED
+
+Theorem eval_read_creation_immutable:
+  eval_atom st.scopes atom = SOME (ReferenceValue (ImmutableReference x)) ∧
+  ALOOKUP env.immutables x = SOME ty ∧ creation_immutables_typed env st ∧
+  core_heap_typed env heap st ⇒
+  ∃s next. eval_operation env st (ReadOperation ty atom) = INL (ScalarValue s,next) ∧
+    core_immutable_value_typed env ty s ∧ creation_immutables_typed env next ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧
+    next.scopes = st.scopes ∧ next.targets = st.targets ∧ next.frame = st.frame
+Proof
+  strip_tac >> drule immutable_offset_exists >> strip_tac >>
+  drule_all creation_immutables_lookup >> strip_tac >>
+  drule immutable_offset_index >> strip_tac >>
+  ‘a + 32 ≤ st.band.base ∧ a < 2 ** 256’ by
+    (fs[creation_immutables_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘(memory_touch a 32 st).band = st.band’ by (irule memory_touch_outside_band >> simp[]) >>
+  qexistsl_tac [‘s’, ‘memory_touch a 32 st’] >>
+  simp[eval_operation_def, read_memory_word_def, memory_load_next, pairTheory.ELIM_UNCURRY,
+       read_result_def, memory_touch_heap_typed] >>
+  fs[creation_immutables_typed_def, memory_load_touch, memory_touch_def] >> rw[] >> fs[]
+QED
+
+Theorem eval_read_deployed_immutable:
+  eval_atom st.scopes atom = SOME (ReferenceValue (ImmutableReference x)) ∧
+  ALOOKUP env.immutables x = SOME ty ∧ st.immutables = SOME imm ∧
+  deployed_immutables_typed env imm ⇒
+  ∃s. eval_operation env st (ReadOperation ty atom) = INL (ScalarValue s,st) ∧
+      core_immutable_value_typed env ty s
+Proof
+  rw[deployed_immutables_typed_def] >> first_x_assum (drule_then strip_assume_tac) >>
+  qexists_tac ‘s’ >> Cases_on ‘FLOOKUP imm (ast_key x)’ >> gvs[eval_operation_def]
+QED
+
+Triviality core_immutable_word_roundtrip:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  ALOOKUP env.immutables x = SOME ty ∧ core_immutable_value_typed env ty s ⇒
+  ∃w. memory_word env ty (ScalarValue s) = SOME w ∧ w < 2 ** 256 ∧
+      word_value env ty w = INL (ScalarValue s)
+Proof
+  strip_tac >>
+  irule scalar_memory_word_roundtrip >> simp[] >>
+  fs[wf_core_environment_def, core_immutable_value_typed_def, listTheory.EVERY_MEM] >>
+  sg ‘core_scalar_type env ty’
+  >- (drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+      qpat_x_assum ‘∀e. MEM e env.immutables ⇒ _’ (drule_then mp_tac) >>
+      simp[reference_scalar_type_def]) >>
+  rw[] >> gvs[core_atom_function_word_ok_def]
+QED
+
+Triviality core_heap_store_immutable_word:
+  core_heap_typed env heap st ∧ 128 ≤ a ∧ a + 32 ≤ st.band.base ⇒
+  core_heap_typed env heap (memory_store a w st) ∧ (memory_store a w st).band = st.band
+Proof
+  strip_tac >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘a < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
+  ‘(memory_store a w st).band = st.band’ by
+    (simp[memory_store_def, memory_write_def] >>
+     irule memory_touch_outside_band >> simp[solidityScalarTheory.num_to_bytes_length]) >>
+  simp[] >> irule core_heap_preserved_by_words >>
+  ‘core_heap_header (memory_store a w st)’ by
+    (simp[memory_store_def] >> irule memory_write_heap_header >>
+     simp[arithmeticTheory.LESS_MOD]) >>
+  simp[] >> qexists_tac ‘st’ >> simp[] >>
+  ‘FST (memory_load 64 (memory_store a w st)) = FST (memory_load 64 st)’ by
+    (irule memory_load_store_disjoint >> simp[arithmeticTheory.LESS_MOD] >> decide_tac) >>
+  ‘st.memory_size ≤ (memory_store a w st).memory_size’ by
+    simp[memory_store_def, memory_write_def, memory_touch_def, touched_size_def] >>
+  simp[] >> rpt strip_tac >> irule memory_load_store_disjoint >>
+  rename1 ‘st.band.base + st.band.reserve ≤ read_addr’ >>
+  ‘read_addr < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
+  simp[arithmeticTheory.LESS_MOD] >> decide_tac
+QED
+
+Theorem write_creation_immutable:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  FLOOKUP st.targets (ast_key target) = SOME (ValueTarget (ImmutableReference x)) ∧
+  ALOOKUP env.immutables x = SOME ty ∧ core_immutable_value_typed env ty s ∧
+  creation_immutables_typed env st ∧ core_heap_typed env heap st ⇒
+  ∃next. write_target_value env target (ScalarValue s) st = SOME next ∧
+    creation_immutables_typed env next ∧ core_heap_typed env heap next ∧
+    next.band = st.band ∧ next.scopes = st.scopes ∧
+    next.targets = st.targets ∧ next.frame = st.frame
+Proof
+  strip_tac >> drule immutable_offset_exists >> strip_tac >>
+  drule_all core_immutable_word_roundtrip >> strip_tac >>
+  drule immutable_offset_index >> strip_tac >>
+  ‘128 ≤ a ∧ a + 32 ≤ st.band.base ∧ st.band.base < 2 ** 64’ by
+    (fs[creation_immutables_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  qabbrev_tac ‘next = memory_store a w st’ >>
+  ‘core_heap_typed env heap next ∧ next.band = st.band’ by
+    (drule_all core_heap_store_immutable_word >> simp[Abbr ‘next’]) >>
+  ‘next.scopes = st.scopes ∧ next.targets = st.targets ∧
+   next.frame = st.frame ∧ next.immutables = st.immutables’ by
+    simp[Abbr ‘next’, memory_store_def, memory_write_def, memory_touch_def] >>
+  fs[creation_immutables_typed_def] >> qexists_tac ‘next’ >>
+  simp[creation_immutables_typed_def, write_target_value_def, write_memory_word_def] >>
+  conj_tac >- fs[Abbr ‘next’] >>
+  rpt strip_tac >> rename1 ‘j < LENGTH env.immutables’ >>
+  Cases_on ‘j = i’
+  >- (‘FST (memory_load a next) = w’ by simp[Abbr ‘next’, memory_store_load] >>
+      qexists_tac ‘s’ >> gvs[]) >>
+  ‘FST (memory_load (128 + 32 * j) next) = FST (memory_load (128 + 32 * j) st)’ by
+    (simp_tac bool_ss [Abbr ‘next’] >> irule memory_load_store_disjoint >>
+     ‘32 * j + 128 < 2 ** 256 ∧ a < 2 ** 256’ by (simp[] >> decide_tac) >>
+     simp[arithmeticTheory.LESS_MOD] >> decide_tac) >>
+  qpat_x_assum ‘∀i. i < LENGTH env.immutables ⇒ _’ (drule_then strip_assume_tac) >>
+  fs[] >> metis_tac[]
 QED
