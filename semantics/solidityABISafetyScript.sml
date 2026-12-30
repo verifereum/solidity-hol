@@ -28,15 +28,17 @@ QED
 (* Decoding produces a tree before its objects are laid out in memory. *)
 Definition decoded_memory_typed_def:
   (decoded_memory_typed env (fuel : num) (ArrayT element len) v ⇔
-    ∃vs. v = TupleValue vs ∧ (∀n. len = SOME n ⇒ LENGTH vs = n) ∧
+    ∃vs. v = TupleValue vs ∧ LENGTH vs < 2 ** 64 ∧
+         (∀n. len = SOME n ⇒ LENGTH vs = n) ∧
          decoded_memory_elements_typed env fuel element vs) ∧
   (decoded_memory_typed env fuel (StructT id) v ⇔
     if fuel = 0 then F else
       ∃fields vs. lookup_struct env id = SOME fields ∧ v = TupleValue vs ∧
+        LENGTH vs < 2 ** 64 ∧
         decoded_memory_fields_typed env (fuel - 1) (MAP SND fields) vs) ∧
   (decoded_memory_typed env fuel ty v ⇔
     ∃s. v = ScalarValue s ∧
-        if byte_sequence_type ty then ∃bs. s = BytesValue bs
+        if byte_sequence_type ty then ∃bs. s = BytesValue bs ∧ LENGTH bs < 2 ** 64
         else scalar_has_type env ty s) ∧
   (decoded_memory_elements_typed env fuel element [] ⇔ T) ∧
   (decoded_memory_elements_typed env fuel element (v :: vs) ⇔
@@ -54,6 +56,26 @@ Termination
   | INR (INR (_, fuel, tys, _)) => (fuel, list_size sol_type_size tys, 0))’ >>
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
+
+Theorem decoded_memory_fields_list_rel:
+  ∀tys vs. decoded_memory_fields_typed env fuel tys vs ⇔
+    LIST_REL (decoded_memory_typed env fuel) tys vs
+Proof
+  Induct >> Cases_on `vs` >> simp[Once decoded_memory_typed_def]
+QED
+
+Theorem decoded_memory_elements_list_rel:
+  ∀vs. decoded_memory_elements_typed env fuel ty vs ⇔
+    LIST_REL (decoded_memory_typed env fuel) (REPLICATE (LENGTH vs) ty) vs
+Proof
+  Induct >> simp[Once decoded_memory_typed_def]
+QED
+
+Triviality input_bytes_length:
+  LENGTH (input_bytes bs pos n) = n
+Proof
+  simp[input_bytes_def, LET_THM, listTheory.LENGTH_TAKE_EQ] >> decide_tac
+QED
 
 Definition decode_memory_result_typed_def:
   decode_memory_result_typed free value_typed result ⇔
@@ -170,13 +192,14 @@ Resume decode_memory_typed[value]:
       Once abi_object_leaves_ok_def, LET_THM, GSYM arithmeticTheory.ADD_ASSOC] >>
   rpt (IF_CASES_TAC >>
        gvs[decode_memory_result_typed_def, Once decoded_memory_typed_def,
-           byte_sequence_type_def]) >>
+           byte_sequence_type_def, input_bytes_length]) >>
   qmatch_goalsub_abbrev_tac
     `case child of INL (vs,next,reached) => INL (TupleValue vs,next,reached)
      | INR c => INR c` >>
   Cases_on `child` >> gvs[] >>
   rename1 `_ = INL child_values` >> PairCases_on `child_values` >>
-  gvs[] >> decide_tac
+  gvs[] >> fs[decoded_memory_fields_list_rel] >>
+  imp_res_tac listTheory.LIST_REL_LENGTH >> fs[] >> decide_tac
 QED
 
 Finalise decode_memory_typed
