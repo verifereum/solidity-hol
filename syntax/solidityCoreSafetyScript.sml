@@ -214,3 +214,24 @@ Proof
   rw[core_context_extends_def] >>
   metis_tac[core_context_extends_def]
 QED
+
+Definition core_scalar_stmts_def:
+  (core_scalar_stmts [] ⇔ T) ∧
+  (core_scalar_stmts (stmt :: rest) ⇔
+    (case stmt of
+       DefineStmt _ _ (ScalarOperation _ _ _ _) => T
+     | DefineStmt _ _ (TupleOperation _) => T
+     | DefineStmt _ _ (TupleComponentOperation _ _) => T
+     | DefineStmt _ _ (InternalCallOperation _ _) => T
+     | DefineStmt _ _ (FunctionValueCallOperation _ _) => T
+     | IfStmt _ yes no => core_scalar_stmts yes ∧ core_scalar_stmts no
+     | WhileStmt prelude _ body => core_scalar_stmts prelude ∧ core_scalar_stmts body
+     | ReturnStmt _ => T
+     | BreakStmt => T
+     | ContinueStmt => T
+     | PanicStmt _ => T
+     | _ => F) ∧ core_scalar_stmts rest)
+Termination
+  WF_REL_TAC ‘measure (list_size core_stmt_size)’ >>
+  rw[solidityCoreTheory.core_stmt_size_def, listTheory.list_size_def]
+End

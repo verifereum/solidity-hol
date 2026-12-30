@@ -1,6 +1,6 @@
 Theory solidityTypeSafety
 Ancestors
-  solidityCoreWf solidityCoreSafety solidityScalar solidityEvaluator
+  solidityCoreWf solidityCoreSafety solidityScalar solidityEvaluator solidityEvaluatorProps
 
 Definition core_bindings_typed_def:
   core_bindings_typed has_core_type ctx scopes ⇔
@@ -539,4 +539,165 @@ Proof
   drule_all core_scope_layers_update >> strip_tac >>
   rw[eval_block_def, simple_stmt_def, static_storage_write_def, write_target_value_def] >>
   qexists_tac ‘scopes'’ >> Cases_on ‘v’ >> fs[]
+QED
+
+(* A block extends only its current scope. Loop control exits can occur
+ * before that extension is complete, so only the outer scopes survive. *)
+Definition core_scope_frame_typed_def:
+  core_scope_frame_typed has_core_type ctx outer (st : source_state) ⇔
+    ∃local_types. ctx.bindings = local_types ++ FLAT outer ∧
+      LIST_REL (core_scope_typed has_core_type) (local_types :: outer) st.scopes
+End
+
+Definition core_control_result_typed_def:
+  core_control_result_typed has_core_type boundary ctx outer (r : source_result) ⇔
+    case r.completion of
+      NormalCompletion => core_scope_frame_typed has_core_type ctx outer r.state
+    | BreakCompletion => ctx.in_loop ∧
+        ∃local_types. LIST_REL (core_scope_typed has_core_type)
+                        (local_types :: outer) r.state.scopes
+    | ContinueCompletion => ctx.in_loop ∧
+        ∃local_types. LIST_REL (core_scope_typed has_core_type)
+                        (local_types :: outer) r.state.scopes
+    | ReturnCompletion vs => LIST_REL has_core_type (MAP SingleType ctx.returns) vs
+    | InvalidCompletion reason => boundary reason
+    | _ => T
+End
+
+Theorem core_scope_frame_bindings_typed:
+  core_scope_frame_typed has_core_type ctx outer st ⇒
+  core_bindings_typed has_core_type ctx st.scopes
+Proof
+  rw[core_scope_frame_typed_def] >>
+  irule core_scope_layers_typed >> qexists_tac ‘local_types :: outer’ >> simp[]
+QED
+
+Theorem core_scope_frame_define:
+  core_scope_frame_typed has_core_type ctx outer st ∧ has_core_type ty v ⇒
+  core_scope_frame_typed has_core_type (bind_core_id x ty ctx) outer
+    (define_binding x ty v st)
+Proof
+  rw[core_scope_frame_typed_def] >>
+  qexists_tac ‘(x,ty) :: local_types’ >>
+  simp[bind_core_id_def, define_binding_def, bind_local_def, core_scope_typed_insert]
+QED
+
+Theorem core_scope_frame_push:
+  LIST_REL (core_scope_typed has_core_type) layers st.scopes ∧
+  ctx.bindings = FLAT layers ⇒
+  core_scope_frame_typed has_core_type ctx layers (push_scope st)
+Proof
+  rw[core_scope_frame_typed_def, push_scope_def, core_scope_typed_empty]
+QED
+
+Theorem core_control_result_pop:
+  core_control_result_typed has_core_type boundary inner (local_types :: outer) r ∧
+  ctx.bindings = local_types ++ FLAT outer ∧ ctx.returns = inner.returns ∧
+  (inner.in_loop ⇒ ctx.in_loop) ⇒
+  core_control_result_typed has_core_type boundary ctx outer (pop_result r)
+Proof
+  Cases_on ‘r.completion’ >>
+  rw[core_control_result_typed_def, pop_result_def, core_scope_frame_typed_def,
+     pop_scopes_def] >> gvs[pop_scopes_def] >> metis_tac[]
+QED
+
+Theorem core_control_result_normal[simp]:
+  core_control_result_typed has_core_type boundary ctx outer (normal_result st gas) ⇔
+  core_scope_frame_typed has_core_type ctx outer st
+Proof
+  simp[core_control_result_typed_def, normal_result_def]
+QED
+
+Theorem core_control_result_next:
+  core_control_result_typed has_core_type boundary ctx outer r ∧
+  core_context_extends ctx next ∧
+  (r.completion = NormalCompletion ⇒
+   core_control_result_typed has_core_type boundary next outer
+     (eval_block n env rest r.state r.unused_gas_evidence)) ⇒
+  core_control_result_typed has_core_type boundary next outer
+    (block_next n env rest r)
+Proof
+  Cases_on ‘r.completion’ >> simp[block_next_def] >>
+  rw[core_control_result_typed_def, core_context_extends_def] >> gvs[]
+QED
+
+Definition core_call_completion_typed_def:
+  core_call_completion_typed has_core_type boundary tys c ⇔
+    case c of
+      NormalCompletion => F
+    | BreakCompletion => F
+    | ContinueCompletion => F
+    | ReturnCompletion vs => LIST_REL has_core_type (MAP SingleType tys) vs
+    | InvalidCompletion reason => boundary reason
+    | _ => T
+End
+
+Theorem procedure_completion_typed:
+  wf_core_procedure env p ∧
+  check_core_stmts env (procedure_check_context p) p.body = SOME next ∧
+  core_control_result_typed has_core_type boundary next outer r ⇒
+  core_call_completion_typed has_core_type boundary (MAP SND p.return_bindings)
+    (procedure_completion p r)
+Proof
+  strip_tac >> drule check_core_stmts_extends >> strip_tac >>
+  ‘next.returns = MAP SND p.return_bindings ∧ ¬next.in_loop’ by
+    fs[core_context_extends_def, procedure_check_context_def] >>
+  Cases_on ‘r.completion’ >> gvs[core_control_result_typed_def,
+    procedure_completion_def, core_call_completion_typed_def] >>
+  drule_all core_scope_frame_bindings_typed >> strip_tac >>
+  drule_all procedure_returns_in_context >> strip_tac >>
+  drule_all read_returns_typed >>
+  rw[listTheory.MAP_MAP_o, combinTheory.o_DEF, pairTheory.ELIM_UNCURRY] >> simp[]
+QED
+
+Theorem core_control_result_bind_call:
+  core_scope_frame_typed (value_has_type env) ctx outer r.state ∧
+  core_call_completion_typed (value_has_type env) boundary tys r.completion ⇒
+  core_control_result_typed (value_has_type env) boundary
+    (bind_core_id x (call_result_type tys) ctx) outer
+    (bind_call_result x (call_result_type tys) r)
+Proof
+  Cases_on ‘r.completion’ >>
+  simp[core_call_completion_typed_def, core_control_result_typed_def,
+       bind_call_result_def, normal_result_def] >>
+  metis_tac[pack_results_typed, core_scope_frame_define]
+QED
+
+Triviality bind_defaults_lookup_none:
+  ∀rs scope x.
+    bind_defaults env rs = SOME scope ∧ ALOOKUP rs x = NONE ⇒
+    FLOOKUP scope (ast_key x) = NONE
+Proof
+  Induct >> simp[bind_defaults_def] >>
+  gen_tac >> rename1 ‘ret :: rs’ >> Cases_on ‘ret’ >>
+  rw[bind_defaults_def, alistTheory.ALOOKUP_def, AllCaseEqs(),
+     finite_mapTheory.FLOOKUP_UPDATE, ast_key_injective] >>
+  gvs[finite_mapTheory.FLOOKUP_UPDATE, ast_key_injective] >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Theorem entry_scope_frame_typed:
+  LIST_REL has_core_type (MAP (λ(_, ty). SingleType ty) p.parameters) args ∧
+  EVERY (λ(_, ty). ∃v. default_runtime_value env ty = SOME v ∧
+                       has_core_type (SingleType ty) v) p.return_bindings ⇒
+  ∃scope. entry_scope env p args = SOME scope ∧
+    core_scope_frame_typed has_core_type (procedure_check_context p) []
+      (enter_procedure st scope)
+Proof
+  strip_tac >> drule_all entry_scope_typed >> strip_tac >>
+  qexists_tac ‘scope’ >>
+  simp[core_scope_frame_typed_def, enter_procedure_def] >>
+  rw[core_scope_typed_def] >> Cases_on ‘ALOOKUP (procedure_check_context p).bindings x’
+  >- (gvs[procedure_check_context_def, listTheory.MAP_MAP_o, combinTheory.o_DEF,
+          pairTheory.LAMBDA_PROD, listTheory.MAP_APPEND, alistTheory.ALOOKUP_APPEND,
+          alistTheory.ALOOKUP_MAP, entry_scope_def, AllCaseEqs(),
+          optionTheory.OPTION_MAP_EQ_NONE] >>
+      ‘ALOOKUP p.parameters x = NONE ∧ ALOOKUP p.return_bindings x = NONE’ by
+        (Cases_on ‘ALOOKUP p.parameters x’ >> gvs[]) >>
+      drule_all bind_parameters_lookup_none >>
+      drule_all bind_defaults_lookup_none >>
+      simp[finite_mapTheory.FLOOKUP_FUNION]) >>
+  gvs[core_bindings_typed_def, lookup_binding_def] >>
+  first_x_assum drule >>
+  Cases_on ‘FLOOKUP scope (ast_key x)’ >> simp[]
 QED
