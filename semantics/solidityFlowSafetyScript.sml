@@ -964,3 +964,79 @@ Proof
   >- (map_every qexists_tac [‘ReferenceValue prior’, ‘old.frame.self_address’, ‘prev’, ‘witness’] >>
       simp[CONJUNCT1 core_flow_join_fact_left])
 QED
+
+Theorem core_flow_value_preserved_by_shell_layouts:
+  (∀env heap self flow ghost fact v next.
+     core_flow_value_typed env heap self flow ghost fact v ∧
+     (∀x shell. ALOOKUP flow.shells x = SOME shell ⇒
+       ∃other. ALOOKUP next.shells x = SOME other ∧ other.shell_slots = shell.shell_slots) ⇒
+     core_flow_value_typed env heap self next ghost fact v) ∧
+  (∀env heap self flow ghost facts vs next.
+     core_flow_values_typed env heap self flow ghost facts vs ∧
+     (∀x shell. ALOOKUP flow.shells x = SOME shell ⇒
+       ∃other. ALOOKUP next.shells x = SOME other ∧ other.shell_slots = shell.shell_slots) ⇒
+     core_flow_values_typed env heap self next ghost facts vs)
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >>
+  simp[core_flow_value_typed_def, core_shell_slot_value_def] >>
+  rw[] >> metis_tac[]
+QED
+
+Triviality core_flow_join_value_right_from_layouts:
+  core_flow_witness_typed env heap right ghost ∧
+  core_flow_value_typed env heap self right ghost other v ∧
+  (∀x. OPTION_MAP (λs. s.shell_slots) (ALOOKUP left.shells x) =
+       OPTION_MAP (λs. s.shell_slots) (ALOOKUP right.shells x)) ⇒
+  core_flow_value_typed env heap self (core_flow_join left right) ghost
+    (core_flow_join_value left right fact other) v
+Proof
+  strip_tac >> simp[core_flow_join_value_def] >>
+  IF_CASES_TAC >> simp[]
+  >- (irule (cj 1 core_flow_value_preserved_by_shell_layouts) >>
+      qexists_tac ‘right’ >> simp[] >>
+      rpt strip_tac >>
+      qpat_x_assum ‘∀x. OPTION_MAP _ _ = _’ (qspec_then ‘x’ mp_tac) >>
+      Cases_on ‘ALOOKUP left.shells x’ >> simp[core_flow_join_shell_lookup] >> rw[]) >>
+  IF_CASES_TAC >> simp[core_flow_value_typed_def] >>
+  ‘core_ready_value env heap self v’ by
+    (irule (cj 1 core_flow_ready_sound) >>
+     map_every qexists_tac [‘other’, ‘right’, ‘ghost’] >> fs[]) >>
+  Cases_on ‘fact’ >> Cases_on ‘other’ >>
+  gvs[core_flow_value_typed_def, core_flow_access_ok_def]
+QED
+
+Theorem core_flow_state_join_right_same_layout:
+  core_flow_state_typed env heap ctx outer right ghost st ∧
+  (∀x. IS_SOME (ALOOKUP left.values x) ⇔ core_flow_live ctx x) ∧
+  (∀x. OPTION_MAP (λs. s.shell_slots) (ALOOKUP left.shells x) =
+       OPTION_MAP (λs. s.shell_slots) (ALOOKUP right.shells x)) ∧
+  (∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ ALOOKUP left.captured t = ALOOKUP right.captured t) ⇒
+  core_flow_state_typed env heap ctx outer (core_flow_join left right) ghost st
+Proof
+  strip_tac >> fs[core_flow_state_typed_def] >>
+  ‘core_flow_witness_typed env heap (core_flow_join left right) ghost’ by
+    (irule core_flow_join_witness_right >> simp[] >>
+     rpt strip_tac >> qpat_x_assum ‘∀x. OPTION_MAP _ _ = _’ (qspec_then ‘x’ mp_tac) >>
+     Cases_on ‘ALOOKUP right.shells x’ >> simp[]) >>
+  ‘(core_flow_join left right).captured = left.captured’ by simp[core_flow_join_def] >>
+  simp[core_flow_join_value_lookup, optionTheory.IS_SOME_MAP, core_flow_live_def] >> conj_tac
+  >- (rpt strip_tac >>
+      ‘IS_SOME (ALOOKUP left.values x)’ by simp[core_flow_live_def] >>
+      fs[optionTheory.IS_SOME_EXISTS] >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒ _’ drule >> strip_tac >>
+      qexists_tac ‘b’ >>
+      simp[core_flow_atom_def] >> irule core_flow_join_value_right_from_layouts >> simp[]) >>
+  rpt strip_tac >>
+  ‘ALOOKUP left.captured t = ALOOKUP right.captured t’ by
+    (qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _ = _’ (drule_then ACCEPT_TAC)) >>
+  qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒
+    case ALOOKUP right.captured t of NONE => F | SOME cap => _’ drule >>
+  Cases_on ‘ALOOKUP right.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP right.captured t = SOME cap’ >>
+  Cases_on ‘cap’ >> simp[] >> strip_tac >>
+  qexists_tac ‘ref’ >> simp[] >>
+  irule (cj 1 core_flow_value_preserved_by_shell_layouts) >>
+  qexists_tac ‘right’ >> simp[] >> rpt strip_tac >>
+  qpat_x_assum ‘∀x. OPTION_MAP _ _ = _’ (qspec_then ‘x’ mp_tac) >>
+  Cases_on ‘ALOOKUP left.shells x’ >> simp[core_flow_join_shell_lookup] >> rw[]
+QED
