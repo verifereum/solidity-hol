@@ -1,6 +1,6 @@
 Theory solidityABISafety
 Ancestors
-  solidityABI solidityCoreWf solidityScalar contractABI integer
+  solidityABI solidityCoreWf solidityScalar yulEvaluator contractABI integer
 
 Triviality abi_signed_scalar_range:
   int_bits_bound i n ⇒ integer_in_range T n i
@@ -61,3 +61,122 @@ Definition decode_memory_result_typed_def:
       INL (v, next, _) => free ≤ next ∧ value_typed v
     | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
 End
+
+Triviality no_overlap_after_band:
+  (reserved : source_band).base + reserved.reserve ≤ free ⇒
+  ¬band_overlaps reserved.base reserved.reserve free width
+Proof
+  simp[band_overlaps_def]
+QED
+
+Triviality decode_memory_scalar_typed:
+  ∀total. abi_scalar_type ty ⇒
+  decode_memory_result_typed free (decoded_memory_typed env fuel ty)
+    (decode_memory_value env fuel ty bs total bound pos free reserved reach)
+Proof
+  strip_tac >> pure_once_rewrite_tac[decode_memory_value_def] >>
+  Cases_on `ty` >>
+  gvs[abi_scalar_type_def, is_stored_scalar_type_def, byte_sequence_type_def, LET_THM] >>
+  IF_CASES_TAC >> gvs[decode_memory_result_typed_def] >>
+  imp_res_tac (CONJUNCT1 dec_has_type) >>
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
+    (PURE_ONCE_REWRITE_RULE [CONJ_COMM] abi_runtime_scalar_typed)) >>
+  simp[abi_scalar_type_def, is_stored_scalar_type_def] >> strip_tac >>
+  gvs[Once decoded_memory_typed_def, byte_sequence_type_def] >>
+  IF_CASES_TAC >> gvs[]
+QED
+
+Theorem decode_memory_typed:
+  (∀env fuel ty bs total bound pos free reserved reach.
+     abi_object_leaves_ok env fuel ty ∧ total ≤ bound ∧
+     96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+     decode_memory_result_typed free (decoded_memory_typed env fuel ty)
+       (decode_memory_value env fuel ty bs total bound pos free reserved reach)) ∧
+  (∀env fuel element bs total bound data i n free reserved reach.
+     abi_object_leaves_ok env fuel element ∧ total ≤ bound ∧
+     96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+     decode_memory_result_typed free
+       (λvs. LENGTH vs = n ∧ decoded_memory_elements_typed env fuel element vs)
+       (decode_memory_elements env fuel element bs total bound data i n free reserved reach)) ∧
+  (∀env fuel tys bs total bound base src free reserved reach.
+     abi_object_fields_ok env fuel tys ∧ total ≤ bound ∧
+     96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+     decode_memory_result_typed free (decoded_memory_fields_typed env fuel tys)
+       (decode_memory_fields env fuel tys bs total bound base src free reserved reach)) ∧
+  (∀env fuel ty bs total bound base src free reserved reach.
+     abi_object_leaves_ok env fuel ty ∧ total ≤ bound ∧
+     96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+     decode_memory_result_typed free (decoded_memory_typed env fuel ty)
+       (decode_memory_part env fuel ty bs total bound base src free reserved reach))
+Proof
+  ho_match_mp_tac decode_memory_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- simp[Once decode_memory_value_def, decode_memory_result_typed_def,
+          Once decoded_memory_typed_def]
+  >- suspend "fields"
+  >- suspend "part"
+QED
+
+Resume decode_memory_typed[part]:
+  rpt strip_tac >> pure_once_rewrite_tac[decode_memory_value_def] >>
+  simp[LET_THM] >> rpt (IF_CASES_TAC >> gvs[decode_memory_result_typed_def])
+QED
+
+Resume decode_memory_typed[fields]:
+  rpt strip_tac >> pure_once_rewrite_tac[decode_memory_value_def] >>
+  gvs[Once abi_object_leaves_ok_def] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[] >>
+  gvs[decode_memory_result_typed_def] >>
+  rename1 `decode_memory_part _ _ _ _ _ _ _ _ _ _ _ = INL head_step` >>
+  PairCases_on `head_step` >> gvs[] >>
+  `96 ≤ head_step1 ∧ reserved.base + reserved.reserve ≤ head_step1` by decide_tac >>
+  gvs[] >>
+  Cases_on `decode_memory_fields env fuel tys bs total' bound base'
+    (src + abi_stride env ty) head_step1 reserved head_step2` >> gvs[] >>
+  rename1 `decode_memory_fields _ _ _ _ _ _ _ _ _ _ _ = INL tail_step` >>
+  PairCases_on `tail_step` >> gvs[Once decoded_memory_typed_def] >> decide_tac
+QED
+
+Resume decode_memory_typed[elements]:
+  rpt strip_tac >> pure_once_rewrite_tac[decode_memory_value_def] >> IF_CASES_TAC
+  >- simp[decode_memory_result_typed_def, Once decoded_memory_typed_def] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[] >>
+  gvs[decode_memory_result_typed_def] >>
+  rename1 `decode_memory_part _ _ _ _ _ _ _ _ _ _ _ = INL head_step` >>
+  PairCases_on `head_step` >> gvs[] >>
+  `96 ≤ head_step1 ∧ reserved.base + reserved.reserve ≤ head_step1` by decide_tac >>
+  gvs[] >>
+  Cases_on `decode_memory_elements env fuel element bs total' bound data (i + 1) (n − 1)
+    head_step1 reserved head_step2` >> gvs[] >>
+  rename1 `decode_memory_elements _ _ _ _ _ _ _ _ _ _ _ _ = INL tail_step` >>
+  PairCases_on `tail_step` >> gvs[Once decoded_memory_typed_def] >> decide_tac
+QED
+
+Resume decode_memory_typed[value]:
+  rpt strip_tac >> Cases_on `abi_scalar_type ty`
+  >- simp[decode_memory_scalar_typed] >>
+  `∀offset width. ¬band_overlaps reserved.base reserved.reserve (free + offset) width` by
+    (rpt gen_tac >> irule no_overlap_after_band >> decide_tac) >>
+  `∀width. ¬band_overlaps reserved.base reserved.reserve free width` by
+    simp[no_overlap_after_band] >>
+  Cases_on `ty` >>
+  TRY (rename1 `abi_object_leaves_ok env fuel (ArrayT element array_len)` >>
+       Cases_on `array_len`) >>
+  TRY (rename1 `abi_object_leaves_ok env fuel (StructT struct_id)` >>
+       Cases_on `lookup_struct env struct_id`) >>
+  pure_once_rewrite_tac[decode_memory_value_def] >>
+  gvs[byte_sequence_type_def, abi_scalar_type_def, is_stored_scalar_type_def,
+      Once abi_object_leaves_ok_def, LET_THM, GSYM arithmeticTheory.ADD_ASSOC] >>
+  rpt (IF_CASES_TAC >>
+       gvs[decode_memory_result_typed_def, Once decoded_memory_typed_def,
+           byte_sequence_type_def]) >>
+  qmatch_goalsub_abbrev_tac
+    `case child of INL (vs,next,reached) => INL (TupleValue vs,next,reached)
+     | INR c => INR c` >>
+  Cases_on `child` >> gvs[] >>
+  rename1 `_ = INL child_values` >> PairCases_on `child_values` >>
+  gvs[] >> decide_tac
+QED
+
+Finalise decode_memory_typed
