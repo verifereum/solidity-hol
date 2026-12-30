@@ -282,16 +282,8 @@ fun code_constant name kind links artifact source contract =
        | e as JSONUtil.JSONError _ => fail (JSONUtil.exnMessage e)
        | e as JSONUtil.FieldNotFound _ => fail (JSONUtil.exnMessage e)
 
-fun read_bytecode_artifact path =
-  let
-    val artifact = JSONParser.parseFile path
-    val format = string_field artifact "format"
-  in
-    if List.exists (fn supported => format = supported)
-         ["solidity-hol-solc-artifact-v1", "solidity-hol-solc-artifact-v2",
-          "solidity-hol-solc-yul-artifact-v2"] then artifact
-    else fail (path ^ ": unsupported compiler artifact " ^ format)
-  end
+fun read_bytecode_artifact path = solidityArtifactLib.read_output path
+  handle solidityArtifactLib.ArtifactError msg => fail msg
 
 fun artifact_contract artifact source contract =
   JSONUtil.get (artifact, map JSONUtil.SEL ["output", "contracts", source, contract])
@@ -325,19 +317,37 @@ fun deployed_code_constant name links artifact source contract address =
 fun named_immutable_references refs =
   List.filter (fn (key, _) => key <> library_address_key) refs
 
-fun linked_library_terms prefix artifact links =
+fun library_terms prefix artifacts links =
   let
-    fun linked_code (index, ((source, name), addr)) =
+    fun defines source name artifact =
+      Option.isSome (Option.mapPartial (fn contracts => JSONUtil.findField contracts name)
+        (Option.mapPartial (fn contracts => JSONUtil.findField contracts source)
+          (JSONUtil.findField (field artifact "output") "contracts")))
+    fun linked_code (index, (key as (source, name), addr)) =
       let
         val label = prefix ^ "_library_" ^ Int.toString index
         val address = word_term 160 addr
+        val providers = List.filter (defines source name) artifacts
       in
-        pairSyntax.mk_pair (address, deployed_code_constant label links artifact source name address)
+        if null providers then fail ("no library artifact for " ^ solidityLinkLib.qualified_name key)
+        else Portable.mapi (fn i => fn artifact =>
+          let val label = if i = 0 then label else label ^ "_" ^ Int.toString i in
+            (address, deployed_code_constant label links artifact source name address)
+          end) providers
       end
+    fun insert ((address, code), accounts) =
+      case List.find (aconv address o #1) accounts of
+        NONE => (address, code) :: accounts
+      | SOME (_, existing) =>
+          if aconv (rhs (concl (cv_eval existing))) (rhs (concl (cv_eval code))) then accounts
+          else fail ("conflicting library code at " ^ term_to_string address)
+    val definitions = List.concat (Portable.mapi (fn i => fn binding => linked_code (i, binding)) links)
   in
-    listSyntax.mk_list (Portable.mapi (fn i => fn link => linked_code (i, link)) links,
+    listSyntax.mk_list (map pairSyntax.mk_pair (rev (List.foldl insert [] definitions)),
       pairSyntax.mk_prod (wordsSyntax.mk_int_word_type 160, listSyntax.mk_list_type byte_ty))
   end
+
+fun linked_library_terms prefix artifact links = library_terms prefix [artifact] links
 
 fun fixture_links s =
   case JSONUtil.findField s "link_addresses" of
@@ -360,14 +370,18 @@ fun fixture_links s =
 (* Peer code and each explicitly assigned library account. *)
 fun fixture_code root prefix s artifact links =
   let
-    val peer = case JSONUtil.findField s "peer" of
-    NONE => listSyntax.mk_nil byte_ty
-  | SOME p =>
-      code_constant (prefix ^ "_peer_code") "deployedBytecode" links
-        (read_bytecode_artifact (root ^ "/" ^ string_field p "artifact"))
-        (string_field p "source") (string_field p "contract")
+    val (peer, artifacts) = case JSONUtil.findField s "peer" of
+        NONE => (listSyntax.mk_nil byte_ty, [artifact])
+      | SOME p =>
+          let
+            val separate = string_field s "artifact" <> string_field p "artifact"
+            val image = if separate then read_bytecode_artifact (root ^ "/" ^ string_field p "artifact")
+                        else artifact
+            val code = deployed_code_constant (prefix ^ "_peer_code") links image
+              (string_field p "source") (string_field p "contract") “0x5000w : address”
+          in (code, if separate then [artifact, image] else [artifact]) end
   in
-    {peer = peer, libraries = linked_library_terms prefix artifact links}
+    {peer = peer, libraries = library_terms prefix artifacts links}
   end
 
 fun record_field name tm = Lib.assoc name (snd (TypeBase.dest_record tm))

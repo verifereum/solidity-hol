@@ -610,6 +610,11 @@ class DriverTests(unittest.TestCase):
     def test_altered_expectation_fails_with_reproduction(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))
+            manifest = corpus()
+            address = "0x0000000000000000000000000000000000004567"
+            links = {SOURCE: {"L": address}}
+            manifest["suites"][0]["link_addresses"] = links
+            fake.write_corpus(manifest)
             unexpected = {"kind": "case", "suite": "a", "case": "f_returns",
                           "status": "unexpected", "bytecode": RETURNED, "source": RETURNED,
                           "expected": {"returned": "0x" + "00" * 31 + "03"}}
@@ -622,6 +627,8 @@ class DriverTests(unittest.TestCase):
                 self.assertTrue((directory / name).is_file(), name)
             outcomes = json.loads((directory / "outcomes.json").read_text(encoding="utf-8"))
             self.assertEqual(outcomes["bytecode"], RETURNED)
+            inputs = json.loads((directory / "inputs.json").read_text(encoding="utf-8"))
+            self.assertEqual(inputs["link_addresses"], links)
 
     def test_suite_rejection_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

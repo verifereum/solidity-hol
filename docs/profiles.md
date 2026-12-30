@@ -148,11 +148,13 @@ unlinked compile. The input omits `settings.libraries` and requests link
 references for both creation and deployed images. Each image carries an
 explicit descriptor, including an empty object for images with no sites.
 Library bindings are supplied separately when preparing a program or replaying
-a case.
+a case. The exporter disables the compiler's filesystem import callback.
+Include every imported source in the request.
 
 An unoptimized artifact can name one input source in `skippedCodegenSource`.
 The v2 exporter records the same source inputs in two invocations. The
 `analysis` record asks for ASTs only. The main record asks for the stock outputs
-by name for every retained source. Preparation checks the source IDs and retained ASTs before combining the
-analysis AST with the codegen
-record. The marked source is unavailable as a preparation target.
+by name for every retained source. Preparation and bytecode replay use the
+same checked view. The reader compares source IDs and retained ASTs before
+combining the analysis AST with the codegen record. The marked source is
+unavailable as a preparation target.

@@ -1371,7 +1371,9 @@ used by the replay harness. The old preparation entry points still apply to
 programs with no link keys.
 
 Legacy images must consist of hexadecimal bytes, and the analyzed declaration
-closure must rule out a link. An unrelated library can occur in that artifact.
+closure of the requested image must rule out a link. The old request can
+record library assignments for unrelated contracts in the same compilation.
+Preparation does not use those numbers as bindings.
 A legacy image whose closure may contain links requires regeneration through
 the unlinked exporter. The ordinary Yul entry points reject `linkersymbol`
 without a resolver.

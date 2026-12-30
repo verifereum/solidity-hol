@@ -454,7 +454,12 @@ fun yul_stages yul_root suite pin =
     fun read tag =
       let
         val path = yul_root ^ "/" ^ suite ^ "." ^ tag ^ ".json"
-        val artifact = read_bytecode_artifact path
+        val artifact = JSONParser.parseFile path
+        val format = string_field artifact "format"
+        val () = if List.exists (fn supported => format = supported)
+             ["solidity-hol-solc-artifact-v1", "solidity-hol-solc-artifact-v2",
+              "solidity-hol-solc-yul-artifact-v2"] then ()
+          else fail (path ^ ": unsupported compiler artifact " ^ format)
       in
         if string_field (field artifact "compiler") "pin" = pin then artifact
         else fail (path ^ ": compiler pin differs from selected profile")
@@ -543,7 +548,7 @@ fun indexed_yul_objects frame =
   let val names = map yul_object_name (yulImportLib.child_objects frame)
   in ListPair.zip (names, List.tabulate (length names, IntInf.fromInt)) end
 
-fun yul_object_images read output =
+fun yul_object_images output =
   let
     fun images (_, contract) =
       case JSONUtil.findField contract "irOptimizedAst" of
@@ -552,7 +557,7 @@ fun yul_object_images read output =
             val evm = field contract "evm"
             val name = yul_object_name ast
             fun image (kind, key) =
-              Option.map (fn bytes => (key, read bytes))
+              Option.map (fn image => (key, image))
                 (JSONUtil.findField evm kind)
           in
             List.mapPartial image
@@ -567,7 +572,7 @@ fun yul_object_images read output =
  * short-name lookup. Only the resolved leaf's bytes come from the artifact's
  * per-contract code images.
  *)
-fun yul_layout images frame indexed assembly hex immutables body required =
+fun yul_layout read_image frame indexed assembly hex immutables body required =
   let
     val (sizes, offsets) = yul_object_references body
     val offsets = Lib.mk_set (required @ offsets)
@@ -592,7 +597,7 @@ fun yul_layout images frame indexed assembly hex immutables body required =
                    NONE => fail ("unknown Yul object " ^ key)
                  | SOME child => descend child rest)
           val leaf = descend frame path
-          val expected = case AList.lookup (op =) images leaf of
+          val expected = case read_image leaf of
                            NONE => fail ("no bytecode for Yul object " ^ key)
                          | SOME code => code
           val offset =
@@ -688,9 +693,10 @@ fun yul_code_constant name declared links artifact source contract stage unit de
               ^deployed ^positions”
           val () = cv_auto_trans patched
         in lhs (concl patched) end
-    val images = yul_object_images code_hex output
+    val images = yul_object_images output
+    fun read_image leaf = Option.map code_hex (AList.lookup (op =) images leaf)
     val runtime_layout = yul_object_terms (name ^ "_runtime")
-      (yul_layout images runtime_ast (indexed_yul_objects backend_runtime)
+      (yul_layout read_image runtime_ast (indexed_yul_objects backend_runtime)
         runtime_assembly deployed_hex [] body [])
     val refs = #refs (unit_immutables unit artifact source contract)
     val creation =
@@ -709,7 +715,7 @@ fun yul_code_constant name declared links artifact source contract stage unit de
             | SOME counts =>
                 map (fn (id, offsets) => (id, Vector.length (JSONUtil.asArray offsets)))
                   (object counts)
-          val entries = yul_layout images creation_ast backend_objects
+          val entries = yul_layout read_image creation_ast backend_objects
             creation_assembly initcode_hex immutable_counts body [deployed_name]
           val offset =
             case List.find (fn (key, _, _) => key = deployed_name) entries of

@@ -209,7 +209,7 @@ class CompilationError(SystemExit):
 
 def compile_standard_json(solc: Path, compiler_input: dict[str, Any]) -> dict[str, Any]:
     proc = subprocess.run(
-        [str(solc), "--standard-json"],
+        [str(solc), "--standard-json", "--no-import-callback"],
         input=json.dumps(compiler_input, sort_keys=True, separators=(",", ":")),
         text=True,
         stdout=subprocess.PIPE,

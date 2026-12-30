@@ -417,11 +417,15 @@ def check_artifacts(root: Path, corpus: dict[str, Any], *,
             input_settings = artifact.get("input", {}).get("settings")
             remappings = (input_settings.get("remappings", [])
                           if isinstance(input_settings, dict) else None)
+            ignored_settings = {"remappings"}
+            if (artifact["format"] == exporter.LEGACY_FORMAT and isinstance(input_settings, dict)
+                    and isinstance(input_settings.get("libraries"), dict)):
+                ignored_settings.add("libraries")
             settings_match = (
                 isinstance(remappings, list)
                 and all(isinstance(entry, str) and "=" in entry for entry in remappings)
                 and {key: value for key, value in input_settings.items()
-                     if key != "remappings"}
+                     if key not in ignored_settings}
                 == expected_settings
             )
             checks.append(check(
@@ -521,11 +525,22 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
                 raise CorpusError("input remappings must be an array of strings containing '='")
             sources = {name: (root / name).read_text(encoding="utf-8")
                        for name in committed["input"]["sources"]}
-            fresh = exporter.build_artifact_from_sources(
-                solc, sources, family.unoptimized,
-                remappings=remappings,
-                skip_codegen_source=committed.get("skippedCodegenSource"),
-            )
+            replay_legacy = not regenerate and committed["format"] == exporter.LEGACY_FORMAT and "libraries" in settings
+            if replay_legacy:
+                recorded = committed["input"]
+                compiler_input = {**recorded, "sources": {
+                    name: {"content": content} for name, content in sources.items()}}
+                version = exporter.read_json(family.unoptimized)["compilerVersion"]
+                fresh = {**committed, "input": compiler_input,
+                         "compiler": {"pin": family.pin,
+                                      "reportedVersion": exporter.compiler_identity(solc, version, family.pin)},
+                         "output": exporter.compile_standard_json(solc, compiler_input)}
+            else:
+                fresh = exporter.build_artifact_from_sources(
+                    solc, sources, family.unoptimized,
+                    remappings=remappings,
+                    skip_codegen_source=committed.get("skippedCodegenSource"),
+                )
         except (OSError, KeyError, json.JSONDecodeError, CorpusError, SystemExit) as error:
             checks.append(check("artifact-reproducible", path, str(error)))
             continue
@@ -533,7 +548,7 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
             exporter.write_json_atomic(root / path, fresh)
             checks.append(check("artifact-regenerated", path, None))
         else:
-            if committed["format"] == exporter.LEGACY_FORMAT:
+            if fresh["format"] != committed["format"] and committed["format"] == exporter.LEGACY_FORMAT:
                 fresh = legacy_projection(fresh)
             same = exporter.json_text(fresh) == (root / path).read_text(encoding="utf-8")
             checks.append(check(
@@ -650,7 +665,7 @@ def write_reproduction(root: Path, directory: Path, suite: dict[str, Any],
     except (OSError, json.JSONDecodeError, CorpusError):
         artifact = None
     inputs = {"suite": suite["name"]}
-    inputs.update({key: suite[key] for key in ("source", "contract", "artifact", "peer")
+    inputs.update({key: suite[key] for key in ("source", "contract", "artifact", "peer", "link_addresses")
                    if key in suite})
     if case is not None:
         inputs.update({"case": case["name"],

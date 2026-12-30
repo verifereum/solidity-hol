@@ -396,15 +396,25 @@ class Target:
                       [r["start"] for r in references[str(n["id"])]])
             for n in nodes if n["nodeType"] == "VariableDeclaration"
             and n.get("mutability") == "immutable" and str(n["id"]) in references]
-        self.libraries = []
+        peer_path = ROOT / peer["artifact"]
+        peer_contracts = (output["contracts"] if peer_path == self.artifact_path else
+                          json.loads(peer_path.read_text())["output"]["contracts"])
+        self.peer_code = deployed_code_at(
+            peer_contracts[peer["source"]][peer["contract"]]["evm"]["deployedBytecode"], PEER, links,
+        )
+        library_accounts: dict[int, bytes] = {}
         for source, names in links.items():
             for name, where in names.items():
-                library = output["contracts"][source][name]["evm"]["deployedBytecode"]
                 library_address = int(where, 16)
-                self.libraries.append((library_address, deployed_code_at(library, library_address, links)))
-        peer_output = json.loads((ROOT / peer["artifact"]).read_text())["output"]
-        self.peer_code = bytes.fromhex(peer_output["contracts"][peer["source"]][
-            peer["contract"]]["evm"]["deployedBytecode"]["object"])
+                definitions = [contracts[source][name] for contracts in (output["contracts"], peer_contracts)
+                               if source in contracts and name in contracts[source]]
+                if not definitions:
+                    raise ValueError(f"no library artifact for {source}:{name}")
+                for definition in definitions:
+                    code = deployed_code_at(definition["evm"]["deployedBytecode"], library_address, links)
+                    if library_accounts.setdefault(library_address, code) != code:
+                        raise ValueError(f"conflicting library code at {where}")
+        self.libraries = sorted(library_accounts.items())
 
     def code_with(self, immutables: dict[str, int | bool]) -> bytes:
         code = bytearray(self.code)
@@ -1213,9 +1223,7 @@ class Fuzzer:
             entry = targets[contract].entry
             path = self.output / "minimized" / f"{contract}.json"
             fleet.exporter.write_json_atomic(path, {
-                "name": f"fuzz_{contract}",
-                **{k: entry[k] for k in ("source", "contract", "artifact")},
-                "peer": entry["peer"], "fuel": entry["fuel"],
+                **entry, "name": f"fuzz_{contract}",
                 "cases": [c.suite_case(metadata=False) for c in cases]})
             written.append(path)
         return written

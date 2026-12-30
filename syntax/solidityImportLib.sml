@@ -3155,7 +3155,11 @@ fun legacy_image_reader units contract =
       | is_library _ _ = false
     fun library_reference by_id v = is_library by_id (optional_field v "referencedDeclaration")
     fun uses_link by_id (v as JSON.OBJECT fields) =
-          (case optional_field v "nodeType" of
+          if is_selector v then
+            (case selector_operand v of
+               NONE => false
+             | SOME operand => uses_link by_id operand)
+          else (case optional_field v "nodeType" of
              SOME (JSON.STRING "MemberAccess") =>
                library_reference by_id v orelse is_delegate_call_reference v orelse
                (not (library_reference by_id (field v "expression")) andalso
@@ -3196,7 +3200,8 @@ fun legacy_image_reader units contract =
       | SOME xs => SOME (JSONUtil.arrayMap JSONUtil.asIntInf xs)
     fun link_free () =
       let
-        val by_id = add_nodes (JSON.ARRAY units) (Binarymap.mkDict IntInf.compare)
+        val by_id = add_nodes (JSON.ARRAY (map without_receiver_parentheses units))
+          (Binarymap.mkDict IntInf.compare)
         fun visit _ [] = true
           | visit seen (id :: rest) =
               if id < 0 orelse Lib.mem id seen then visit seen rest
