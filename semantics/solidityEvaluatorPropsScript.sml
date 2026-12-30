@@ -571,7 +571,7 @@ QED
 
 
 (* Compose blocks without duplicating evaluation of the first block. All
- * completions, including invalid execution in a static frame, propagate.
+ * completions propagate.
  *)
 Theorem eval_block_append:
   eval_block n env (xs ++ ys) st gas =
@@ -1132,6 +1132,13 @@ Proof
   simp[]
 QED
 
+Triviality abort_result_literal:
+  abrupt_result AbortCompletion st gas =
+  <|completion := AbortCompletion; state := st; unused_gas_evidence := gas|>
+Proof
+  simp[abrupt_result_def, completion_memory_def]
+QED
+
 Triviality invalid_result_literal:
   abrupt_result (InvalidCompletion why) st gas =
   <|completion := InvalidCompletion why; state := st; unused_gas_evidence := gas|>
@@ -1155,7 +1162,7 @@ Triviality call_transfer_replays:
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >> rpt gen_tac >> disch_tac >>
   simp[call_transfer_def] >>
-  rpt (reach_source_selector >> gvs[]) >>
+  rpt (reach_source_selector >> gvs[abort_result_literal]) >>
   split_source_selector >> gs[abrupt_result_def, completion_memory_def] >>
   drule_all source_selector_same_caller >> strip_tac >>
   rename1 `_ = INL (outcome,_,_)` >>
@@ -1201,7 +1208,7 @@ Proof
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
-  gs[transport_simps source_result_base_transport] >>
+  gs[transport_simps source_result_base_transport, abort_result_literal] >>
   split_source_selector >> gvs (invalid_result_literal :: transport_basics) >>
   drule_all source_selector_same_caller >> strip_tac >> gvs[] >>
   rename1 `select_source_call _ _ _ _ _ _ mid.world (SOME _) _ = INL (answer,SOME _,_)` >>
@@ -1367,9 +1374,12 @@ Proof
   rename1 `Abbrev ((INL payload,_) = _)` >> PairCases_on `payload` >>
   rename1 `Abbrev ((INL (calldata,spill),_) = _)` >>
   qabbrev_tac `forbidden = ((kind = ExternalStaticCall ∨ st.frame.static_context) ∧ i ≠ 0)` >>
-  Cases_on `forbidden` >> gs[invalid_result_literal] >>
   qabbrev_tac `prepared = memory_write (p + (LENGTH calldata + 4)) spill
     (write_call_data p l calldata st1)` >>
+  Cases_on `forbidden` >> gs[invalid_result_literal]
+  >- (Cases_on `kind = ExternalCall` >>
+      simp[abort_result_literal, invalid_result_literal] >>
+      simp (Abbr `prepared` :: map transport_simps external_call_base_rules)) >>
   split_source_selector >> gs[invalid_result_literal] >>
   drule_all source_selector_same_caller >> strip_tac >> gs[] >>
   rename1 `select_source_call _ _ _ _ _ _ prepared.world (SOME _) _ = INL (answer,SOME _,_)` >>
@@ -1396,7 +1406,7 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> rpt gen_tac >> disch_tac >>
   pure_once_rewrite_tac[call_create_def] >>
   replay_operand_normalize >>
-  Cases_on `st.frame.static_context` >> simp[invalid_result_literal] >>
+  Cases_on `st.frame.static_context` >> simp[abort_result_literal, invalid_result_literal] >>
   high_operand_step >> high_operand_step >> high_operand_step >> high_operand_step >>
   qmatch_goalsub_abbrev_tac `option_CASE salt_arg
     <|completion := InvalidCompletion "bad creation operands"; state := st;
@@ -2100,9 +2110,9 @@ Triviality source_reset_default_transport:
     | SOME v =>
         (case write_target_value env t (ScalarValue v) st of
            SOME out => normal_result out gas
-         | NONE => abrupt_result (InvalidCompletion
-            (if static_storage_target st t then "transient reset in static frame"
-             else "bad reset target")) st gas))
+         | NONE => abrupt_result
+            (if static_storage_target st t then AbortCompletion
+             else InvalidCompletion "bad reset target") st gas))
 Proof
   transport_tac (source_write_target_value_transport :: target_write_rules)
 QED
@@ -2480,6 +2490,10 @@ Proof
       transport_step external_call_base_rules >> transport_step external_call_base_rules >>
       transport_if_then_case external_call_base_rules >>
       transport_if_then_case external_call_base_rules)
+  >~ [`write_target_value`] >-
+    (transport_tac [source_write_target_value_transport, source_result_base_transport] >>
+     transport_if_then_case [source_write_target_value_transport, source_result_base_transport] >>
+     transport_step [source_write_target_value_transport, source_result_base_transport])
   >>~- ([`write_target`], transport_tac [source_write_target_transport,source_result_base_transport])
   >~ [`forward_revert`] >-
      (transport_tac [source_call_memory_transport,source_result_base_transport] >>
@@ -3349,6 +3363,7 @@ Proof
   TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> simp[LET_THM, pairTheory.ELIM_UNCURRY]) >>
   imp_res_tac write_atom_static >>
+  imp_res_tac write_target_static >>
   imp_res_tac array_access_frame_world >> imp_res_tac builtin_result_frame_world >>
   imp_res_tac new_memory_array_frame_world >> imp_res_tac (cj 1 zero_value_frame_world) >>
   imp_res_tac memory_allocation >> imp_res_tac materialize_arguments_frame_world >>
