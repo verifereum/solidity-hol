@@ -177,6 +177,19 @@ val () =
     else fail "transient store/load on a known machine did not evaluate"
   end
 
+(* A symbolic return buffer leaves the memory write folded. The next
+ * operation still sees the caller's static mode and supplied-call context. *)
+val () =
+  let
+    val m = “^yul_conv_machine_term with static_context := T”
+    val t = “yul_call_mode_ok (yul_memory_write ^m 0 bs) ∧
+             (yul_memory_write ^m 0 bs).static_context”
+    val th = yulConvLib.yul_eval_conv [] “fns : (string |-> yul_function)” t
+  in
+    if aconv (rhs (concl th)) “T” then ()
+    else fail "static call context was lost through a symbolic memory write"
+  end
+
 val functions = object_functions ()
 val loop_free = List.filter (fn (_, _, body) => not (has_loop body)) functions
 val looping = List.filter (fn (_, _, body) => has_loop body) functions

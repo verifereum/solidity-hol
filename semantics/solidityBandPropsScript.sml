@@ -269,7 +269,7 @@ Proof
   Cases_on ‘op’ >>~-
   ([‘eval_yul_builtin _ _ _’],
    once_rewrite_tac[eval_yul_builtin_def] >>
-   gvs[yul_call_mode_ok_def, yul_static_violation_def] >>
+   gvs[yul_call_mode_ok_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    rpt BasicProvers.TOP_CASE_TAC >>

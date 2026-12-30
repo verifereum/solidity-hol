@@ -186,6 +186,6 @@ follow the same table as `call`'s.
 `callcode` uses the target's code in the current account and takes an
 explicit call value. The child sees the current account as both its address
 and its caller. The current account must be able to cover the value, which
-adds the call stipend when positive. The call moves no funds, so a static caller may supply a value. The child
-inherits static mode. It shares the
+adds the call stipend when positive. The call moves no funds, so a
+static caller may supply a value. The child inherits static mode. It shares the
 input memory, output copying and return-data handling of the call family.

@@ -544,7 +544,7 @@ Definition yul_create_def:
          | NONE =>
              <| self_address := m1.self_address; code_address := m1.self_address;
                 sender_address := m1.caller_address; call_value := w2n m1.call_value;
-                call_data := m1.call_data; static_context := F;
+                call_data := m1.call_data; static_context := m1.static_context;
                 tx_params := m1.transaction_parameters |> in
        case select_source_create salt initcode (w2n value) m1.gas_limit fr w
               (OPTION_MAP SND m1.call_input) m1.call_trace of
@@ -639,15 +639,6 @@ Definition ext_code_hash_def:
       else word_of_bytes_be (Keccak_256_w64 account.code)
 End
 
-(* The frame checks writes after evaluating the arguments. CALLCODE can
- * carry a value without transferring it. DELEGATECALL inherits the value. *)
-Definition yul_static_violation_def:
-  yul_static_violation op (args : bytes32 list) ⇔
-    MEM op [YSStore; YTStore; YLog0; YLog1; YLog2; YLog3; YLog4;
-            YCreate; YCreate2; YSelfDestruct] ∨
-    (op = YCall ∧ case args of [gl; ad; v; p; n; dst; sz] => v ≠ 0w | _ => F)
-End
-
 Definition yul_call_mode_ok_def:
   yul_call_mode_ok (m : yul_machine) ⇔
     case m.call_input of
@@ -655,16 +646,13 @@ Definition yul_call_mode_ok_def:
     | SOME (caller,_) => caller.static_context = m.static_context
 End
 
-(* One builtin on evaluated values. Literal-name operands are dispatched by
+(* Check static mode after evaluating the operands and matching the arity.
+ * CALLCODE carries a value without a transfer. DELEGATECALL inherits it.
+ * One builtin on evaluated values. Literal-name operands are dispatched by
  * eval_yul_builtin_call; unsupported builtins and wrong arities fail closed.
  *)
 Definition eval_yul_builtin_def:
   eval_yul_builtin op args m =
-    if m.static_context ∧ yul_static_violation op args then EvalAbrupt YulAbort m
-    else if (op = YCall ∨ op = YDelegateCall ∨ op = YStaticCall) ∧
-            ¬yul_call_mode_ok m then
-      EvalAbrupt (YulInvalid "inconsistent static context") m
-    else
     case (op, args) of
       (YAdd, [a; b]) => EvalValues [a + b] m
     | (YSub, [a; b]) => EvalValues [a - b] m
@@ -718,9 +706,13 @@ Definition eval_yul_builtin_def:
              EvalValues []
                (yul_memory_store m' (w2n d) (w2n l) bs))
     | (YSLoad, [s]) => EvalValues [yul_sload m s] m
-    | (YSStore, [s; v]) => EvalValues [] (yul_sstore m s v)
+    | (YSStore, [s; v]) =>
+        if m.static_context then EvalAbrupt YulAbort m
+        else EvalValues [] (yul_sstore m s v)
     | (YTLoad, [s]) => EvalValues [yul_tload m s] m
-    | (YTStore, [s; v]) => EvalValues [] (yul_tstore m s v)
+    | (YTStore, [s; v]) =>
+        if m.static_context then EvalAbrupt YulAbort m
+        else EvalValues [] (yul_tstore m s v)
     | (YCallDataLoad, [i]) =>
         EvalValues
           [word_of_bytes_be (take_pad_0 32 (DROP (w2n i) m.call_data))]
@@ -762,34 +754,39 @@ Definition eval_yul_builtin_def:
         EvalValues [n2w (w2n m.transaction_parameters.blockCoinBase)] m
     | (YPrevRandao, []) => EvalValues [m.transaction_parameters.prevRandao] m
     | (YLog0, [p; s]) =>
-        with_yul_memory m [(w2n p, w2n s)]
+        if m.static_context then EvalAbrupt YulAbort m
+        else with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
              EvalValues []
                (m' with logs := m'.logs ++
                  [<| logger := m'.self_address; topics := []; data := bs |>]))
     | (YLog1, [p; s; topic]) =>
-        with_yul_memory m [(w2n p, w2n s)]
+        if m.static_context then EvalAbrupt YulAbort m
+        else with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
              EvalValues []
                (m' with logs := m'.logs ++
                  [<| logger := m'.self_address; topics := [topic];
                      data := bs |>]))
     | (YLog2, [p; s; t1; t2]) =>
-        with_yul_memory m [(w2n p, w2n s)]
+        if m.static_context then EvalAbrupt YulAbort m
+        else with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
              EvalValues []
                (m' with logs := m'.logs ++
                  [<| logger := m'.self_address; topics := [t1; t2];
                      data := bs |>]))
     | (YLog3, [p; s; t1; t2; t3]) =>
-        with_yul_memory m [(w2n p, w2n s)]
+        if m.static_context then EvalAbrupt YulAbort m
+        else with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
              EvalValues []
                (m' with logs := m'.logs ++
                  [<| logger := m'.self_address; topics := [t1; t2; t3];
                      data := bs |>]))
     | (YLog4, [p; s; t1; t2; t3; t4]) =>
-        with_yul_memory m [(w2n p, w2n s)]
+        if m.static_context then EvalAbrupt YulAbort m
+        else with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
              EvalValues []
                (m' with logs := m'.logs ++
@@ -820,21 +817,32 @@ Definition eval_yul_builtin_def:
     | (YReturnDataCopy, [dst; src; sz]) => yul_return_data_copy m dst src sz
     (* call(gas, address, value, args, argsSize, ret, retSize) *)
     | (YCall, [gl; ad; v; inp; insz; outp; outsz]) =>
-        yul_call m F F gl ad v inp insz outp outsz
+        if ¬yul_call_mode_ok m then EvalAbrupt (YulInvalid "inconsistent static context") m
+        else if m.static_context ∧ v ≠ 0w then EvalAbrupt YulAbort m
+        else yul_call m F F gl ad v inp insz outp outsz
     (* staticcall(gas, address, args, argsSize, ret, retSize) *)
     | (YStaticCall, [gl; ad; inp; insz; outp; outsz]) =>
-        yul_call m T F gl ad 0w inp insz outp outsz
+        if ¬yul_call_mode_ok m then EvalAbrupt (YulInvalid "inconsistent static context") m
+        else yul_call m T F gl ad 0w inp insz outp outsz
     (* delegatecall(gas, address, args, argsSize, ret, retSize) *)
     | (YDelegateCall, [gl; ad; inp; insz; outp; outsz]) =>
-        yul_call m F T gl ad 0w inp insz outp outsz
+        if ¬yul_call_mode_ok m then EvalAbrupt (YulInvalid "inconsistent static context") m
+        else yul_call m F T gl ad 0w inp insz outp outsz
     | (YCallCode, [gl; ad; v; inp; insz; outp; outsz]) =>
         yul_call_code m gl ad v inp insz outp outsz
-    | (YCreate, [v; p; n]) => yul_create m NONE v p n
-    | (YCreate2, [v; p; n; salt]) => yul_create m (SOME salt) v p n
+    | (YCreate, [v; p; n]) =>
+        if ¬yul_call_mode_ok m then EvalAbrupt (YulInvalid "inconsistent static context") m
+        else if m.static_context then EvalAbrupt YulAbort m
+        else yul_create m NONE v p n
+    | (YCreate2, [v; p; n; salt]) =>
+        if ¬yul_call_mode_ok m then EvalAbrupt (YulInvalid "inconsistent static context") m
+        else if m.static_context then EvalAbrupt YulAbort m
+        else yul_create m (SOME salt) v p n
     | (YStop, []) => EvalAbrupt (YulReturn []) m
     | (YInvalid, []) => EvalAbrupt YulAbort m
     | (YSelfDestruct, [b]) =>
-        EvalAbrupt (YulReturn []) (yul_self_destruct m (w2w b))
+        if m.static_context then EvalAbrupt YulAbort m
+        else EvalAbrupt (YulReturn []) (yul_self_destruct m (w2w b))
     | (YReturn, [p; s]) =>
         with_yul_memory m [(w2n p, w2n s)]
           (let (m', bs) = yul_memory_region m (w2n p) (w2n s) in
@@ -1238,7 +1246,6 @@ Proof
 QED
 
 val () = cv_auto_trans blob_hash_word_def;
-val () = cv_auto_trans yul_static_violation_def;
 val () = cv_auto_trans yul_call_mode_ok_def;
 val () = cv_auto_trans
   (REWRITE_RULE [modular_word_def] eval_yul_builtin_def);

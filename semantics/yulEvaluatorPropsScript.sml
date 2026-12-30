@@ -730,6 +730,14 @@ Proof
   Induct >> simp [yul_memory_write_def]
 QED
 
+Theorem yul_memory_write_call_context:
+  ∀bs m off.
+    (yul_memory_write m off bs).static_context = m.static_context ∧
+    (yul_memory_write m off bs).call_input = m.call_input
+Proof
+  Induct >> simp[yul_memory_write_def]
+QED
+
 Theorem yul_memory_read_mem:
   ∀k m offset. yul_memory_read m offset k = yul_mem_read m.memory offset k
 Proof
@@ -879,7 +887,7 @@ Proof
   strip_tac >> Cases_on `opc` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
-   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
+   simp[yul_call_mode_ok_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    gvs[yul_mload_def, yul_mstore_def, yul_memory_region_zero_reserve,
@@ -1193,8 +1201,7 @@ Proof
   rpt strip_tac >> Cases_on `op` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
-   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
-   rpt (IF_CASES_TAC >> gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
+   simp[yul_call_mode_ok_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
@@ -1206,11 +1213,13 @@ Proof
    ([`yul_call (erase_yul_calls _) _ _ _ _ _ _ _ _ _`],
     rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
          gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
+    rpt (IF_CASES_TAC >> gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
     irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_call_replays) >>
     gvs[] >> first_assum ACCEPT_TAC) >>~-
    ([`yul_create (erase_yul_calls _) _ _ _ _`],
     rpt (qmatch_goalsub_rename_tac `list_CASE ws _ _` >> Cases_on `ws` >>
          gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
+    rpt (IF_CASES_TAC >> gvs[rich_listTheory.IS_SUFFIX_REFL]) >>
     irule (SIMP_RULE (srw_ss()) [GSYM rich_listTheory.IS_SUFFIX_APPEND] yul_create_replays) >>
     simp[]) >>
    rpt (BasicProvers.TOP_CASE_TAC >>
@@ -1604,7 +1613,7 @@ Proof
   strip_tac >> Cases_on `op` >>~-
   ([`eval_yul_builtin _ _ _`],
    once_rewrite_tac[eval_yul_builtin_def] >>
-   simp[yul_call_mode_ok_def, yul_static_violation_def] >>
+   simp[yul_call_mode_ok_def] >>
    CONV_TAC (DEPTH_CONV BETA_CONV) >>
    CONV_TAC BasicProvers.CASE_SIMP_CONV >>
    simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
@@ -1759,14 +1768,13 @@ Proof
   strip_tac >> Cases_on `op` >> (
     gvs[assembly_state_writes_def] >>
     once_rewrite_tac[eval_yul_builtin_def] >>
-    gvs[yul_static_violation_def] >>
     CONV_TAC (DEPTH_CONV BETA_CONV) >>
     CONV_TAC BasicProvers.CASE_SIMP_CONV >>
     simp[yul_mload_def, yul_mstore_def, yul_memory_region_call_fields,
          yul_memory_store_def, yul_memory_write_mem, yul_memory_touch_def,
          yul_return_data_copy_def, pairTheory.UNCURRY] >>
     rpt (BasicProvers.CASE_TAC >>
-         gvs[yul_static_violation_def, yul_memory_store_def, yul_memory_touch_def,
+         gvs[yul_memory_store_def, yul_memory_touch_def,
              yul_memory_write_mem, yul_memory_region_call_fields, pairTheory.UNCURRY]) >>
     FIRST [qpat_x_assum `yul_call_code _ _ _ _ _ _ _ _ = _`
              (mp_tac o AP_TERM “λr. yul_world (yul_expr_machine r)”),

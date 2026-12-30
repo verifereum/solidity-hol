@@ -294,7 +294,7 @@ val scoped_functions = import (output_with [runtime_object
   creation_code)
 
 val scoped_execution = “run_yul 100 ^scoped_functions
-  <| accounts := empty_accounts; self_address := 0w; scopes := [] |>”
+  <| accounts := empty_accounts; self_address := 0w; static_context := F; scopes := [] |>”
 
 Theorem nested_functions_resolve_forward_and_in_sibling_blocks:
   (^scoped_execution).completion = YulNormal ∧

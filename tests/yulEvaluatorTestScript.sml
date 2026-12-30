@@ -1181,6 +1181,22 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Theorem static_inconsistent_supplied_caller_is_invalid:
+  let m = static_caller with call_input := SOME
+            (<| static_context := F |>,[]) in
+  case eval_yul_builtin YCreate [0w; 0w; 0w] m of
+    EvalAbrupt (YulInvalid "inconsistent static context") _ => T
+  | _ => F
+Proof
+  EVAL_TAC
+QED
+
+Theorem static_malformed_builtin_is_invalid:
+  static_builtin_result YSStore [0w] = INL (YulInvalid "bad builtin call")
+Proof
+  CONV_TAC cv_eval
+QED
+
 Theorem static_writes_abort:
   EVERY (λ(op,args). static_builtin_result op args = INL YulAbort)
     [(YSStore,[0w; 1w]); (YTStore,[0w; 1w]); (YLog0,[0w; 0w]);
