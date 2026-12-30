@@ -15,3 +15,13 @@ contract User {
 contract ViaConstant {
     bytes public constant CODE = type(User).creationCode;
 }
+
+contract WithMemorySize {
+    function selector() external pure returns (bytes4) {
+        return Dbl.twice.selector;
+    }
+
+    function memorySize() external pure returns (uint256 result) {
+        assembly { result := msize() }
+    }
+}

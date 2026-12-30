@@ -592,7 +592,7 @@ val () = let
       List.app (fn contract =>
         link_error "legacy bytecode may contain library links; regenerate the unlinked compiler artifact"
           (fn () => solidityImportLib.read_code_image artifact prelinked_source contract "bytecode"))
-        ["User", "ViaConstant"]
+        ["User", "ViaConstant", "WithMemorySize"]
     end)
   val selector_source = "testdata/differential/parenthesized_selectors.sol"
   val () = with_artifact_text (legacy "../testdata/differential/expected/parenthesized_selectors.json")

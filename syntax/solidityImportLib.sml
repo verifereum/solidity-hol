@@ -3154,11 +3154,25 @@ fun legacy_image_reader units contract =
            | NONE => false)
       | is_library _ _ = false
     fun library_reference by_id v = is_library by_id (optional_field v "referencedDeclaration")
+    fun exists_node predicate (v as JSON.OBJECT fields) =
+          predicate v orelse List.exists (exists_node predicate o #2) fields
+      | exists_node predicate (JSON.ARRAY xs) = List.exists (exists_node predicate) xs
+      | exists_node _ _ = false
+    fun calls_msize v =
+      JSONUtil.testField "nodeType" (fn JSON.STRING s => s = "YulFunctionCall" | _ => false) v
+      andalso string_field (field v "functionName") "name" = "msize"
     fun uses_link by_id (v as JSON.OBJECT fields) =
           if is_selector v then
-            (case selector_operand v of
-               NONE => false
-             | SOME operand => uses_link by_id operand)
+            let val base = field v "expression" in
+              (* A bound library selector may emit a link even when the
+               * compiler need not evaluate its receiver. *)
+              (is_delegate_call_reference base andalso
+               (node_type base <> "MemberAccess" orelse
+                not (library_reference by_id (field base "expression")))) orelse
+              (case selector_operand v of
+                 NONE => false
+               | SOME operand => uses_link by_id operand)
+            end
           else (case optional_field v "nodeType" of
              SOME (JSON.STRING "MemberAccess") =>
                library_reference by_id v orelse is_delegate_call_reference v orelse
@@ -3202,12 +3216,12 @@ fun legacy_image_reader units contract =
       let
         val by_id = add_nodes (JSON.ARRAY (map without_receiver_parentheses units))
           (Binarymap.mkDict IntInf.compare)
-        fun visit _ [] = true
-          | visit seen (id :: rest) =
-              if id < 0 orelse Lib.mem id seen then visit seen rest
+        fun visit _ [] nodes = SOME nodes
+          | visit seen (id :: rest) nodes =
+              if id < 0 orelse Lib.mem id seen then visit seen rest nodes
               else
                 case Binarymap.peek (by_id, id) of
-                  NONE => false
+                  NONE => NONE
                 | SOME node =>
                     let
                       val more =
@@ -3222,15 +3236,24 @@ fun legacy_image_reader units contract =
                           SOME target => node_type target <> "ContractDefinition"
                         | NONE => true
                     in
-                      not (uses_link by_id node) andalso
-                      (case more of
-                         NONE => false
-                       | SOME edges =>
-                           visit (id :: seen)
-                             (edges @ code_targets node @ List.filter code_ref (references node) @ rest))
+                      if uses_link by_id node then NONE
+                      else case more of
+                        NONE => NONE
+                      | SOME edges =>
+                          visit (id :: seen)
+                            (edges @ code_targets node @ List.filter code_ref (references node) @ rest)
+                            (node :: nodes)
                     end
+        fun mentions_library v = library_reference by_id v orelse is_delegate_call_reference v orelse
+          is_library by_id (optional_field v "declaration")
       in
-        visit [] [int_field contract "id"]
+        case visit [] [int_field contract "id"] [] of
+          NONE => false
+        | SOME nodes =>
+            (* msize() makes solc skip the minimal Yul pass that removes
+             * otherwise-unused linkersymbol calls in this object and its children. *)
+            not (List.exists (exists_node calls_msize) nodes andalso
+                 List.exists (exists_node mentions_library) nodes)
       end
   in
     fn obj =>
