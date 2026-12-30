@@ -8,7 +8,9 @@ Ancestors
   solidityDifferentialCorpus_pure_core solidityDifferentialCorpus_storage
   solidityDifferentialCorpus_mappings solidityDifferentialCorpus_token
   solidityDifferentialCorpus_transient_values solidityDifferentialCorpus_gas_invalid
-  solidityDifferentialCorpus_library_target externalCall
+  solidityDifferentialCorpus_library_target solidityDifferentialCorpus_assembly_delegate
+  solidityDifferentialCorpus_assembly_calls solidityDifferentialCorpus_assembly_constants
+  externalCall
 Libs
   solidityImportLib solidityDifferentialLib solidityBytecodeLib cv_transLib wordsLib intLib
 
@@ -472,6 +474,64 @@ Theorem transient_guard_lives_for_one_transaction:
       (case enter_transient_guard (differential_world world.accounts) of
          ContractReturned next _ => next = data | _ => F)
   | _ => F
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* Enter the same proxy in both machines with a static frame. The proxy's
+ * slot 0 is 7, the implementation's is 91. read() must see the former.
+ * silent(5) writes the same slot and the proxy bubbles the failed call. *)
+Definition proxy_accounts_def:
+  proxy_accounts total =
+    case_accounts corpus_assembly_delegate_code [(0,total); (1,w2n peer_address)]
+      0x2000w corpus_assembly_calls_peer_code [(0,91)] []
+End
+
+val () = cv_auto_trans proxy_accounts_def;
+
+Definition proxy_call_matches_def:
+  proxy_call_matches static data success bytes slot =
+    let accounts = proxy_accounts 7 in
+    let fr = differential_frame 0x2000w 0 data with static_context := static in
+    let start = differential_world accounts in
+    let expected = start with accounts := proxy_accounts slot in
+    let source = call_contract 1000 corpus_assembly_delegate_program 0 FEMPTY fr start in
+    let evm = run_external_call fr.sender_address contract_address data 0 static 10000000
+                accounts accounts empty_transient_storage fr.tx_params in
+    source = (if success then ContractReturned bytes expected else ContractReverted bytes expected) ∧
+    case evm of
+      SOME r => r.call_success = success ∧ r.call_return = bytes ∧
+                r.call_accounts = expected.accounts ∧ r.call_transient = expected.transient ∧
+                r.call_logs = [] ∧ r.call_to_delete = [] ∧ r.call_original = accounts
+    | NONE => F
+End
+
+val () = cv_auto_trans proxy_call_matches_def;
+
+val proxy_write = “([0x8fw; 0x5aw; 0xe8w; 0xefw] : byte list) ++ num_to_bytes 32 5”;
+
+Theorem static_assembly_proxy_matches_bytecode:
+  proxy_call_matches T [0x57w; 0xdew; 0x26w; 0xa4w] T (num_to_bytes 32 7) 7 ∧
+  proxy_call_matches T ^proxy_write F [] 7 ∧
+  proxy_call_matches F ^proxy_write T [] 12
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* Check the halt itself. A failed call alone would also match a revert. *)
+Theorem static_assembly_store_matches_bytecode:
+  case input_call corpus_assembly_constants_unit (NamedCall "locationsInFunction" []) of
+    INR (data,_) =>
+      let accounts = differential_accounts corpus_assembly_constants_code [] 0x2000w in
+      let fr = differential_frame 0x2000w 0 data with static_context := T in
+      let w = differential_world accounts in
+      let entry = external_call_state fr.sender_address contract_address data 0 T 10000000
+                    accounts accounts empty_transient_storage fr.tx_params in
+      call_contract 1000 corpus_assembly_constants_program 0 FEMPTY fr w = ContractAborted w ∧
+      (case run_call entry of
+         SOME (INR (SOME WriteInStaticContext),_) => T
+       | _ => F)
+  | INL _ => F
 Proof
   CONV_TAC cv_eval
 QED

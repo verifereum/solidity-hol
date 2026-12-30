@@ -488,8 +488,11 @@ to left) fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its
-own, since the function may be called before any of the block's calls. A block in a static frame that names `call`,
-`delegatecall` or `callcode` fails closed; `staticcall` runs. A block may assign a memory
+own, since the function may be called before any of the block's calls. In a static frame, `delegatecall`, `callcode` and
+zero-value `call` run their callees statically. A nonzero-value `call` aborts
+the caller. The same halt occurs when execution reaches `sstore`, `tstore`,
+a log, contract creation or `selfdestruct`. A skipped branch has no effect.
+A block may assign a memory
 reference (`b := ...`): the reference then holds the address the block left
 in it.
 
