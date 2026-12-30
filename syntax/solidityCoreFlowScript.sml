@@ -625,6 +625,24 @@ Definition safe_core_entry_def:
             (core_reachable_ids (LENGTH env.procedures) env creation [f])
 End
 
+Theorem safe_core_entry_lookup:
+  wf_core_program env prog ∧ safe_core_entry env prog creation (SOME f) ∧
+  ¬MEM f prog.unsupported_procedures ∧
+  MEM g (core_reachable_ids (LENGTH env.procedures) env creation [f]) ⇒
+  ∃p. lookup_procedure env g = SOME p ∧ wf_core_procedure env p ∧
+      core_procedure_flow env creation p ∧ core_stmts_assembly_free p.body ∧
+      EVERY (λcallee. MEM callee (core_reachable_ids (LENGTH env.procedures)
+                                   env creation [f]))
+        (core_procedure_callees env creation g)
+Proof
+  rw[safe_core_entry_def] >>
+  drule_all core_entry_assembly_free_lookup >> strip_tac >>
+  drule_all solidityCoreWfTheory.wf_core_program_lookup >> strip_tac >>
+  gvs[listTheory.EVERY_MEM] >>
+  qpat_x_assum `∀id. MEM id _ ⇒ (case lookup_procedure env id of SOME p => _ | NONE => F)`
+    (qspec_then `p.procedure_id` mp_tac) >> simp[]
+QED
+
 val () = cv_auto_trans option_atoms_def;
 val () = cv_auto_trans navigation_atoms_def;
 val () = cv_auto_trans core_operation_atoms_def;

@@ -227,6 +227,114 @@ Proof
   strip_tac >> drule_all core_heap_lookup_allocation >> rw[core_heap_allocation_typed_def]
 QED
 
+Theorem memory_touch_heap_typed:
+  core_heap_typed env heap st ⇒ core_heap_typed env heap (memory_touch a n st)
+Proof
+  strip_tac >> irule core_heap_preserved_by_prefix >> conj_tac
+  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
+      fs[core_heap_header_def, memory_touch_def, memory_load_def, memory_read_def] >>
+      rw[] >> fs[]) >>
+  qexists_tac `st` >> simp[memory_preserves_heap_prefix_def, memory_touch_def,
+     memory_load_def, memory_read_def, touched_size_def] >> rw[]
+QED
+
+Theorem memory_touch_outside_band:
+  a < 2 ** 256 ∧ (a + n ≤ st.band.base ∨ st.band.base + st.band.reserve ≤ a ∨ n = 0) ⇒
+  (memory_touch a n st).band = st.band
+Proof
+  rw[memory_touch_def, band_overlaps_def, arithmeticTheory.LESS_MOD] >> decide_tac
+QED
+
+Theorem core_heap_slot_read:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ∧
+  core_heap_slot_type env ty length i = SOME item ∧
+  core_heap_slot_address p ty i ∈ heap.initialized_words ⇒
+  ∃v next. read_memory_word env item (core_heap_slot_address p ty i) st = (INL v,next) ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧
+    (case v of
+       ScalarValue s => scalar_has_type env item s
+     | ReferenceValue (MemoryReference q rty) =>
+         rty = item ∧ core_heap_reference_ready env heap q item
+     | _ => F)
+Proof
+  strip_tac >> drule_all core_heap_read_initialized >>
+  rw[core_heap_word_typed_def] >>
+  qabbrev_tac `a = core_heap_slot_address p ty i` >>
+  `SND (read_memory_word env item a st) = memory_touch a 32 st` by
+    simp[read_memory_word_def, memory_load_def, memory_read_def] >>
+  `read_memory_word env item a st = (INL v, memory_touch a 32 st)` by
+    metis_tac[pairTheory.PAIR] >>
+  simp[memory_touch_heap_typed] >>
+  irule memory_touch_outside_band >>
+  drule_all core_heap_lookup_allocation >> strip_tac >>
+  `p ≤ a ∧ a + 32 ≤ p + core_heap_extent ty length` by
+    metis_tac[markerTheory.Abbrev_def, core_heap_slot_span] >>
+  fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >>
+  decide_tac
+QED
+
+Theorem core_heap_array_length:
+  core_heap_typed env heap st ∧ core_heap_reference_ready env heap p (ArrayT elem len) ⇒
+  ∃n next. memory_length (ArrayT elem len) p st = (n,next) ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧
+    (n = 0 ∨ FLOOKUP heap.allocations (p,ArrayT elem len) = SOME n)
+Proof
+  rw[core_heap_reference_ready_def, byte_sequence_type_def, memory_allocation_type_def]
+  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
+      fs[core_heap_header_def, memory_length_def, memory_load_def, memory_read_def,
+         memory_touch_heap_typed] >>
+      irule memory_touch_outside_band >> simp[]) >>
+  drule_all core_heap_lookup_allocation >> strip_tac >> Cases_on `len` >>
+  fs[core_heap_allocation_typed_def, memory_length_def, memory_load_def, memory_read_def,
+     memory_touch_heap_typed] >>
+  irule memory_touch_outside_band >>
+  fs[core_heap_typed_def, core_heap_header_def, core_heap_extent_def, byte_sequence_type_def,
+     memory_load_def, memory_read_def] >> decide_tac
+QED
+
+Theorem core_heap_memory_bytes:
+  core_heap_typed env heap st ∧ byte_sequence_type ty ∧
+  core_heap_reference_ready env heap p ty ⇒
+  ∃bs next. memory_bytes p st = (bs,next) ∧
+    core_heap_typed env heap next ∧ next.band = st.band
+Proof
+  strip_tac >>
+  `p = 96 ∨ ∃length. FLOOKUP heap.allocations (p,BytesT) = SOME length` by
+    (fs[core_heap_reference_ready_def, memory_allocation_type_def] >> metis_tac[]) >>
+  pop_assum strip_assume_tac
+  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
+      gvs[core_heap_header_def, memory_bytes_def, memory_load_def, memory_read_def,
+          memory_touch_heap_typed, yul_mem_read_def] >>
+      `((memory_touch 96 32 st).band = st.band)` by
+        (irule memory_touch_outside_band >> simp[]) >>
+      simp[Once memory_touch_def, band_overlaps_def]) >>
+  drule_all core_heap_lookup_allocation >> strip_tac >>
+  `p < 2 ** 256 ∧ p + 32 < 2 ** 256 ∧
+   st.band.base + st.band.reserve ≤ p` by
+    (fs[core_heap_allocation_typed_def, core_heap_typed_def, core_heap_header_def,
+        core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
+  `((memory_touch p 32 st).band = st.band)` by (irule memory_touch_outside_band >> simp[]) >>
+  `((memory_touch (p + 32) length (memory_touch p 32 st)).band = st.band)` by
+    (pop_assum (fn th => ONCE_REWRITE_TAC[SYM th] >> ASSUME_TAC th) >>
+     irule memory_touch_outside_band >> simp[]) >>
+  `(memory_touch p 32 st).memory = st.memory` by simp[memory_touch_def] >>
+  `FST (memory_load p st) = length` by fs[core_heap_allocation_typed_def] >>
+  `p MOD 2 ** 256 = p` by simp[arithmeticTheory.LESS_MOD] >>
+  fs[memory_bytes_def, memory_load_def, memory_read_def, memory_touch_heap_typed]
+QED
+
+Theorem core_heap_slot_store_band:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ∧
+  core_heap_slot_type env ty length i = SOME item ⇒
+  (memory_store (core_heap_slot_address p ty i) w st).band = st.band
+Proof
+  strip_tac >> irule memory_store_preserves_band >>
+  drule_all core_heap_lookup_allocation >> strip_tac >>
+  drule core_heap_slot_span >> disch_then (qspec_then `p` strip_assume_tac) >>
+  fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >>
+  decide_tac
+QED
+
 Definition core_heap_slot_value_def:
   core_heap_slot_value env heap item v ⇔
     (∃s. v = ScalarValue s ∧ is_value_type item ∧ valid_type_shape item ∧

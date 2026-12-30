@@ -369,6 +369,16 @@ Proof
       strip_tac >> first_x_assum drule >> simp[])
 QED
 
+Theorem default_runtime_value_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_binding_type env ty ⇒
+  ∃v. default_runtime_value env ty = SOME v ∧ value_has_type env (SingleType ty) v
+Proof
+  rw[core_binding_type_def]
+  >- (drule_all default_runtime_scalar_typed >> metis_tac[value_has_type_def]) >>
+  Cases_on ‘ty’ >> gvs[] >> rename1 ‘LocatedT loc element’ >>
+  Cases_on ‘loc’ >> gvs[default_runtime_value_def, value_has_type_def]
+QED
+
 (* One checking context is the flattened view of the lexical scopes. The
  * per-scope relation records absence as well as presence, so pushing and
  * popping a branch or loop scope cannot change a binding's owner. *)
@@ -700,4 +710,16 @@ Proof
   gvs[core_bindings_typed_def, lookup_binding_def] >>
   first_x_assum drule >>
   Cases_on ‘FLOOKUP scope (ast_key x)’ >> simp[]
+QED
+
+Theorem core_procedure_entry_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ wf_core_procedure env p ∧
+  LIST_REL (value_has_type env) (MAP (λ(_,ty). SingleType ty) p.parameters) args ⇒
+  ∃scope. entry_scope env p args = SOME scope ∧
+    core_scope_frame_typed (value_has_type env) (procedure_check_context p) []
+      (enter_procedure st scope)
+Proof
+  strip_tac >> irule entry_scope_frame_typed >>
+  fs[wf_core_procedure_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+  metis_tac[default_runtime_value_typed]
 QED
