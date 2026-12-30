@@ -1,6 +1,7 @@
 Theory solidityEntryOutputSafety
 Ancestors
-  solidityABIEncodeSafety solidityAST solidityCoreWf solidityEntry solidityEntrySafety solidityEvaluator
+  solidityABI solidityABIEncodeSafety solidityAST solidityBandProps solidityCoreWf
+  solidityEntry solidityEntrySafety solidityEvaluator
   solidityFlowSafety solidityMemory solidityMemorySafety solidityScalar solidityState
   solidityStorageSafety integer words
 
@@ -63,6 +64,32 @@ Proof
   >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL good,next)’ >> Cases_on ‘good’ >> simp[]) >>
   rename1 ‘encoded_runtime_values _ _ _ _ = (INR bad,next)’ >> PairCases_on ‘bad’ >>
   simp[] >> strip_tac >> drule_all encoded_runtime_values_progress >> simp[]
+QED
+
+Theorem entry_output_call_completion:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  EVERY (abi_type_ok env o external_abi_type) tys ∧
+  LIST_REL (λty v. value_has_type env (SingleType ty) v) tys vs ∧
+  core_ready_values env heap st.frame.self_address vs ∧ kind ≠ FallbackEntry ∧
+  FST (entry_output_types env tys kind st vs) = INR c ⇒
+  abi_read_failure c ∨ ∃reason. c = InvalidCompletion reason ∧ storage_abi_boundary reason
+Proof
+  strip_tac >> drule_all entry_return_values_progress >> strip_tac >>
+  Cases_on ‘encoded_runtime_values env st (MAP external_abi_type tys) values’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (res,next)’ >>
+  ‘∀writes. res ≠ INR (FuelExhausted,writes)’ by
+    (gen_tac >> mp_tac (Q.INST [‘tys’ |-> ‘MAP external_abi_type tys’, ‘vs’ |-> ‘values’]
+      encoded_runtime_values_no_fuel) >> simp[]) >>
+  Cases_on ‘res’ >>
+  gvs[entry_output_types_def, pairTheory.ELIM_UNCURRY]
+  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL good,next)’ >>
+      PairCases_on ‘good’ >> gvs[]) >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR bad,next)’ >>
+  PairCases_on ‘bad’ >> gvs[] >>
+  drule encoded_runtime_values_abi_outcome >> simp[abi_completion_def] >>
+  disch_then strip_assume_tac >> simp[] >>
+  Cases_on ‘bad0’ >> gvs[supported_completion_def] >>
+  drule_all encoded_runtime_values_progress >> simp[]
 QED
 
 Theorem entry_output_fallback_progress:

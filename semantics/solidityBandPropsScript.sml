@@ -4330,7 +4330,7 @@ Proof
   PairCases_on ‘y’ >> gvs[] >> metis_tac[source_inputs_same]
 QED
 
-Theorem encoded_runtime_values_abi_outcome[local]:
+Theorem encoded_runtime_values_abi_outcome:
   encoded_runtime_values env st tys vs = (INR (c, ws), out) ⇒ abi_completion c
 Proof
   simp[encoded_runtime_values_def, LET_THM, pairTheory.UNCURRY, encoder_state_def] >>

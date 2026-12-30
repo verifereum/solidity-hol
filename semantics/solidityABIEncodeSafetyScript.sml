@@ -281,3 +281,69 @@ Proof
   first_x_assum drule_all >> strip_tac >> drule_all core_flow_abi_atom_ready >>
   strip_tac >> simp[]
 QED
+
+Triviality runtime_abi_value_no_fuel:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  abi_encoder_input_typed env heap ty v ∧ reach ≤ FST (memory_load 64 st) ⇒
+  FST (runtime_abi_value env reach st ty v) ≠ INR (FuelExhausted,partial)
+Proof
+  strip_tac >> Cases_on ‘ty’
+  >~ [‘abi_encoder_input_typed env heap (LocatedT loc item)’] >-
+    (fs[abi_encoder_input_typed_def] >> rpt (first_x_assum DISJ_CASES_TAC) >> gvs[]
+     >- (simp[runtime_abi_value_def, LET_THM] >> BasicProvers.TOP_CASE_TAC >> simp[])
+     >- (‘memory_object_type item’ by
+           (irule abi_input_object_type >> qexistsl_tac [‘env’, ‘MemoryLoc’] >> simp[]) >>
+         drule abi_encoder_target_leaves >> strip_tac >>
+         drule_all runtime_abi_memory_progress >>
+         disch_then (qspec_then ‘loc’ strip_assume_tac) >> gvs[])
+     >- (drule runtime_abi_calldata_progress >>
+         disch_then (qspecl_then [‘st’, ‘reach’, ‘p’, ‘n’, ‘loc’] strip_assume_tac) >> gvs[]) >>
+     simp[runtime_abi_value_def, LET_THM] >>
+     Cases_on ‘storage_abi_value env (LENGTH env.type_declarations) st.world.accounts a slot item’ >>
+     rename1 ‘storage_abi_value _ _ _ _ _ _ = (res,w)’ >>
+     drule (cj 1 storage_abi_value_no_fuel) >> Cases_on ‘res’ >> gvs[] >>
+     rename1 ‘storage_abi_value _ _ _ _ _ _ = (INR err,w)’ >> PairCases_on ‘err’ >>
+     simp[]) >>
+  gvs[abi_encoder_input_typed_def, runtime_abi_value_def, LET_THM] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Triviality runtime_abi_values_no_fuel:
+  ∀tys vs st reach partial done.
+    wf_core_environment env ∧ core_heap_typed env heap st ∧
+    LIST_REL (abi_encoder_input_typed env heap) tys vs ∧ reach ≤ FST (memory_load 64 st) ⇒
+    FST (runtime_abi_values env reach st tys vs) ≠ INR (FuelExhausted,done,partial)
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[Once runtime_abi_values_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 ‘abi_encoder_input_typed env heap ty v’ >>
+  Cases_on ‘runtime_abi_value env reach st ty v’ >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (head,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all runtime_abi_value_progress >> strip_tac >>
+  ‘∀q. FST (runtime_abi_value env reach st ty v) ≠ INR (FuelExhausted,q)’ by
+    (gen_tac >> irule runtime_abi_value_no_fuel >> simp[] >> qexists_tac ‘heap’ >> simp[]) >>
+  Cases_on ‘head’ >> gvs[]
+  >- (rename1 ‘runtime_abi_value _ _ _ _ _ = (INL encoded,reach1,mid)’ >>
+      PairCases_on ‘encoded’ >> gvs[] >>
+      rename1 ‘LIST_REL (abi_encoder_input_typed env heap) tys tail’ >>
+      Cases_on ‘runtime_abi_values env reach1 mid tys tail’ >>
+      rename1 ‘runtime_abi_values _ _ _ _ _ = (rest,tail_trace)’ >> PairCases_on ‘tail_trace’ >> fs[] >>
+      ‘reach1 ≤ FST (memory_load 64 mid)’ by simp[] >>
+      Cases_on ‘rest’ >> gvs[]
+      >- (rename1 ‘runtime_abi_values _ _ _ _ _ = (INL ok,_,_)’ >> PairCases_on ‘ok’ >> simp[]) >>
+      rename1 ‘runtime_abi_values _ _ _ _ _ = (INR err,_,_)’ >> PairCases_on ‘err’ >>
+      first_x_assum (qspecl_then [‘tail’, ‘mid’, ‘reach1’, ‘err2’, ‘err1’] mp_tac) >> simp[]) >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (INR err,_,_)’ >> PairCases_on ‘err’ >> gvs[]
+QED
+
+Theorem encoded_runtime_values_no_fuel:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  LIST_REL (abi_encoder_input_typed env heap) tys vs ⇒
+  FST (encoded_runtime_values env st tys vs) ≠ INR (FuelExhausted,writes)
+Proof
+  strip_tac >>
+  ‘∀partial done. FST (runtime_abi_values env 0 st tys vs) ≠ INR (FuelExhausted,done,partial)’ by
+    (rpt gen_tac >> irule runtime_abi_values_no_fuel >> simp[] >> qexists_tac ‘heap’ >> simp[]) >>
+  simp[encoded_runtime_values_def, encoder_state_def, LET_THM] >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[AllCaseEqs()])
+QED

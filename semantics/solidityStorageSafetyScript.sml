@@ -439,3 +439,25 @@ Proof
   simp[navigate_storage_def, value_has_type_def] >>
   strip_tac >> drule_all storage_bytes_bounds >> simp[]
 QED
+
+Theorem storage_abi_value_no_fuel:
+  (∀env fuel accounts addr slot ty r w.
+     storage_abi_value env fuel accounts addr slot ty = (r,w) ⇒
+     ∀partial. r ≠ INR (FuelExhausted,partial)) ∧
+  (∀env fuel accounts addr data element i n r w.
+     storage_abi_elements env fuel accounts addr data element i n = (r,w) ⇒
+     ∀done partial. r ≠ INR (FuelExhausted,done,partial)) ∧
+  (∀env fuel accounts addr slot layout fields r w.
+     storage_abi_fields env fuel accounts addr slot layout fields = (r,w) ⇒
+     ∀done partial. r ≠ INR (FuelExhausted,done,partial))
+Proof
+  ho_match_mp_tac storage_abi_value_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum ‘_ = (_, _)’ mp_tac >> simp[Once storage_abi_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()]
+  >~ [‘storage_byte_length accounts addr slot = INR _’] >-
+    gvs[storage_byte_length_def, LET_THM, AllCaseEqs()] >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+QED
