@@ -203,6 +203,30 @@ Definition core_flow_forget_def:
   core_flow_forget (x : ast_id) entries = FILTER (λentry. FST entry ≠ x) entries
 End
 
+(* Defaults allocate fixed objects recursively. Dynamic objects use the zero
+ * slot, so a dynamic edge ends this allocation check. *)
+Definition core_memory_default_ok_def:
+  (core_memory_default_ok env (fuel : num) (ArrayT ty (SOME n)) ⇔
+    32 * n + 31 + 2 ** 64 ≤ 2 ** 256 ∧ core_memory_default_ok env fuel ty) ∧
+  (core_memory_default_ok env fuel (StructT id) ⇔
+    if fuel = 0 then F else
+    case lookup_struct env id of
+      SOME fields =>
+        32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256 ∧
+        core_memory_default_fields_ok env (fuel - 1) (MAP SND fields)
+    | NONE => F) ∧
+  (core_memory_default_ok env fuel (ArrayT _ NONE) ⇔ T) ∧
+  (core_memory_default_ok env fuel ty ⇔ byte_sequence_type ty ∨ core_scalar_type env ty) ∧
+  (core_memory_default_fields_ok env fuel [] ⇔ T) ∧
+  (core_memory_default_fields_ok env fuel (ty :: tys) ⇔
+    core_memory_default_ok env fuel ty ∧ core_memory_default_fields_ok env fuel tys)
+Termination
+  WF_REL_TAC `inv_image ($< LEX $<) (λx. case x of
+    INL (_, fuel, ty) => (fuel, sol_type_size ty)
+  | INR (_, fuel, tys) => (fuel, list_size sol_type_size tys))` >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
 Definition core_flow_define_def:
   core_flow_define env ctx x annotation op flow =
     if ¬EVERY (core_atom_function_word_ok env) (core_operation_atoms op) then NONE
@@ -210,6 +234,9 @@ Definition core_flow_define_def:
       case op of
         DefaultReferenceOperation loc ty =>
           SOME (core_default_flow (LocatedT loc ty), flow)
+      | DefaultMemoryOperation ty =>
+          if core_memory_default_ok env (LENGTH env.type_declarations) ty
+          then SOME (CoreReady, flow) else NONE
       | TupleOperation atoms => SOME (CoreProduct (MAP (core_flow_atom flow) atoms), flow)
       | TupleComponentOperation i a =>
           (case core_flow_atom flow a of
@@ -230,7 +257,12 @@ Definition core_flow_define_def:
                ReferenceType _ => SOME (CoreReference CoreWritable, flow)
              | _ => SOME (CoreReady, flow))
       | AllocateMemoryOperation ty len =>
-          if ¬core_flow_operands_ready flow [len] then NONE else
+          if ¬core_flow_operands_ready flow [len] ∨
+            (case ty of
+               ArrayT element NONE =>
+                 ¬core_memory_default_ok env (LENGTH env.type_declarations) element
+             | _ => F)
+          then NONE else
             (case (case ty of
                      ArrayT _ (SOME k) => SOME (CoreArraySlots k)
                    | StructT s =>
@@ -608,6 +640,11 @@ val () = cv_auto_trans core_flow_binding_type_def;
 val () = cv_auto_trans core_navigation_slot_def;
 val () = cv_auto_trans core_flow_navigate_def;
 val () = cv_auto_trans core_flow_forget_def;
+val () = cv_auto_trans_rec core_memory_default_ok_def (
+  WF_REL_TAC `inv_image ($< LEX $<) (λx. case x of
+    INL (_, fuel, ty) => (cv$c2n fuel, cv_size ty)
+  | INR (_, fuel, tys) => (cv$c2n fuel, cv_size tys))` >>
+  cv_termination_tac);
 val () = cv_auto_trans core_flow_define_def;
 val () = cv_auto_trans core_flow_set_value_def;
 val () = cv_auto_trans core_flow_capture_def;
