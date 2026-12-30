@@ -9,7 +9,7 @@ Definition core_bindings_typed_def:
           b.binding_type = ty ∧ has_core_type ty b.binding_value
 End
 
-Triviality ast_key_injective:
+Theorem ast_key_injective:
   ast_key x = ast_key y ⇔ x = y
 Proof
   Cases_on ‘x’ >> Cases_on ‘y’ >> simp[ast_key_def]
@@ -225,7 +225,7 @@ Proof
   fs[listTheory.LIST_REL_EL_EQN]
 QED
 
-Triviality lookup_binding_after_update:
+Theorem lookup_binding_after_update:
   ∀scopes.
     lookup_binding x scopes = SOME b ⇒
     ∃scopes'. update_binding x v scopes = SOME scopes' ∧

@@ -719,7 +719,7 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
-Triviality core_heap_typed_scope_update[simp]:
+Theorem core_heap_typed_scope_update[simp]:
   core_heap_typed env heap (st with scopes := scopes) ⇔ core_heap_typed env heap st
 Proof
   simp[core_heap_typed_def, core_heap_header_def, core_heap_allocation_typed_def,
