@@ -15,8 +15,8 @@ artifacts, parses each with the small Yul parser below, and enumerates
 
 each with the fixtures that exercise it, split into the creation object (the
 top-level `object`) and the runtime object (the nested one whose name ends in
-`_deployed`).  Nothing is filtered: what the fixtures do not exercise is simply
-absent from the result.
+`_deployed`). The report lists sources solc refuses to optimize for using
+`msize`, along with their successful optimizer-off observations.
 
 The enumeration is per stage, in the order the compiler's pipeline produces
 them: `ir`, then `irOptimized` with the optimizer off, then `irOptimized` with
@@ -36,6 +36,8 @@ a silent skip, so the enumeration fails closed.
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -46,14 +48,16 @@ from typing import Any, Iterator
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from export_solc_artifacts import (  # noqa: E402
+    CompilationError,
     ProfileFamily,
     ROOT,
     compile_standard_json,
     compiler_identity,
     read_json,
+    source_name,
     write_json_atomic,
 )
-from run_differential import CORPUS  # noqa: E402
+from run_differential import CORPUS, read_artifact  # noqa: E402
 
 FIXTURE_DIRS = (ROOT / "testdata" / "frontend", ROOT / "testdata" / "differential")
 # Both artifacts are requested in one compile, so each fixture is compiled once
@@ -593,8 +597,29 @@ def fixture_sources() -> list[Path]:
     return sources
 
 
-def source_name(path: Path) -> str:
-    return path.resolve().relative_to(ROOT).as_posix()
+def _fixture_imports() -> dict[str, set[str]]:
+    imports: dict[str, set[str]] = defaultdict(set)
+    for directory in FIXTURE_DIRS:
+        for path in sorted((directory / "expected").glob("*.json")):
+            artifact = read_artifact(ROOT, source_name(path))
+            analyzed = artifact["analysis"] if "analysis" in artifact else artifact
+            for name, unit in analyzed["output"]["sources"].items():
+                imports[name].update(
+                    node["absolutePath"] for node in unit["ast"]["nodes"]
+                    if node["nodeType"] == "ImportDirective"
+                )
+    return imports
+
+
+def _source_closure(source: str, imports: dict[str, set[str]]) -> set[str]:
+    sources: set[str] = set()
+    pending = [source]
+    while pending:
+        name = pending.pop()
+        if name not in sources:
+            sources.add(name)
+            pending.extend(imports.get(name, ()))
+    return sources
 
 
 def optimizer_settings(settings: dict[str, Any], enabled: bool) -> dict[str, Any]:
@@ -606,7 +631,8 @@ def optimizer_settings(settings: dict[str, Any], enabled: bool) -> dict[str, Any
 
 
 def compile_fixture(
-    solc: Path, path: Path, profile_path: Path, optimizer_enabled: bool
+    solc: Path, path: Path, profile_path: Path, optimizer_enabled: bool,
+    *, related_sources: Collection[str] = (),
 ) -> dict[str, dict[str, str]]:
     """Both Yul artifacts of every contract in one fixture, from one compile."""
     profile = read_json(profile_path)
@@ -614,9 +640,14 @@ def compile_fixture(
     if not isinstance(settings, dict):
         raise SystemExit(f"{profile_path} must contain a settings object")
     name = source_name(path)
+    sources = {}
+    for unit in sorted({name, *related_sources}):
+        source = ROOT / unit
+        source_name(source)  # Check that manifest paths stay inside the repository.
+        sources[unit] = {"content": source.read_text(encoding="utf-8")}
     compiler_input = {
         "language": "Solidity",
-        "sources": {name: {"content": path.read_text(encoding="utf-8")}},
+        "sources": sources,
         "settings": {
             **settings,
             "optimizer": optimizer_settings(settings, optimizer_enabled),
@@ -752,16 +783,28 @@ def build_artifact(solc: Path, profile_path: Path | None) -> dict[str, Any]:
         raise SystemExit("profile must contain compilerVersion and a settings object")
     identity = compiler_identity(solc, expected_version, family.pin)
 
+    imports = _fixture_imports()
     fixtures = []
     for path in fixture_sources():
-        compiled = {
-            enabled: compile_fixture(solc, path, family.selected, enabled)
-            for enabled in (False, True)
-        }
+        source = source_name(path)
+        sources = _source_closure(source, imports)
+        compiled = {False: compile_fixture(solc, path, family.selected, False,
+                                           related_sources=sources)}
+        optimizer_errors = []
+        try:
+            compiled[True] = compile_fixture(solc, path, family.selected, True,
+                                             related_sources=sources)
+        except CompilationError as error:
+            # solc refuses msize with the Yul optimizer enabled.
+            if not all(diagnostic.get("errorCode") == "6553" for diagnostic in error.errors):
+                raise
+            optimizer_errors = error.errors
         contracts = []
         for name in sorted(compiled[False]):
             objects = []
             for stage in STAGES:
+                if stage.optimizer_enabled not in compiled:
+                    continue
                 text = compiled[stage.optimizer_enabled][name][stage.artifact]
                 objects.extend(
                     {"stage": stage.id, **obj} for obj in analyse_artifact(text)
@@ -769,11 +812,12 @@ def build_artifact(solc: Path, profile_path: Path | None) -> dict[str, Any]:
             contracts.append({"contract": name, "objects": objects})
         fixtures.append(
             {
-                "source": source_name(path),
+                "source": source,
                 # The source's own hash, so a test can tell that the numbers
                 # below still describe the fixture on disk without a compiler.
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "contracts": contracts,
+                **({"optimizerOnErrors": optimizer_errors} if optimizer_errors else {}),
             }
         )
     return {
@@ -836,6 +880,10 @@ def render_markdown(artifact: dict[str, Any]) -> str:
     for stage in artifact["stages"]:
         summary = artifact["summary"][stage["id"]]
         lines += ["", f"## {stage_title(stage)}", ""]
+        if stage["optimizer"]["enabled"]:
+            for fixture in artifact["fixtures"]:
+                if "optimizerOnErrors" in fixture:
+                    lines += [f"- `{fixture['source']}`: solc rejected `msize` with the Yul optimizer on.", ""]
         lines += role_table("Node kinds", "node kind", summary["nodeKinds"])
         lines += [""]
         lines += role_table("Builtins", "builtin", summary["builtins"])
