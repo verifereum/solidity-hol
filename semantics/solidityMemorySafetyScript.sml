@@ -919,7 +919,7 @@ Proof
   irule core_heap_register_allocation >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality empty_memory_reads:
+Theorem empty_memory_reads:
   ∀n a. yul_mem_read FEMPTY a n = REPLICATE n 0w
 Proof
   Induct >> simp[yulEvaluatorTheory.yul_mem_read_def]
