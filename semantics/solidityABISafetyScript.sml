@@ -180,3 +180,105 @@ Resume decode_memory_typed[value]:
 QED
 
 Finalise decode_memory_typed
+
+Definition calldata_extent_def:
+  calldata_extent env ty length =
+    if byte_sequence_type ty then length else
+    case ty of
+      ArrayT element NONE => length * abi_stride env element
+    | _ =>
+        let a = abi_type env (LENGTH env.type_declarations) ty in
+        if is_dynamic a then abi_head_size a else static_length a
+End
+
+Definition decoded_argument_typed_def:
+  decoded_argument_typed env limit ty =
+    case ty of
+      LocatedT CalldataLoc element =>
+        (λv. ∃data length. v = ReferenceValue (CalldataReference data length element) ∧
+          data + calldata_extent env element length ≤ limit ∧
+          (if byte_sequence_type element ∨ (case element of ArrayT _ NONE => T | _ => F)
+           then length < 2 ** 64 else length = calldata_length element))
+    | LocatedT MemoryLoc element =>
+        decoded_memory_typed env (LENGTH env.type_declarations) element
+    | _ => decoded_memory_typed env (LENGTH env.type_declarations) ty
+End
+
+Triviality abi_type_located:
+  abi_type env fuel (LocatedT loc ty) = abi_type env fuel ty
+Proof
+  simp[Once abi_type_def]
+QED
+
+Theorem decode_abi_argument_typed:
+  abi_type_ok env ty ∧ head + abi_stride env ty ≤ input_size ∧ input_size ≤ bound ∧
+  96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+  decode_memory_result_typed free (decoded_argument_typed env (input_base + input_size) ty)
+    (decode_abi_argument env ty bs input_size bound head input_base free reserved reach)
+Proof
+  rpt strip_tac >> simp[decode_abi_argument_def] >> IF_CASES_TAC
+  >- simp[decode_memory_result_typed_def] >>
+  Cases_on `ty` >>
+  gvs[abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def,
+      decoded_argument_typed_def, decode_memory_scalar_typed] >>
+  rename1 `LocatedT loc element` >> Cases_on `loc` >>
+  gvs[abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def,
+      decoded_argument_typed_def, CONJUNCT2 (CONJUNCT2 (CONJUNCT2 decode_memory_typed))] >>
+  simp[LET_THM] >> IF_CASES_TAC
+  >- (Cases_on `element` >>
+      TRY (rename1 `located_type_ok _ CalldataLoc (ArrayT inner array_len)` >> Cases_on `array_len`) >>
+      fs[abi_type_located, abi_stride_def, is_dynamic_def, byte_sequence_type_def,
+         calldata_extent_def, calldata_length_def, decode_memory_result_typed_def, LET_THM] >>
+      decide_tac) >>
+  Cases_on `element` >>
+  TRY (rename1 `located_type_ok _ CalldataLoc (ArrayT inner array_len)` >> Cases_on `array_len`) >>
+  gvs[abi_type_located, abi_stride_def, byte_sequence_type_def, calldata_extent_def, calldata_length_def,
+      LET_THM] >>
+  rpt (IF_CASES_TAC >> gvs[decode_memory_result_typed_def]) >> decide_tac
+QED
+
+Triviality abi_head_lengths_cons:
+  head_lengths (abi_types env (LENGTH env.type_declarations) (ty :: tys)) head =
+  head_lengths (abi_types env (LENGTH env.type_declarations) tys) (head + abi_stride env ty)
+Proof
+  simp[Once abi_type_def, head_lengths_def, abi_stride_def, LET_THM]
+QED
+
+Triviality decode_abi_arguments_typed:
+  ∀tys head free reach.
+    EVERY (abi_type_ok env) tys ∧
+    head_lengths (abi_types env (LENGTH env.type_declarations) tys) head ≤ input_size ∧
+    input_size ≤ bound ∧ 96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+    case decode_abi_arguments env tys bs input_size bound head input_base free reserved reach of
+      INL (vs, _) => LIST_REL (decoded_argument_typed env (input_base + input_size)) tys vs
+    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+Proof
+  Induct_on `tys` >> rpt gen_tac >> simp[abi_head_lengths_cons] >> strip_tac
+  >- simp[decode_abi_arguments_def] >>
+  `head + abi_stride env h ≤ input_size` by
+    (qpat_x_assum `head_lengths _ _ ≤ input_size` mp_tac >>
+     simp[Once head_lengths_add]) >>
+  drule_all decode_abi_argument_typed >>
+  disch_then (qspecl_then [`reach`, `input_base`, `bs`] assume_tac) >>
+  pure_once_rewrite_tac[decode_abi_arguments_def] >>
+  Cases_on `decode_abi_argument env h bs input_size bound head input_base free reserved reach` >>
+  gvs[decode_memory_result_typed_def] >>
+  rename1 `decode_abi_argument _ _ _ _ _ _ _ _ _ _ = INL arg` >>
+  PairCases_on `arg` >> gvs[] >>
+  `96 ≤ arg1 ∧ reserved.base + reserved.reserve ≤ arg1` by decide_tac >>
+  first_x_assum drule_all >> disch_then (qspec_then `arg2` assume_tac) >>
+  Cases_on `decode_abi_arguments env tys bs input_size bound (head + abi_stride env h)
+    input_base arg1 reserved arg2` >> gvs[] >>
+  rename1 `decode_abi_arguments _ _ _ _ _ _ _ _ _ _ = INL rest_values` >>
+  PairCases_on `rest_values` >> gvs[]
+QED
+
+Theorem decode_input_typed:
+  EVERY (abi_type_ok env) tys ∧ input_size ≤ bound ∧
+  96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+  case decode_input env tys bs input_size bound input_base free reserved of
+    INL (vs, _) => LIST_REL (decoded_argument_typed env (input_base + input_size)) tys vs
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+Proof
+  rw[decode_input_def] >> irule decode_abi_arguments_typed >> simp[]
+QED
