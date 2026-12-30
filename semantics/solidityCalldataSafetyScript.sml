@@ -76,24 +76,6 @@ Proof
   BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs()]
 QED
 
-Triviality calldata_scalar_encodable:
-  abi_scalar_type ty ∧ scalar_has_type env ty s ⇒
-  IS_SOME (value_abi_value env ty (ScalarValue s))
-Proof
-  Cases_on `ty` >>
-  Cases_on `s` >>
-  gvs[abi_scalar_type_def, is_stored_scalar_type_def, scalar_has_type_def,
-      elementary_scalar_has_type_def, Once value_abi_value_def, abi_value_def] >>
-  strip_tac >> gvs[abi_value_def]
-QED
-
-Triviality abi_structural_leaf:
-  abi_object_leaves_ok env fuel ty ⇒ abi_scalar_type ty ∨ memory_object_type ty
-Proof
-  Cases_on `ty` >>
-  simp[Once abi_object_leaves_ok_def, byte_sequence_type_def, memory_object_type_def]
-QED
-
 Triviality calldata_object_not_scalar:
   memory_object_type ty ⇒ ¬is_stored_scalar_type ty
 Proof
@@ -153,7 +135,7 @@ Resume calldata_value_progress[part]:
   qpat_x_assum `if is_stored_scalar_type ty then _ else _` mp_tac >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[] >>
   drule abi_structural_leaf >> strip_tac >>
-  metis_tac[calldata_scalar_encodable, calldata_abi_scalar, calldata_object_not_scalar]
+  metis_tac[abi_scalar_encodable, calldata_abi_scalar, calldata_object_not_scalar]
 QED
 
 Resume calldata_value_progress[values]:

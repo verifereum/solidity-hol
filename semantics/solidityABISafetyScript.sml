@@ -1,6 +1,24 @@
 Theory solidityABISafety
 Ancestors
-  solidityABI solidityCoreWf solidityScalar yulEvaluator contractABI integer
+  solidityABI solidityCoreWf solidityAST solidityMemory solidityScalar
+  yulEvaluator contractABI integer
+
+Theorem abi_scalar_encodable:
+  abi_scalar_type ty ∧ scalar_has_type env ty s ⇒
+  IS_SOME (value_abi_value env ty (ScalarValue s))
+Proof
+  Cases_on ‘ty’ >> Cases_on ‘s’ >>
+  gvs[abi_scalar_type_def, is_stored_scalar_type_def, scalar_has_type_def,
+      elementary_scalar_has_type_def, Once value_abi_value_def, abi_value_def] >>
+  strip_tac >> gvs[abi_value_def]
+QED
+
+Theorem abi_structural_leaf:
+  abi_object_leaves_ok env fuel ty ⇒ abi_scalar_type ty ∨ memory_object_type ty
+Proof
+  Cases_on ‘ty’ >>
+  simp[Once abi_object_leaves_ok_def, byte_sequence_type_def, memory_object_type_def]
+QED
 
 Triviality abi_signed_scalar_range:
   int_bits_bound i n ⇒ integer_in_range T n i
