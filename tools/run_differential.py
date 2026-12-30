@@ -530,10 +530,21 @@ def reproduce_artifacts(root: Path, corpus: dict[str, Any], solc: Path, regenera
                 recorded = committed["input"]
                 compiler_input = {**recorded, "sources": {
                     name: {"content": content} for name, content in sources.items()}}
-                version = exporter.read_json(family.unoptimized)["compilerVersion"]
+                profile = exporter.read_json(family.unoptimized)
+                if "unoptimizedFailure" in committed:
+                    unoptimized = {**compiler_input, "settings": {**settings, **profile["settings"]}}
+                    try:
+                        exporter.compile_standard_json(solc, unoptimized)
+                    except exporter.CompilationError as error:
+                        if (not exporter.stack_depth_errors(error.errors) or
+                            committed["unoptimizedFailure"] != {"profile": profile, "errors": error.errors}):
+                            raise CorpusError("the pinned unoptimized request produces different diagnostics")
+                    else:
+                        raise CorpusError("the pinned unoptimized request no longer fails compilation")
                 fresh = {**committed, "input": compiler_input,
                          "compiler": {"pin": family.pin,
-                                      "reportedVersion": exporter.compiler_identity(solc, version, family.pin)},
+                                      "reportedVersion": exporter.compiler_identity(
+                                          solc, profile["compilerVersion"], family.pin)},
                          "output": exporter.compile_standard_json(solc, compiler_input)}
             else:
                 fresh = exporter.build_artifact_from_sources(

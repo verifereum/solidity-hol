@@ -4,6 +4,10 @@ library Dbl {
     function twice(uint256 n) external pure returns (uint256) {
         return n + n;
     }
+
+    function twiceInternal(uint256 n) internal pure returns (uint256) {
+        return n + n;
+    }
 }
 
 contract User {
@@ -23,5 +27,14 @@ contract WithMemorySize {
 
     function memorySize() external pure returns (uint256 result) {
         assembly { result := msize() }
+    }
+}
+
+contract WithInternalUsing {
+    using Dbl for uint256;
+
+    function measure(uint256 n) external pure returns (uint256, uint256 result) {
+        assembly { result := msize() }
+        return (n.twiceInternal(), result);
     }
 }

@@ -594,6 +594,11 @@ class TargetTests(unittest.TestCase):
         conflicting = {**links, source: {"L": dbl_address}}
         with self.assertRaisesRegex(ValueError, "conflicting library code"):
             fuzz.Target({**main, "peer": peer, "link_addresses": conflicting}, 1000)
+        for address in (fuzz.CONTRACT, fuzz.PEER):
+            with self.subTest(address=address):
+                occupied = {**links, source: {"L": fuzz.address(address)}}
+                with self.assertRaisesRegex(ValueError, "occupied fixture address"):
+                    fuzz.Target({**main, "peer": peer, "link_addresses": occupied}, 1000)
 
     def test_a_targets_manifest_names_contracts_outside_the_suites(self) -> None:
         suite = json.loads((fuzz.SUITES / f"{SUITE}.json").read_text())

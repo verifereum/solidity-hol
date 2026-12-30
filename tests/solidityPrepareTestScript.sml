@@ -583,17 +583,35 @@ val () = let
   fun legacy path = contents path
     |> replace_text "solidity-hol-solc-artifact-v2" "solidity-hol-solc-artifact-v1"
     |> replace_text ",\n            \"evm.bytecode.linkReferences\",\n            \"evm.deployedBytecode.linkReferences\"" ""
+  fun refuses_legacy_links artifact =
+    List.app (fn contract => List.app (fn kind =>
+      link_error "legacy bytecode may contain library links; regenerate the unlinked compiler artifact"
+        (fn () => solidityImportLib.read_code_image artifact prelinked_source contract kind))
+      ["bytecode", "deployedBytecode"]) ["User", "ViaConstant", "WithMemorySize"]
   val () = with_artifact_text (legacy prelinked) (fn path =>
     let
       val artifact = read path
       val () = ignore (solidityPrepareLib.prepare_contract_source artifact prelinked_source (SOME "Dbl"))
       val () = ignore (solidityImportLib.read_code_image artifact prelinked_source "Dbl" "bytecode")
-    in
-      List.app (fn contract =>
-        link_error "legacy bytecode may contain library links; regenerate the unlinked compiler artifact"
-          (fn () => solidityImportLib.read_code_image artifact prelinked_source contract "bytecode"))
-        ["User", "ViaConstant", "WithMemorySize"]
-    end)
+      val () = ignore (solidityImportLib.read_code_image artifact prelinked_source
+        "WithInternalUsing" "bytecode")
+    in refuses_legacy_links artifact end)
+  val legacy_without_assignment =
+    replace_text ("      \"libraries\": {\n        \"" ^ prelinked_source ^
+      "\": {\n          \"Dbl\": \"0x000000000000000000000000000000000010000d\"\n        }\n      },\n")
+      "" (legacy prelinked)
+  val () = with_artifact_text legacy_without_assignment (fn path =>
+    let
+      val artifact = read path
+      val settings = get artifact ["input", "settings"]
+      val () = if isSome (JSONUtil.findField settings "libraries") then
+                 raise Fail "legacy fixture still has a library assignment" else ()
+      fun explicit_empty kind =
+        case get artifact ["output", "contracts", prelinked_source, "User", "evm", kind, "linkReferences"] of
+          JSON.OBJECT [] => ()
+        | _ => raise Fail "legacy prelinked image must carry an explicit empty map"
+      val () = List.app explicit_empty ["bytecode", "deployedBytecode"]
+    in refuses_legacy_links artifact end)
   val selector_source = "testdata/differential/parenthesized_selectors.sol"
   val () = with_artifact_text (legacy "../testdata/differential/expected/parenthesized_selectors.json")
     (fn path => ignore (solidityImportLib.read_code_image (read path)
@@ -678,6 +696,12 @@ val () = let
                ((dbl, 0x13579) :: links)); raise Fail "fixture accepted conflicting code at one address")
     handle solidityBytecodeLib.CorpusError msg =>
       if String.isSubstring "conflicting library code" msg then () else raise Fail msg
+  val () = List.app (fn address =>
+    (ignore (solidityBytecodeLib.fixture_code ".." "linked_peer_occupied" suite main
+       ((dbl, address) :: links)); raise Fail "fixture allowed a library to replace an occupied account")
+    handle solidityBytecodeLib.CorpusError msg =>
+      if String.isSubstring "occupied fixture address" msg then () else raise Fail msg)
+    [0x1000, 0x5000]
 in
   ()
 end;

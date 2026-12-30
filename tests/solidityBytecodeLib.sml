@@ -370,6 +370,11 @@ fun fixture_links s =
 (* Peer code and each explicitly assigned library account. *)
 fun fixture_code root prefix s artifact links =
   let
+    val occupied = map (rhs o concl) [contract_address_def, peer_address_def]
+    val () = List.app (fn (key, addr) =>
+      if List.exists (aconv (word_term 160 addr)) occupied then
+        fail ("library " ^ solidityLinkLib.qualified_name key ^ " uses an occupied fixture address")
+      else ()) links
     val (peer, artifacts) = case JSONUtil.findField s "peer" of
         NONE => (listSyntax.mk_nil byte_ty, [artifact])
       | SOME p =>

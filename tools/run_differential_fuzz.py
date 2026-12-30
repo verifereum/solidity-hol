@@ -406,6 +406,8 @@ class Target:
         for source, names in links.items():
             for name, where in names.items():
                 library_address = int(where, 16)
+                if library_address in (CONTRACT, PEER):
+                    raise ValueError(f"library {source}:{name} uses an occupied fixture address {where}")
                 definitions = [contracts[source][name] for contracts in (output["contracts"], peer_contracts)
                                if source in contracts and name in contracts[source]]
                 if not definitions:

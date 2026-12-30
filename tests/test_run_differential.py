@@ -457,6 +457,38 @@ class CorpusTests(unittest.TestCase):
             self.assertEqual([c for c in checks if c["status"] != "pass"], [])
             self.assertEqual(compile_json.call_args.args[1], artifact["input"])
 
+    def test_reproduces_prelinked_legacy_stack_depth_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            fake = FakeRoot(Path(temporary))
+            family = driver.exporter.ProfileFamily.select(root=fake.root)
+            artifact = json.loads((fake.root / ARTIFACT).read_text())
+            default = artifact["profile"]
+            optimized = driver.exporter.read_json(family.optimized)
+            stack = {"severity": "error", "type": "YulException", "message": "stack too deep"}
+            artifact["profile"] = optimized
+            artifact["unoptimizedFailure"] = {"profile": default, "errors": [stack]}
+            compiler_input = artifact["input"]
+            compiler_input["settings"].update(optimized["settings"])
+            compiler_input["settings"]["libraries"] = {SOURCE: {"L": "0x" + "12" * 20}}
+            fake.write(ARTIFACT, driver.exporter.json_text(artifact))
+
+            for diagnostics, accepted in (([stack], True), ([], False),
+                                          ([{**stack, "message": "other stack too deep"}], False)):
+                with self.subTest(diagnostics=diagnostics):
+                    attempts = ([driver.exporter.CompilationError(diagnostics), artifact["output"]]
+                                if diagnostics else [artifact["output"]])
+                    with patch.object(driver.exporter, "compiler_identity",
+                                      return_value=artifact["compiler"]["reportedVersion"]), \
+                         patch.object(driver.exporter, "compile_standard_json",
+                                      side_effect=attempts) as compile_json:
+                        checks = driver.reproduce_artifacts(fake.root, corpus(), Path("solc"), False,
+                                                            family=family)
+                    self.assertEqual([check["status"] for check in checks], ["pass" if accepted else "fail"])
+                    self.assertEqual(compile_json.call_args_list[0].args[1], {
+                        **compiler_input, "settings": {**compiler_input["settings"], **default["settings"]},
+                    })
+                    self.assertEqual(compile_json.call_count, 2 if accepted else 1)
+
     def test_reproduction_rejects_malformed_remappings_before_compiling(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))

@@ -2374,6 +2374,9 @@ fun static_references (v as JSON.OBJECT fields) =
   | static_references (JSON.ARRAY vs) = List.concat (map static_references vs)
   | static_references _ = []
 
+fun is_using_directive v =
+  JSONUtil.testField "nodeType" (fn JSON.STRING s => s = "UsingForDirective" | _ => false) v
+
 (* The declarations the nodes of v refer to; when internal, without the
  * callee of a delegate call, which runs as the linked library's code. *)
 fun declaration_references internal (v as JSON.OBJECT fields) =
@@ -2383,9 +2386,7 @@ fun declaration_references internal (v as JSON.OBJECT fields) =
         case selector_operand v of
           SOME x => declaration_references internal x
         | NONE => []
-      else if JSONUtil.testField "nodeType"
-           (fn JSON.STRING s => s = "UsingForDirective" | _ => false) v
-      then [] else
+      else if is_using_directive v then [] else
       let val delegated = internal andalso is_delegate_call_reference v in
         List.concat
           (map (fn ("referencedDeclaration", JSON.INT i) => if delegated then [] else [i]
@@ -3155,7 +3156,8 @@ fun legacy_image_reader units contract =
       | is_library _ _ = false
     fun library_reference by_id v = is_library by_id (optional_field v "referencedDeclaration")
     fun exists_node predicate (v as JSON.OBJECT fields) =
-          predicate v orelse List.exists (exists_node predicate o #2) fields
+          not (is_using_directive v) andalso
+          (predicate v orelse List.exists (exists_node predicate o #2) fields)
       | exists_node predicate (JSON.ARRAY xs) = List.exists (exists_node predicate) xs
       | exists_node _ _ = false
     fun calls_msize v =

@@ -60,7 +60,8 @@ hexadecimal addresses. Both executions bind the unlinked compiler artifact
 to that assignment and install each supplied library's runtime code at its
 address, using the main and peer artifacts for their respective libraries.
 Distinct qualified libraries can share an account if their installed code
-is identical. A conflicting account assignment fails before replay.
+is identical. Conflicting library code and assignments to the reserved
+main and peer fixture addresses fail before replay.
 Storage-reference arguments cross the ABI as slot words, while
 ordinary arguments and results use the shared ABI codec.
 
