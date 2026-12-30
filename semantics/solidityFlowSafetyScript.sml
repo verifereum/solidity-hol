@@ -1,6 +1,6 @@
 Theory solidityFlowSafety
 Ancestors
-  solidityAST solidityCore solidityCoreWf solidityCoreFlow solidityMemorySafety
+  solidityAST solidityCore solidityCoreWf solidityCoreFlow solidityMemory solidityMemorySafety
   solidityMemoryUpdate solidityTypeSafety solidityEvaluator solidityState rich_list pred_set
 
 Triviality core_array_slots_length:
@@ -482,4 +482,298 @@ Proof
   rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >> simp[] >>
   strip_tac >> qexists_tac ‘ref’ >> simp[] >>
   metis_tac[core_reference_type_extends, CONJUNCT1 core_flow_value_extends]
+QED
+
+Theorem core_flow_value_shell_layouts:
+  (∀env heap self flow ghost fact v next prev owner witness old.
+     (∀x shell other. ALOOKUP flow.shells x = SOME shell ∧
+       ALOOKUP next.shells x = SOME other ⇒ other.shell_slots = shell.shell_slots) ∧
+     core_flow_value_typed env heap self flow ghost fact v ∧
+     core_flow_value_typed env prev owner next witness fact old ⇒
+     core_flow_value_typed env heap self next ghost fact v) ∧
+  (∀env heap self flow ghost facts vs next prev owner witness old.
+     (∀x shell other. ALOOKUP flow.shells x = SOME shell ∧
+       ALOOKUP next.shells x = SOME other ⇒ other.shell_slots = shell.shell_slots) ∧
+     core_flow_values_typed env heap self flow ghost facts vs ∧
+     core_flow_values_typed env prev owner next witness facts old ⇒
+     core_flow_values_typed env heap self next ghost facts vs)
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >>
+  simp[core_flow_value_typed_def, core_shell_slot_value_def] >>
+  rw[] >> TRY (Cases_on ‘old’) >> fs[core_flow_value_typed_def] >> metis_tac[]
+QED
+
+Triviality core_shell_state_weaken:
+  core_shell_state_typed env heap p ty shell ∧
+  other.shell_slots = shell.shell_slots ∧
+  EVERY (λslot. MEM slot shell.initialized) other.initialized ⇒
+  core_shell_state_typed env heap p ty other
+Proof
+  rw[core_shell_state_typed_def, listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality core_flow_covers_shell:
+  core_flow_covers expected actual ∧ ALOOKUP expected.shells x = SOME shell ⇒
+  ∃other. ALOOKUP actual.shells x = SOME other ∧ other.shell_slots = shell.shell_slots ∧
+    EVERY (λslot. MEM slot other.initialized) shell.initialized
+Proof
+  rw[core_flow_covers_def, listTheory.EVERY_MEM] >>
+  drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+  first_x_assum (qspec_then ‘(x,shell)’ mp_tac) >>
+  Cases_on ‘ALOOKUP actual.shells x’ >> simp[]
+QED
+
+Theorem core_flow_covers_witness:
+  core_flow_covers expected actual ∧ core_flow_witness_typed env heap actual ghost ⇒
+  core_flow_witness_typed env heap expected ghost
+Proof
+  strip_tac >>
+  simp[core_flow_witness_typed_def] >> conj_tac
+  >- gvs[core_flow_covers_def, core_flow_witness_typed_def, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> drule_all core_flow_covers_shell >> strip_tac >>
+  fs[core_flow_witness_typed_def] >>
+  first_x_assum drule >> strip_tac >>
+  irule core_shell_state_weaken >> qexists_tac ‘other’ >> simp[]
+QED
+
+Theorem core_flow_covers_value:
+  core_flow_covers expected actual ∧ core_flow_witness_typed env heap actual ghost ∧
+  ALOOKUP expected.values x = SOME want ∧ ALOOKUP actual.values x = SOME have ∧
+  core_flow_value_typed env heap self actual ghost have v ∧
+  core_flow_value_typed env prev owner expected witness want old ⇒
+  core_flow_value_typed env heap self expected ghost want v
+Proof
+  strip_tac >>
+  ‘case want of CoreUnassigned => T
+              | CoreReady => core_flow_ready actual have
+              | _ => want = have’ by
+    (‘MEM (x,want) expected.values’ by metis_tac[alistTheory.ALOOKUP_MEM] >>
+     fs[core_flow_covers_def, listTheory.EVERY_MEM, core_flow_atom_def] >>
+     qpat_x_assum ‘∀e. MEM e expected.values ⇒ _’
+       (qspec_then ‘(x,want)’ mp_tac) >> simp[]) >>
+  ‘∀id shell other. ALOOKUP actual.shells id = SOME shell ∧
+     ALOOKUP expected.shells id = SOME other ⇒ other.shell_slots = shell.shell_slots’ by
+    (rpt strip_tac >> drule_all core_flow_covers_shell >> simp[]) >>
+  Cases_on ‘want’ >> gvs[]
+  >- metis_tac[core_flow_value_typed_def, CONJUNCT1 core_flow_ready_sound]
+  >- simp[core_flow_value_typed_def]
+  >> (irule (CONJUNCT1 core_flow_value_shell_layouts) >> conj_tac
+      >- (qexists_tac ‘actual’ >> conj_tac >> first_assum ACCEPT_TAC)
+      >- (qexistsl_tac [‘old’,‘owner’,‘prev’,‘witness’] >> simp[]))
+QED
+
+Triviality core_flow_covers_capture:
+  core_flow_covers expected actual ∧ ALL_DISTINCT (MAP FST actual.captured) ∧
+  ALOOKUP expected.captured t = SOME cap ⇒ ALOOKUP actual.captured t = SOME cap
+Proof
+  strip_tac >> irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >> simp[] >>
+  fs[core_flow_covers_def, listTheory.EVERY_MEM] >> metis_tac[alistTheory.ALOOKUP_MEM]
+QED
+
+Theorem core_flow_state_covers:
+  core_flow_state_typed env prev ctx outer expected witness old ∧
+  core_flow_state_typed env heap ctx outer actual ghost st ∧
+  ALL_DISTINCT (MAP FST actual.captured) ∧ core_flow_covers expected actual ⇒
+  core_flow_state_typed env heap ctx outer expected ghost st
+Proof
+  strip_tac >> fs[core_flow_state_typed_def] >>
+  drule_all core_flow_covers_witness >> strip_tac >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒
+        ∃fact b. ALOOKUP expected.values x = SOME fact ∧ _’ drule >> strip_tac >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒
+        ∃fact b. ALOOKUP actual.values x = SOME fact ∧ _’ drule >> strip_tac >>
+      simp[] >> irule core_flow_covers_value >>
+      first_assum (irule_at Any) >>
+      first_assum (irule_at Any) >>
+      first_assum (irule_at Any) >> simp[]) >>
+  rpt strip_tac >>
+  qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒
+    case ALOOKUP expected.captured t of NONE => F | _ => _’ drule >>
+  Cases_on ‘ALOOKUP expected.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP expected.captured t = SOME cap’ >>
+  drule_all core_flow_covers_capture >> strip_tac >>
+  qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒
+    case ALOOKUP actual.captured t of NONE => F | _ => _’ drule >>
+  Cases_on ‘cap’ >> simp[] >> rpt strip_tac >>
+  qexists_tac ‘ref’ >> simp[] >>
+  irule (CONJUNCT1 core_flow_value_shell_layouts) >> conj_tac
+  >- (qexists_tac ‘actual’ >> simp[] >>
+      rpt strip_tac >> drule_all core_flow_covers_shell >> simp[])
+  >- metis_tac[]
+QED
+
+Theorem core_flow_leave_value_typed:
+  (∀ctx flow fact env heap self ghost v next out.
+     core_flow_witness_typed env heap flow ghost ∧
+     (∀x. core_flow_live ctx x ⇒ ALOOKUP next.shells x = ALOOKUP flow.shells x) ∧
+     core_flow_value_typed env heap self flow ghost fact v ∧
+     core_flow_leave_value ctx flow fact = SOME out ⇒
+     core_flow_value_typed env heap self next ghost out v) ∧
+  (∀ctx flow facts env heap self ghost vs next outs.
+     core_flow_witness_typed env heap flow ghost ∧
+     (∀x. core_flow_live ctx x ⇒ ALOOKUP next.shells x = ALOOKUP flow.shells x) ∧
+     core_flow_values_typed env heap self flow ghost facts vs ∧
+     core_flow_leave_values ctx flow facts = SOME outs ⇒
+     core_flow_values_typed env heap self next ghost outs vs)
+Proof
+  ho_match_mp_tac core_flow_leave_value_ind >>
+  rpt conj_tac >> rw[core_flow_leave_value_def, AllCaseEqs()] >>
+  TRY (Cases_on ‘vs’) >>
+  gvs[core_flow_value_typed_def]
+  >- (irule (CONJUNCT1 core_flow_ready_sound) >>
+      map_every qexists_tac [‘CoreShell x’, ‘flow’, ‘ghost’] >>
+      simp[core_flow_value_typed_def, core_flow_ready_def] >> metis_tac[])
+  >- (‘core_ready_value env heap self v’ by
+       (irule (CONJUNCT1 core_flow_ready_sound) >>
+        map_every qexists_tac [‘CoreShellSlot x slot’, ‘flow’, ‘ghost’] >>
+        simp[core_flow_value_typed_def] >> metis_tac[]) >>
+      fs[core_shell_slot_value_def] >> gvs[core_ready_value_def, core_flow_access_ok_def])
+  >- simp[core_ready_value_def]
+  >- fs[core_flow_witness_typed_def, listTheory.EVERY_MEM]
+QED
+
+Triviality core_flow_leave_bindings_lookup:
+  ∀bindings out ctx flow x.
+    core_flow_leave_bindings ctx flow bindings = SOME out ⇒
+    ALOOKUP out x =
+      if core_flow_live ctx x then
+        OPTION_BIND (ALOOKUP bindings x) (core_flow_leave_value ctx flow)
+      else NONE
+Proof
+  Induct >> simp[core_flow_leave_bindings_def] >>
+  Cases >> rpt gen_tac >>
+  simp[core_flow_leave_bindings_def, AllCaseEqs()] >>
+  rw[] >> gvs[] >> metis_tac[]
+QED
+
+Triviality core_flow_leave_captures_lookup:
+  ∀captured out ctx flow x.
+    core_flow_leave_captures ctx flow captured = SOME out ⇒
+    ALOOKUP out x =
+      if ALOOKUP ctx.targets x = NONE then NONE
+      else OPTION_BIND (ALOOKUP captured x) (core_flow_leave_target ctx flow)
+Proof
+  Induct >> simp[core_flow_leave_captures_def] >>
+  Cases >> rpt gen_tac >>
+  simp[core_flow_leave_captures_def, AllCaseEqs()] >>
+  rw[] >> gvs[optionTheory.IS_NONE_EQ_NONE] >>
+  first_x_assum drule >> Cases_on ‘ALOOKUP ctx.targets x’ >> simp[]
+QED
+
+Triviality core_flow_leave_scope_lookups:
+  core_flow_leave_scope ctx flow = SOME next ⇒
+  (∀x. ALOOKUP next.values x =
+    if core_flow_live ctx x then
+      OPTION_BIND (ALOOKUP flow.values x) (core_flow_leave_value ctx flow)
+    else NONE) ∧
+  (∀x. ALOOKUP next.captured x =
+    if ALOOKUP ctx.targets x = NONE then NONE
+    else OPTION_BIND (ALOOKUP flow.captured x) (core_flow_leave_target ctx flow)) ∧
+  (∀x. ALOOKUP next.shells x = if core_flow_live ctx x then ALOOKUP flow.shells x else NONE) ∧
+  next.succeeded = FILTER (core_flow_live ctx) flow.succeeded
+Proof
+  simp[core_flow_leave_scope_def, AllCaseEqs()] >> strip_tac >>
+  gvs[] >> rpt conj_tac
+  >- (drule core_flow_leave_bindings_lookup >> strip_tac >>
+      gen_tac >> Cases_on ‘core_flow_live ctx x’ >> gvs[])
+  >- (drule core_flow_leave_captures_lookup >> strip_tac >>
+      gen_tac >> Cases_on ‘ALOOKUP ctx.targets x’ >> gvs[])
+  >- (gen_tac >>
+      ‘FILTER (core_flow_live ctx ∘ FST) flow.shells =
+       FILTER (λ(k,v). core_flow_live ctx k) flow.shells’ by
+        simp[combinTheory.o_DEF, pairTheory.LAMBDA_PROD] >>
+      simp[alistTheory.ALOOKUP_FILTER] >> Cases_on ‘core_flow_live ctx x’ >> simp[])
+QED
+
+Triviality core_flow_leave_binding_defined:
+  ∀bindings out ctx flow x fact.
+    core_flow_leave_bindings ctx flow bindings = SOME out ∧
+    core_flow_live ctx x ∧ ALOOKUP bindings x = SOME fact ⇒
+    ∃value. core_flow_leave_value ctx flow fact = SOME value
+Proof
+  Induct >> simp[core_flow_leave_bindings_def] >>
+  Cases >> simp[core_flow_leave_bindings_def, AllCaseEqs()] >>
+  rw[] >> gvs[] >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality core_flow_leave_capture_defined:
+  ∀captured out ctx flow t cap.
+    core_flow_leave_captures ctx flow captured = SOME out ∧
+    ALOOKUP ctx.targets t ≠ NONE ∧ ALOOKUP captured t = SOME cap ⇒
+    ∃target. core_flow_leave_target ctx flow cap = SOME target
+Proof
+  Induct >> simp[core_flow_leave_captures_def] >>
+  Cases >> simp[core_flow_leave_captures_def, AllCaseEqs(), optionTheory.IS_NONE_EQ_NONE] >>
+  rw[] >> gvs[] >> first_x_assum drule_all >> simp[]
+QED
+
+Triviality core_flow_leave_scope_witness:
+  core_flow_witness_typed env heap flow ghost ∧ core_flow_leave_scope ctx flow = SOME next ⇒
+  core_flow_witness_typed env heap next ghost
+Proof
+  strip_tac >> drule core_flow_leave_scope_lookups >> strip_tac >>
+  gvs[core_flow_witness_typed_def, listTheory.EVERY_MEM, listTheory.MEM_FILTER] >>
+  rpt strip_tac >> Cases_on ‘core_flow_live ctx x’ >> fs[] >>
+  first_x_assum drule >> simp[]
+QED
+
+Triviality core_heap_typed_scope_update[simp]:
+  core_heap_typed env heap (st with scopes := scopes) ⇔ core_heap_typed env heap st
+Proof
+  simp[core_heap_typed_def, core_heap_header_def, core_heap_allocation_typed_def,
+       core_heap_word_typed_def, read_memory_word_def, memory_load_def, memory_read_def]
+QED
+
+Theorem core_flow_state_leave_scope:
+  core_flow_state_typed env heap inner (local_types::outer) flow ghost st ∧
+  core_flow_leave_scope ctx flow = SOME next ∧
+  ctx.bindings = local_types ++ FLAT outer ∧
+  (∀x. core_flow_live ctx x ⇒ ALOOKUP inner.bindings x = ALOOKUP ctx.bindings x ∧
+    lookup_binding x (pop_scopes st.scopes) = lookup_binding x st.scopes) ∧
+  (∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ ALOOKUP inner.targets t = SOME ty) ⇒
+  core_flow_state_typed env heap ctx outer next ghost (st with scopes := pop_scopes st.scopes)
+Proof
+  strip_tac >>
+  drule core_flow_leave_scope_lookups >> strip_tac >>
+  fs[core_flow_state_typed_def] >>
+  ‘core_flow_witness_typed env heap next ghost’ by
+    (irule core_flow_leave_scope_witness >>
+     map_every qexists_tac [‘ctx’, ‘flow’] >> simp[]) >>
+  ‘core_scope_frame_typed (core_runtime_value_type env heap) ctx outer
+    (st with scopes := pop_scopes st.scopes)’ by
+    (fs[core_scope_frame_typed_def] >> Cases_on ‘st.scopes’ >> gvs[pop_scopes_def] >>
+     qexists_tac ‘local_types’ >> simp[]) >>
+  simp[] >> rpt conj_tac
+  >- (gen_tac >> Cases_on ‘core_flow_live ctx x’ >> gvs[core_flow_live_def])
+  >- (rpt strip_tac >>
+      ‘core_flow_live ctx x’ by simp[core_flow_live_def] >>
+      qpat_x_assum ‘∀x. core_flow_live ctx x ⇒ _’ drule >> strip_tac >>
+      ‘ALOOKUP inner.bindings x = SOME ty’ by simp[] >>
+      qpat_x_assum ‘∀x ty. ALOOKUP inner.bindings x = SOME ty ⇒ _’ drule >> strip_tac >>
+      ‘∃out. core_flow_leave_value ctx flow fact = SOME out’ by
+        (fs[core_flow_leave_scope_def, AllCaseEqs()] >>
+         drule_all core_flow_leave_binding_defined >> simp[]) >>
+      qexists_tac ‘out’ >> simp[] >>
+      irule (CONJUNCT1 core_flow_leave_value_typed) >>
+      map_every qexists_tac [‘ctx’, ‘fact’, ‘flow’] >> simp[]) >>
+  rpt strip_tac >>
+  ‘ALOOKUP inner.targets t = SOME ty’ by simp[] >>
+  qpat_x_assum ‘∀t ty. ALOOKUP inner.targets t = SOME ty ⇒ _’ drule >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME cap’ >>
+  ‘ALOOKUP ctx.targets t ≠ NONE’ by simp[] >>
+  ‘∃dest. core_flow_leave_target ctx flow cap = SOME dest’ by
+    (fs[core_flow_leave_scope_def, AllCaseEqs()] >>
+     drule_all core_flow_leave_capture_defined >> simp[]) >>
+  Cases_on ‘cap’ >> fs[core_flow_leave_target_def, AllCaseEqs()]
+  >- (strip_tac >>
+      qpat_x_assum ‘∀x. core_flow_live ctx x ⇒ _’ drule >> gvs[]) >>
+  rpt strip_tac >> qexists_tac ‘ref’ >> simp[] >>
+  irule (CONJUNCT1 core_flow_leave_value_typed) >>
+  first_assum (irule_at Any) >> qexists_tac ‘ctx’ >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum ‘∀x. core_flow_live ctx x ∧ _ ∨ ¬core_flow_live ctx x ∧ ALOOKUP next.shells x = NONE’
+    (qspec_then ‘x’ mp_tac) >> simp[]
 QED
