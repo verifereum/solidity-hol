@@ -377,3 +377,109 @@ Proof
     (rpt gen_tac >> irule (CONJUNCT1 core_flow_value_same_shells) >> simp[]) >>
   fs[core_flow_state_typed_def]
 QED
+
+Triviality core_reference_type_extends:
+  core_heap_typing_extends heap more ∧ core_reference_type env heap ty ref ⇒
+  core_reference_type env more ty ref
+Proof
+  Cases_on ‘ref’ >>
+  rw[core_reference_type_def, core_memory_word_slot_def, core_memory_byte_slot_def,
+     core_heap_typing_extends_def] >> metis_tac[]
+QED
+
+Theorem core_runtime_value_type_extends:
+  (∀env heap ty v more. core_heap_typing_extends heap more ∧ core_runtime_value_type env heap ty v ⇒
+     core_runtime_value_type env more ty v) ∧
+  (∀env heap tys vs more. core_heap_typing_extends heap more ∧ core_runtime_values_type env heap tys vs ⇒
+     core_runtime_values_type env more tys vs)
+Proof
+  ho_match_mp_tac core_runtime_value_type_ind >>
+  simp[core_runtime_value_type_def] >> metis_tac[core_reference_type_extends]
+QED
+
+Triviality core_ready_reference_extends:
+  core_heap_typing_extends heap more ∧ core_ready_reference env heap self ref ⇒
+  core_ready_reference env more self ref
+Proof
+  Cases_on ‘ref’ >> rw[core_ready_reference_def]
+  >- (fs[core_memory_byte_slot_def, core_heap_typing_extends_def] >> metis_tac[])
+  >- metis_tac[core_heap_ready_extends]
+  >- fs[core_heap_typing_extends_def, SUBSET_DEF]
+QED
+
+Theorem core_ready_value_extends:
+  (∀env heap self v more. core_heap_typing_extends heap more ∧ core_ready_value env heap self v ⇒
+     core_ready_value env more self v) ∧
+  (∀env heap self vs more. core_heap_typing_extends heap more ∧ core_ready_values env heap self vs ⇒
+     core_ready_values env more self vs)
+Proof
+  ho_match_mp_tac core_ready_value_ind >>
+  simp[core_ready_value_def] >> metis_tac[core_ready_reference_extends]
+QED
+
+Triviality core_shell_slot_value_extends:
+  core_heap_typing_extends heap more ∧ core_shell_slot_value env heap shell p ty slot v ⇒
+  core_shell_slot_value env more shell p ty slot v
+Proof
+  rw[core_shell_slot_value_def, core_heap_typing_extends_def] >> metis_tac[]
+QED
+
+Theorem core_flow_value_extends:
+  (∀env heap self flow ghost fact v more.
+     core_heap_typing_extends heap more ∧ core_flow_value_typed env heap self flow ghost fact v ⇒
+     core_flow_value_typed env more self flow ghost fact v) ∧
+  (∀env heap self flow ghost facts vs more.
+     core_heap_typing_extends heap more ∧ core_flow_values_typed env heap self flow ghost facts vs ⇒
+     core_flow_values_typed env more self flow ghost facts vs)
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >> simp[core_flow_value_typed_def] >>
+  metis_tac[CONJUNCT1 core_ready_value_extends, core_ready_reference_extends, core_shell_slot_value_extends]
+QED
+
+Triviality core_flow_witness_extends:
+  core_heap_typing_extends heap more ∧ core_flow_witness_typed env heap flow ghost ⇒
+  core_flow_witness_typed env more flow ghost
+Proof
+  rw[core_flow_witness_typed_def] >>
+  first_x_assum drule >> rw[core_shell_state_typed_def] >>
+  fs[core_heap_typing_extends_def, SUBSET_DEF] >> metis_tac[]
+QED
+
+Triviality core_scope_frame_heap_extends:
+  core_heap_typing_extends heap more ∧
+  core_scope_frame_typed (core_runtime_value_type env heap) ctx outer st ⇒
+  core_scope_frame_typed (core_runtime_value_type env more) ctx outer st
+Proof
+  strip_tac >>
+  ‘∀bindings scope. core_scope_typed (core_runtime_value_type env heap) bindings scope ⇒
+    core_scope_typed (core_runtime_value_type env more) bindings scope’ by
+    (rw[core_scope_typed_def] >>
+     first_x_assum (qspec_then ‘x’ mp_tac) >> Cases_on ‘ALOOKUP bindings x’ >> simp[] >>
+     metis_tac[CONJUNCT1 core_runtime_value_type_extends]) >>
+  qpat_x_assum ‘core_scope_frame_typed _ _ _ _’
+    (strip_assume_tac o REWRITE_RULE[core_scope_frame_typed_def]) >>
+  pure_rewrite_tac[core_scope_frame_typed_def] >> qexists_tac ‘local_types’ >> conj_tac
+  >- simp[] >>
+  irule listTheory.LIST_REL_mono >>
+  qexists_tac ‘core_scope_typed (core_runtime_value_type env heap)’ >>
+  asm_simp_tac bool_ss []
+QED
+
+Theorem core_flow_state_heap_extends:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ core_heap_typing_extends heap more ∧
+  core_heap_typed env more next ∧ next.scopes = st.scopes ∧ next.targets = st.targets ∧
+  next.frame.self_address = st.frame.self_address ⇒
+  core_flow_state_typed env more ctx outer flow ghost next
+Proof
+  strip_tac >> fs[core_flow_state_typed_def] >>
+  ‘core_scope_frame_typed (core_runtime_value_type env more) ctx outer next’ by
+    (drule_all core_scope_frame_heap_extends >> fs[core_scope_frame_typed_def]) >>
+  drule_all core_flow_witness_extends >> strip_tac >> simp[] >> conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >>
+      qexistsl_tac [‘fact’,‘b’] >> simp[] >> metis_tac[CONJUNCT1 core_flow_value_extends]) >>
+  rpt strip_tac >> first_x_assum drule >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >> simp[] >>
+  strip_tac >> qexists_tac ‘ref’ >> simp[] >>
+  metis_tac[core_reference_type_extends, CONJUNCT1 core_flow_value_extends]
+QED
