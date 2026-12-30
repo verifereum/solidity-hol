@@ -1,0 +1,169 @@
+Theory solidityCoreSafety
+Ancestors
+  solidityCoreWf
+Libs
+  cv_transLib
+
+Definition core_stmts_assembly_free_def:
+  (core_stmts_assembly_free [] ⇔ T) ∧
+  (core_stmts_assembly_free (stmt :: rest) ⇔
+    (case stmt of
+       AssemblyStmt _ _ => F
+     | IfStmt _ yes no =>
+         core_stmts_assembly_free yes ∧ core_stmts_assembly_free no
+     | WhileStmt prelude _ body =>
+         core_stmts_assembly_free prelude ∧ core_stmts_assembly_free body
+     | _ => T) ∧
+    core_stmts_assembly_free rest)
+Termination
+  WF_REL_TAC ‘measure (list_size core_stmt_size)’ >>
+  rw[solidityCoreTheory.core_stmt_size_def, listTheory.list_size_def]
+End
+
+Definition wf_core_function_ids_def:
+  wf_core_function_ids env ⇔
+    ALL_DISTINCT (MAP FST env.function_ids) ∧
+    ALL_DISTINCT (MAP SND env.function_ids) ∧
+    EVERY (λ(_, word). 0 < word ∧ word < 2 ** 64) env.function_ids
+End
+
+Theorem wf_core_function_ids_lookup:
+  wf_core_function_ids env ∧ ALOOKUP env.function_ids f = SOME word ⇒
+    0 < word ∧ word < 2 ** 64
+Proof
+  strip_tac >>
+  imp_res_tac alistTheory.ALOOKUP_MEM >>
+  gvs[wf_core_function_ids_def, listTheory.EVERY_MEM] >>
+  first_x_assum drule >> simp[]
+QED
+
+val () = cv_auto_trans core_stmts_assembly_free_def;
+val () = cv_auto_trans wf_core_function_ids_def;
+
+(* Indirect calls can receive function values through state, so literal
+ * references in the body alone do not determine the reachable procedures. *)
+Definition core_operation_callees_def:
+  core_operation_callees env creation ctx oper =
+    case oper of
+      InternalCallOperation f _ => [f]
+    | FunctionValueCallOperation (BoundAtom x) _ =>
+        (case ALOOKUP ctx.bindings x of
+           SOME (SingleType (FunctionT InternalFn _ ps rs)) =>
+             MAP FST (FILTER (λ(f, p).
+               MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs ∧
+               (creation ⇒ MEM f env.creation_function_ids)) env.procedures)
+         | _ => [])
+    | _ => []
+End
+
+Definition core_stmts_callees_def:
+  (core_stmts_callees env creation ctx [] = []) ∧
+  (core_stmts_callees env creation ctx (stmt :: rest) =
+    (case stmt of
+       DefineStmt _ _ oper => core_operation_callees env creation ctx oper
+     | IfStmt _ yes no =>
+         core_stmts_callees env creation ctx yes ++
+         core_stmts_callees env creation ctx no
+     | WhileStmt prelude _ body =>
+         let pre_ctx = ctx with in_loop := F in
+         core_stmts_callees env creation pre_ctx prelude ++
+         (case check_core_stmts env pre_ctx prelude of
+            SOME next => core_stmts_callees env creation
+                           (next with in_loop := T) body
+          | NONE => [])
+     | _ => []) ++
+     (case check_core_stmts env ctx [stmt] of
+        SOME next => core_stmts_callees env creation next rest
+      | NONE => []))
+Termination
+  WF_REL_TAC ‘measure (λ(env, creation, ctx, stmts). list_size core_stmt_size stmts)’ >>
+  rw[solidityCoreTheory.core_stmt_size_def, listTheory.list_size_def]
+End
+
+Definition core_procedure_callees_def:
+  core_procedure_callees env creation f =
+    case lookup_procedure env f of
+      SOME p => core_stmts_callees env creation (procedure_check_context p) p.body
+    | NONE => []
+End
+
+Definition core_reachable_ids_def:
+  (core_reachable_ids 0 env creation reached = reached) ∧
+  (core_reachable_ids (SUC fuel) env creation reached =
+    let next = nub (reached ++ FLAT (MAP (core_procedure_callees env creation) reached))
+    in if LENGTH next = LENGTH reached then reached
+       else core_reachable_ids fuel env creation next)
+End
+
+(* Check closure explicitly, independent of the worklist's iteration bound. *)
+Definition core_entry_assembly_free_def:
+  core_entry_assembly_free env prog creation root ⇔
+    case root of
+      NONE => T
+    | SOME f =>
+        if MEM f prog.unsupported_procedures then T
+        else
+          let reached = core_reachable_ids (LENGTH env.procedures)
+                          env creation [f] in
+          EVERY (λg. case lookup_procedure env g of
+                       NONE => F
+                     | SOME p =>
+                         core_stmts_assembly_free p.body ∧
+                         EVERY (λcallee. MEM callee reached)
+                           (core_procedure_callees env creation g)) reached
+End
+
+Theorem core_operation_callees_indirect:
+  ALOOKUP ctx.bindings x = SOME (SingleType (FunctionT InternalFn m ps rs)) ∧
+  lookup_procedure env f = SOME p ∧
+  MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs ∧
+  (creation ⇒ MEM f env.creation_function_ids) ⇒
+  MEM f (core_operation_callees env creation ctx
+           (FunctionValueCallOperation (BoundAtom x) atoms))
+Proof
+  rw[core_operation_callees_def, lookup_procedure_def, listTheory.MEM_MAP,
+     listTheory.MEM_FILTER] >>
+  imp_res_tac alistTheory.ALOOKUP_MEM >>
+  qexists_tac ‘(f,p)’ >> simp[]
+QED
+
+Theorem core_reachable_ids_mono:
+  ∀fuel reached. MEM f reached ⇒ MEM f (core_reachable_ids fuel env creation reached)
+Proof
+  Induct >> rw[core_reachable_ids_def] >>
+  first_x_assum irule >> simp[]
+QED
+
+Theorem core_entry_assembly_free_lookup:
+  core_entry_assembly_free env prog creation (SOME f) ∧
+  ¬MEM f prog.unsupported_procedures ∧
+  MEM g (core_reachable_ids (LENGTH env.procedures) env creation [f]) ⇒
+  ∃p. lookup_procedure env g = SOME p ∧ core_stmts_assembly_free p.body ∧
+      EVERY
+        (λcallee. MEM callee (core_reachable_ids (LENGTH env.procedures)
+                               env creation [f]))
+        (core_procedure_callees env creation g)
+Proof
+  rw[core_entry_assembly_free_def, listTheory.EVERY_MEM] >>
+  first_x_assum drule >> Cases_on ‘lookup_procedure env g’ >> simp[]
+QED
+
+val () = cv_auto_trans core_operation_callees_def;
+val core_stmts_callees_pre_def = cv_auto_trans_pre_rec "core_stmts_callees_pre"
+  (SPEC_ALL core_stmts_callees_def) (
+  WF_REL_TAC ‘measure (λ(env, creation, ctx, stmts). cv_size stmts)’ >>
+  cv_termination_tac
+);
+
+Theorem core_stmts_callees_pre[cv_pre,local]:
+  ∀env creation ctx stmts. core_stmts_callees_pre env creation ctx stmts
+Proof
+  ho_match_mp_tac core_stmts_callees_ind >> rpt strip_tac >>
+  simp[Once core_stmts_callees_pre_def, check_core_stmts_pre,
+       core_check_context_in_loop_update] >>
+  rw[] >> fs[]
+QED
+
+val () = cv_auto_trans core_procedure_callees_def;
+val () = cv_auto_trans core_reachable_ids_def;
+val () = cv_auto_trans core_entry_assembly_free_def;
