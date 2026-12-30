@@ -106,8 +106,9 @@ unpadded contents, read through the existing memory/calldata/storage byte path.
 These
 helpers take evaluated values/references and accounts; they do not evaluate core
 atoms or change scopes. `solidityEvaluator` owns atom evaluation, bindings,
-captured targets, frame checks and control flow. Its static-frame write rejection
-is deliberate and remains `InvalidCompletion`.
+captured targets, frame checks and control flow. A write reached in a static
+frame ends in `AbortCompletion`. An operand or model-boundary failure before the
+write keeps its own outcome.
 
 Storage array, byte and mapping indices and storage struct fields use
 `NavigateOperation` for both reading and writing. Fixed bytes and memory or
@@ -168,7 +169,7 @@ gas; sibling statements reuse a bound.
 These equations hold for arbitrary environments and runtime frames. They do not
 claim type safety or progress. `wf_core_program` and typed arguments alone do
 not imply execution avoids `InvalidCompletion`; runtime bindings, concrete
-references, accounts and static-frame permissions matter. Preservation results
+references and accounts matter. Preservation results
 must state the exact premises of the operation they justify. No stronger
 execution restriction is hidden in preparation to make a theorem hold.
 

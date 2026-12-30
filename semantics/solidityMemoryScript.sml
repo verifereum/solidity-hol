@@ -525,7 +525,7 @@ End
  * reads it; bytes another source gave touch no memory. The state reached is
  * returned on a failure too. *)
 Definition copy_bytes_to_storage_def:
-  copy_bytes_to_storage addr slot v static st =
+  copy_bytes_to_storage addr slot v from_calldata static st =
     case (case v of
             ReferenceValue (MemoryReference p ty) =>
               if byte_sequence_type ty then INL (memory_load p st)
@@ -538,7 +538,21 @@ Definition copy_bytes_to_storage_def:
         case storage_byte_length st1.world.accounts addr slot of
           INR c => (INR c, st1)
         | INL old =>
-            if static then (INR (InvalidCompletion "byte copy in static frame"), st1) else
+            if static then
+              let st2 = scratch_write
+                (if 32 ≤ old ∧ n < old ∨ 32 ≤ n ∧
+                    (from_calldata ∨
+                     case v of ReferenceValue (MemoryReference _ _) => T | _ => F)
+                 then SOME slot else NONE) st1 in
+              let st3 =
+                case v of
+                  ReferenceValue (MemoryReference p _) =>
+                    if n ≠ 0 ∧
+                       (old < 32 ∨ (32 ≤ n ∧ (old + 31) DIV 32 ≤ (n + 31) DIV 32))
+                    then memory_touch (p + 32) 32 st2 else st2
+                | _ => st2 in
+              (INR AbortCompletion, st3)
+            else
             let st2 = scratch_write (if 32 ≤ n ∨ 32 ≤ old then SOME slot else NONE) st1;
                 (bs, st3) =
                   (case v of
@@ -556,41 +570,45 @@ End
  * literal's constant bytes, which are written with no copy in memory first;
  * one from the slot it targets changes nothing, since the compiler's copy
  * returns before it writes or uses its scratch. *)
-Definition copy_byte_contents_def:
-  copy_byte_contents v dst st =
+Definition copy_byte_contents_mode_def:
+  copy_byte_contents_mode static v dst st =
     case dst of
       StorageReference PersistentStorage dst_addr dst_slot dst_offset dst_ty _ =>
         (case v of
            ReferenceValue (StorageReference PersistentStorage src_addr src_slot
                              src_offset src_ty src_layout) =>
              if src_addr = dst_addr ∧ src_slot = dst_slot then (INL (), st) else
-             (case copy_storage_bytes st.world.accounts
+             let accounts0 = st.world.accounts in
+             let scratch = if IS_SOME (long_bytes_scratch accounts0 src_addr src_slot)
+                           then SOME dst_slot
+                           else long_bytes_scratch accounts0 dst_addr dst_slot in
+             (case copy_storage_bytes accounts0
                      (StorageReference PersistentStorage src_addr src_slot
                         src_offset src_ty src_layout)
-                     dst st.frame.static_context of
+                     dst static of
                 INL accounts =>
-                  let accounts0 = st.world.accounts in
-                  (INL (), scratch_write
-                    (if IS_SOME (long_bytes_scratch accounts0 src_addr src_slot)
-                     then SOME dst_slot
-                     else long_bytes_scratch accounts0 dst_addr dst_slot)
+                  (INL (), scratch_write scratch
                     (st with world := st.world with accounts := accounts))
-              | INR c => (INR c, st))
+              | INR c => (INR c, if c = AbortCompletion then scratch_write scratch st else st))
          | _ =>
              if dst_offset ≠ 0 ∨ ¬byte_sequence_type dst_ty then
                (INR (InvalidCompletion "not storage bytes"), st)
              else
              case v of
                ReferenceValue (MemoryReference _ _) =>
-                 copy_bytes_to_storage dst_addr dst_slot v st.frame.static_context st
+                 copy_bytes_to_storage dst_addr dst_slot v F static st
              | ReferenceValue src =>
                  (case byte_contents st src of
                     INR c => (INR c, st)
                   | INL (bs, st1) =>
                       copy_bytes_to_storage dst_addr dst_slot (ScalarValue (BytesValue bs))
-                        st.frame.static_context st1)
-             | _ => copy_bytes_to_storage dst_addr dst_slot v st.frame.static_context st)
+                        (case src of CalldataReference _ _ _ => T | _ => F) static st1)
+             | _ => copy_bytes_to_storage dst_addr dst_slot v F static st)
     | _ => (INR (InvalidCompletion "bad storage byte copy"), st)
+End
+
+Definition copy_byte_contents_def:
+  copy_byte_contents v dst st = copy_byte_contents_mode st.frame.static_context v dst st
 End
 
 (* Reference conversion preserves identity and location; copying is a statement. *)
@@ -672,5 +690,6 @@ val () = cv_auto_trans decode_bound_def;
 val () = cv_auto_trans decode_reads_free_pointer_def;
 val () = cv_auto_trans decode_reads_band_def;
 val () = cv_auto_trans copy_bytes_to_storage_def;
+val () = cv_auto_trans copy_byte_contents_mode_def;
 val () = cv_auto_trans copy_byte_contents_def;
 val () = cv_auto_trans convert_byte_reference_def;

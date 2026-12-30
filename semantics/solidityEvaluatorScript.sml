@@ -691,10 +691,7 @@ Definition define_binding_def:
       bind_local x <| binding_type := ty; binding_value := v |> st.scopes
 End
 
-(* A storage write in a static frame fails; the EVM would halt exceptionally,
- * which no source completion models yet. An immutable is assigned only during
- * creation, in its reserved word.
- *)
+(* An immutable is assigned only during creation, in its reserved word. *)
 Definition write_target_value_def:
   write_target_value env t v (st : source_state) =
     case (FLOOKUP st.targets (ast_key t), v) of
@@ -733,13 +730,13 @@ Definition write_target_value_def:
     | _ => NONE
 End
 
-(* A target in persistent or transient storage, in a static frame: a write
- * there fails, and this names why. *)
-Definition static_storage_target_def:
-  static_storage_target (st : source_state) t ⇔
+(* Writes to persistent and transient storage abort in static frames. *)
+Definition static_storage_write_def:
+  static_storage_write env t v (st : source_state) ⇔
     st.frame.static_context ∧
-    case FLOOKUP st.targets (ast_key t) of
-      SOME (ValueTarget (StorageReference _ _ _ _ _ _)) => T
+    case (FLOOKUP st.targets (ast_key t), v) of
+      (SOME (ValueTarget (StorageReference _ _ _ offset ty _)), ScalarValue s) =>
+        IS_SOME (write_storage_word env 0w offset ty s)
     | _ => F
 End
 
@@ -755,15 +752,12 @@ Definition reset_target_def:
   reset_target n env t ty (st : source_state) gas =
     case FLOOKUP st.targets (ast_key t) of
       SOME (ValueTarget (StorageReference PersistentStorage addr slot offset stored_ty _)) =>
-        if st.frame.static_context then
-          abrupt_result (InvalidCompletion "storage reset in static frame") st gas
-        else
-          (case clear_storage_value env (n + LENGTH env.type_declarations)
-                  st.world.accounts addr slot offset stored_ty of
-             INL (accounts, scratch) =>
-               normal_result (scratch_write scratch
-                 (st with world := st.world with accounts := accounts)) gas
-           | INR c => abrupt_result c st gas)
+        (case clear_storage_value_checked st.frame.static_context env
+                (n + LENGTH env.type_declarations) st.world.accounts addr slot offset stored_ty of
+           INL (accounts, scratch) =>
+             normal_result (scratch_write scratch
+               (st with world := st.world with accounts := accounts)) gas
+         | INR (c, scratch) => abrupt_result c (scratch_write scratch st) gas)
     | _ =>
         case default_scalar env ty of
           NONE => abrupt_result (InvalidCompletion "bad reset type") st gas
@@ -771,9 +765,9 @@ Definition reset_target_def:
             case write_target_value env t (ScalarValue v) st of
               SOME st' => normal_result st' gas
             | NONE =>
-                abrupt_result (InvalidCompletion
-                  (if static_storage_target st t then "transient reset in static frame"
-                   else "bad reset target")) st gas
+                abrupt_result
+                  (if static_storage_write env t (ScalarValue v) st then AbortCompletion
+                   else InvalidCompletion "bad reset target") st gas
 End
 
 (* The pinned profile checks push against 2^64, independently of source
@@ -783,9 +777,7 @@ End
  * pushes and pops as solc's byte array functions do (solidityStorage). *)
 Definition push_storage_array_def:
   push_storage_array clear_tail env x annotation a (st : source_state) gas =
-    if st.frame.static_context then
-      abrupt_result (InvalidCompletion "array push in static frame") st gas
-    else case eval_atom st.scopes a of
+    case eval_atom st.scopes a of
       SOME (ReferenceValue
         (StorageReference PersistentStorage addr slot 0 (ArrayT element NONE) layout)) =>
         let old_length = w2n (lookup_storage slot
@@ -795,6 +787,7 @@ Definition push_storage_array_def:
                 (old_length + 1) layout (&old_length) of
            ValueOk (ReferenceValue
              (StorageReference PersistentStorage _ data_slot offset _ _)) =>
+             if st.frame.static_context then abrupt_result AbortCompletion st gas else
              (case write_storage env st.world.accounts addr slot 0 (UintT 256)
                      (IntegerValue (&(old_length + 1))) of
                 SOME accounts =>
@@ -810,24 +803,25 @@ Definition push_storage_array_def:
         (StorageReference PersistentStorage addr slot 0 BytesT layout)) =>
         (case push_storage_bytes clear_tail st.world.accounts addr slot of
            INL (accounts, data_slot, offset) =>
-             normal_result
+             let scratch =
+               case storage_byte_length st.world.accounts addr slot of
+                 INL length =>
+                   if length = 31 ∨ (¬st.frame.static_context ∧ 31 ≤ length) then SOME slot
+                   else NONE
+               | INR _ => NONE in
+             if st.frame.static_context then abrupt_result AbortCompletion (scratch_write scratch st) gas
+             else normal_result
                (define_binding x annotation
                  (ReferenceValue (StorageReference PersistentStorage addr
                     data_slot offset (FixedBytesT 1) layout))
-                 (scratch_write
-                   (case storage_byte_length st.world.accounts addr slot of
-                      INL length => if 31 ≤ length then SOME slot else NONE
-                    | INR _ => NONE)
-                   (st with world := st.world with accounts := accounts))) gas
+                 (scratch_write scratch (st with world := st.world with accounts := accounts))) gas
          | INR c => abrupt_result c st gas)
     | _ => abrupt_result (InvalidCompletion "bad dynamic array reference") st gas
 End
 
 Definition pop_storage_array_def:
   pop_storage_array n env x annotation a (st : source_state) gas =
-    if st.frame.static_context then
-      abrupt_result (InvalidCompletion "array pop in static frame") st gas
-    else case eval_atom st.scopes a of
+    case eval_atom st.scopes a of
       SOME (ReferenceValue
         (StorageReference PersistentStorage addr slot 0 (ArrayT element NONE) layout)) =>
         let old_length = w2n (lookup_storage slot
@@ -837,9 +831,12 @@ Definition pop_storage_array_def:
                  old_length layout (&(old_length - 1)) of
            ValueOk (ReferenceValue
              (StorageReference PersistentStorage _ data_slot offset _ _)) =>
-             (case clear_storage_value env (n + LENGTH env.type_declarations)
-                     st.world.accounts addr data_slot offset element of
+             (case clear_storage_value_checked st.frame.static_context env
+                     (n + LENGTH env.type_declarations) st.world.accounts addr data_slot offset element of
                 INL (accounts, scratch) =>
+                  if st.frame.static_context then
+                    abrupt_result AbortCompletion (scratch_write (later_scratch (SOME slot) scratch) st) gas
+                  else
                   (case write_storage env accounts addr slot 0 (UintT 256)
                           (IntegerValue (&(old_length - 1))) of
                      SOME accounts' =>
@@ -848,16 +845,20 @@ Definition pop_storage_array_def:
                            (scratch_write (later_scratch (SOME slot) scratch)
                              (st with world := st.world with accounts := accounts'))) gas
                    | NONE => abrupt_result (InvalidCompletion "bad array length write") st gas)
-              | INR c => abrupt_result c st gas)
+              | INR (c, scratch) =>
+                  abrupt_result c
+                    (if c = AbortCompletion then scratch_write (later_scratch (SOME slot) scratch) st
+                     else st) gas)
          | _ => abrupt_result (InvalidCompletion "bad array pop element") st gas)
     | SOME (ReferenceValue
         (StorageReference PersistentStorage addr slot 0 BytesT layout)) =>
         (case pop_storage_bytes st.world.accounts addr slot of
            INL accounts =>
-             normal_result
+             let st1 = scratch_write (long_bytes_scratch st.world.accounts addr slot) st in
+             if st.frame.static_context then abrupt_result AbortCompletion st1 gas
+             else normal_result
                (define_binding x annotation (TupleValue [])
-                 (scratch_write (long_bytes_scratch st.world.accounts addr slot)
-                   (st with world := st.world with accounts := accounts))) gas
+                 (st1 with world := st.world with accounts := accounts)) gas
          | INR c => abrupt_result c st gas)
     | _ => abrupt_result (InvalidCompletion "bad dynamic array reference") st gas
 End
@@ -885,14 +886,11 @@ Definition emit_event_def:
     | SOME vs =>
         case event_log env st st.frame.self_address topic vs of
           (INL (e, spill), st1) =>
-            if st.frame.static_context then
-              abrupt_result (InvalidCompletion "emit in static frame") st gas
-            else
-              let (p, st2) = memory_load 64 st1 in
-              normal_result
-                (memory_write (p + LENGTH e.data) spill
-                   (memory_write p e.data st2) with
-                   world := st2.world with logs := st2.world.logs ++ [e]) gas
+            let (p, st2) = memory_load 64 st1 in
+            let st3 = memory_write (p + LENGTH e.data) spill (memory_write p e.data st2) in
+            if st.frame.static_context then abrupt_result AbortCompletion st3 gas
+            else normal_result
+                   (st3 with world := st2.world with logs := st2.world.logs ++ [e]) gas
         | (INR (c, ws), st1) =>
             abrupt_result c (apply_writes (FST (memory_load 64 st1)) ws st1) gas
 End
@@ -966,8 +964,6 @@ End
 Definition call_create_def:
   call_create catching env x ty code params value salt args (st : source_state)
     gas =
-    if st.frame.static_context then
-      abrupt_result (InvalidCompletion "creation in static frame") st gas else
     case (eval_atom st.scopes value, eval_atoms st.scopes args,
           case salt of NONE => SOME NONE | SOME a =>
             case eval_atom st.scopes a of
@@ -986,6 +982,7 @@ Definition call_create_def:
          | (INL (data, spill), st1) =>
              let st2 = memory_write (p + LENGTH code + LENGTH data) spill
                          (memory_write p (code ++ data) st1) in
+             if st.frame.static_context then abrupt_result AbortCompletion st2 gas else
              case select_source_create salt (code ++ data) (Num v)
                     external_call_gas st2.frame st2.world st2.call_outcomes
                     st2.call_trace of
@@ -1055,7 +1052,8 @@ Definition call_external_mode_def:
                        (write_call_data p selector data st1) in
            let static = (kind = ExternalStaticCall ∨ st.frame.static_context) in
            if static ∧ v ≠ 0 then
-             abrupt_result (InvalidCompletion "value in static frame") st gas
+             if kind = ExternalCall then abrupt_result AbortCompletion st2 gas
+             else abrupt_result (InvalidCompletion "value in static frame") st gas
            else
              case select_source_call kind callee (selector ++ data) (Num v) limit
                     st2.frame st2.world st2.call_outcomes st2.call_trace of
@@ -1161,7 +1159,7 @@ Definition call_transfer_def:
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v))) =>
         if st.frame.static_context ∧ v ≠ 0 then
-          abrupt_result (InvalidCompletion "value in static frame") st gas
+          abrupt_result AbortCompletion st gas
         else
           (case select_source_call ExternalCall callee [] (Num v) (if v = 0 then call_stipend else 0)
                  st.frame st.world st.call_outcomes st.call_trace of
@@ -1187,6 +1185,18 @@ Definition call_transfer_def:
     | _ => abrupt_result (InvalidCompletion "bad transfer operands") st gas
 End
 
+(* A static value CALL aborts before the EVM reads the payload at the
+ * supplied memory address. The compiler still loads the length word. *)
+Definition low_level_call_data_def:
+  low_level_call_data kind (value : int) d (st : source_state) =
+    case d of
+      ReferenceValue (MemoryReference p ty) =>
+        if st.frame.static_context ∧ kind = ExternalCall ∧ value ≠ 0 ∧ byte_sequence_type ty
+        then INL ([], memory_touch p 32 st)
+        else byte_contents st (MemoryReference p ty)
+    | _ => packed_call_data st d
+End
+
 (* A low-level target.call(data), target.staticcall(data) or
  * target.delegatecall(data), as the compiler makes it: memory data sent from
  * where it is, any other data packed at the free memory pointer first
@@ -1202,15 +1212,13 @@ Definition call_low_level_def:
           callee_gas st.scopes g, eval_atom st.scopes data) of
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v)), SOME limit, SOME d) =>
-        (case (case d of
-                 ReferenceValue (MemoryReference q rty) =>
-                   byte_contents st (MemoryReference q rty)
-               | _ => packed_call_data st d) of
+        (case low_level_call_data kind v d st of
            INR c => abrupt_result c st gas
          | INL (bs, st0) =>
            let static = (kind = ExternalStaticCall ∨ st.frame.static_context) in
            if static ∧ v ≠ 0 then
-             abrupt_result (InvalidCompletion "value in static frame") st gas
+             if kind = ExternalCall then abrupt_result AbortCompletion st0 gas
+             else abrupt_result (InvalidCompletion "value in static frame") st gas
            else
            case select_source_call kind callee bs (Num v) limit
                   st0.frame st0.world st0.call_outcomes st0.call_trace of
@@ -1341,18 +1349,16 @@ End
 (* Source selfdestruct has the same account effect as the Yul builtin. *)
 Definition self_destruct_stmt_def:
   self_destruct_stmt target (st : source_state) gas =
-    if st.frame.static_context then
-      abrupt_result (InvalidCompletion "selfdestruct in static frame") st gas
-    else
-      case eval_atom st.scopes target of
-        SOME (ScalarValue (AddressValue beneficiary)) =>
-          let (accounts, deletions) = self_destruct_accounts
-                st.frame.self_address beneficiary st.world.original st.world.accounts in
-          abrupt_result (HaltCompletion [])
-            (st with world := st.world with
-              <| accounts := accounts;
-                 to_delete := st.world.to_delete ++ deletions |>) gas
-      | _ => abrupt_result (InvalidCompletion "bad selfdestruct beneficiary") st gas
+    case eval_atom st.scopes target of
+      SOME (ScalarValue (AddressValue beneficiary)) =>
+        if st.frame.static_context then abrupt_result AbortCompletion st gas else
+        let (accounts, deletions) = self_destruct_accounts
+              st.frame.self_address beneficiary st.world.original st.world.accounts in
+        abrupt_result (HaltCompletion [])
+          (st with world := st.world with
+            <| accounts := accounts;
+               to_delete := st.world.to_delete ++ deletions |>) gas
+    | _ => abrupt_result (InvalidCompletion "bad selfdestruct beneficiary") st gas
 End
 
 (* Every statement except internal calls, if and while. *)
@@ -1581,12 +1587,15 @@ Definition simple_stmt_def:
          | _ => abrupt_result (InvalidCompletion "bad byte sequence copy") st gas)
     | ResetTargetStmt t ty => reset_target n env t ty st gas
     | WriteScalarStmt t ty a =>
-        (case write_target env t a st of
-           SOME st' => normal_result st' gas
-         | NONE =>
-             abrupt_result (InvalidCompletion
-               (if static_storage_target st t then "storage write in static frame"
-                else "bad scalar write")) st gas)
+        (case eval_atom st.scopes a of
+           NONE => abrupt_result (InvalidCompletion "bad scalar write") st gas
+         | SOME v =>
+             if static_storage_write env t v st then
+               abrupt_result AbortCompletion st gas
+             else
+               case write_target_value env t v st of
+                 SOME st' => normal_result st' gas
+               | NONE => abrupt_result (InvalidCompletion "bad scalar write") st gas)
     | ReturnStmt atoms =>
         (case eval_atoms st.scopes atoms of
            SOME vs => abrupt_result (ReturnCompletion vs) st gas
@@ -2198,7 +2207,7 @@ val () = cv_auto_trans storage_slot_value_def;
 val () = cv_auto_trans abi_encode_packed_def;
 val () = cv_auto_trans write_target_value_def;
 val () = cv_auto_trans write_target_def;
-val () = cv_auto_trans static_storage_target_def;
+val () = cv_auto_trans static_storage_write_def;
 val () = cv_auto_trans reset_target_def;
 val () = cv_auto_trans simple_stmt_def;
 val () = cv_auto_trans assembly_value_def;
