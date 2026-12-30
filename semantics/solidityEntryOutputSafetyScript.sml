@@ -1,9 +1,9 @@
 Theory solidityEntryOutputSafety
 Ancestors
   solidityABI solidityABIEncodeSafety solidityAST solidityBandProps solidityCoreWf
-  solidityEntry solidityEntrySafety solidityEvaluator
+  solidityEntry solidityEntryProps solidityEntrySafety solidityEvaluator
   solidityFlowSafety solidityMemory solidityMemorySafety solidityScalar solidityState
-  solidityStorageSafety integer words
+  solidityStorageSafety yulEvaluator integer words
 
 Triviality entry_return_value_typed:
   abi_type_ok env (external_abi_type ty) ∧
@@ -147,4 +147,87 @@ Proof
          qpat_x_assum ‘∀f. MEM f prog.unsupported_procedures ⇒ _’ (qspec_then ‘external.external_procedure’ mp_tac) >>
          simp[optionTheory.NOT_NONE_SOME]) >>
       drule_all abi_procedure_external_types >> simp[])
+QED
+
+Triviality memory_touch_empty_band:
+  st.band.reserve = 0 ⇒ (memory_touch p n st).band = st.band
+Proof
+  simp[memory_touch_def, band_overlaps_def]
+QED
+
+Triviality memory_write_empty_band:
+  st.band.reserve = 0 ⇒ (memory_write p bs st).band = st.band
+Proof
+  simp[memory_write_def, memory_touch_empty_band]
+QED
+
+Triviality apply_writes_empty_band:
+  ∀ws st p. st.band.reserve = 0 ⇒ (apply_writes p ws st).band = st.band
+Proof
+  Induct >> simp[apply_writes_def] >> Cases >> rw[apply_writes_def] >>
+  ‘(memory_write (p + q) r st).band = st.band’ by simp[memory_write_empty_band] >>
+  metis_tac[]
+QED
+
+Triviality memory_bytes_empty_band:
+  st.band.reserve = 0 ⇒ (SND (memory_bytes p st)).band = st.band
+Proof
+  simp[memory_bytes_def, memory_load_def, memory_read_def, LET_THM,
+    memory_touch_empty_band]
+QED
+
+Triviality byte_contents_empty_band:
+  st.band.reserve = 0 ∧ byte_contents st ref = INL (data,next) ⇒ next.band = st.band
+Proof
+  strip_tac >> Cases_on ‘ref’ >> gvs[byte_contents_def, AllCaseEqs()]
+  >~ [‘storage_byte_contents’] >-
+    (simp[scratch_write_def] >> BasicProvers.TOP_CASE_TAC >> simp[memory_write_empty_band]) >>
+  drule memory_bytes_empty_band >> disch_then (qspec_then ‘n’ mp_tac) >> fs[Once EQ_SYM_EQ]
+QED
+
+Theorem entry_output_empty_band:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  EVERY (abi_type_ok env o external_abi_type) tys ∧
+  LIST_REL (λty v. value_has_type env (SingleType ty) v) tys vs ∧
+  core_ready_values env heap st.frame.self_address vs ∧ st.band.reserve = 0 ⇒
+  (SND (entry_output_types env tys kind st vs)).band = st.band
+Proof
+  strip_tac >> Cases_on ‘kind = FallbackEntry’ >> gvs[entry_output_types_def]
+  >- (Cases_on ‘vs’ >> gvs[fallback_output_def] >>
+      rename1 ‘case h of _ => _’ >> Cases_on ‘t’ >> Cases_on ‘h’ >> gvs[] >>
+      rename1 ‘byte_contents st ref’ >> Cases_on ‘byte_contents st ref’ >> gvs[]
+      >- (rename1 ‘byte_contents st ref = INL result’ >> PairCases_on ‘result’ >>
+          gvs[] >> drule_all byte_contents_empty_band >> simp[]) >>
+      rename1 ‘byte_contents st ref = INR c’ >> Cases_on ‘c’ >>
+      simp[completion_memory_def, memory_write_empty_band]) >>
+  drule_all entry_return_values_progress >> strip_tac >> simp[] >>
+  Cases_on ‘encoded_runtime_values env st (MAP external_abi_type tys) values’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (res,next)’ >>
+  drule_all encoded_runtime_values_progress >> strip_tac >>
+  Cases_on ‘res’
+  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL data,next)’ >>
+      PairCases_on ‘data’ >> simp[LET_THM, memory_write_empty_band]) >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR err,next)’ >>
+  PairCases_on ‘err’ >> simp[apply_writes_empty_band] >>
+  Cases_on ‘err0’ >> simp[completion_memory_def, apply_writes_empty_band, memory_write_empty_band]
+QED
+
+Theorem entry_output_creation_empty:
+  entry_output_types env [] CreationEntry st [] = (INL [],st)
+Proof
+  simp[entry_output_types_def, entry_return_values_def,
+       encoded_runtime_values_def, runtime_abi_values_def, encoder_state_def,
+       encoded_abi_tuple_def, encoded_abi_parts_def, memory_write_empty, LET_THM]
+QED
+
+Theorem creation_return_bindings_empty:
+  wf_core_program env prog ∧ prog.creation_procedure = SOME (f,types) ∧
+  lookup_procedure env f = SOME p ⇒ p.return_bindings = []
+Proof
+  rw[wf_core_program_def, wf_core_dispatch_def] >>
+  ‘¬MEM f prog.unsupported_procedures’ by
+    (fs[listTheory.EVERY_MEM] >>
+     qpat_x_assum ‘∀g. MEM g prog.unsupported_procedures ⇒ _’ (qspec_then ‘f’ mp_tac) >>
+     simp[optionTheory.NOT_NONE_SOME]) >>
+  gvs[]
 QED
