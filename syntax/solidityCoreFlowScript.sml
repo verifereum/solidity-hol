@@ -559,7 +559,13 @@ Definition check_core_flow_def:
          | SOME out =>
              (case check_core_flow env creation next out rest of
                 SOME later =>
-                  SOME (core_flow_merge_exits (step with flow_normal := NONE) later)
+                  (case (core_flow_project ctx later.flow_break,
+                         core_flow_project ctx later.flow_continue) of
+                     (SOME breaks, SOME continues) =>
+                       SOME (core_flow_merge_exits
+                         (step with flow_normal := NONE)
+                         (later with <| flow_break := breaks; flow_continue := continues |>))
+                   | _ => NONE)
               | NONE => NONE))
     | _ => NONE) ∧
   (check_core_flow_stmt env creation ctx flow (IfStmt c yes no) =
