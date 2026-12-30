@@ -305,3 +305,17 @@ Theorem decode_input_typed:
 Proof
   rw[decode_input_def] >> irule decode_abi_arguments_typed >> simp[]
 QED
+
+Theorem decode_arguments_typed:
+  EVERY (abi_type_ok env) tys ∧ 96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+  case decode_arguments env tys bs input_base free reserved of
+    INL vs => LIST_REL (decoded_argument_typed env (input_base + LENGTH bs)) tys vs
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+Proof
+  strip_tac >> simp[decode_arguments_def] >>
+  mp_tac (Q.INST [`input_size` |-> `LENGTH (bs : 8 word list)`,
+                  `bound` |-> `LENGTH (bs : 8 word list)`] decode_input_typed) >>
+  simp[] >>
+  Cases_on `decode_input env tys bs (LENGTH bs) (LENGTH bs) input_base free reserved` >> simp[] >>
+  rename1 `decode_input _ _ _ _ _ _ _ _ = INL decoded` >> PairCases_on `decoded` >> simp[]
+QED

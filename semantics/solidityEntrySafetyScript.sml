@@ -1,7 +1,7 @@
 Theory solidityEntrySafety
 Ancestors
   solidityEntry solidityMemory solidityMemorySafety solidityABISafety solidityMaterializationSafety
-  solidityABI solidityCoreWf yulEvaluator
+  solidityABI solidityCoreWf solidityEvaluator yulEvaluator
 
 Theorem entry_memory_heap_header:
   st.memory = FEMPTY ∧ 128 ≤ st.band.base ∧
@@ -96,4 +96,139 @@ Proof
   Cases_on `decode_input env tys bs input_size bound input_base free st.band` >> simp[] >>
   rename1 `decode_input _ _ _ _ _ _ _ _ = INL decoded` >> PairCases_on `decoded` >>
   simp[] >> strip_tac >> irule entry_abi_arguments_typed >> simp[]
+QED
+
+Definition call_entry_id_def:
+  call_entry_id prog (fr : source_frame) =
+    case (if 4 ≤ LENGTH fr.call_data
+          then lookup_external (TAKE 4 fr.call_data) prog.external_functions
+          else NONE) of
+      SOME e => SOME e.external_procedure
+    | NONE =>
+        case (fr.call_data, prog.receive_procedure) of
+          ([],SOME f) => SOME f
+        | _ => OPTION_MAP FST prog.fallback_procedure
+End
+
+Triviality lookup_external_member:
+  ∀es e. lookup_external sel es = SOME e ⇒ MEM e es
+Proof
+  Induct >> rw[lookup_external_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality abi_procedure_external_args:
+  abi_procedure env f ∧ lookup_procedure env f = SOME p ⇒
+  EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.parameters)
+Proof
+  strip_tac >>
+  fs[abi_procedure_def, listTheory.EVERY_MEM, listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
+  rw[] >> rename1 `MEM (arg_id,arg_ty) p.parameters` >>
+  qpat_x_assum `∀e. MEM e p.parameters ⇒ _` (qspec_then `(arg_id,arg_ty)` mp_tac) >>
+  Cases_on `arg_ty` >> gvs[external_abi_type_def] >>
+  rename1 `LocatedT loc element` >> Cases_on `loc` >>
+  gvs[external_abi_type_def, abi_type_ok_def, abi_scalar_type_def,
+      is_stored_scalar_type_def, solidityASTTheory.valid_type_shape_def,
+      declared_type_ok_def, solidityASTTheory.valid_int_width_def]
+QED
+
+Triviality dispatch_available:
+  wf_core_program env prog ∧ lookup_procedure env f = SOME p ⇒
+  ¬MEM f prog.unsupported_procedures
+Proof
+  simp[wf_core_program_def, listTheory.EVERY_MEM] >> metis_tac[optionTheory.NOT_NONE_SOME]
+QED
+
+Triviality lookup_receive:
+  wf_core_program env prog ∧ prog.receive_procedure = SOME f ⇒
+  case lookup_procedure env f of
+    NONE => MEM f prog.unsupported_procedures
+  | SOME p => p.procedure_id = f ∧ wf_core_procedure env p ∧ p.parameters = []
+Proof
+  strip_tac >>
+  `plain_procedure env f ∨ MEM f prog.unsupported_procedures` by
+    fs[wf_core_program_def, wf_core_dispatch_def] >>
+  Cases_on `lookup_procedure env f` >> fs[plain_procedure_def] >>
+  imp_res_tac dispatch_available >> imp_res_tac wf_core_program_lookup >> gvs[]
+QED
+
+Triviality lookup_fallback:
+  wf_core_program env prog ∧ prog.fallback_procedure = SOME (f,payable) ⇒
+  case lookup_procedure env f of
+    NONE => MEM f prog.unsupported_procedures
+  | SOME p => p.procedure_id = f ∧ wf_core_procedure env p ∧
+      fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)
+Proof
+  strip_tac >>
+  `MEM f prog.unsupported_procedures ∨
+    (case lookup_procedure env f of
+       NONE => F
+     | SOME p => fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings))` by
+    fs[wf_core_program_def, wf_core_dispatch_def] >>
+  Cases_on `lookup_procedure env f` >> fs[] >>
+  imp_res_tac dispatch_available >> imp_res_tac wf_core_program_lookup >> gvs[]
+QED
+
+Triviality lookup_external_procedure:
+  wf_core_program env prog ∧ MEM e prog.external_functions ⇒
+  case lookup_procedure env e.external_procedure of
+    NONE => MEM e.external_procedure prog.unsupported_procedures
+  | SOME p => p.procedure_id = e.external_procedure ∧ wf_core_procedure env p ∧
+      EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.parameters)
+Proof
+  strip_tac >>
+  `abi_procedure env e.external_procedure ∨ MEM e.external_procedure prog.unsupported_procedures` by
+    (fs[wf_core_program_def, wf_core_dispatch_def, listTheory.EVERY_MEM] >> res_tac >> fs[]) >>
+  Cases_on `lookup_procedure env e.external_procedure` >> simp[] >>
+  gvs[abi_procedure_def] >>
+  imp_res_tac dispatch_available >> imp_res_tac wf_core_program_lookup >> fs[] >>
+  irule abi_procedure_external_args >>
+  qexists_tac `e.external_procedure` >> simp[abi_procedure_def]
+QED
+
+Theorem dispatch_core_progress:
+  wf_core_program env prog ∧ 96 ≤ reserved.base + reserved.reserve ⇒
+  case dispatch env prog reserved fr of
+    DispatchInvalid reason =>
+      reason = "unknown procedure" ∧
+      ∃f. call_entry_id prog fr = SOME f ∧ MEM f prog.unsupported_procedures
+  | DispatchCall p args kind =>
+      call_entry_id prog fr = SOME p.procedure_id ∧
+      lookup_procedure env p.procedure_id = SOME p ∧ wf_core_procedure env p ∧
+      (case kind of
+         CallEntry =>
+           EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.parameters) ∧
+           LIST_REL (decoded_argument_typed env (LENGTH fr.call_data))
+             (MAP (external_abi_type o SND) p.parameters) args
+       | FallbackEntry =>
+           fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings) ∧
+           args = fallback_arguments env p.procedure_id fr
+       | CreationEntry => F)
+  | _ => T
+Proof
+  strip_tac >> simp[dispatch_def, call_entry_id_def, LET_THM] >>
+  qabbrev_tac `selector = if 4 ≤ LENGTH fr.call_data
+    then lookup_external (TAKE 4 fr.call_data) prog.external_functions else NONE` >>
+  Cases_on `selector` >> simp[]
+  >- (Cases_on `fr.call_data` >> Cases_on `prog.receive_procedure` >>
+      Cases_on `prog.fallback_procedure` >> gvs[dispatch_procedure_def] >>
+      TRY (rename1 `prog.fallback_procedure = SOME fallback` >> PairCases_on `fallback` >> gvs[]) >>
+      imp_res_tac lookup_receive >> imp_res_tac lookup_fallback >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs()]))
+  >- (rename1 `lookup_procedure env entry.external_procedure` >>
+      `4 ≤ LENGTH fr.call_data ∧
+       lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME entry` by
+        gvs[markerTheory.Abbrev_def, AllCaseEqs()] >>
+      imp_res_tac lookup_external_member >> drule_all lookup_external_procedure >>
+      Cases_on `lookup_procedure env entry.external_procedure` >> gvs[] >>
+      rw[] >>
+      `4 + LENGTH (DROP 4 fr.call_data) = LENGTH fr.call_data` by
+        (simp[listTheory.LENGTH_DROP] >> decide_tac) >>
+      rename1 `lookup_procedure env entry.external_procedure = SOME p` >>
+      mp_tac (Q.INST [`bs` |-> `DROP 4 (fr : source_frame).call_data`, `input_base` |-> `4`,
+                      `free` |-> `(reserved : source_band).base + reserved.reserve`,
+                      `tys` |-> `MAP (external_abi_type o SND) (p : core_procedure).parameters`]
+        decode_arguments_typed) >>
+      Cases_on `decode_arguments env (MAP (external_abi_type o SND) p.parameters)
+        (DROP 4 fr.call_data) 4 (reserved.base + reserved.reserve) reserved` >>
+      gvs[] >> rw[] >> gvs[])
 QED
