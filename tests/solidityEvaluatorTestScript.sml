@@ -2100,6 +2100,27 @@ Proof
   CONV_TAC cv_eval
 QED
 
+Theorem static_reset_empty_bytes_succeeds:
+  (reset_target 1 test_env (AstId 1) BytesT
+     (static_state with targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
+        (StorageReference PersistentStorage 0w 3w 0 BytesT (LayoutId 0))))
+     []).completion = NormalCompletion
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_pop_empty_array_panics:
+  (pop_storage_array 1 test_env (AstId 2) (SingleType u256)
+     (BoundAtom (AstId 1))
+     (static_state with scopes := [FEMPTY |+ (1,
+        <| binding_type := SingleType (LocatedT StorageLoc (ArrayT u256 NONE));
+           binding_value := ReferenceValue
+             (StorageReference PersistentStorage 0w 3w 0 (ArrayT u256 NONE) (LayoutId 0)) |>)])
+     []).completion = PanicCompletion 49
+Proof
+  CONV_TAC cv_eval
+QED
+
 Theorem reset_transient_in_static_frame_fails:
   (reset_target 1 test_env (AstId 1) (UintT 8)
      (initial_state with <|
@@ -2344,9 +2365,8 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* Static-frame aggregate storage copies fail closed before reading their
- * source, while non-static copies still surface a source read panic (0x21)
- * and storage self-copy succeeds even in a static frame. *)
+(* Aggregate copies in static frames abort at the first storage write.
+ * Building a packed slot validates every element in that slot first. *)
 Definition static_copy_env_def:
   static_copy_env = core_program_environment <|
     unsupported_procedures := []; procedures := [];
@@ -2412,11 +2432,11 @@ val () = cv_auto_trans run_aggregate_copy_def;
 val () = cv_auto_trans static_copy_dst_def;
 val () = cv_auto_trans static_copy_outcomes_def;
 
-Theorem static_aggregate_copy_fails_closed_before_read:
+Theorem static_aggregate_copy_stops_at_first_write:
   static_copy_outcomes =
     (AbortCompletion, PanicCompletion 33,
      AbortCompletion, PanicCompletion 33,
-     AbortCompletion, PanicCompletion 33,
+     PanicCompletion 33, PanicCompletion 33,
      AbortCompletion, PanicCompletion 33,
      NormalCompletion)
 Proof
