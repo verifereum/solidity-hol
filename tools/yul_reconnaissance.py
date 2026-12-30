@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
 import re
@@ -598,8 +598,9 @@ def fixture_sources() -> list[Path]:
 
 @dataclass(frozen=True)
 class FixtureInputs:
-    sources: frozenset[str]
-    remappings: tuple[str, ...]
+    resolved_imports: tuple[tuple[str, tuple[str, ...]], ...]
+    # The analyzed graph already records which source each import resolved to.
+    remappings: tuple[str, ...] = field(compare=False)
 
 
 def _fixture_inputs() -> dict[str, set[FixtureInputs]]:
@@ -611,18 +612,20 @@ def _fixture_inputs() -> dict[str, set[FixtureInputs]]:
             settings = artifact["input"]["settings"]
             remappings = tuple(settings["remappings"]) if "remappings" in settings else ()
             imports = {
-                name: {
+                name: tuple(
                     node["absolutePath"] for node in unit["ast"]["nodes"]
                     if node["nodeType"] == "ImportDirective"
-                }
+                )
                 for name, unit in analyzed["output"]["sources"].items()
             }
             for name in imports:
-                inputs[name].add(FixtureInputs(_source_closure(name, imports), remappings))
+                closure = _source_closure(name, imports)
+                graph = tuple((unit, imports[unit]) for unit in sorted(closure))
+                inputs[name].add(FixtureInputs(graph, remappings))
     return inputs
 
 
-def _source_closure(source: str, imports: dict[str, set[str]]) -> frozenset[str]:
+def _source_closure(source: str, imports: dict[str, tuple[str, ...]]) -> set[str]:
     sources: set[str] = set()
     pending = [source]
     while pending:
@@ -630,7 +633,7 @@ def _source_closure(source: str, imports: dict[str, set[str]]) -> frozenset[str]
         if name not in sources:
             sources.add(name)
             pending.extend(imports.get(name, ()))
-    return frozenset(sources)
+    return sources
 
 
 def optimizer_settings(settings: dict[str, Any], enabled: bool) -> dict[str, Any]:
@@ -651,8 +654,9 @@ def compile_fixture(
     if not isinstance(settings, dict):
         raise SystemExit(f"{profile_path} must contain a settings object")
     name = source_name(path)
+    names = [unit for unit, _ in inputs.resolved_imports] if inputs else [name]
     sources = {}
-    for unit in sorted(inputs.sources if inputs else (name,)):
+    for unit in names:
         source = ROOT / unit
         source_name(source)  # Check that manifest paths stay inside the repository.
         sources[unit] = {"content": source.read_text(encoding="utf-8")}

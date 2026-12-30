@@ -402,6 +402,30 @@ class DriverTests(unittest.TestCase):
             )
         self.assertEqual(artifacts, {})
 
+    def test_shared_import_has_one_fixture_row_across_remappings(self) -> None:
+        source = ROOT / "testdata/differential/call_calldata_types.sol"
+        read_artifact = recon.read_artifact
+
+        def with_remapping(root: Path, name: str) -> dict:
+            artifact = read_artifact(root, name)
+            if name == "testdata/differential/expected/call_calldata.json":
+                artifact["input"]["settings"]["remappings"] = [
+                    "@oz/=testdata/yul/openzeppelin/contracts/"
+                ]
+            return artifact
+
+        with (
+            patch.object(recon, "fixture_sources", return_value=[source]),
+            patch.object(recon, "read_artifact", side_effect=with_remapping),
+            patch.object(recon, "compiler_identity", return_value="pinned solc"),
+            patch.object(recon, "compile_fixture", return_value={}) as compile_fixture,
+        ):
+            report = recon.build_artifact(Path("solc"), None)
+        self.assertEqual([fixture["source"] for fixture in report["fixtures"]],
+                         [source.relative_to(ROOT).as_posix()])
+        self.assertEqual([call.args[3] for call in compile_fixture.call_args_list],
+                         [False, True])
+
 
 class CliTests(unittest.TestCase):
     def test_help_mentions_the_required_arguments(self) -> None:
