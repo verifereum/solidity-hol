@@ -882,6 +882,40 @@ Proof
   irule core_flow_scope_view_lookup >> simp[core_flow_live_def]
 QED
 
+Theorem core_flow_state_leave_checked_scope:
+  core_flow_state_typed env heap inner (types::outer) flow ghost st ∧
+  inner.bindings = added ++ ctx.bindings ∧ ctx.bindings = types ++ FLAT outer ∧
+  ALL_DISTINCT (MAP FST inner.bindings) ∧ core_context_extends ctx inner ∧
+  core_flow_leave_scope ctx flow = SOME next ⇒
+  core_flow_state_typed env heap ctx outer next ghost (st with scopes := pop_scopes st.scopes)
+Proof
+  strip_tac >> irule core_flow_state_leave_scope >>
+  first_assum (irule_at Any) >> first_assum (irule_at Any) >>
+  fs[core_context_extends_def] >>
+  qexists_tac ‘inner’ >> simp[] >>
+  gen_tac >> strip_tac >>
+  ‘∃ty. ALOOKUP ctx.bindings x = SOME ty’ by
+    fs[core_flow_live_def, optionTheory.IS_SOME_EXISTS] >>
+  strip_tac >>
+  ‘ALOOKUP inner.bindings x = SOME ty’ by fs[] >>
+  simp[] >>
+  ‘ALOOKUP added x = NONE’ by
+    (simp[ALOOKUP_NONE] >>
+     ‘MEM x (MAP FST ctx.bindings)’ by
+       (qpat_assum ‘ALOOKUP ctx.bindings x = SOME ty’ (mp_tac o MATCH_MP ALOOKUP_MEM) >>
+        simp[listTheory.MEM_MAP] >> disch_tac >> qexists_tac ‘(x,ty)’ >> simp[]) >>
+     ‘ALL_DISTINCT (MAP FST (added ++ ctx.bindings))’ by gvs[] >>
+     qpat_x_assum ‘ALL_DISTINCT (MAP FST (added ++ ctx.bindings))’
+       (mp_tac o REWRITE_RULE [listTheory.MAP_APPEND, listTheory.ALL_DISTINCT_APPEND]) >>
+     strip_tac >> qpat_x_assum ‘∀e. MEM e (MAP FST added) ⇒ _’
+       (qspec_then ‘x’ mp_tac) >> simp[]) >>
+  fs[core_flow_state_typed_def, core_scope_frame_typed_def] >>
+  Cases_on ‘st.scopes’ >> gvs[pop_scopes_def, lookup_binding_def] >>
+  fs[core_scope_typed_def] >>
+  qpat_x_assum ‘∀x. (case ALOOKUP added x of NONE => _ | SOME _ => _)’
+    (qspec_then ‘x’ mp_tac) >> simp[]
+QED
+
 Triviality core_flow_join_shell_lookup:
   ALOOKUP (core_flow_join left right).shells x =
   OPTION_MAP (λshell. shell with initialized :=
