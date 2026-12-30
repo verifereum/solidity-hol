@@ -276,21 +276,21 @@ Proof
 QED
 
 Theorem storage_contains_fuel_stable[local]:
-  (∀env fuel accounts addr src ty slot vslot m.
-     storage_contains env fuel accounts addr src ty slot vslot ≠ INR FuelExhausted ∧
+  (∀env fuel accounts addr src ty slot vslot scratch m.
+     FST (storage_contains env fuel accounts addr src ty slot vslot scratch) ≠ INR FuelExhausted ∧
      fuel ≤ m ⇒
-     storage_contains env m accounts addr src ty slot vslot =
-       storage_contains env fuel accounts addr src ty slot vslot) ∧
-  (∀env fuel accounts addr src element data slots vslot n m.
-     storage_contains_elements env fuel accounts addr src element data slots vslot n ≠
+     storage_contains env m accounts addr src ty slot vslot scratch =
+       storage_contains env fuel accounts addr src ty slot vslot scratch) ∧
+  (∀env fuel accounts addr src element data slots vslot n scratch m.
+     FST (storage_contains_elements env fuel accounts addr src element data slots vslot n scratch) ≠
        INR FuelExhausted ∧ fuel ≤ m ⇒
-     storage_contains_elements env m accounts addr src element data slots vslot n =
-       storage_contains_elements env fuel accounts addr src element data slots vslot n) ∧
-  (∀env fuel accounts addr src slot layout fields vslot m.
-     storage_contains_fields env fuel accounts addr src slot layout fields vslot ≠
+     storage_contains_elements env m accounts addr src element data slots vslot n scratch =
+       storage_contains_elements env fuel accounts addr src element data slots vslot n scratch) ∧
+  (∀env fuel accounts addr src slot layout fields vslot scratch m.
+     FST (storage_contains_fields env fuel accounts addr src slot layout fields vslot scratch) ≠
        INR FuelExhausted ∧ fuel ≤ m ⇒
-     storage_contains_fields env m accounts addr src slot layout fields vslot =
-       storage_contains_fields env fuel accounts addr src slot layout fields vslot)
+     storage_contains_fields env m accounts addr src slot layout fields vslot scratch =
+       storage_contains_fields env fuel accounts addr src slot layout fields vslot scratch)
 Proof
   ho_match_mp_tac solidityABITheory.storage_contains_ind >> rpt strip_tac >>
   qpat_x_assum ‘_ ≠ INR FuelExhausted’ mp_tac >>
@@ -302,16 +302,54 @@ Proof
   rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]
 QED
 
+Theorem storage_copy_overlap_fuel_stable[local]:
+  FST (storage_copy_overlap env n accounts guarded addr slot src ty v) ≠ INR FuelExhausted ∧
+  n ≤ m ⇒
+  storage_copy_overlap env m accounts guarded addr slot src ty v =
+    storage_copy_overlap env n accounts guarded addr slot src ty v
+Proof
+  simp[solidityABITheory.storage_copy_overlap_def] >>
+  BasicProvers.EVERY_CASE_TAC >> simp[] >>
+  strip_tac >> irule (cj 1 storage_contains_fuel_stable) >> simp[]
+QED
+
 Theorem copy_to_storage_fuel_stable[local]:
   FST (copy_to_storage env n guarded src v dst static st) ≠ INR FuelExhausted ∧ n ≤ m ⇒
   copy_to_storage env m guarded src v dst static st =
   copy_to_storage env n guarded src v dst static st
 Proof
-  strip_tac >>
-  drule_at_then Any assume_tac (cj 1 storage_contains_fuel_stable) >>
-  drule_at_then Any assume_tac (cj 1 materialize_storage_fuel_stable) >>
-  drule_at_then Any assume_tac (cj 1 store_storage_value_fuel_stable) >>
-  gvs[solidityABITheory.copy_to_storage_def, pairTheory.UNCURRY] >> BasicProvers.EVERY_CASE_TAC >> gvs[]
+  Cases_on ‘dst’ >> simp[solidityABITheory.copy_to_storage_def, LET_THM] >>
+  qmatch_goalsub_rename_tac ‘case kind of PersistentStorage => _ | TransientStorage => _’ >>
+  Cases_on ‘kind’ >> simp[] >>
+  qmatch_goalsub_rename_tac ‘case off of 0 => _ | SUC k => _’ >> Cases_on ‘off’ >> simp[] >>
+  qmatch_goalsub_abbrev_tac ‘if same then _ else _’ >> Cases_on ‘same’ >> simp[] >>
+  rename1 ‘storage_copy_overlap env n st.world.accounts guarded addr slot src ty v’ >>
+  Cases_on ‘storage_copy_overlap env n st.world.accounts guarded addr slot src ty v’ >>
+  simp[LET_THM] >>
+  ‘n ≤ m ∧ q ≠ INR FuelExhausted ⇒
+   storage_copy_overlap env m st.world.accounts guarded addr slot src ty v = (q,r)’ by
+    (strip_tac >>
+     ‘FST (storage_copy_overlap env n st.world.accounts guarded addr slot src ty v) ≠
+      INR FuelExhausted’ by simp[] >>
+     drule_all storage_copy_overlap_fuel_stable >> simp[]) >>
+  Cases_on ‘q’ >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on ‘x’ >> gvs[] >- (irule (cj 1 store_storage_value_fuel_stable) >> simp[]) >>
+  qabbrev_tac ‘entry = scratch_write (if static then r else NONE) st’ >>
+  Cases_on ‘memory_load 64 entry’ >> gvs[LET_THM] >>
+  rename1 ‘materialize_storage env n mid.world.accounts addr source_slot src mid’ >>
+  Cases_on ‘materialize_storage env n mid.world.accounts addr source_slot src mid’
+  >- (PairCases_on ‘x’ >> gvs[LET_THM] >>
+      ‘materialize_storage env m mid.world.accounts addr source_slot src mid =
+       materialize_storage env n mid.world.accounts addr source_slot src mid’ by
+        (irule (cj 1 materialize_storage_fuel_stable) >> simp[]) >>
+      gvs[] >>
+      drule_at_then Any assume_tac (cj 1 store_storage_value_fuel_stable) >>
+      BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
+  PairCases_on ‘y’ >> gvs[LET_THM] >>
+  ‘materialize_storage env m mid.world.accounts addr source_slot src mid =
+   materialize_storage env n mid.world.accounts addr source_slot src mid’ by
+    (irule (cj 1 materialize_storage_fuel_stable) >> simp[]) >>
+  simp[]
 QED
 
 val unfold_simple_stmt_tac = PURE_ONCE_REWRITE_TAC [simple_stmt_def];
@@ -1848,7 +1886,7 @@ val copy_bytes_rules = [storage_copy_inputs_transport, memory_state_transport,
 val copy_bytes_step = transport_case_then_if copy_bytes_rules;
 
 Triviality copy_bytes_to_storage_transport:
-  source_pair_transport (copy_bytes_to_storage addr slot v static)
+  source_pair_transport (copy_bytes_to_storage addr slot v from_calldata static)
 Proof
   Cases_on `v` >> transport_start (solidityMemoryTheory.copy_bytes_to_storage_def :: copy_bytes_rules) >>
   copy_bytes_step >> copy_bytes_step >> copy_bytes_step >>
@@ -1874,7 +1912,8 @@ Proof
   rename1 `long_bytes_scratch st.world.accounts dst_addr dst_slot` >>
   Cases_on `long_bytes_scratch st.world.accounts dst_addr dst_slot` >>
   simp[solidityMemoryTheory.scratch_write_def,solidityMemoryTheory.memory_store_def,
-       solidityMemoryTheory.memory_write_def,solidityMemoryTheory.memory_touch_def]
+       solidityMemoryTheory.memory_write_def,solidityMemoryTheory.memory_touch_def] >>
+  gvs[] >> IF_CASES_TAC >> simp[]
 QED
 
 Triviality copy_byte_contents_transport:
@@ -2050,7 +2089,7 @@ QED
 Finalise store_storage_value_transport
 
 val storage_copy_rules = [store_storage_value_transport,materialize_storage_transport,
-  memory_state_transport,memory_base_transport];
+  memory_state_transport,memory_base_transport,memory_word_transport];
 val storage_copy_step = transport_case_then_if storage_copy_rules;
 
 Triviality copy_to_storage_transport:
@@ -2065,16 +2104,18 @@ Proof
   Cases_on `kind` >> simp[] >>
   qmatch_goalsub_rename_tac `case off of 0 => _ | SUC k => _` >> Cases_on `off` >> simp[] >>
   qmatch_goalsub_abbrev_tac `if same then _ else _` >> Cases_on `same` >> simp[] >>
-  qmatch_goalsub_abbrev_tac `sum_CASE (overlap : bytes32 option + source_completion) _ _` >>
-  reverse (Cases_on `overlap`) >- simp[transport_simps store_storage_value_transport] >>
-  rename1 `Abbrev (INL overlap_slot = _)` >>
-  simp[transport_simps store_storage_value_transport] >>
-  Cases_on `overlap_slot` >-
-    simp[transport_simps store_storage_value_transport,Once pairTheory.PAIR_FST_SND_EQ] >>
-  simp[transport_simps memory_state_transport] >>
+  rename1 `storage_copy_overlap env fuel st.world.accounts guarded addr slot src ty v` >>
+  Cases_on `storage_copy_overlap env fuel st.world.accounts guarded addr slot src ty v` >>
+  Cases_on `q` >> simp[transport_simps memory_word_transport] >>
+  Cases_on `x` >-
+    simp[transport_simps store_storage_value_transport, transport_simps memory_word_transport,
+         Once pairTheory.PAIR_FST_SND_EQ] >>
+  simp[transport_simps memory_state_transport, transport_simps memory_word_transport] >>
   simp_tac (srw_ss()) [transport_simps materialize_storage_transport] >>
   storage_copy_step >> storage_copy_step >>
-  simp[transport_simps store_storage_value_transport, Once pairTheory.PAIR_FST_SND_EQ]
+  simp[transport_simps store_storage_value_transport, Once pairTheory.PAIR_FST_SND_EQ] >>
+  transport_case_tac >>
+  simp[transport_simps store_storage_value_transport, transport_simps memory_state_transport]
 QED
 
 val target_write_rules = [source_result_base_transport, memory_word_transport,
@@ -3178,7 +3219,7 @@ Proof
 QED
 
 Triviality copy_raw_bytes_static:
-  frame_world (SND (copy_bytes_to_storage addr slot v T st)) = frame_world st
+  frame_world (SND (copy_bytes_to_storage addr slot v from_calldata T st)) = frame_world st
 Proof
   Cases_on ‘v’ >> simp[solidityMemoryTheory.copy_bytes_to_storage_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   rpt (split_inner_case >> gvs[pairTheory.ELIM_UNCURRY, memory_reads])
@@ -3288,6 +3329,8 @@ Triviality copy_array_static:
   frame_world (SND (copy_to_storage env fuel overlap_guard ty v dst T st)) = frame_world st
 Proof
   Cases_on ‘dst’ >> simp[solidityABITheory.copy_to_storage_def] >>
+  rpt (split_inner_case >> gvs[static_store_frame_rewrites]) >>
+  pairarg_tac >> gvs[] >>
   rpt (split_inner_case >> gvs[static_store_frame_rewrites]) >>
   pairarg_tac >> gvs[] >>
   rpt (split_inner_case >> gvs[static_store_frame_rewrites]) >>

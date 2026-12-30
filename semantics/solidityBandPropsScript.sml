@@ -3176,8 +3176,8 @@ QED
 
 Theorem copy_bytes_to_storage_band_effect[local,simp]:
   source_band_inputs st1 st2 ⇒
-  source_band_effect st1 (copy_bytes_to_storage addr slot v static st1)
-    (copy_bytes_to_storage addr slot v static st2)
+  source_band_effect st1 (copy_bytes_to_storage addr slot v from_calldata static st1)
+    (copy_bytes_to_storage addr slot v from_calldata static st2)
 Proof
   strip_tac >>
   simp[copy_bytes_to_storage_def, LET_THM] >>
@@ -3207,7 +3207,7 @@ Proof
   rename1 ‘LENGTH bytes’ >>
   match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM]
     (Q.SPECL [‘λ(st : source_state). (bytes : word8 list, st)’,
-      ‘λold st. scratch_write (if 32 ≤ old ∧ LENGTH bytes < old then SOME slot else NONE) st’]
+      ‘λold st. scratch_write (if 32 ≤ old ∧ LENGTH bytes < old ∨ 32 ≤ LENGTH bytes ∧ from_calldata then SOME slot else NONE) st’]
       copy_bytes_to_storage_body_band_effect)) >>
   simp[source_band_effect_def, source_band_pair_def]
 QED
@@ -3297,9 +3297,11 @@ Theorem copy_bytes_from_reference_band_effect[local]:
   source_band_inputs st1 st2 ⇒
   source_band_effect st1
     (case byte_contents st1 src of INR c => (INR c, st1)
-     | INL (bs, st) => copy_bytes_to_storage addr slot (ScalarValue (BytesValue bs)) static st)
+     | INL (bs, st) => copy_bytes_to_storage addr slot (ScalarValue (BytesValue bs))
+         from_calldata static st)
     (case byte_contents st2 src of INR c => (INR c, st2)
-     | INL (bs, st) => copy_bytes_to_storage addr slot (ScalarValue (BytesValue bs)) static st)
+     | INL (bs, st) => copy_bytes_to_storage addr slot (ScalarValue (BytesValue bs))
+         from_calldata static st)
 Proof
   strip_tac >> ho_match_mp_tac source_band_effect_bind_value >> simp[]
 QED
@@ -3316,7 +3318,8 @@ Proof
   Cases_on ‘s’ >> simp[] >>
   Cases_on ‘v’ >> simp[] >>
   IF_CASES_TAC >> simp[copy_bytes_from_reference_band_effect] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[LET_THM, copy_bytes_from_reference_band_effect])
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[LET_THM, copy_bytes_from_reference_band_effect]) >>
+  simp[source_band_effect_def, source_band_pair_def]
 QED
 
 Theorem copy_byte_contents_in_frame_band_effect[local,simp]:
@@ -3816,6 +3819,13 @@ Proof
       store_storage_restore_pointer_band_effect]
 QED
 
+Theorem source_band_effect_scratch[local,simp]:
+  source_band_inputs st1 st2 ⇒
+  source_band_effect st1 (v, scratch_write w st1) (v, scratch_write w st2)
+Proof
+  simp[source_band_effect_def, source_band_pair_def]
+QED
+
 Theorem copy_to_storage_band_effect[local,simp]:
   source_band_inputs st1 st2 ⇒
   source_band_effect st1 (copy_to_storage env fuel guarded ty v ref static st1)
@@ -3825,6 +3835,11 @@ Proof
   rpt strip_tac >> drule source_agrees_outside_band_fields >> strip_tac >>
   Cases_on ‘ref’ >> simp[copy_to_storage_def, LET_THM] >>
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[store_storage_value_band_effect]) >>
+  pairarg_tac >> gvs[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[store_storage_value_band_effect]) >>
+  TRY (qmatch_goalsub_rename_tac ‘scratch_write w s1’ >>
+       match_mp_tac (Q.INST [‘w’ |-> ‘w : bytes32 option’] source_band_effect_scratch_entry) >>
+       simp[store_storage_value_band_effect]) >>
   simp_tac bool_ss [pairTheory.pair_CASE_UNCURRY, combinTheory.C_DEF, ETA_THM] >>
   match_mp_tac (SIMP_RULE bool_ss [pairTheory.pair_CASE_UNCURRY,
     combinTheory.C_DEF, ETA_THM] copy_storage_snapshot_band_effect) >> simp[]

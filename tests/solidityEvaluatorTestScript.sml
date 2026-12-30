@@ -2533,8 +2533,8 @@ End
 
 (* An assignment of the Node at src to the Node at dst over storage where
  * slot 1, the root's children length, holds length. *)
-Definition recursive_copy_def:
-  recursive_copy length src dst =
+Definition recursive_copy_mode_def:
+  recursive_copy_mode static length src dst =
     let node = StructT (AstId 601);
         st = initial_state with <|
           world := initial_state.world with accounts :=
@@ -2545,13 +2545,19 @@ Definition recursive_copy_def:
                       binding_value := ReferenceValue (static_copy_dst src node) |>)
             |+ (2, <| binding_type := SingleType (LocatedT StorageLoc node);
                       binding_value := ReferenceValue (static_copy_dst dst node) |>)] |> in
-    (simple_stmt 10 recursive_copy_env
+    let r = simple_stmt 10 recursive_copy_env
        (CopyContentsStmt T (LocatedT StorageLoc node) (LocatedT StorageLoc node)
           (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
-       st []).completion
+       (st with frame := st.frame with static_context := static) [] in
+    (r.completion, FST (memory_load 0 r.state))
+End
+
+Definition recursive_copy_def:
+  recursive_copy length src dst = FST (recursive_copy_mode F length src dst)
 End
 
 val () = cv_auto_trans recursive_copy_env_def;
+val () = cv_auto_trans recursive_copy_mode_def;
 val () = cv_auto_trans recursive_copy_def;
 
 (* root.children[0] = root: the target is disjoint from the root, which
@@ -2562,6 +2568,36 @@ val () = cv_auto_trans recursive_copy_def;
 Theorem recursive_copy_without_end_exhausts_fuel:
   recursive_copy 1 0w (mapping_slot [] 1w) = FuelExhausted ∧
   recursive_copy (2 ** 255) (mapping_slot [] 1w - 1w) 0w = FuelExhausted
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_recursive_copy_keeps_overlap_scratch:
+  recursive_copy_mode T 0 4w 0w = (AbortCompletion, 1)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition static_byte_copy_scratch_def:
+  static_byte_copy_scratch v =
+    let st = initial_state with <|
+      frame := initial_state.frame with static_context := T;
+      world := initial_state.world with accounts :=
+        update_account 0w (empty_account_state with
+          storage := update_storage 5w 65w empty_storage) empty_accounts |> in
+    let (r, st0) = copy_byte_contents v (static_copy_dst 7w BytesT) st in
+    (r, FST (memory_load 0 st0))
+End
+
+val () = cv_auto_trans static_byte_copy_scratch_def;
+
+Theorem static_byte_copy_keeps_scratch:
+  static_byte_copy_scratch (ReferenceValue (CalldataReference 0 32 BytesT)) =
+    (INR AbortCompletion, 7) ∧
+  static_byte_copy_scratch (ReferenceValue (static_copy_dst 5w BytesT)) =
+    (INR AbortCompletion, 7) ∧
+  static_byte_copy_scratch (ScalarValue (BytesValue (REPLICATE 32 0w))) =
+    (INR AbortCompletion, 0)
 Proof
   CONV_TAC cv_eval
 QED
