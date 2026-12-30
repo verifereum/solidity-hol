@@ -571,6 +571,211 @@ Proof
   gvs[memory_read_def, memory_store_def, LESS_MOD]
 QED
 
+Datatype:
+  core_heap_typing = <|
+    allocations : (num # sol_type) |-> num;
+    initialized_words : num set
+  |>
+End
+
+(* Bytes and string conversions retain the allocation. *)
+Definition memory_allocation_type_def:
+  memory_allocation_type ty = if byte_sequence_type ty then BytesT else ty
+End
+
+Definition core_heap_extent_def:
+  core_heap_extent ty length =
+    if byte_sequence_type ty then 32 + (length + 31) DIV 32 * 32 else
+    32 * length + (case ty of ArrayT _ NONE => 32 | _ => 0)
+End
+
+Definition core_heap_slot_type_def:
+  core_heap_slot_type env ty length i =
+    if length ≤ i then NONE else
+    case ty of
+      ArrayT element _ => SOME element
+    | StructT id => OPTION_BIND (lookup_struct env id) (λfields. OPTION_MAP SND (oEL i fields))
+    | _ => NONE
+End
+
+Definition core_heap_slot_address_def:
+  core_heap_slot_address (p : num) ty i =
+    p + (case ty of ArrayT _ NONE => 32 | _ => 0) + 32 * i
+End
+
+Definition core_heap_reference_ready_def:
+  core_heap_reference_ready env heap p ty ⇔
+    (p = 96 ∧ (byte_sequence_type ty ∨ ∃element. ty = ArrayT element NONE)) ∨
+    ∃length. FLOOKUP heap.allocations (p, memory_allocation_type ty) = SOME length ∧
+      ∀i item. core_heap_slot_type env ty length i = SOME item ⇒
+        core_heap_slot_address p ty i ∈ heap.initialized_words
+End
+
+Definition core_heap_word_typed_def:
+  core_heap_word_typed env heap ty a st ⇔
+    ∃v. FST (read_memory_word env ty a st) = INL v ∧
+      case v of
+        ScalarValue s => scalar_has_type env ty s
+      | ReferenceValue (MemoryReference p rty) =>
+          rty = ty ∧ core_heap_reference_ready env heap p ty
+      | _ => F
+End
+
+Definition core_heap_allocation_typed_def:
+  core_heap_allocation_typed env heap st p ty length ⇔
+    memory_allocation_type ty = ty ∧ st.band.base + st.band.reserve ≤ p ∧
+    p + core_heap_extent ty length ≤ FST (memory_load 64 st) ∧
+    (case ty of
+       ArrayT _ (SOME k) => length = k
+     | ArrayT _ NONE => FST (memory_load p st) = length
+     | StructT id => ∃fields. lookup_struct env id = SOME fields ∧ length = LENGTH fields
+     | BytesT => FST (memory_load p st) = length ∧
+                 (length ≠ 0 ⇒ p + 32 + length ≤ st.memory_size)
+     | _ => F) ∧
+    (∀i item. core_heap_slot_type env ty length i = SOME item ∧
+       core_heap_slot_address p ty i ∈ heap.initialized_words ⇒
+       core_heap_word_typed env heap item (core_heap_slot_address p ty i) st)
+End
+
+Definition core_heap_typed_def:
+  core_heap_typed env heap st ⇔
+    core_heap_header st ∧
+    (∀p ty length. FLOOKUP heap.allocations (p,ty) = SOME length ⇒
+      core_heap_allocation_typed env heap st p ty length) ∧
+    (∀a. a ∈ heap.initialized_words ⇒
+      ∃p ty length i item. FLOOKUP heap.allocations (p,ty) = SOME length ∧
+        core_heap_slot_type env ty length i = SOME item ∧ a = core_heap_slot_address p ty i) ∧
+    ∀p ty length q other_ty other_length.
+      FLOOKUP heap.allocations (p,ty) = SOME length ∧
+      FLOOKUP heap.allocations (q,other_ty) = SOME other_length ∧ (p,ty) ≠ (q,other_ty) ⇒
+      core_heap_extent ty length = 0 ∨ core_heap_extent other_ty other_length = 0 ∨
+      p + core_heap_extent ty length ≤ q ∨ q + core_heap_extent other_ty other_length ≤ p
+End
+
+Theorem core_heap_empty:
+  core_heap_header st ⇒
+  core_heap_typed env <|allocations := FEMPTY; initialized_words := {}|> st
+Proof
+  simp[core_heap_typed_def, finite_mapTheory.FLOOKUP_EMPTY]
+QED
+
+Theorem core_heap_slot_span:
+  core_heap_slot_type env ty length i = SOME item ⇒
+  p ≤ core_heap_slot_address p ty i ∧
+  core_heap_slot_address p ty i + 32 ≤ p + core_heap_extent ty length
+Proof
+  strip_tac >> Cases_on `ty` >>
+  gvs[core_heap_slot_type_def, core_heap_slot_address_def, core_heap_extent_def,
+      byte_sequence_type_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> decide_tac
+QED
+
+Theorem memory_reference_word_roundtrip:
+  memory_object_type ty ⇒
+  memory_word env ty (ReferenceValue (MemoryReference p ty)) = SOME p ∧
+  word_value env ty p = INL (ReferenceValue (MemoryReference p ty))
+Proof
+  simp[memory_word_def, word_value_def]
+QED
+
+Definition memory_preserves_heap_prefix_def:
+  memory_preserves_heap_prefix old next ⇔
+    old.band.base = next.band.base ∧ old.band.reserve = next.band.reserve ∧
+    old.memory_size ≤ next.memory_size ∧
+    FST (memory_load 64 old) ≤ FST (memory_load 64 next) ∧
+    ∀a n. 128 ≤ a ∧ a + n ≤ FST (memory_load 64 old) ⇒
+      FST (memory_read a n next) = FST (memory_read a n old)
+End
+
+Triviality memory_load_preserves_heap_prefix:
+  memory_preserves_heap_prefix old next ∧
+  128 ≤ a ∧ a + 32 ≤ FST (memory_load 64 old) ⇒
+  FST (memory_load a next) = FST (memory_load a old)
+Proof
+  rw[memory_preserves_heap_prefix_def] >>
+  last_x_assum (qspecl_then [`a`, `32`] mp_tac) >>
+  simp[memory_load_def, LET_THM, pairTheory.ELIM_UNCURRY]
+QED
+
+Triviality core_heap_allocated_header_span:
+  core_heap_allocation_typed env heap st p ty length ∧
+  (byte_sequence_type ty ∨ ∃element. ty = ArrayT element NONE) ⇒
+  p + 32 ≤ FST (memory_load 64 st)
+Proof
+  rw[core_heap_allocation_typed_def, core_heap_extent_def] >>
+  gvs[byte_sequence_type_def] >> decide_tac
+QED
+
+Theorem core_heap_preserved_by_prefix:
+  core_heap_typed env heap old ∧ core_heap_header next ∧
+  memory_preserves_heap_prefix old next ⇒ core_heap_typed env heap next
+Proof
+  rw[core_heap_typed_def] >>
+  `core_heap_allocation_typed env heap old p ty length` by metis_tac[] >>
+  `128 ≤ p` by (fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac) >>
+  `byte_sequence_type ty ∨ (∃element. ty = ArrayT element NONE) ⇒
+     FST (memory_load p next) = FST (memory_load p old)` by
+    (strip_tac >> irule memory_load_preserves_heap_prefix >>
+     metis_tac[core_heap_allocated_header_span]) >>
+  `∀i item. core_heap_slot_type env ty length i = SOME item ⇒
+     FST (read_memory_word env item (core_heap_slot_address p ty i) next) =
+     FST (read_memory_word env item (core_heap_slot_address p ty i) old)` by
+    (rpt strip_tac >> drule core_heap_slot_span >>
+     disch_then (qspec_then `p` strip_assume_tac) >>
+     `128 ≤ core_heap_slot_address p ty i ∧
+      core_heap_slot_address p ty i + 32 ≤ FST (memory_load 64 old)` by
+       (fs[core_heap_allocation_typed_def] >> decide_tac) >>
+     drule_all memory_load_preserves_heap_prefix >>
+     simp[read_memory_word_def, LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  fs[memory_preserves_heap_prefix_def, core_heap_allocation_typed_def] >>
+  conj_tac
+  >- (Cases_on `ty` >> gvs[byte_sequence_type_def] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> decide_tac) >>
+  rw[core_heap_word_typed_def] >> metis_tac[core_heap_word_typed_def]
+QED
+
+Theorem allocate_memory_preserves_heap_prefix:
+  core_heap_header st ∧ bytes_needed + 31 + 2 ** 64 ≤ 2 ** 256 ∧
+  allocate_memory bytes_needed st = INL (p,next) ⇒
+  memory_preserves_heap_prefix st next
+Proof
+  strip_tac >> drule_all allocate_memory_span >>
+  simp[] >> strip_tac >> fs[memory_preserves_heap_prefix_def] >>
+  `st.memory_size ≤ (SND (memory_load 64 st)).memory_size` by
+    simp[memory_load_def, memory_read_def, memory_touch_def, yulEvaluatorTheory.touched_size_def] >>
+  `∀addr word st'. st'.memory_size ≤ (memory_store addr word st').memory_size` by
+    simp[memory_store_def, memory_write_def, memory_touch_def, yulEvaluatorTheory.touched_size_def] >>
+  qpat_x_assum `allocate_memory _ _ = INL _` mp_tac >>
+  Cases_on `memory_load 64 st` >>
+  gvs[allocate_memory_def, finalize_allocation_def, LET_THM] >>
+  IF_CASES_TAC >> gvs[] >> metis_tac[LESS_EQ_TRANS]
+QED
+
+Definition core_heap_typing_extends_def:
+  core_heap_typing_extends heap next ⇔
+    (∀key length. FLOOKUP heap.allocations key = SOME length ⇒
+                  FLOOKUP next.allocations key = SOME length) ∧
+    heap.initialized_words ⊆ next.initialized_words
+End
+
+Theorem core_heap_ready_extends:
+  core_heap_typing_extends heap next ∧ core_heap_reference_ready env heap p ty ⇒
+  core_heap_reference_ready env next p ty
+Proof
+  rw[core_heap_typing_extends_def, core_heap_reference_ready_def,
+     pred_setTheory.SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem core_heap_word_extends:
+  core_heap_typing_extends heap next ∧ core_heap_word_typed env heap ty a st ⇒
+  core_heap_word_typed env next ty a st
+Proof
+  rw[core_heap_word_typed_def] >> qexists_tac `v` >> simp[] >>
+  Cases_on `v` >> gvs[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  metis_tac[core_heap_ready_extends]
+QED
+
 Triviality empty_memory_reads:
   ∀n a. yul_mem_read FEMPTY a n = REPLICATE n 0w
 Proof
