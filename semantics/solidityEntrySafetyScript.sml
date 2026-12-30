@@ -110,25 +110,35 @@ Definition call_entry_id_def:
         | _ => OPTION_MAP FST prog.fallback_procedure
 End
 
-Triviality lookup_external_member:
+Theorem lookup_external_member:
   ∀es e. lookup_external sel es = SOME e ⇒ MEM e es
 Proof
   Induct >> rw[lookup_external_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem abi_procedure_external_types:
+  abi_procedure env f ∧ lookup_procedure env f = SOME p ⇒
+  EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.parameters) ∧
+  EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.return_bindings)
+Proof
+  strip_tac >>
+  `EVERY (abi_type_ok env) (MAP (external_abi_type o SND) (p.parameters ++ p.return_bindings))`
+    suffices_by simp[] >>
+  fs[abi_procedure_def, listTheory.EVERY_MEM, listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
+  rw[] >> rename1 `(arg_id,arg_ty)` >>
+  first_x_assum (drule_then mp_tac) >>
+  Cases_on `arg_ty` >> gvs[external_abi_type_def] >>
+  rename1 `LocatedT loc element` >> Cases_on `loc` >>
+  gvs[external_abi_type_def, abi_type_ok_def, abi_scalar_type_def,
+      is_stored_scalar_type_def, solidityASTTheory.valid_type_shape_def,
+      declared_type_ok_def, solidityASTTheory.valid_int_width_def]
 QED
 
 Triviality abi_procedure_external_args:
   abi_procedure env f ∧ lookup_procedure env f = SOME p ⇒
   EVERY (abi_type_ok env) (MAP (external_abi_type o SND) p.parameters)
 Proof
-  strip_tac >>
-  fs[abi_procedure_def, listTheory.EVERY_MEM, listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
-  rw[] >> rename1 `MEM (arg_id,arg_ty) p.parameters` >>
-  qpat_x_assum `∀e. MEM e p.parameters ⇒ _` (qspec_then `(arg_id,arg_ty)` mp_tac) >>
-  Cases_on `arg_ty` >> gvs[external_abi_type_def] >>
-  rename1 `LocatedT loc element` >> Cases_on `loc` >>
-  gvs[external_abi_type_def, abi_type_ok_def, abi_scalar_type_def,
-      is_stored_scalar_type_def, solidityASTTheory.valid_type_shape_def,
-      declared_type_ok_def, solidityASTTheory.valid_int_width_def]
+  metis_tac[abi_procedure_external_types]
 QED
 
 Triviality dispatch_available:
