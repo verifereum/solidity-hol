@@ -74,10 +74,10 @@ report files and `tests/solidityDifferentialCorpusScript.sml` after the whole co
 on the integrated branch. The script does not commit or push.
 
 Reconnaissance resolves fixture imports from the analyzed ASTs in the committed
-compiler artifacts and reads the source contents from the checkout. Include all
-transitive imports when generating an artifact. When solc rejects `msize` with
-the Yul optimizer on, the report records the diagnostics and the two available
-stages for that fixture.
+compiler artifacts, uses their import remappings, and reads the source contents
+from the checkout. Include all transitive imports when generating an artifact.
+When solc rejects `msize` with the Yul optimizer on, the report records the
+diagnostics and the two available stages for that fixture.
 
 To update the separate three-way Yul snapshot, run the existing driver on the
 integrated branch:

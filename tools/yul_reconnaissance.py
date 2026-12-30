@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from collections.abc import Collection
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -597,21 +596,33 @@ def fixture_sources() -> list[Path]:
     return sources
 
 
-def _fixture_imports() -> dict[str, set[str]]:
-    imports: dict[str, set[str]] = defaultdict(set)
+@dataclass(frozen=True)
+class FixtureInputs:
+    sources: frozenset[str]
+    remappings: tuple[str, ...]
+
+
+def _fixture_inputs() -> dict[str, set[FixtureInputs]]:
+    inputs: dict[str, set[FixtureInputs]] = defaultdict(set)
     for directory in FIXTURE_DIRS:
         for path in sorted((directory / "expected").glob("*.json")):
             artifact = read_artifact(ROOT, source_name(path))
             analyzed = artifact["analysis"] if "analysis" in artifact else artifact
-            for name, unit in analyzed["output"]["sources"].items():
-                imports[name].update(
+            settings = artifact["input"]["settings"]
+            remappings = tuple(settings["remappings"]) if "remappings" in settings else ()
+            imports = {
+                name: {
                     node["absolutePath"] for node in unit["ast"]["nodes"]
                     if node["nodeType"] == "ImportDirective"
-                )
-    return imports
+                }
+                for name, unit in analyzed["output"]["sources"].items()
+            }
+            for name in imports:
+                inputs[name].add(FixtureInputs(_source_closure(name, imports), remappings))
+    return inputs
 
 
-def _source_closure(source: str, imports: dict[str, set[str]]) -> set[str]:
+def _source_closure(source: str, imports: dict[str, set[str]]) -> frozenset[str]:
     sources: set[str] = set()
     pending = [source]
     while pending:
@@ -619,7 +630,7 @@ def _source_closure(source: str, imports: dict[str, set[str]]) -> set[str]:
         if name not in sources:
             sources.add(name)
             pending.extend(imports.get(name, ()))
-    return sources
+    return frozenset(sources)
 
 
 def optimizer_settings(settings: dict[str, Any], enabled: bool) -> dict[str, Any]:
@@ -632,7 +643,7 @@ def optimizer_settings(settings: dict[str, Any], enabled: bool) -> dict[str, Any
 
 def compile_fixture(
     solc: Path, path: Path, profile_path: Path, optimizer_enabled: bool,
-    *, related_sources: Collection[str] = (),
+    *, inputs: FixtureInputs | None = None,
 ) -> dict[str, dict[str, str]]:
     """Both Yul artifacts of every contract in one fixture, from one compile."""
     profile = read_json(profile_path)
@@ -641,7 +652,7 @@ def compile_fixture(
         raise SystemExit(f"{profile_path} must contain a settings object")
     name = source_name(path)
     sources = {}
-    for unit in sorted({name, *related_sources}):
+    for unit in sorted(inputs.sources if inputs else (name,)):
         source = ROOT / unit
         source_name(source)  # Check that manifest paths stay inside the repository.
         sources[unit] = {"content": source.read_text(encoding="utf-8")}
@@ -654,6 +665,8 @@ def compile_fixture(
             "outputSelection": OUTPUT_SELECTION,
         },
     }
+    if inputs and inputs.remappings:
+        compiler_input["settings"]["remappings"] = list(inputs.remappings)
     output = compile_standard_json(solc, compiler_input)
     # A source that only declares types and free functions for the fixtures
     # importing it compiles to no contract.
@@ -783,17 +796,20 @@ def build_artifact(solc: Path, profile_path: Path | None) -> dict[str, Any]:
         raise SystemExit("profile must contain compilerVersion and a settings object")
     identity = compiler_identity(solc, expected_version, family.pin)
 
-    imports = _fixture_imports()
+    fixture_inputs = _fixture_inputs()
     fixtures = []
     for path in fixture_sources():
         source = source_name(path)
-        sources = _source_closure(source, imports)
+        candidates = fixture_inputs.get(source, ())
+        if len(candidates) > 1:
+            raise SystemExit(f"conflicting fixture source inputs for {source}")
+        inputs = next(iter(candidates), None)
         compiled = {False: compile_fixture(solc, path, family.selected, False,
-                                           related_sources=sources)}
+                                           inputs=inputs)}
         optimizer_errors = []
         try:
             compiled[True] = compile_fixture(solc, path, family.selected, True,
-                                             related_sources=sources)
+                                             inputs=inputs)
         except CompilationError as error:
             # solc refuses msize with the Yul optimizer enabled.
             if not all(diagnostic.get("errorCode") == "6553" for diagnostic in error.errors):
