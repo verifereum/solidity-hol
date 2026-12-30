@@ -531,6 +531,46 @@ Proof
   simp[allocate_memory_def, LET_THM, pairTheory.UNCURRY]
 QED
 
+Theorem allocate_memory_span:
+  core_heap_header st ∧ bytes_needed + 31 + 2 ** 64 ≤ 2 ** 256 ⇒
+  case allocate_memory bytes_needed st of
+    INL (p, next) =>
+      p = FST (memory_load 64 st) ∧
+      FST (memory_load 64 next) = p + (bytes_needed + 31) DIV 32 * 32 ∧
+      core_heap_header next ∧ next.band = st.band ∧
+      (∀a n. 128 ≤ a ∧ a + n ≤ p ⇒ FST (memory_read a n next) = FST (memory_read a n st))
+  | INR c => c = PanicCompletion 65
+Proof
+  strip_tac >> drule allocate_memory_heap_header >>
+  disch_then (qspec_then `bytes_needed` strip_assume_tac) >> simp[] >>
+  rename1 `allocate_memory bytes_needed st = INL (p,next)` >>
+  `128 ≤ st.band.base ∧ p < 2 ** 64` by fs[core_heap_header_def] >>
+  qabbrev_tac `loaded = SND (memory_load 64 st)` >>
+  `memory_load 64 st = (p,loaded)` by fs[Abbr `loaded`, pairTheory.PAIR] >>
+  qpat_x_assum `p = FST (memory_load 64 st)` (K ALL_TAC) >>
+  `loaded.band = st.band ∧ loaded.memory = st.memory` by
+    simp[Abbr `loaded`, memory_load_def, memory_read_def, memory_touch_def,
+         yulEvaluatorTheory.band_overlaps_def, arithmeticTheory.NOT_LESS] >>
+  `bytes_needed + 31 < 2 ** 256` by decide_tac >>
+  `p + (bytes_needed + 31) DIV 32 * 32 < 2 ** 256` by
+    (mp_tac (Q.SPEC `32` arithmeticTheory.DIVISION) >> simp[] >>
+     disch_then (qspec_then `bytes_needed + 31` mp_tac) >> fs[] >> decide_tac) >>
+  qpat_x_assum `allocate_memory _ _ = INL _` mp_tac >>
+  simp[allocate_memory_def, finalize_allocation_def, LET_THM, LESS_MOD] >>
+  IF_CASES_TAC >> simp[] >> strip_tac >> gvs[memory_store_load] >>
+  conj_tac
+  >- (simp[memory_store_def, memory_write_def, memory_touch_def,
+           yulEvaluatorTheory.band_overlaps_def, num_to_bytes_length,
+           arithmeticTheory.NOT_LESS]) >>
+  rpt strip_tac >>
+  `a < 2 ** 256` by (simp[] >> decide_tac) >>
+  `FST (memory_read a n (memory_write 64
+        (num_to_bytes 32 (p + (bytes_needed + 31) DIV 32 * 32)) loaded)) =
+   FST (memory_read a n loaded)` by
+    (irule memory_read_write_disjoint >> simp[num_to_bytes_length, LESS_MOD] >> decide_tac) >>
+  gvs[memory_read_def, memory_store_def, LESS_MOD]
+QED
+
 Triviality empty_memory_reads:
   ∀n a. yul_mem_read FEMPTY a n = REPLICATE n 0w
 Proof

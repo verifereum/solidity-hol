@@ -239,7 +239,10 @@ Definition core_flow_define_def:
                    | _ => NONE) of
                NONE => SOME (CoreReady, flow)
              | SOME slots =>
-                 SOME (CoreShell x, flow with shells :=
+                 let count = case slots of CoreStructSlots fs => LENGTH fs
+                                         | CoreArraySlots k => k in
+                 if 32 * count + 31 + 2 ** 64 > 2 ** 256 then NONE
+                 else SOME (CoreShell x, flow with shells :=
                    (x, <| shell_slots := slots; initialized := [] |>) ::
                    core_flow_forget x flow.shells))
       | TryExternalCallOperation _ _ _ rets _ _ _ _ =>
