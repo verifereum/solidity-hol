@@ -352,15 +352,16 @@ QED
 (* A typed scalar written to memory can be read back at its type. The
  * encoding premise for named internal functions is needed because naming a
  * procedure and assigning it a dispatch word are separate requirements. *)
-Theorem scalar_memory_word_roundtrip:
+Theorem memory_word_roundtrip:
   wf_core_environment env ∧ wf_core_function_ids env ∧
-  core_scalar_type env ty ∧ scalar_has_type env ty s ∧
+  is_value_type ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
+  scalar_has_type env ty s ∧
   (∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)) ⇒
   ∃w. memory_word env ty (ScalarValue s) = SOME w ∧
       w < 2 ** 256 ∧ word_value env ty w = INL (ScalarValue s)
 Proof
   strip_tac >> Cases_on `ty` >>
-  fs[core_scalar_type_def, is_value_type_def, declared_type_ok_def] >>
+  fs[is_value_type_def, declared_type_ok_def] >>
   TRY (irule (SIMP_RULE (srw_ss()) [] memory_word_elementary_roundtrip) >>
        fs[scalar_has_type_def, valid_type_shape_def] >> NO_TAC)
   >- (irule (SIMP_RULE (srw_ss()) [] memory_word_enum_roundtrip) >> simp[])
@@ -371,6 +372,16 @@ Proof
       fs[scalar_has_type_def]) >>
   Cases_on `s` >> fs[scalar_has_type_def] >>
   irule (SIMP_RULE (srw_ss()) [] memory_word_external_roundtrip) >> simp[]
+QED
+
+Theorem scalar_memory_word_roundtrip:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_scalar_type env ty ∧ scalar_has_type env ty s ∧
+  (∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)) ⇒
+  ∃w. memory_word env ty (ScalarValue s) = SOME w ∧
+      w < 2 ** 256 ∧ word_value env ty w = INL (ScalarValue s)
+Proof
+  simp[core_scalar_type_def] >> strip_tac >> drule_all memory_word_roundtrip >> simp[]
 QED
 
 Triviality bytes_of_num_value:
@@ -758,6 +769,26 @@ Definition core_heap_typing_extends_def:
     heap.initialized_words ⊆ next.initialized_words
 End
 
+Theorem core_heap_typing_extends_refl[simp]:
+  core_heap_typing_extends heap heap
+Proof
+  simp[core_heap_typing_extends_def]
+QED
+
+Theorem core_heap_typing_extends_trans:
+  core_heap_typing_extends first second ∧ core_heap_typing_extends second third ⇒
+  core_heap_typing_extends first third
+Proof
+  rw[core_heap_typing_extends_def] >> metis_tac[pred_setTheory.SUBSET_TRANS]
+QED
+
+Theorem core_heap_initialize_extends[simp]:
+  core_heap_typing_extends heap
+    (heap with initialized_words := a INSERT heap.initialized_words)
+Proof
+  simp[core_heap_typing_extends_def, pred_setTheory.SUBSET_DEF]
+QED
+
 Theorem core_heap_ready_extends:
   core_heap_typing_extends heap next ∧ core_heap_reference_ready env heap p ty ⇒
   core_heap_reference_ready env next p ty
@@ -823,6 +854,22 @@ Theorem core_heap_lookup_allocation:
   core_heap_allocation_typed env heap st p ty length
 Proof
   simp[core_heap_typed_def]
+QED
+
+Theorem core_heap_allocate_extends:
+  core_heap_typed env heap st ∧ p = FST (memory_load 64 st) ∧
+  (ty = BytesT ∨ (∃element. ty = ArrayT element NONE) ∨
+   (∃element. ty = ArrayT element (SOME length)) ∨
+   (∃id fields. ty = StructT id ∧ lookup_struct env id = SOME fields ∧
+     length = LENGTH fields)) ⇒
+  core_heap_typing_extends heap (heap with allocations := heap.allocations |+ ((p,ty),length))
+Proof
+  rpt strip_tac >>
+  simp[core_heap_typing_extends_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt strip_tac >> IF_CASES_TAC >> gvs[] >>
+  drule_all core_heap_lookup_allocation >>
+  simp[core_heap_allocation_typed_def, core_heap_extent_def, byte_sequence_type_def] >>
+  decide_tac
 QED
 
 Theorem allocate_memory_shell_typed:

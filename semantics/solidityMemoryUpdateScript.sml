@@ -227,6 +227,43 @@ Proof
   strip_tac >> drule_all core_heap_lookup_allocation >> rw[core_heap_allocation_typed_def]
 QED
 
+Definition core_heap_slot_value_def:
+  core_heap_slot_value env heap item v ⇔
+    (∃s. v = ScalarValue s ∧ is_value_type item ∧ valid_type_shape item ∧
+         declared_type_ok env item ∧ scalar_has_type env item s ∧
+         (∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f))) ∨
+    (∃q. v = ReferenceValue (MemoryReference q item) ∧ memory_object_type item ∧
+         core_heap_reference_ready env heap q item)
+End
+
+Theorem core_heap_write_slot:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_heap_typed env heap st ∧
+  FLOOKUP heap.allocations (p,ty) = SOME length ∧ core_heap_slot_type env ty length i = SOME item ∧
+  core_heap_slot_value env heap item v ⇒
+  ∃next. write_memory_word env item (core_heap_slot_address p ty i) v st = INL next ∧
+    next.band = st.band ∧
+    core_heap_typed env
+      (heap with initialized_words := core_heap_slot_address p ty i INSERT heap.initialized_words) next
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
+  qpat_x_assum `core_heap_slot_value _ _ _ _`
+    (assume_tac o REWRITE_RULE[core_heap_slot_value_def]) >>
+  `∃w. memory_word env item v = SOME w ∧ w < 2 ** 256 ∧ word_value env item w = INL v` by
+    (qpat_x_assum `(∃s. _) ∨ _` strip_assume_tac >> gvs[]
+     >- (drule_all memory_word_roundtrip >> simp[]) >>
+     `q < 2 ** 64` by metis_tac[core_heap_ready_address] >>
+     fs[memory_reference_word_roundtrip] >> decide_tac) >>
+  qabbrev_tac `a = core_heap_slot_address p ty i` >>
+  qexists_tac `memory_store a w st` >> simp[write_memory_word_def] >> conj_tac
+  >- (irule memory_store_preserves_band >>
+      `core_heap_allocation_typed env heap st p ty length` by simp[core_heap_lookup_allocation] >>
+      `p ≤ a ∧ a + 32 ≤ p + core_heap_extent ty length` by
+        (simp_tac bool_ss [Abbr `a`] >> irule core_heap_slot_span >> metis_tac[]) >>
+      fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >> decide_tac) >>
+  simp_tac bool_ss [Abbr `a`] >> irule core_heap_store_word >>
+  simp[] >> qpat_x_assum `(∃s. _) ∨ _` strip_assume_tac >> gvs[]
+QED
+
 Theorem core_heap_write_memory_word:
   wf_core_environment env ∧ wf_core_function_ids env ∧ core_heap_typed env heap st ∧
   FLOOKUP heap.allocations (p,ty) = SOME length ∧ core_heap_slot_type env ty length i = SOME item ∧
@@ -239,21 +276,8 @@ Theorem core_heap_write_memory_word:
     core_heap_typed env
       (heap with initialized_words := core_heap_slot_address p ty i INSERT heap.initialized_words) next
 Proof
-  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
-  `∃w. memory_word env item v = SOME w ∧ w < 2 ** 256 ∧ word_value env item w = INL v` by
-    (qpat_x_assum `(∃s. _) ∨ _` strip_assume_tac >> gvs[]
-     >- (drule_all scalar_memory_word_roundtrip >> simp[]) >>
-     `q < 2 ** 64` by metis_tac[core_heap_ready_address] >>
-     fs[memory_reference_word_roundtrip] >> decide_tac) >>
-  qabbrev_tac `a = core_heap_slot_address p ty i` >>
-  qexists_tac `memory_store a w st` >> simp[write_memory_word_def] >> conj_tac
-  >- (irule memory_store_preserves_band >>
-      `core_heap_allocation_typed env heap st p ty length` by simp[core_heap_lookup_allocation] >>
-      `p ≤ a ∧ a + 32 ≤ p + core_heap_extent ty length` by
-        (simp_tac bool_ss [Abbr `a`] >> irule core_heap_slot_span >> metis_tac[]) >>
-      fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >> decide_tac) >>
-  simp_tac bool_ss [Abbr `a`] >> irule core_heap_store_word >>
-  simp[] >> qpat_x_assum `(∃s. _) ∨ _` strip_assume_tac >> gvs[]
+  strip_tac >> irule core_heap_write_slot >>
+  simp[core_heap_slot_value_def] >> fs[core_scalar_type_def] >> metis_tac[]
 QED
 
 Theorem memory_write_preserves_heap_prefix:
