@@ -8,7 +8,7 @@ Ancestors
   solidityExternalCallEval
   solidityEVMReentryTest solidityEVMBookkeepingTest
   externalCall solidityMemory solidityEvaluator solidityABI solidityEntry solidityEntryProps solidityEvaluatorProps solidityEvaluatorTest
-  solidityBandTest solidityBandProps solidityTypeSafety solidityScalarControl
+  solidityBandTest solidityBandProps solidityTypeSafety solidityScalarControl solidityFlowSafety
   solidityStorageSafety solidityMemorySafety solidityMemoryUpdate solidityMemoryDefault
   solidityMemoryReadSafety solidityABISafety
   solidityMaterializationSafety solidityCalldataSafety solidityEntrySafety

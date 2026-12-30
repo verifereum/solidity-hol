@@ -1,0 +1,379 @@
+Theory solidityFlowSafety
+Ancestors
+  solidityAST solidityCore solidityCoreWf solidityCoreFlow solidityMemorySafety
+  solidityMemoryUpdate solidityTypeSafety solidityEvaluator solidityState rich_list pred_set
+
+Triviality core_array_slots_length:
+  LENGTH (nub (FILTER (core_shell_slot (CoreArraySlots n)) slots)) = n ⇒
+  ∀i. i < n ⇒ MEM (CoreIndex i) slots
+Proof
+  strip_tac >>
+  qabbrev_tac ‘valid = set (MAP CoreIndex (COUNT_LIST n))’ >>
+  qabbrev_tac ‘seen = set (FILTER (core_shell_slot (CoreArraySlots n)) slots)’ >>
+  ‘CARD valid = n’ by
+    (‘ALL_DISTINCT (MAP CoreIndex (COUNT_LIST n))’ by
+       (irule listTheory.ALL_DISTINCT_MAP_INJ >> simp[all_distinct_count_list]) >>
+     drule listTheory.ALL_DISTINCT_CARD_LIST_TO_SET >> simp[Abbr ‘valid’, LENGTH_COUNT_LIST]) >>
+  ‘CARD seen = n’ by simp[Abbr ‘seen’, listTheory.CARD_LIST_TO_SET_EQN] >>
+  ‘seen ⊆ valid’ by
+    (simp[Abbr ‘valid’, Abbr ‘seen’, SUBSET_DEF, listTheory.MEM_FILTER] >>
+     gen_tac >> Cases_on ‘x’ >>
+     simp[core_shell_slot_def, listTheory.MEM_MAP, MEM_COUNT_LIST]) >>
+  ‘FINITE valid’ by simp[Abbr ‘valid’] >>
+  ‘seen = valid’ by
+    (spose_not_then assume_tac >> ‘seen PSUBSET valid’ by simp[PSUBSET_DEF] >>
+     drule_all CARD_PSUBSET >> simp[]) >>
+  rpt strip_tac >> ‘CoreIndex i ∈ valid’ by
+    simp[Abbr ‘valid’, listTheory.MEM_MAP, MEM_COUNT_LIST] >>
+  ‘CoreIndex i ∈ seen’ by metis_tac[] >>
+  pop_assum mp_tac >> simp[Abbr ‘seen’, listTheory.MEM_FILTER]
+QED
+
+Theorem core_shell_ready_slot:
+  core_shell_ready shell ∧ core_shell_slot shell.shell_slots slot ⇒ MEM slot shell.initialized
+Proof
+  Cases_on ‘shell.shell_slots’ >> Cases_on ‘slot’ >>
+  simp[core_shell_ready_def, core_shell_slot_def, listTheory.EVERY_MEM] >>
+  metis_tac[core_array_slots_length]
+QED
+
+Definition core_shell_slot_at_def:
+  (core_shell_slot_at (CoreStructSlots fields) i = OPTION_MAP CoreField (oEL i fields)) ∧
+  (core_shell_slot_at (CoreArraySlots n) i = if i < n then SOME (CoreIndex i) else NONE)
+End
+
+Definition core_shell_layout_def:
+  (core_shell_layout env (StructT id) n slots ⇔
+    ∃fields. lookup_struct env id = SOME fields ∧ n = LENGTH fields ∧
+      slots = CoreStructSlots (MAP FST fields)) ∧
+  (core_shell_layout env (ArrayT elem (SOME n)) len slots ⇔ len = n ∧ slots = CoreArraySlots n) ∧
+  (core_shell_layout env _ _ _ ⇔ F)
+End
+
+Definition core_shell_state_typed_def:
+  core_shell_state_typed env heap p ty shell ⇔
+    ∃n. FLOOKUP heap.allocations (p,ty) = SOME n ∧ core_shell_layout env ty n shell.shell_slots ∧
+      ∀i slot. core_shell_slot_at shell.shell_slots i = SOME slot ∧ MEM slot shell.initialized ⇒
+        core_heap_slot_address p ty i ∈ heap.initialized_words
+End
+
+Triviality core_shell_slot_at_valid:
+  core_shell_slot_at slots i = SOME slot ⇒ core_shell_slot slots slot
+Proof
+  Cases_on ‘slots’ >>
+  simp[core_shell_slot_at_def, core_shell_slot_def, listTheory.oEL_THM, AllCaseEqs()] >>
+  rw[] >> simp[core_shell_slot_def, listTheory.EL_MEM]
+QED
+
+Theorem core_shell_state_ready:
+  core_shell_state_typed env heap p ty shell ∧ core_shell_ready shell ⇒
+  core_heap_reference_ready env heap p ty
+Proof
+  rw[core_shell_state_typed_def, core_heap_reference_ready_def] >>
+  ‘memory_allocation_type ty = ty’ by
+    (Cases_on ‘ty’ >> fs[core_shell_layout_def, memory_allocation_type_def, byte_sequence_type_def] >>
+     rename1 ‘ArrayT _ len’ >> Cases_on ‘len’ >> fs[core_shell_layout_def]) >>
+  simp[] >> disj2_tac >> rpt strip_tac >>
+  ‘∃slot. core_shell_slot_at shell.shell_slots i = SOME slot’ by
+    (Cases_on ‘ty’ >> fs[core_shell_layout_def, core_heap_slot_type_def] >>
+     TRY (rename1 ‘ArrayT _ len’ >> Cases_on ‘len’) >>
+     gvs[core_shell_layout_def, core_shell_slot_at_def, listTheory.oEL_THM, AllCaseEqs()]) >>
+  drule core_shell_slot_at_valid >> strip_tac >>
+  drule_all core_shell_ready_slot >> strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
+Definition core_memory_word_slot_def:
+  core_memory_word_slot env heap a ty ⇔
+    ∃p object n i. FLOOKUP heap.allocations (p,object) = SOME n ∧
+      core_heap_slot_type env object n i = SOME ty ∧
+      a = core_heap_slot_address p object i
+End
+
+Definition core_memory_byte_slot_def:
+  core_memory_byte_slot heap a ⇔
+    ∃p n. FLOOKUP heap.allocations (p,BytesT) = SOME n ∧ p + 32 ≤ a ∧ a < p + 32 + n
+End
+
+Definition core_reference_type_def:
+  core_reference_type env heap ty ref ⇔
+    case ref of
+      MemoryWordReference a item =>
+        ty = element_type MemoryLoc item ∧ core_memory_word_slot env heap a item
+    | MemoryReference a item =>
+        ty = FixedBytesT 1 ∧ item = ty ∧ core_memory_byte_slot heap a
+    | CalldataReference _ _ item =>
+        ty = element_type CalldataLoc item ∧ abi_object_leaves_ok env (LENGTH env.type_declarations) item
+    | ImmutableReference x => ALOOKUP env.immutables x = SOME ty
+    | StorageReference _ _ _ _ _ _ => value_has_type env (ReferenceType ty) (ReferenceValue ref)
+End
+
+Definition core_runtime_value_type_def:
+  (core_runtime_value_type env heap (ReferenceType ty) (ReferenceValue ref) ⇔
+     core_reference_type env heap ty ref) ∧
+  (core_runtime_value_type env heap (ProductType tys) (TupleValue vs) ⇔
+     core_runtime_values_type env heap tys vs) ∧
+  (core_runtime_value_type env heap ty v ⇔ value_has_type env ty v) ∧
+  (core_runtime_values_type env heap [] [] ⇔ T) ∧
+  (core_runtime_values_type env heap (ty::tys) (v::vs) ⇔
+     core_runtime_value_type env heap ty v ∧ core_runtime_values_type env heap tys vs) ∧
+  (core_runtime_values_type env heap _ _ ⇔ F)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+    INL (_, _, _, v) => runtime_value_size v
+  | INR (_, _, _, vs) => list_size runtime_value_size vs)’ >>
+  rw[solidityCoreTheory.runtime_value_size_def, listTheory.list_size_def]
+End
+
+Definition core_ready_reference_def:
+  core_ready_reference env heap self ref ⇔
+    case ref of
+      MemoryReference p ty =>
+        if ty = FixedBytesT 1 then core_memory_byte_slot heap p
+        else core_heap_reference_ready env heap p ty
+    | MemoryWordReference a _ => a ∈ heap.initialized_words
+    | StorageReference _ owner _ _ _ _ => owner = self
+    | _ => T
+End
+
+Definition core_ready_value_def:
+  (core_ready_value env heap self (ReferenceValue ref) ⇔ core_ready_reference env heap self ref) ∧
+  (core_ready_value env heap self (ScalarValue (InternalFunctionValue choice)) ⇔
+     case choice of INL f => IS_SOME (ALOOKUP env.function_ids f) | INR w => w < 2 ** 64) ∧
+  (core_ready_value env heap self (TupleValue vs) ⇔ core_ready_values env heap self vs) ∧
+  (core_ready_value env heap self _ ⇔ T) ∧
+  (core_ready_values env heap self [] ⇔ T) ∧
+  (core_ready_values env heap self (v::vs) ⇔
+     core_ready_value env heap self v ∧ core_ready_values env heap self vs)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+    INL (_, _, _, v) => runtime_value_size v
+  | INR (_, _, _, vs) => list_size runtime_value_size vs)’ >>
+  rw[solidityCoreTheory.runtime_value_size_def, listTheory.list_size_def]
+End
+
+Datatype:
+  core_flow_witness = <|
+    shell_locations : ast_id -> num # sol_type;
+    call_success : ast_id -> bool
+  |>
+End
+
+Definition core_flow_access_ok_def:
+  (core_flow_access_ok CoreReadOnly ref ⇔ T) ∧
+  (core_flow_access_ok CoreImmutable (ImmutableReference _) ⇔ T) ∧
+  (core_flow_access_ok CoreWritable ref ⇔
+     case ref of CalldataReference _ _ _ => F | ImmutableReference _ => F | _ => T) ∧
+  (core_flow_access_ok _ _ ⇔ F)
+End
+
+Definition core_shell_slot_value_def:
+  core_shell_slot_value env heap shell p ty slot v ⇔
+    ∃n i item. FLOOKUP heap.allocations (p,ty) = SOME n ∧
+      core_heap_slot_type env ty n i = SOME item ∧
+      v = ReferenceValue (MemoryWordReference (core_heap_slot_address p ty i) item) ∧
+      (∀s. slot = SOME s ⇒ core_shell_slot_at shell.shell_slots i = SOME s)
+End
+
+Definition core_flow_value_typed_def:
+  (core_flow_value_typed env heap self flow ghost CoreReady v ⇔ core_ready_value env heap self v) ∧
+  (core_flow_value_typed env heap self flow ghost CoreUnassigned v ⇔ T) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreSuccessFlag x) v ⇔
+      v = ScalarValue (BoolValue (ghost.call_success x))) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreOnSuccess x) v ⇔
+      ghost.call_success x ⇒ core_ready_value env heap self v) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreProduct facts) v ⇔
+      ∃vs. v = TupleValue vs ∧ core_flow_values_typed env heap self flow ghost facts vs) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreShell x) v ⇔
+      ∃p ty shell. ghost.shell_locations x = (p,ty) ∧ ALOOKUP flow.shells x = SOME shell ∧
+        v = ReferenceValue (MemoryReference p ty)) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreShellSlot x slot) v ⇔
+      ∃p ty shell. ghost.shell_locations x = (p,ty) ∧ ALOOKUP flow.shells x = SOME shell ∧
+        core_shell_slot_value env heap shell p ty slot v) ∧
+  (core_flow_value_typed env heap self flow ghost (CoreReference access) v ⇔
+      ∃ref. v = ReferenceValue ref ∧ core_flow_access_ok access ref ∧ core_ready_reference env heap self ref) ∧
+  (core_flow_values_typed env heap self flow ghost [] [] ⇔ T) ∧
+  (core_flow_values_typed env heap self flow ghost (fact::facts) (v::vs) ⇔
+      core_flow_value_typed env heap self flow ghost fact v ∧
+      core_flow_values_typed env heap self flow ghost facts vs) ∧
+  (core_flow_values_typed env heap self flow ghost _ _ ⇔ F)
+Termination
+  WF_REL_TAC ‘measure (λx. case x of
+    INL (_, _, _, _, _, fact, _) => core_flow_value_size fact
+  | INR (_, _, _, _, _, facts, _) => list_size core_flow_value_size facts)’ >>
+  rw[solidityCoreFlowTheory.core_flow_value_size_def, listTheory.list_size_def]
+End
+
+Definition core_flow_witness_typed_def:
+  core_flow_witness_typed env heap flow ghost ⇔
+    EVERY ghost.call_success flow.succeeded ∧
+    ∀x shell. ALOOKUP flow.shells x = SOME shell ⇒
+      core_shell_state_typed env heap (FST (ghost.shell_locations x))
+        (SND (ghost.shell_locations x)) shell
+End
+
+Definition core_flow_state_typed_def:
+  core_flow_state_typed env heap ctx outer flow ghost st ⇔
+    core_heap_typed env heap st ∧ core_flow_witness_typed env heap flow ghost ∧
+    core_scope_frame_typed (core_runtime_value_type env heap) ctx outer st ∧
+    (∀x. IS_SOME (ALOOKUP flow.values x) ⇒ IS_SOME (ALOOKUP ctx.bindings x)) ∧
+    (∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒
+      ∃fact b. ALOOKUP flow.values x = SOME fact ∧ lookup_binding x st.scopes = SOME b ∧
+        core_flow_value_typed env heap st.frame.self_address flow ghost fact b.binding_value) ∧
+    ∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒
+      case ALOOKUP flow.captured t of
+        SOME (CoreBindingTarget x) => FLOOKUP st.targets (ast_key t) = SOME (BindTarget x) ∧
+          ALOOKUP ctx.bindings x = SOME (SingleType ty)
+      | SOME (CoreValueTarget fact) =>
+          ∃ref. FLOOKUP st.targets (ast_key t) = SOME (ValueTarget ref) ∧
+            core_reference_type env heap ty ref ∧
+            core_flow_value_typed env heap st.frame.self_address flow ghost fact (ReferenceValue ref)
+      | NONE => F
+End
+
+Triviality core_shell_allocation_type:
+  core_shell_layout env ty n slots ⇒ memory_allocation_type ty = ty ∧ ty ≠ FixedBytesT 1 ∧
+    ¬byte_sequence_type ty ∧ (∀e. ty ≠ ArrayT e NONE)
+Proof
+  Cases_on ‘ty’ >> simp[core_shell_layout_def, memory_allocation_type_def, byte_sequence_type_def] >>
+  rename1 ‘ArrayT _ len’ >> Cases_on ‘len’ >>
+  simp[core_shell_layout_def, memory_allocation_type_def, byte_sequence_type_def]
+QED
+
+Triviality core_shell_ready_reference:
+  core_shell_state_typed env heap p ty shell ∧ core_shell_ready shell ⇒
+  core_ready_reference env heap self (MemoryReference p ty)
+Proof
+  strip_tac >> drule_all core_shell_state_ready >> strip_tac >>
+  ‘ty ≠ FixedBytesT 1’ by
+    (fs[core_shell_state_typed_def] >> drule core_shell_allocation_type >> simp[]) >>
+  simp[core_ready_reference_def]
+QED
+
+Triviality core_shell_ready_word:
+  core_shell_state_typed env heap p ty shell ∧ core_shell_slot_value env heap shell p ty slot v ∧
+  (core_shell_ready shell ∨ (∃s. slot = SOME s ∧ MEM s shell.initialized)) ⇒
+  core_ready_value env heap self v
+Proof
+  strip_tac
+  >- (drule_all core_shell_state_ready >> strip_tac >>
+      fs[core_shell_state_typed_def, core_shell_slot_value_def] >>
+      drule core_shell_allocation_type >> strip_tac >>
+      gvs[core_heap_reference_ready_def, core_ready_value_def, core_ready_reference_def])
+  >- gvs[core_shell_state_typed_def, core_shell_slot_value_def,
+         core_ready_value_def, core_ready_reference_def]
+QED
+
+Theorem core_flow_ready_sound:
+  (∀flow fact env heap ghost self v.
+     core_flow_witness_typed env heap flow ghost ∧ core_flow_ready flow fact ∧
+     core_flow_value_typed env heap self flow ghost fact v ⇒ core_ready_value env heap self v) ∧
+  (∀flow facts env heap ghost self vs.
+     core_flow_witness_typed env heap flow ghost ∧ core_flow_values_ready flow facts ∧
+     core_flow_values_typed env heap self flow ghost facts vs ⇒ core_ready_values env heap self vs)
+Proof
+  ho_match_mp_tac core_flow_ready_ind >> rpt conj_tac >>
+  rw[core_flow_ready_def, core_flow_value_typed_def] >>
+  gvs[core_flow_witness_typed_def, core_ready_value_def, listTheory.EVERY_MEM, AllCaseEqs()]
+  >- (first_x_assum (qspecl_then [‘env’,‘heap’,‘ghost’,‘self’,‘vs’] mp_tac) >> simp[])
+  >- (qpat_x_assum ‘∀x shell. ALOOKUP flow.shells x = SOME shell ⇒ _’
+        (qspecl_then [‘x’,‘shell’] mp_tac) >> simp[] >> metis_tac[core_shell_ready_reference])
+  >- (qpat_x_assum ‘∀x shell. ALOOKUP flow.shells x = SOME shell ⇒ _’
+        (qspecl_then [‘x’,‘shell’] mp_tac) >> simp[] >> metis_tac[core_shell_ready_word])
+  >- (qpat_x_assum ‘∀x shell. ALOOKUP flow.shells x = SOME shell ⇒ _’
+        (qspecl_then [‘x’,‘shell’] mp_tac) >> Cases_on ‘slot’ >> gvs[] >>
+      metis_tac[core_shell_ready_word])
+  >- (Cases_on ‘vs’ >> fs[core_flow_value_typed_def, core_ready_value_def])
+  >- (Cases_on ‘vs’ >> fs[core_flow_value_typed_def, core_ready_value_def] >>
+      conj_tac >> first_x_assum irule >> qexists_tac ‘ghost’ >> simp[])
+QED
+
+Theorem core_flow_branch_success:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  branch_of st atom = SOME T ⇒
+  core_flow_witness_typed env heap (core_flow_true flow atom) ghost
+Proof
+  strip_tac >> simp[core_flow_true_def] >>
+  Cases_on ‘core_flow_atom flow atom’ >>
+  gvs[core_flow_state_typed_def, core_flow_witness_typed_def] >>
+  Cases_on ‘atom’ >> fs[core_flow_atom_def, AllCaseEqs()] >>
+  rename1 ‘ALOOKUP flow.values x = SOME (CoreSuccessFlag orig)’ >>
+  ‘∃ty. ALOOKUP ctx.bindings x = SOME ty’ suffices_by
+    (strip_tac >> first_x_assum drule >>
+     rw[core_flow_value_typed_def] >> gvs[branch_of_def, eval_atom_def]) >>
+  metis_tac[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem core_flow_atom_ready:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atom env ctx ty atom ∧
+  core_flow_check_atoms env flow [atom] ⇒
+  ∃v. eval_atom st.scopes atom = SOME v ∧ core_runtime_value_type env heap ty v ∧
+    core_ready_value env heap st.frame.self_address v
+Proof
+  strip_tac >>
+  ‘core_bindings_typed (core_runtime_value_type env heap) ctx st.scopes’ by
+    metis_tac[core_flow_state_typed_def, core_scope_frame_bindings_typed] >>
+  drule_all (SIMP_RULE (srw_ss()) [core_runtime_value_type_def, value_has_type_def]
+    (Q.INST [‘has_core_type’ |-> ‘core_runtime_value_type env heap’] eval_core_atom_typed)) >>
+  strip_tac >>
+  qexists_tac ‘v’ >> simp[] >>
+  Cases_on ‘atom’
+  >- (rename1 ‘BoundAtom x’ >>
+      fs[wf_core_atom_def, core_flow_state_typed_def, core_flow_check_atoms_def,
+         core_flow_operands_ready_def, eval_atom_def] >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒ _’
+        (qspecl_then [‘x’,‘ty’] mp_tac) >> simp[] >> strip_tac >>
+      gvs[core_flow_atom_def] >> metis_tac[CONJUNCT1 core_flow_ready_sound]) >>
+  fs[eval_atom_def, core_flow_check_atoms_def] >>
+  rename1 ‘core_atom_function_word_ok env (ConstantAtom s)’ >>
+  Cases_on ‘s’ >> gvs[core_ready_value_def, core_atom_function_word_ok_def] >>
+  rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >>
+  gvs[core_ready_value_def, core_atom_function_word_ok_def]
+QED
+
+Theorem core_flow_values_ready_eval:
+  ∀tys atoms.
+    core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atoms env ctx tys atoms ∧
+    core_flow_check_atoms env flow atoms ⇒
+    ∃vs. eval_atoms st.scopes atoms = SOME vs ∧ LIST_REL (core_runtime_value_type env heap) tys vs ∧
+      core_ready_values env heap st.frame.self_address vs
+Proof
+  Induct >> Cases_on ‘atoms’ >>
+  simp[wf_core_atoms_def, eval_atoms_def, core_ready_value_def, core_flow_check_atoms_def,
+       core_flow_operands_ready_def] >>
+  rw[] >> rename1 ‘wf_core_atom env ctx _ head’ >> rename1 ‘wf_core_atoms env ctx tys tail’ >>
+  ‘core_flow_check_atoms env flow [head]’ by simp[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  ‘core_flow_check_atoms env flow tail’ by simp[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  first_x_assum (qspec_then ‘tail’ mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac ‘v::vs’ >> simp[core_ready_value_def]
+QED
+
+Theorem core_flow_value_same_shells:
+  (∀env heap self flow ghost fact v next.
+     flow.shells = next.shells ⇒
+     (core_flow_value_typed env heap self flow ghost fact v ⇔
+      core_flow_value_typed env heap self next ghost fact v)) ∧
+  (∀env heap self flow ghost facts vs next.
+     flow.shells = next.shells ⇒
+     (core_flow_values_typed env heap self flow ghost facts vs ⇔
+      core_flow_values_typed env heap self next ghost facts vs))
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >>
+  simp[core_flow_value_typed_def] >> metis_tac[]
+QED
+
+Theorem core_flow_true_typed:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ branch_of st atom = SOME T ⇒
+  core_flow_state_typed env heap ctx outer (core_flow_true flow atom) ghost st
+Proof
+  strip_tac >> drule_all core_flow_branch_success >> strip_tac >>
+  ‘(core_flow_true flow atom).values = flow.values ∧
+   (core_flow_true flow atom).captured = flow.captured ∧
+   (core_flow_true flow atom).shells = flow.shells’ by
+    (simp[core_flow_true_def] >> Cases_on ‘core_flow_atom flow atom’ >> simp[]) >>
+  ‘∀fact v.
+     core_flow_value_typed env heap st.frame.self_address (core_flow_true flow atom) ghost fact v ⇔
+     core_flow_value_typed env heap st.frame.self_address flow ghost fact v’ by
+    (rpt gen_tac >> irule (CONJUNCT1 core_flow_value_same_shells) >> simp[]) >>
+  fs[core_flow_state_typed_def]
+QED
