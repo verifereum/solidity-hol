@@ -368,3 +368,175 @@ Proof
       rw[] >> Cases_on ‘y’ >> gvs[wf_core_function_ids_def, listTheory.EVERY_MEM] >>
       strip_tac >> first_x_assum drule >> simp[])
 QED
+
+(* One checking context is the flattened view of the lexical scopes. The
+ * per-scope relation records absence as well as presence, so pushing and
+ * popping a branch or loop scope cannot change a binding's owner. *)
+Definition core_scope_typed_def:
+  core_scope_typed has_core_type bindings scope ⇔
+    ∀x. case ALOOKUP bindings x of
+           NONE => FLOOKUP scope (ast_key x) = NONE
+         | SOME ty =>
+             ∃b. FLOOKUP scope (ast_key x) = SOME b ∧
+                 b.binding_type = ty ∧ has_core_type ty b.binding_value
+End
+
+Theorem core_scope_typed_empty:
+  core_scope_typed has_core_type [] FEMPTY
+Proof
+  simp[core_scope_typed_def]
+QED
+
+Theorem core_scope_typed_insert:
+  core_scope_typed has_core_type bindings scope ∧ has_core_type ty v ⇒
+  core_scope_typed has_core_type ((x,ty) :: bindings)
+    (scope |+ (ast_key x, <| binding_type := ty; binding_value := v |>))
+Proof
+  rw[core_scope_typed_def, alistTheory.ALOOKUP_def,
+     finite_mapTheory.FLOOKUP_UPDATE, ast_key_injective] >>
+  Cases_on ‘x = x'’ >> simp[]
+QED
+
+Triviality core_scopes_lookup_typed:
+  ∀layers scopes.
+    LIST_REL (core_scope_typed has_core_type) layers scopes ∧
+    ALOOKUP (FLAT layers) x = SOME ty ⇒
+    ∃b. lookup_binding x scopes = SOME b ∧
+        b.binding_type = ty ∧ has_core_type ty b.binding_value
+Proof
+  Induct >- simp[] >>
+  gen_tac >> Cases_on ‘scopes’ >>
+  rw[alistTheory.ALOOKUP_APPEND, lookup_binding_def] >>
+  rename1 ‘core_scope_typed has_core_type layer scope’ >>
+  Cases_on ‘ALOOKUP layer x’ >>
+  fs[core_scope_typed_def] >>
+  first_x_assum (qspec_then ‘x’ mp_tac) >>
+  rw[] >> gvs[]
+QED
+
+Theorem core_scope_layers_typed:
+  LIST_REL (core_scope_typed has_core_type) layers scopes ∧
+  ctx.bindings = FLAT layers ⇒
+  core_bindings_typed has_core_type ctx scopes
+Proof
+  rw[core_bindings_typed_def] >>
+  irule core_scopes_lookup_typed >>
+  qexists_tac ‘layers’ >> simp[]
+QED
+
+Theorem core_scope_layers_define:
+  LIST_REL (core_scope_typed has_core_type) (layer :: layers) st.scopes ∧
+  has_core_type ty v ⇒
+  LIST_REL (core_scope_typed has_core_type) (((x,ty) :: layer) :: layers)
+    (define_binding x ty v st).scopes
+Proof
+  Cases_on ‘st.scopes’ >>
+  rw[define_binding_def, bind_local_def] >>
+  irule core_scope_typed_insert >> simp[]
+QED
+
+Theorem core_scope_layers_pop:
+  LIST_REL (core_scope_typed has_core_type) (layer :: layers) st.scopes ⇒
+  LIST_REL (core_scope_typed has_core_type) layers (pop_scopes st.scopes)
+Proof
+  Cases_on ‘st.scopes’ >> simp[pop_scopes_def]
+QED
+
+Triviality core_scope_replace_typed:
+  core_scope_typed has_core_type layer scope ∧
+  ALOOKUP layer x = SOME ty ∧ FLOOKUP scope (ast_key x) = SOME b ∧
+  has_core_type ty v ⇒
+  core_scope_typed has_core_type layer
+    (scope |+ (ast_key x, b with binding_value := v))
+Proof
+  rw[core_scope_typed_def, finite_mapTheory.FLOOKUP_UPDATE, ast_key_injective] >>
+  Cases_on ‘x = x'’ >> gvs[] >>
+  first_x_assum (qspec_then ‘x’ mp_tac) >> simp[]
+QED
+
+Theorem core_scope_layers_update:
+  ∀layers scopes.
+    LIST_REL (core_scope_typed has_core_type) layers scopes ∧
+    ALOOKUP (FLAT layers) x = SOME ty ∧ has_core_type ty v ⇒
+    ∃scopes'. update_binding x v scopes = SOME scopes' ∧
+      LIST_REL (core_scope_typed has_core_type) layers scopes'
+Proof
+  Induct >- simp[] >>
+  gen_tac >> Cases_on ‘scopes’ >> simp[alistTheory.ALOOKUP_APPEND] >>
+  rename1 ‘core_scope_typed has_core_type layer scope’ >>
+  Cases_on ‘ALOOKUP layer x’ >> rw[]
+  >- (first_x_assum drule_all >> strip_tac >>
+      ‘FLOOKUP scope (ast_key x) = NONE’ by
+        (fs[core_scope_typed_def] >> first_x_assum (qspec_then ‘x’ mp_tac) >> simp[]) >>
+      simp[update_binding_def])
+  >- (qpat_assum ‘core_scope_typed _ layer scope’
+        (mp_tac o Q.SPEC ‘x’ o REWRITE_RULE [core_scope_typed_def]) >>
+      simp[] >> strip_tac >> simp[update_binding_def] >>
+      irule core_scope_replace_typed >> simp[])
+QED
+
+Theorem read_returns_typed:
+  ∀rs.
+    core_bindings_typed has_core_type ctx scopes ∧
+    EVERY (λ(x,ty). ALOOKUP ctx.bindings x = SOME (SingleType ty)) rs ⇒
+    ∃vs. read_returns scopes rs = SOME vs ∧
+      LIST_REL has_core_type (MAP (λ(_,ty). SingleType ty) rs) vs
+Proof
+  Induct >> simp[read_returns_def] >>
+  gen_tac >> rename1 ‘ret :: rs’ >> Cases_on ‘ret’ >>
+  rw[] >> first_x_assum drule_all >> strip_tac >>
+  fs[core_bindings_typed_def] >> first_x_assum drule >>
+  rw[read_returns_def, eval_atom_def] >> simp[]
+QED
+
+Theorem procedure_returns_in_context:
+  wf_core_procedure env p ∧ core_context_extends (procedure_check_context p) ctx ⇒
+  EVERY (λ(x,ty). ALOOKUP ctx.bindings x = SOME (SingleType ty)) p.return_bindings
+Proof
+  rw[wf_core_procedure_def, core_context_extends_def,
+     listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+  first_x_assum irule >>
+  simp[procedure_check_context_def, alistTheory.ALOOKUP_MAP] >>
+  irule alistTheory.ALOOKUP_ALL_DISTINCT_MEM >>
+  simp[listTheory.MAP_MAP_o, combinTheory.o_DEF, pairTheory.ELIM_UNCURRY,
+       listTheory.MEM_MAP, pairTheory.EXISTS_PROD] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]
+QED
+
+Theorem eval_scalar_conversion_typed:
+  wf_core_environment env ∧ core_scalar_type env dst ∧
+  core_convertible env src dst ∧ scalar_has_type env src s ∧
+  conversion_source_type scopes dst a = SOME src ∧ eval_atom scopes a = SOME (ScalarValue s) ⇒
+  (∃v. eval_pure_operation env scopes (ConvertOperation dst a) =
+          ValueOk (ScalarValue v) ∧ scalar_has_type env dst v) ∨
+  (∃code. eval_pure_operation env scopes (ConvertOperation dst a) =
+          ValueAbrupt (PanicCompletion code))
+Proof
+  rw[eval_pure_operation_def] >>
+  drule_all eval_conversion_progress >>
+  Cases_on ‘eval_conversion env src dst s’ >>
+  simp[scalar_outcome_value_def] >>
+  metis_tac[eval_conversion_canonical]
+QED
+
+Theorem eval_stmt_write_local_typed:
+  LIST_REL (core_scope_typed (value_has_type env)) layers st.scopes ∧
+  ctx.bindings = FLAT layers ∧
+  FLOOKUP st.targets (ast_key t) = SOME (BindTarget x) ∧
+  ALOOKUP ctx.bindings x = SOME (SingleType ty) ∧
+  wf_core_atom env ctx (SingleType ty) a ⇒
+  ∃scopes. eval_stmt n env (WriteScalarStmt t ty a) st gas =
+             normal_result (st with scopes := scopes) gas ∧
+           LIST_REL (core_scope_typed (value_has_type env)) layers scopes
+Proof
+  strip_tac >> drule_all core_scope_layers_typed >> strip_tac >>
+  drule_all (Q.INST [‘has_core_type’ |-> ‘value_has_type env’]
+              eval_core_atom_typed |> SIMP_RULE (srw_ss()) [value_has_type_def]) >>
+  strip_tac >>
+  ‘ALOOKUP (FLAT layers) x = SOME (SingleType ty)’ by
+    (qpat_assum ‘ctx.bindings = FLAT layers’ (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+     simp[]) >>
+  drule_all core_scope_layers_update >> strip_tac >>
+  rw[eval_block_def, simple_stmt_def, static_storage_write_def, write_target_value_def] >>
+  qexists_tac ‘scopes'’ >> Cases_on ‘v’ >> fs[]
+QED

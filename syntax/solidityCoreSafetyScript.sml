@@ -167,3 +167,50 @@ QED
 val () = cv_auto_trans core_procedure_callees_def;
 val () = cv_auto_trans core_reachable_ids_def;
 val () = cv_auto_trans core_entry_assembly_free_def;
+
+Theorem check_core_stmts_cons:
+  check_core_stmts env ctx (stmt :: stmts) =
+    OPTION_BIND (check_core_stmts env ctx [stmt])
+      (λnext. check_core_stmts env next stmts)
+Proof
+  Cases_on ‘stmt’ >>
+  TRY (rename1 ‘CaptureReferenceFieldStmt _ _ nav’ >> Cases_on ‘nav’) >>
+  simp[solidityCoreWfTheory.check_core_stmts_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+QED
+
+Definition core_context_extends_def:
+  core_context_extends ctx next ⇔
+    next.returns = ctx.returns ∧ next.in_loop = ctx.in_loop ∧
+    (∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒ ALOOKUP next.bindings x = SOME ty) ∧
+    (∀x ty. ALOOKUP ctx.targets x = SOME ty ⇒ ALOOKUP next.targets x = SOME ty)
+End
+
+Theorem check_core_stmt_extends:
+  check_core_stmts env ctx [stmt] = SOME next ⇒ core_context_extends ctx next
+Proof
+  Cases_on ‘stmt’ >>
+  TRY (rename1 ‘CaptureReferenceFieldStmt _ _ nav’ >> Cases_on ‘nav’) >>
+  simp[solidityCoreWfTheory.check_core_stmts_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[core_context_extends_def, solidityCoreWfTheory.bind_core_id_def,
+     solidityCoreWfTheory.capture_core_target_def, alistTheory.ALOOKUP_def] >>
+  fs[solidityCoreWfTheory.fresh_core_id_def] >> rw[] >> gvs[]
+QED
+
+Theorem check_core_stmts_extends:
+  ∀ctx stmts next.
+    check_core_stmts env ctx stmts = SOME next ⇒ core_context_extends ctx next
+Proof
+  Induct_on ‘stmts’ >>
+  simp[solidityCoreWfTheory.check_core_stmts_def, core_context_extends_def] >>
+  simp[Once check_core_stmts_cons] >>
+  rpt gen_tac >>
+  rename1 ‘check_core_stmts env ctx [stmt]’ >>
+  Cases_on ‘check_core_stmts env ctx [stmt]’ >> simp[] >>
+  strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  drule check_core_stmt_extends >>
+  rw[core_context_extends_def] >>
+  metis_tac[core_context_extends_def]
+QED
