@@ -511,19 +511,21 @@ End
  * count slots as a checked product of the length (Panic 0x11 past 2^256),
  * and are cleared one by one. Clearing 2^64 slots or more cannot
  * finish within any gas limit. *)
-Definition clear_storage_value_def:
-  (clear_storage_value env (fuel : num) accounts addr slot offset ty =
+Definition clear_storage_value_checked_def:
+  (clear_storage_value_checked static env (fuel : num) accounts addr slot offset ty =
     if is_stored_scalar_type ty then
       (case write_storage env accounts addr slot offset ty (IntegerValue 0) of
-         SOME accounts' => INL (accounts', NONE)
-       | NONE => INR (InvalidCompletion "bad storage clear"))
-    else if offset ≠ 0 then INR (InvalidCompletion "unaligned storage clear")
+         SOME accounts' =>
+           if static then INR (AbortCompletion, NONE) else INL (accounts', NONE)
+       | NONE => INR (InvalidCompletion "bad storage clear", NONE))
+    else if offset ≠ 0 then INR (InvalidCompletion "unaligned storage clear", NONE)
     else if byte_sequence_type ty then
       (case storage_byte_length accounts addr slot of
-         INR c => INR c
+         INR c => INR (c, NONE)
        | INL length =>
            (* An empty one is left as it is, as resizing it to zero does. *)
            if length = 0 then INL (accounts, NONE) else
+           if static then INR (AbortCompletion, long_bytes_scratch accounts addr slot) else
            let slots = if length < 32 then 0 else (length + 31) DIV 32 in
            INL (set_storage_word
                   (clear_byte_slots slots accounts addr (mapping_slot [] slot))
@@ -531,7 +533,8 @@ Definition clear_storage_value_def:
                 long_bytes_scratch accounts addr slot))
     else case ty of
       ArrayT element l =>
-        (if mapping_base_type element then
+        (if static ∧ l = NONE then INR (AbortCompletion, NONE)
+         else if mapping_base_type element then
            INL (if l = NONE then set_storage_word accounts addr slot 0w
                 else accounts, NONE)
          else case storage_array_data accounts addr slot ty of
@@ -539,48 +542,50 @@ Definition clear_storage_value_def:
              let accounts1 = if l = NONE then set_storage_word accounts addr slot 0w
                              else accounts in
              let hash = if l = NONE ∧ length ≠ 0 then SOME slot else NONE in
-             case shrink_storage_array env fuel accounts1 addr data element length 0 of
+             case shrink_storage_array_checked static env fuel accounts1 addr data element length 0 of
                INL (accounts2, scratch) => INL (accounts2, later_scratch hash scratch)
              | INR c => INR c)
     | StructT s =>
         (case (lookup_struct env s, lookup_struct_layout env s) of
            (SOME fields, SOME layout) =>
-             if fuel = 0 then INR FuelExhausted else
-             clear_storage_fields env (fuel - 1) accounts addr slot layout.struct_fields fields
-         | _ => INR (InvalidCompletion "missing struct layout"))
+             if fuel = 0 then INR (FuelExhausted, NONE) else
+             clear_storage_fields_checked static env (fuel - 1) accounts addr slot layout.struct_fields fields
+         | _ => INR (InvalidCompletion "missing struct layout", NONE))
     | MappingT _ _ => INL (accounts, NONE)
-    | _ => INR (InvalidCompletion "bad storage clear type")) ∧
-  (clear_storage_elements env fuel accounts addr data element i n =
+    | _ => INR (InvalidCompletion "bad storage clear type", NONE)) ∧
+  (clear_storage_elements_checked static env fuel accounts addr data element i n =
     if n = 0 then INL (accounts, NONE) else
     case storage_element_location env data element i of
-      NONE => INR (InvalidCompletion "bad array element type")
+      NONE => INR (InvalidCompletion "bad array element type", NONE)
     | SOME (s, offset) =>
-        case clear_storage_value env fuel accounts addr s offset element of
+        case clear_storage_value_checked static env fuel accounts addr s offset element of
           INR c => INR c
         | INL (accounts', scratch) =>
-            case clear_storage_elements env fuel accounts' addr data element (i + 1) (n - 1) of
+            case clear_storage_elements_checked static env fuel accounts' addr data element (i + 1) (n - 1) of
               INL (accounts'', scratch') => INL (accounts'', later_scratch scratch scratch')
             | INR c => INR c) ∧
-  (clear_storage_fields env fuel accounts addr slot layout [] = INL (accounts, NONE)) ∧
-  (clear_storage_fields env fuel accounts addr slot layout ((f, ty) :: fields) =
+  (clear_storage_fields_checked static env fuel accounts addr slot layout [] = INL (accounts, NONE)) ∧
+  (clear_storage_fields_checked static env fuel accounts addr slot layout ((f, ty) :: fields) =
     case ALOOKUP (MAP (λv. (v.state_id, v)) layout) f of
-      NONE => INR (InvalidCompletion "missing field layout")
+      NONE => INR (InvalidCompletion "missing field layout", NONE)
     | SOME v =>
         let s = slot + v.state_slot in
         let cleared =
-          if is_stored_scalar_type ty then INL (set_storage_word accounts addr s 0w, NONE)
-          else clear_storage_value env fuel accounts addr s v.state_offset ty in
+          if is_stored_scalar_type ty then
+            if static then INR (AbortCompletion, NONE)
+            else INL (set_storage_word accounts addr s 0w, NONE)
+          else clear_storage_value_checked static env fuel accounts addr s v.state_offset ty in
         case cleared of
           INR c => INR c
         | INL (accounts', scratch) =>
-            case clear_storage_fields env fuel accounts' addr slot layout fields of
+            case clear_storage_fields_checked static env fuel accounts' addr slot layout fields of
               INL (accounts'', scratch') => INL (accounts'', later_scratch scratch scratch')
             | INR c => INR c) ∧
-  (shrink_storage_array env fuel accounts addr (data : bytes32) element old new =
+  (shrink_storage_array_checked static env fuel accounts addr (data : bytes32) element old new =
     if old ≤ new then INL (accounts, NONE) else
     case storage_bytes element of
       SOME b =>
-        if b = 0 ∨ 32 < b then INR (InvalidCompletion "bad array element type") else
+        if b = 0 ∨ 32 < b then INR (InvalidCompletion "bad array element type", NONE) else
         let per_slot = 32 DIV b in
         let old_slots = ((old + per_slot - 1) MOD 2 ** 256) DIV per_slot in
         let new_slots = (new + per_slot - 1) DIV per_slot in
@@ -592,59 +597,60 @@ Definition clear_storage_value_def:
                  (n2w (w2n (lookup_storage last (lookup_account addr accounts).storage)
                        MOD 2 ** (8 * keep))) in
         let count = (old_slots + 2 ** 256 - new_slots) MOD 2 ** 256 in
-        if 2 ** 64 ≤ count then INR FuelExhausted
+        if static ∧ (keep ≠ 0 ∨ count ≠ 0) then INR (AbortCompletion, NONE)
+        else if 2 ** 64 ≤ count then INR (FuelExhausted, NONE)
         else INL (clear_byte_slots count accounts1 addr (data + n2w new_slots), NONE)
     | NONE =>
         case fixed_storage_slots env element of
-          NONE => INR (InvalidCompletion "bad array element type")
+          NONE => INR (InvalidCompletion "bad array element type", NONE)
         | SOME slots =>
-            if 2 ** 256 ≤ old * slots then INR (PanicCompletion 17)
-            else if 2 ** 64 ≤ (old - new) * slots then INR FuelExhausted
-            else clear_storage_elements env fuel accounts addr data element new (old - new))
+            if 2 ** 256 ≤ old * slots then INR (PanicCompletion 17, NONE)
+            else if 2 ** 64 ≤ (old - new) * slots then INR (FuelExhausted, NONE)
+            else clear_storage_elements_checked static env fuel accounts addr data element new (old - new))
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, accounts, addr, slot, offset, ty) => (fuel, sol_type_size ty, 0)
-  | INR (INL (env, fuel, accounts, addr, data, element, i, n)) =>
+    INL (static, env, fuel, accounts, addr, slot, offset, ty) => (fuel, sol_type_size ty, 0)
+  | INR (INL (static, env, fuel, accounts, addr, data, element, i, n)) =>
       (fuel, sol_type_size element, n + 1)
-  | INR (INR (INL (env, fuel, accounts, addr, slot, layout, fields))) =>
+  | INR (INR (INL (static, env, fuel, accounts, addr, slot, layout, fields))) =>
       (fuel, list_size (sol_type_size o SND) fields, 1)
-  | INR (INR (INR (env, fuel, accounts, addr, data, element, old, new))) =>
+  | INR (INR (INR (static, env, fuel, accounts, addr, data, element, old, new))) =>
       (fuel, sol_type_size element, (old - new) + 2))’ >>
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
-Theorem clear_shrink_storage_fuel_stable[local]:
-  (∀env fuel accounts addr slot offset ty m.
-     clear_storage_value env fuel accounts addr slot offset ty ≠ INR FuelExhausted ∧
+Theorem clear_shrink_storage_fuel_stable:
+  (∀static env fuel accounts addr slot offset ty m.
+     clear_storage_value_checked static env fuel accounts addr slot offset ty ≠ INR (FuelExhausted, NONE) ∧
      fuel ≤ m ⇒
-     clear_storage_value env m accounts addr slot offset ty =
-       clear_storage_value env fuel accounts addr slot offset ty) ∧
-  (∀env fuel accounts addr data element i n m.
-     clear_storage_elements env fuel accounts addr data element i n ≠ INR FuelExhausted ∧
+     clear_storage_value_checked static env m accounts addr slot offset ty =
+       clear_storage_value_checked static env fuel accounts addr slot offset ty) ∧
+  (∀static env fuel accounts addr data element i n m.
+     clear_storage_elements_checked static env fuel accounts addr data element i n ≠ INR (FuelExhausted, NONE) ∧
      fuel ≤ m ⇒
-     clear_storage_elements env m accounts addr data element i n =
-       clear_storage_elements env fuel accounts addr data element i n) ∧
-  (∀env fuel accounts addr slot layout fields m.
-     clear_storage_fields env fuel accounts addr slot layout fields ≠ INR FuelExhausted ∧
+     clear_storage_elements_checked static env m accounts addr data element i n =
+       clear_storage_elements_checked static env fuel accounts addr data element i n) ∧
+  (∀static env fuel accounts addr slot layout fields m.
+     clear_storage_fields_checked static env fuel accounts addr slot layout fields ≠ INR (FuelExhausted, NONE) ∧
      fuel ≤ m ⇒
-     clear_storage_fields env m accounts addr slot layout fields =
-       clear_storage_fields env fuel accounts addr slot layout fields) ∧
-  (∀env fuel accounts addr data element old new m.
-     shrink_storage_array env fuel accounts addr data element old new ≠ INR FuelExhausted ∧
+     clear_storage_fields_checked static env m accounts addr slot layout fields =
+       clear_storage_fields_checked static env fuel accounts addr slot layout fields) ∧
+  (∀static env fuel accounts addr data element old new m.
+     shrink_storage_array_checked static env fuel accounts addr data element old new ≠ INR (FuelExhausted, NONE) ∧
      fuel ≤ m ⇒
-     shrink_storage_array env m accounts addr data element old new =
-       shrink_storage_array env fuel accounts addr data element old new)
+     shrink_storage_array_checked static env m accounts addr data element old new =
+       shrink_storage_array_checked static env fuel accounts addr data element old new)
 Proof
-  ho_match_mp_tac clear_storage_value_ind >> rpt strip_tac >>
-  qpat_x_assum ‘_ <> INR FuelExhausted’ mp_tac
-  >~ [‘clear_storage_value env m accounts addr slot offset ty = _’] >-
+  ho_match_mp_tac clear_storage_value_checked_ind >> rpt strip_tac >>
+  qpat_x_assum ‘_ <> INR (FuelExhausted, NONE)’ mp_tac
+  >~ [‘clear_storage_value_checked static env m accounts addr slot offset ty = _’] >-
    (Cases_on ‘is_stored_scalar_type ty’
-    >- (once_rewrite_tac[clear_storage_value_def] >> simp[]) >>
+    >- (once_rewrite_tac[clear_storage_value_checked_def] >> simp[]) >>
     Cases_on ‘offset <> 0’
-    >- (once_rewrite_tac[clear_storage_value_def] >> simp[]) >>
+    >- (once_rewrite_tac[clear_storage_value_checked_def] >> simp[]) >>
     Cases_on ‘byte_sequence_type ty’
-    >- (once_rewrite_tac[clear_storage_value_def] >> simp[]) >>
-    Cases_on ‘ty’ >> once_rewrite_tac[clear_storage_value_def] >>
+    >- (once_rewrite_tac[clear_storage_value_checked_def] >> simp[]) >>
+    Cases_on ‘ty’ >> once_rewrite_tac[clear_storage_value_checked_def] >>
     simp[]
     >~ [‘ArrayT element len’] >-
      (Cases_on ‘storage_array_data accounts addr slot (ArrayT element len)’ >>
@@ -657,30 +663,118 @@ Proof
     Cases_on ‘m = 0’ >> simp[] >>
     ‘m' <> 0 /\ m - 1 <= m' - 1’ by decide_tac >>
     gvs[] >> metis_tac[])
-  >~ [‘clear_storage_elements env m accounts addr data element i n = _’] >-
+  >~ [‘clear_storage_elements_checked static env m accounts addr data element i n = _’] >-
    (Cases_on ‘n = 0’
-    >- (once_rewrite_tac[clear_storage_value_def] >> simp[]) >>
+    >- (once_rewrite_tac[clear_storage_value_checked_def] >> simp[]) >>
     Cases_on ‘storage_element_location env data element i’
-    >- (once_rewrite_tac[clear_storage_value_def] >> simp[]) >>
+    >- (once_rewrite_tac[clear_storage_value_checked_def] >> simp[]) >>
     rename1 ‘storage_element_location env data element i = SOME loc’ >>
     PairCases_on ‘loc’ >>
-    once_rewrite_tac[clear_storage_value_def] >> simp[] >>
+    once_rewrite_tac[clear_storage_value_checked_def] >> simp[] >>
     BasicProvers.EVERY_CASE_TAC >> gvs[] >>
     rpt strip_tac >> spose_not_then strip_assume_tac >>
     rpt (first_x_assum (qspec_then ‘m'’ mp_tac)) >> gvs[])
-  >~ [‘shrink_storage_array env m accounts addr data element old new = _’] >-
-   (once_rewrite_tac[clear_storage_value_def] >>
+  >~ [‘shrink_storage_array_checked static env m accounts addr data element old new = _’] >-
+   (once_rewrite_tac[clear_storage_value_checked_def] >>
     Cases_on ‘old ≤ new’ >> asm_simp_tac bool_ss [] >>
     Cases_on ‘storage_bytes element’ >> asm_simp_tac bool_ss [] >>
     BasicProvers.EVERY_CASE_TAC >> gvs[] >>
     rpt strip_tac >> spose_not_then strip_assume_tac >>
     first_x_assum (qspec_then ‘m'’ mp_tac) >> gvs[]) >>
-  once_rewrite_tac[clear_storage_value_def] >> simp[] >>
+  once_rewrite_tac[clear_storage_value_checked_def] >> simp[] >>
   Cases_on ‘ALOOKUP (MAP (\v. (v.state_id, v)) layout) f’ >> simp[] >>
   Cases_on ‘is_stored_scalar_type ty’ >> gvs[] >>
   BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   rpt strip_tac >> spose_not_then strip_assume_tac >>
   rpt (first_x_assum (qspec_then ‘m’ mp_tac)) >> gvs[]
+QED
+
+Theorem clear_storage_checked_static:
+  (∀static env fuel accounts addr slot offset ty.
+     static ⇒
+     ∀out scratch. clear_storage_value_checked static env fuel accounts addr slot offset ty =
+                     INL (out, scratch) ⇒ out = accounts) ∧
+  (∀static env fuel accounts addr data element i n.
+     static ⇒
+     ∀out scratch. clear_storage_elements_checked static env fuel accounts addr data element i n =
+                     INL (out, scratch) ⇒ out = accounts) ∧
+  (∀static env fuel accounts addr slot layout fields.
+     static ⇒
+     ∀out scratch. clear_storage_fields_checked static env fuel accounts addr slot layout fields =
+                     INL (out, scratch) ⇒ out = accounts) ∧
+  (∀static env fuel accounts addr data element old new.
+     static ⇒
+     ∀out scratch. shrink_storage_array_checked static env fuel accounts addr data element old new =
+                     INL (out, scratch) ⇒ out = accounts)
+Proof
+  ho_match_mp_tac clear_storage_value_checked_ind >> rpt strip_tac >>
+  ‘static = T’ by simp[] >> gvs[] >>
+  pop_assum mp_tac >> once_rewrite_tac[clear_storage_value_checked_def] >> simp[LET_THM]
+  >~ [‘is_stored_scalar_type ty’] >-
+   (Cases_on ‘is_stored_scalar_type ty’ >> simp[] >- (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+    Cases_on ‘offset ≠ 0’ >> simp[] >>
+    Cases_on ‘byte_sequence_type ty’ >> simp[]
+    >- (BasicProvers.TOP_CASE_TAC >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]) >>
+    Cases_on ‘ty’ >> simp[] >>
+    rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+    rpt strip_tac >> first_x_assum drule >> gvs[])
+  >~ [‘storage_element_location’] >-
+   (Cases_on ‘n = 0’ >> simp[] >>
+    Cases_on ‘storage_element_location env data element i’ >> simp[] >>
+    rename1 ‘SOME loc’ >> PairCases_on ‘loc’ >> gvs[] >>
+    BasicProvers.TOP_CASE_TAC >> simp[] >>
+    rename1 ‘clear_storage_value_checked _ _ _ _ _ _ _ _ = INL payload’ >>
+    PairCases_on ‘payload’ >> simp[] >>
+    ‘payload0 = accounts’ by metis_tac[] >> fs[] >>
+    BasicProvers.TOP_CASE_TAC >> simp[] >>
+    rename1 ‘clear_storage_elements_checked _ _ _ _ _ _ _ _ _ = INL tail’ >>
+    PairCases_on ‘tail’ >>
+    simp_tac std_ss [pairTheory.pair_case_def, sumTheory.INL_11, pairTheory.PAIR_EQ] >>
+    metis_tac[])
+  >~ [‘ALOOKUP’] >-
+   (Cases_on ‘ALOOKUP (MAP (λv. (v.state_id,v)) layout) f’ >> gvs[] >>
+    Cases_on ‘is_stored_scalar_type ty’ >> gvs[] >>
+    BasicProvers.TOP_CASE_TAC >> simp[] >>
+    rename1 ‘clear_storage_value_checked _ _ _ _ _ _ _ _ = INL payload’ >>
+    PairCases_on ‘payload’ >> simp[] >>
+    ‘payload0 = accounts’ by metis_tac[] >> fs[] >>
+    BasicProvers.TOP_CASE_TAC >> simp[] >>
+    rename1 ‘clear_storage_fields_checked _ _ _ _ _ _ _ _ = INL tail’ >>
+    PairCases_on ‘tail’ >>
+    simp_tac std_ss [pairTheory.pair_case_def, sumTheory.INL_11, pairTheory.PAIR_EQ] >>
+    metis_tac[]) >>
+  Cases_on ‘old ≤ new’ >> simp[] >>
+  Cases_on ‘storage_bytes element’ >> simp[]
+  >- (rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+      res_tac >> gvs[]) >>
+  rpt (IF_CASES_TAC >> gvs[LET_THM]) >>
+  gvs[clear_byte_slots_def]
+QED
+
+Definition clear_storage_value_def:
+  clear_storage_value env fuel accounts addr slot offset ty =
+    SUM_MAP I FST (clear_storage_value_checked F env fuel accounts addr slot offset ty)
+End
+
+Definition clear_storage_elements_def:
+  clear_storage_elements env fuel accounts addr data element i n =
+    SUM_MAP I FST (clear_storage_elements_checked F env fuel accounts addr data element i n)
+End
+
+Definition clear_storage_fields_def:
+  clear_storage_fields env fuel accounts addr slot layout fields =
+    SUM_MAP I FST (clear_storage_fields_checked F env fuel accounts addr slot layout fields)
+End
+
+Definition shrink_storage_array_def:
+  shrink_storage_array env fuel accounts addr data element old new =
+    SUM_MAP I FST (shrink_storage_array_checked F env fuel accounts addr data element old new)
+End
+
+Triviality storage_clear_not_exhausted:
+  SUM_MAP I FST r ≠ INR FuelExhausted ⇒ r ≠ INR (FuelExhausted, NONE)
+Proof
+  strip_tac >> strip_tac >> gvs[]
 QED
 
 Theorem clear_storage_fuel_stable:
@@ -700,7 +794,10 @@ Theorem clear_storage_fuel_stable:
      clear_storage_fields env m accounts addr slot layout fields =
        clear_storage_fields env fuel accounts addr slot layout fields)
 Proof
-  ACCEPT_TAC (LIST_CONJ (List.take (CONJUNCTS clear_shrink_storage_fuel_stable, 3)))
+  simp[clear_storage_value_def, clear_storage_elements_def, clear_storage_fields_def] >>
+  rpt conj_tac >> rpt strip_tac >>
+  drule storage_clear_not_exhausted >> strip_tac >>
+  imp_res_tac clear_shrink_storage_fuel_stable >> gvs[]
 QED
 
 Theorem shrink_storage_array_fuel_stable:
@@ -710,7 +807,9 @@ Theorem shrink_storage_array_fuel_stable:
      shrink_storage_array env m accounts addr data element old new =
        shrink_storage_array env fuel accounts addr data element old new
 Proof
-  ACCEPT_TAC (last (CONJUNCTS clear_shrink_storage_fuel_stable))
+  simp[shrink_storage_array_def] >> rpt strip_tac >>
+  drule storage_clear_not_exhausted >> strip_tac >>
+  imp_res_tac clear_shrink_storage_fuel_stable >> gvs[]
 QED
 
 (* Reading a whole storage value, as a copy to memory and the encoder do: a
@@ -914,32 +1013,34 @@ QED
 val () = cv_auto_trans later_scratch_def;
 val () = cv_auto_trans long_bytes_scratch_def;
 
-val clear_storage_value_pre_def = cv_auto_trans_pre_rec
-  "clear_storage_value_pre clear_storage_elements_pre clear_storage_fields_pre \
-  \shrink_storage_array_pre" clear_storage_value_def (
+val clear_storage_value_checked_pre_def = cv_auto_trans_pre_rec
+  "clear_storage_value_checked_pre clear_storage_elements_checked_pre clear_storage_fields_checked_pre \
+  \shrink_storage_array_checked_pre" clear_storage_value_checked_def (
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, accounts, addr, slot, offset, ty) => (cv$c2n fuel, cv_size ty, 0)
-  | INR (INL (env, fuel, accounts, addr, data, element, i, n)) =>
+    INL (static, env, fuel, accounts, addr, slot, offset, ty) => (cv$c2n fuel, cv_size ty, 0)
+  | INR (INL (static, env, fuel, accounts, addr, data, element, i, n)) =>
       (cv$c2n fuel, cv_size element, cv$c2n n + 1)
-  | INR (INR (INL (env, fuel, accounts, addr, slot, layout, fields))) =>
+  | INR (INR (INL (static, env, fuel, accounts, addr, slot, layout, fields))) =>
       (cv$c2n fuel, cv_size fields, 1)
-  | INR (INR (INR (env, fuel, accounts, addr, data, element, old, new))) =>
+  | INR (INR (INR (static, env, fuel, accounts, addr, data, element, old, new))) =>
       (cv$c2n fuel, cv_size element, cv$c2n (cv_sub old new) + 2))’ >>
   cv_termination_tac
 );
 
-Theorem clear_storage_value_pre[cv_pre]:
-  (∀env fuel accounts addr slot offset ty. clear_storage_value_pre env fuel accounts addr slot offset ty) ∧
-  (∀env fuel accounts addr data element i n.
-     clear_storage_elements_pre env fuel accounts addr data element i n) ∧
-  (∀env fuel accounts addr slot layout fields.
-     clear_storage_fields_pre env fuel accounts addr slot layout fields) ∧
-  (∀env fuel accounts addr data element old new.
-     shrink_storage_array_pre env fuel accounts addr data element old new)
+Theorem clear_storage_value_checked_pre[cv_pre]:
+  (∀static env fuel accounts addr slot offset ty. clear_storage_value_checked_pre static env fuel accounts addr slot offset ty) ∧
+  (∀static env fuel accounts addr data element i n.
+     clear_storage_elements_checked_pre static env fuel accounts addr data element i n) ∧
+  (∀static env fuel accounts addr slot layout fields.
+     clear_storage_fields_checked_pre static env fuel accounts addr slot layout fields) ∧
+  (∀static env fuel accounts addr data element old new.
+     shrink_storage_array_checked_pre static env fuel accounts addr data element old new)
 Proof
-  ho_match_mp_tac clear_storage_value_ind >> rpt strip_tac >>
-  simp[Once clear_storage_value_pre_def] >> rw[] >> gvs[]
+  ho_match_mp_tac clear_storage_value_checked_ind >> rpt strip_tac >>
+  simp[Once clear_storage_value_checked_pre_def] >> rw[] >> gvs[]
 QED
+
+val () = cv_auto_trans shrink_storage_array_def;
 
 val read_scratch_pre_def = cv_auto_trans_pre_rec
   "read_scratch_pre read_elements_scratch_pre read_fields_scratch_pre" read_scratch_def (
