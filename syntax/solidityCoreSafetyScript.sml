@@ -215,6 +215,33 @@ Proof
   metis_tac[core_context_extends_def]
 QED
 
+Triviality check_core_stmt_binding_prefix:
+  check_core_stmts env ctx [stmt] = SOME next ∧ ALL_DISTINCT (MAP FST ctx.bindings) ⇒
+  ∃added. next.bindings = added ++ ctx.bindings ∧ ALL_DISTINCT (MAP FST next.bindings)
+Proof
+  Cases_on ‘stmt’ >>
+  TRY (rename1 ‘CaptureReferenceFieldStmt _ _ nav’ >> Cases_on ‘nav’) >>
+  simp[solidityCoreWfTheory.check_core_stmts_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[solidityCoreWfTheory.bind_core_id_def, solidityCoreWfTheory.capture_core_target_def] >>
+  fs[solidityCoreWfTheory.fresh_core_id_def, alistTheory.ALOOKUP_NONE, listTheory.MEM_MAP] >>
+  FIRST [qexists_tac ‘[]’ >> simp[], qexists_tac ‘[(a,c)]’ >> simp[]]
+QED
+
+Theorem check_core_stmts_binding_prefix:
+  ∀stmts ctx next.
+    check_core_stmts env ctx stmts = SOME next ∧ ALL_DISTINCT (MAP FST ctx.bindings) ⇒
+    ∃added. next.bindings = added ++ ctx.bindings ∧ ALL_DISTINCT (MAP FST next.bindings)
+Proof
+  Induct >- simp[solidityCoreWfTheory.check_core_stmts_def] >>
+  rpt gen_tac >> simp[Once check_core_stmts_cons] >>
+  rename1 ‘check_core_stmts env ctx [stmt]’ >>
+  Cases_on ‘check_core_stmts env ctx [stmt]’ >> simp[] >> strip_tac >>
+  drule_all check_core_stmt_binding_prefix >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  qexists_tac ‘added' ++ added’ >> simp[]
+QED
+
 Definition core_scalar_stmts_def:
   (core_scalar_stmts [] ⇔ T) ∧
   (core_scalar_stmts (stmt :: rest) ⇔

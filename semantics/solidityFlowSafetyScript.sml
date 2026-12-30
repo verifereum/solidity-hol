@@ -1,7 +1,8 @@
 Theory solidityFlowSafety
 Ancestors
   solidityAST solidityCore solidityCoreWf solidityCoreFlow solidityMemory solidityMemorySafety
-  solidityMemoryUpdate solidityTypeSafety solidityEvaluator solidityState rich_list pred_set
+  solidityMemoryUpdate solidityTypeSafety solidityEvaluator solidityState
+  solidityCoreSafety finite_map alist rich_list pred_set
 
 Triviality core_array_slots_length:
   LENGTH (nub (FILTER (core_shell_slot (CoreArraySlots n)) slots)) = n ⇒
@@ -726,14 +727,31 @@ Proof
        core_heap_word_typed_def, read_memory_word_def, memory_load_def, memory_read_def]
 QED
 
-Theorem core_flow_state_leave_scope:
-  core_flow_state_typed env heap inner (local_types::outer) flow ghost st ∧
+Theorem core_flow_state_push_scope:
+  core_flow_state_typed env heap ctx outer flow ghost st ⇒
+  ∃local_types. ctx.bindings = local_types ++ FLAT outer ∧
+    core_flow_state_typed env heap ctx (local_types :: outer) flow ghost (push_scope st)
+Proof
+  rw[core_flow_state_typed_def] >>
+  ‘∃local_types. ctx.bindings = local_types ++ FLAT outer ∧
+    LIST_REL (core_scope_typed (core_runtime_value_type env heap))
+      (local_types :: outer) st.scopes’ by fs[core_scope_frame_typed_def] >>
+  qexists_tac ‘local_types’ >>
+  ‘core_scope_frame_typed (core_runtime_value_type env heap) ctx (local_types :: outer)
+    (push_scope st)’ by (irule core_scope_frame_push >> simp[]) >>
+  gvs[push_scope_def, lookup_binding_def]
+QED
+
+Theorem core_flow_state_project:
+  core_flow_state_typed env heap inner inner_outer flow ghost st ∧
   core_flow_leave_scope ctx flow = SOME next ∧
-  ctx.bindings = local_types ++ FLAT outer ∧
+  core_heap_typed env heap view ∧
+  core_scope_frame_typed (core_runtime_value_type env heap) ctx outer view ∧
+  view.targets = st.targets ∧ view.frame.self_address = st.frame.self_address ∧
   (∀x. core_flow_live ctx x ⇒ ALOOKUP inner.bindings x = ALOOKUP ctx.bindings x ∧
-    lookup_binding x (pop_scopes st.scopes) = lookup_binding x st.scopes) ∧
+    lookup_binding x view.scopes = lookup_binding x st.scopes) ∧
   (∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ ALOOKUP inner.targets t = SOME ty) ⇒
-  core_flow_state_typed env heap ctx outer next ghost (st with scopes := pop_scopes st.scopes)
+  core_flow_state_typed env heap ctx outer next ghost view
 Proof
   strip_tac >>
   drule core_flow_leave_scope_lookups >> strip_tac >>
@@ -741,10 +759,6 @@ Proof
   ‘core_flow_witness_typed env heap next ghost’ by
     (irule core_flow_leave_scope_witness >>
      map_every qexists_tac [‘ctx’, ‘flow’] >> simp[]) >>
-  ‘core_scope_frame_typed (core_runtime_value_type env heap) ctx outer
-    (st with scopes := pop_scopes st.scopes)’ by
-    (fs[core_scope_frame_typed_def] >> Cases_on ‘st.scopes’ >> gvs[pop_scopes_def] >>
-     qexists_tac ‘local_types’ >> simp[]) >>
   simp[] >> rpt conj_tac
   >- (gen_tac >> Cases_on ‘core_flow_live ctx x’ >> gvs[core_flow_live_def])
   >- (rpt strip_tac >>
@@ -776,6 +790,96 @@ Proof
   rpt strip_tac >>
   qpat_x_assum ‘∀x. core_flow_live ctx x ∧ _ ∨ ¬core_flow_live ctx x ∧ ALOOKUP next.shells x = NONE’
     (qspec_then ‘x’ mp_tac) >> simp[]
+QED
+
+Theorem core_flow_state_leave_scope:
+  core_flow_state_typed env heap inner (local_types::outer) flow ghost st ∧
+  core_flow_leave_scope ctx flow = SOME next ∧
+  ctx.bindings = local_types ++ FLAT outer ∧
+  (∀x. core_flow_live ctx x ⇒ ALOOKUP inner.bindings x = ALOOKUP ctx.bindings x ∧
+    lookup_binding x (pop_scopes st.scopes) = lookup_binding x st.scopes) ∧
+  (∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ ALOOKUP inner.targets t = SOME ty) ⇒
+  core_flow_state_typed env heap ctx outer next ghost (st with scopes := pop_scopes st.scopes)
+Proof
+  strip_tac >> irule core_flow_state_project >>
+  first_assum (irule_at Any) >> first_assum (irule_at Any) >> simp[] >>
+  fs[core_flow_state_typed_def, core_scope_frame_typed_def] >>
+  Cases_on ‘st.scopes’ >> gvs[pop_scopes_def] >>
+  qexists_tac ‘local_types’ >> simp[]
+QED
+
+(* Break and continue can leave additional bindings in the current scope.
+ * Their flow summaries see only the bindings present at the block's entry. *)
+Definition core_flow_scope_view_def:
+  (core_flow_scope_view ctx [] = []) ∧
+  (core_flow_scope_view ctx (scope::rest) =
+    DRESTRICT scope {key | ∃x. core_flow_live ctx x ∧ key = ast_key x} :: rest)
+End
+
+Theorem core_flow_scope_view_pop[simp]:
+  pop_scopes (core_flow_scope_view ctx scopes) = pop_scopes scopes
+Proof
+  Cases_on ‘scopes’ >> simp[core_flow_scope_view_def, pop_scopes_def]
+QED
+
+Triviality core_flow_scope_view_lookup:
+  core_flow_live ctx x ⇒
+  lookup_binding x (core_flow_scope_view ctx scopes) = lookup_binding x scopes
+Proof
+  Cases_on ‘scopes’ >> simp[core_flow_scope_view_def, lookup_binding_def,
+    FLOOKUP_DRESTRICT, ast_key_injective]
+QED
+
+Theorem core_flow_scope_view_compose:
+  core_context_extends ctx mid ⇒
+  core_flow_scope_view ctx (core_flow_scope_view mid scopes) = core_flow_scope_view ctx scopes
+Proof
+  Cases_on ‘scopes’ >> simp[core_flow_scope_view_def] >>
+  rw[core_context_extends_def] >>
+  AP_TERM_TAC >>
+  simp[EXTENSION, core_flow_live_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
+QED
+
+Triviality core_scope_typed_restrict:
+  core_scope_typed has_core_type (added ++ types) scope ∧
+  ctx.bindings = types ++ FLAT outer ∧
+  ALL_DISTINCT (MAP FST (added ++ ctx.bindings)) ⇒
+  core_scope_typed has_core_type types
+    (DRESTRICT scope {key | ∃x. core_flow_live ctx x ∧ key = ast_key x})
+Proof
+  simp[core_scope_typed_def, FLOOKUP_DRESTRICT,
+    ast_key_injective, core_flow_live_def, ALOOKUP_APPEND,
+    listTheory.ALL_DISTINCT_APPEND, listTheory.EVERY_MEM, listTheory.MEM_MAP] >>
+  strip_tac >> gen_tac >>
+  qpat_x_assum ‘∀x. (case (case ALOOKUP added x of NONE => _ | SOME _ => _) of
+      NONE => _ | SOME _ => _)’ (qspec_then ‘x’ mp_tac) >>
+  Cases_on ‘ALOOKUP added x’ >> Cases_on ‘ALOOKUP types x’ >>
+  Cases_on ‘ALOOKUP (FLAT outer) x’ >> gvs[listTheory.MEM_APPEND] >>
+  metis_tac[ALOOKUP_MEM, pairTheory.FST]
+QED
+
+Theorem core_flow_state_project_current:
+  core_flow_state_typed env heap inner outer flow ghost st ∧
+  inner.bindings = added ++ ctx.bindings ∧ ctx.bindings = types ++ FLAT outer ∧
+  ALL_DISTINCT (MAP FST inner.bindings) ∧
+  core_context_extends ctx inner ∧
+  core_flow_leave_scope ctx flow = SOME next ⇒
+  core_flow_state_typed env heap ctx outer next ghost
+    (st with scopes := core_flow_scope_view ctx st.scopes)
+Proof
+  strip_tac >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  irule core_flow_state_project >>
+  first_assum (irule_at Any) >> first_assum (irule_at Any) >>
+  fs[core_context_extends_def, core_flow_live_def, core_flow_scope_view_lookup] >>
+  conj_tac
+  >- (fs[core_flow_state_typed_def, core_scope_frame_typed_def] >>
+      Cases_on ‘st.scopes’ >> gvs[core_flow_scope_view_def] >>
+      irule core_scope_typed_restrict >> conj_tac
+      >- (qexists_tac ‘outer’ >> simp[]) >> qexists_tac ‘added’ >> simp[]) >>
+  rpt strip_tac >>
+  Cases_on ‘ALOOKUP ctx.bindings x’ >> gvs[core_flow_live_def] >>
+  irule core_flow_scope_view_lookup >> simp[core_flow_live_def]
 QED
 
 Triviality core_flow_join_shell_lookup:
