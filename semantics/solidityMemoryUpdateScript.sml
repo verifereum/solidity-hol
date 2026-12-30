@@ -255,3 +255,188 @@ Proof
   simp_tac bool_ss [Abbr `a`] >> irule core_heap_store_word >>
   simp[] >> qpat_x_assum `(∃s. _) ∨ _` strip_assume_tac >> gvs[]
 QED
+
+Theorem memory_write_preserves_heap_prefix:
+  core_heap_header old ∧ core_heap_header st ∧ memory_preserves_heap_prefix old st ∧
+  FST (memory_load 64 old) ≤ a ∧ a < 2 ** 256 ⇒
+  core_heap_header (memory_write a bs st) ∧
+  FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
+  (memory_write a bs st).band = st.band ∧
+  memory_preserves_heap_prefix old (memory_write a bs st)
+Proof
+  strip_tac >>
+  `128 ≤ a ∧ st.band.base + st.band.reserve ≤ a` by
+    (fs[core_heap_header_def, memory_preserves_heap_prefix_def] >> decide_tac) >>
+  `core_heap_header (memory_write a bs st)` by
+    (irule memory_write_heap_header >> simp[arithmeticTheory.LESS_MOD]) >>
+  `(memory_write a bs st).band = st.band` by
+    (rw[memory_write_def, memory_touch_def, arithmeticTheory.LESS_MOD, band_overlaps_def] >> decide_tac) >>
+  `∀p n. p + n ≤ a ⇒ FST (memory_read p n (memory_write a bs st)) = FST (memory_read p n st)` by
+    (rpt strip_tac >> irule memory_read_write_disjoint >>
+     `p < 2 ** 256` by decide_tac >> simp[arithmeticTheory.LESS_MOD]) >>
+  `FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st)` by
+    (simp[memory_load_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+     first_x_assum irule >> decide_tac) >>
+  `st.memory_size ≤ (memory_write a bs st).memory_size` by
+    simp[memory_write_def, memory_touch_def, touched_size_def] >>
+  simp[] >> fs[memory_preserves_heap_prefix_def] >> rpt strip_tac >>
+  qmatch_goalsub_rename_tac `memory_read read_start read_size _` >>
+  qpat_x_assum `∀p n. p + n ≤ a ⇒ _` (qspecl_then [`read_start`, `read_size`] mp_tac) >>
+  simp[] >> decide_tac
+QED
+
+Theorem core_heap_register_fresh_length_object:
+  core_heap_typed env heap st ∧ core_heap_header next ∧ memory_preserves_heap_prefix st next ∧
+  p = FST (memory_load 64 st) ∧ (ty = BytesT ∨ ∃element. ty = ArrayT element NONE) ∧
+  p + core_heap_extent ty length ≤ FST (memory_load 64 next) ∧
+  FST (memory_load p next) = length ∧
+  (byte_sequence_type ty ∧ length ≠ 0 ⇒ p + 32 + length ≤ next.memory_size) ⇒
+  core_heap_typed env (heap with allocations := heap.allocations |+ ((p,ty),length)) next
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
+  irule core_heap_register_allocation >> rpt conj_tac
+  >- (rpt strip_tac >>
+      `core_heap_allocation_typed env heap st q qty n` by simp[core_heap_lookup_allocation] >>
+      fs[core_heap_allocation_typed_def])
+  >- (rpt strip_tac >>
+      `core_heap_allocation_typed env heap st p ty n` by simp[core_heap_lookup_allocation] >>
+      `32 ≤ core_heap_extent ty n` by (irule core_heap_header_span >> first_assum ACCEPT_TAC) >>
+      fs[core_heap_allocation_typed_def] >> decide_tac)
+  >- (irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac `st` >> simp[]) >>
+  simp[core_heap_allocation_typed_def] >> rpt conj_tac
+      >- (qpat_x_assum `ty = BytesT ∨ _` strip_assume_tac >>
+          simp[memory_allocation_type_def, byte_sequence_type_def])
+      >- fs[core_heap_header_def, core_heap_typed_def, memory_preserves_heap_prefix_def]
+      >- (qpat_x_assum `ty = BytesT ∨ _` strip_assume_tac >> gvs[byte_sequence_type_def]) >>
+      rpt strip_tac >>
+      `128 ≤ core_heap_slot_address p ty i ∧
+       core_heap_slot_address p ty i + 32 ≤ FST (memory_load 64 st)` by metis_tac[core_heap_initialized_span] >>
+  drule core_heap_slot_span >> disch_then (qspec_then `p` strip_assume_tac) >> decide_tac
+QED
+
+Theorem allocate_memory_write_length:
+  core_heap_header st ∧ bytes_needed + 31 + 2 ** 64 ≤ 2 ** 256 ∧ length < 2 ** 256 ∧
+  allocate_memory bytes_needed st = INL (p,next) ⇒
+  core_heap_header (memory_store p length next) ∧
+  memory_preserves_heap_prefix st (memory_store p length next) ∧
+  (memory_store p length next).band = st.band ∧
+  p = FST (memory_load 64 st) ∧
+  FST (memory_load 64 (memory_store p length next)) = p + (bytes_needed + 31) DIV 32 * 32 ∧
+  FST (memory_load p (memory_store p length next)) = length
+Proof
+  strip_tac >> drule_all allocate_memory_span >> simp[] >> strip_tac >>
+  `p < 2 ** 256` by (fs[core_heap_header_def] >> decide_tac) >>
+  `FST (memory_load 64 st) ≤ p` by simp[] >>
+  `memory_preserves_heap_prefix st next` by metis_tac[allocate_memory_preserves_heap_prefix] >>
+  drule_all memory_write_preserves_heap_prefix >>
+  disch_then (qspec_then `num_to_bytes 32 length` strip_assume_tac) >>
+  simp[memory_store_load, memory_store_def] >> metis_tac[memory_store_def]
+QED
+
+Theorem allocate_dynamic_array_shell_typed:
+  core_heap_typed env heap st ∧ length < 2 ** 64 ⇒
+  case allocate_memory (32 + 32 * length) st of
+    INR c => c = PanicCompletion 65
+  | INL (p,next) =>
+      p = FST (memory_load 64 st) ∧ (memory_store p length next).band = st.band ∧
+      core_heap_typed env
+        (heap with allocations := heap.allocations |+ ((p,ArrayT element NONE),length))
+        (memory_store p length next)
+Proof
+  strip_tac >>
+  `core_heap_header st` by fs[core_heap_typed_def] >>
+  `32 + 32 * length + 31 + 2 ** 64 ≤ 2 ** 256 ∧ length < 2 ** 256` by (fs[] >> decide_tac) >>
+  drule allocate_memory_heap_header >> disch_then (qspec_then `32 + 32 * length` strip_assume_tac) >> simp[] >>
+  drule_all allocate_memory_write_length >> strip_tac >> gvs[] >>
+  irule core_heap_register_fresh_length_object >> simp[byte_sequence_type_def, core_heap_extent_def] >>
+  qexists_tac `st` >> simp[]
+QED
+
+Triviality memory_write_size_covers:
+  a < 2 ** 256 ∧ bs ≠ [] ⇒ a + LENGTH bs ≤ (memory_write a bs st).memory_size
+Proof
+  rw[memory_write_def, memory_touch_def, touched_size_def, arithmeticTheory.LESS_MOD] >>
+  `(a + (LENGTH bs + 31)) MOD 32 < 32` by simp[] >>
+  qspec_then `a + LENGTH bs + 31` mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >>
+  simp[vfmConstantsTheory.word_size_def] >> decide_tac
+QED
+
+Triviality memory_load_write_before:
+  b + 32 ≤ a ∧ a < 2 ** 256 ⇒
+  FST (memory_load b (memory_write a bs st)) = FST (memory_load b st)
+Proof
+  strip_tac >> `b < 2 ** 256` by decide_tac >>
+  `FST (memory_read b 32 (memory_write a bs st)) = FST (memory_read b 32 st)` by
+    (irule memory_read_write_disjoint >> simp[arithmeticTheory.LESS_MOD]) >>
+  simp[memory_load_def, LET_THM, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem copy_with_cleanup_preserves_heap_prefix:
+  core_heap_header old ∧ core_heap_header st ∧ memory_preserves_heap_prefix old st ∧
+  FST (memory_load 64 old) ≤ a ∧ a + LENGTH bs < 2 ** 256 ⇒
+  core_heap_header (copy_with_cleanup a bs st) ∧
+  FST (memory_load 64 (copy_with_cleanup a bs st)) = FST (memory_load 64 st) ∧
+  (copy_with_cleanup a bs st).band = st.band ∧
+  memory_preserves_heap_prefix old (copy_with_cleanup a bs st) ∧
+  a + LENGTH bs ≤ (copy_with_cleanup a bs st).memory_size ∧
+  ∀b. b + 32 ≤ a ⇒ FST (memory_load b (copy_with_cleanup a bs st)) = FST (memory_load b st)
+Proof
+  strip_tac >>
+  `a < 2 ** 256` by decide_tac >>
+  `FST (memory_load 64 old) ≤ a + LENGTH bs` by decide_tac >>
+  `core_heap_header (memory_write a bs st) ∧
+   FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
+   (memory_write a bs st).band = st.band ∧
+   memory_preserves_heap_prefix old (memory_write a bs st)` by
+    (irule memory_write_preserves_heap_prefix >> simp[]) >>
+  `core_heap_header (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st)) ∧
+   FST (memory_load 64 (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st))) =
+     FST (memory_load 64 (memory_write a bs st)) ∧
+   (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st)).band = (memory_write a bs st).band ∧
+   memory_preserves_heap_prefix old (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st))` by
+    (irule memory_write_preserves_heap_prefix >> simp[]) >>
+  simp[copy_with_cleanup_def] >> conj_tac
+  >- (`a + LENGTH bs + LENGTH (REPLICATE 32 (0w : word8)) ≤
+       (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st)).memory_size` by
+        (irule memory_write_size_covers >> simp[]) >> fs[] >> decide_tac) >>
+  rpt strip_tac >> `b + 32 ≤ a + LENGTH bs` by decide_tac >>
+  simp[memory_load_write_before]
+QED
+
+Theorem new_byte_array_typed:
+  core_heap_typed env heap st ⇒
+  case new_byte_array bs st of
+    INR c => c = PanicCompletion 65
+  | INL (p,next) =>
+      p = FST (memory_load 64 st) ∧ next.band = st.band ∧
+      core_heap_typed env
+        (heap with allocations := heap.allocations |+ ((p,BytesT),LENGTH bs)) next
+Proof
+  strip_tac >> simp[new_byte_array_def, allocate_byte_array_def] >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `k = (LENGTH bs + 31) DIV 32` >>
+  `32 * k ≤ LENGTH bs + 31` by
+    (simp_tac bool_ss [Abbr `k`] >>
+     qspec_then `LENGTH bs + 31` mp_tac
+       (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >> decide_tac) >>
+  `32 * k + 32 + 31 + 2 ** 64 ≤ 2 ** 256 ∧ LENGTH bs < 2 ** 256` by (fs[] >> decide_tac) >>
+  `core_heap_header st` by fs[core_heap_typed_def] >>
+  drule allocate_memory_heap_header >> disch_then (qspec_then `32 * k + 32` strip_assume_tac) >> simp[] >>
+  drule_all allocate_memory_write_length >> strip_tac >>
+  `p + 32 + LENGTH bs < 2 ** 256` by (fs[core_heap_header_def] >> decide_tac) >>
+  qabbrev_tac `headed = memory_store p (LENGTH bs) st'` >>
+  `core_heap_header (copy_with_cleanup (p + 32) bs headed) ∧
+   FST (memory_load 64 (copy_with_cleanup (p + 32) bs headed)) = FST (memory_load 64 headed) ∧
+   (copy_with_cleanup (p + 32) bs headed).band = headed.band ∧
+   memory_preserves_heap_prefix st (copy_with_cleanup (p + 32) bs headed) ∧
+   p + 32 + LENGTH bs ≤ (copy_with_cleanup (p + 32) bs headed).memory_size ∧
+   ∀b. b + 32 ≤ p + 32 ⇒
+     FST (memory_load b (copy_with_cleanup (p + 32) bs headed)) = FST (memory_load b headed)` by
+    (irule copy_with_cleanup_preserves_heap_prefix >> simp[]) >>
+  qpat_assum `p = FST (memory_load 64 st)` (SUBST1_TAC o SYM) >>
+  qpat_assum `Abbrev (headed = _)` (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  conj_tac >- metis_tac[] >>
+  irule core_heap_register_fresh_length_object >>
+  fs[byte_sequence_type_def, core_heap_extent_def, Abbr `k`] >>
+  conj_tac >- metis_tac[] >> qexists_tac `st` >> metis_tac[]
+QED
