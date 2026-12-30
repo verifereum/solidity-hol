@@ -509,8 +509,9 @@ End
  * slots, rounded up modulo 2^256; the last kept slot keeps only its bytes
  * below the new end, then the old slots past it are cleared. Other elements
  * count slots as a checked product of the length (Panic 0x11 past 2^256),
- * and are cleared one by one. Clearing 2^64 slots or more cannot
- * finish within any gas limit. *)
+ * and are cleared one by one. Clearing 2^64 slots or more counts as
+ * exhausted, except in a static frame, where clearing stops at the first
+ * write and an element without one may span many slots. *)
 Definition clear_storage_value_checked_def:
   (clear_storage_value_checked static env (fuel : num) accounts addr slot offset ty =
     if is_stored_scalar_type ty then
@@ -605,7 +606,7 @@ Definition clear_storage_value_checked_def:
           NONE => INR (InvalidCompletion "bad array element type", NONE)
         | SOME slots =>
             if 2 ** 256 ≤ old * slots then INR (PanicCompletion 17, NONE)
-            else if 2 ** 64 ≤ (old - new) * slots then INR (FuelExhausted, NONE)
+            else if ¬static ∧ 2 ** 64 ≤ (old - new) * slots then INR (FuelExhausted, NONE)
             else clear_storage_elements_checked static env fuel accounts addr data element new (old - new))
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of

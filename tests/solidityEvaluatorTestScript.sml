@@ -2109,6 +2109,61 @@ Proof
   CONV_TAC cv_eval
 QED
 
+(* Each wide struct spans 2^64 + 1 slots, all but the first a mapping's. *)
+Definition wide_struct_env_def:
+  wide_struct_env = test_env with <|
+    type_declarations := [(AstId 910, StructDeclaration
+      [(AstId 911, BytesT); (AstId 912, ArrayT (MappingT u256 u256) (SOME (2 ** 64)))])];
+    struct_layouts := [(AstId 910, <| struct_id := AstId 910; struct_slots := 2 ** 64 + 1;
+      struct_fields :=
+        [<| state_id := AstId 911; state_type := BytesT;
+            state_backend := PersistentStorage; state_slot := 0w; state_offset := 0 |>;
+         <| state_id := AstId 912; state_type := ArrayT (MappingT u256 u256) (SOME (2 ** 64));
+            state_backend := PersistentStorage; state_slot := 1w; state_offset := 0 |>] |>)]
+  |>
+End
+
+Definition oversized_static_reset_def:
+  oversized_static_reset ty accounts =
+    let st = static_state with <|
+      world := static_state.world with accounts := accounts;
+      targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
+        (StorageReference PersistentStorage 0w 3w 0 ty (LayoutId 0))) |> in
+    (reset_target 1 wide_struct_env (AstId 1) ty st []).completion
+End
+
+Definition wide_structs_static_reset_def:
+  wide_structs_static_reset first second =
+    oversized_static_reset (ArrayT (StructT (AstId 910)) (SOME 2))
+      (set_storage_word (set_storage_word empty_accounts 0w 3w first)
+         0w (3w + n2w (2 ** 64 + 1)) second)
+End
+
+val () = cv_auto_trans wide_struct_env_def;
+val () = cv_auto_trans oversized_static_reset_def;
+val () = cv_auto_trans wide_structs_static_reset_def;
+
+Theorem oversized_static_reset_stops_in_element_order:
+  oversized_static_reset (ArrayT (ArrayT u256 NONE) (SOME (2 ** 64 + 1)))
+    empty_accounts =
+    AbortCompletion ∧
+  oversized_static_reset (ArrayT (ArrayT (MappingT u256 u256)
+    (SOME (2 ** 64 + 1))) (SOME 2)) empty_accounts = NormalCompletion ∧
+  oversized_static_reset (ArrayT BytesT (SOME (2 ** 64 + 1)))
+    (set_storage_word empty_accounts 0w 4w 1w) =
+    PanicCompletion 34 ∧
+  oversized_static_reset (ArrayT BytesT (SOME (2 ** 64 + 1)))
+    (set_storage_word empty_accounts 0w 4w 2w) =
+    AbortCompletion ∧
+  wide_structs_static_reset 0w 0w = NormalCompletion ∧
+  wide_structs_static_reset 0w 1w = PanicCompletion 34 ∧
+  wide_structs_static_reset 0w 2w = AbortCompletion ∧
+  wide_structs_static_reset 1w 2w = PanicCompletion 34 ∧
+  wide_structs_static_reset 2w 1w = AbortCompletion
+Proof
+  CONV_TAC cv_eval
+QED
+
 Theorem static_pop_empty_array_panics:
   (pop_storage_array 1 test_env (AstId 2) (SingleType u256)
      (BoundAtom (AstId 1))
@@ -2439,6 +2494,36 @@ Theorem static_aggregate_copy_stops_at_first_write:
      PanicCompletion 33, PanicCompletion 33,
      AbortCompletion, PanicCompletion 33,
      NormalCompletion)
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* A bad length tag at slot 1 is read only when clearing the tail. *)
+Definition oversized_fixed_storage_copy_def:
+  oversized_fixed_storage_copy static tail_word =
+    let src = ArrayT BytesT (SOME 1) in
+    let dst = ArrayT BytesT (SOME (2 ** 64 + 1)) in
+    let st0 = if static then static_state else initial_state in
+    let st = st0 with <|
+      world := st0.world with accounts :=
+        set_storage_word empty_accounts 0w 1w tail_word;
+      scopes := [FEMPTY
+        |+ (1, <| binding_type := SingleType (LocatedT MemoryLoc src);
+                  binding_value := ReferenceValue (MemoryReference 0x80 src) |>)
+        |+ (2, <| binding_type := SingleType (LocatedT StorageLoc dst);
+                  binding_value := ReferenceValue (static_copy_dst 0w dst) |>)] |> in
+    (simple_stmt 10 static_copy_env
+       (CopyContentsStmt T (LocatedT MemoryLoc src) (LocatedT StorageLoc dst)
+          (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
+       st []).completion
+End
+
+val () = cv_auto_trans oversized_fixed_storage_copy_def;
+
+Theorem oversized_static_copy_stops_in_shrunk_tail:
+  oversized_fixed_storage_copy T 1w = PanicCompletion 34 ∧
+  oversized_fixed_storage_copy T 2w = AbortCompletion ∧
+  oversized_fixed_storage_copy F 1w = FuelExhausted
 Proof
   CONV_TAC cv_eval
 QED
