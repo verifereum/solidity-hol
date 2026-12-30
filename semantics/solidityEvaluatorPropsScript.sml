@@ -120,7 +120,6 @@ Theorem pop_storage_array_fuel_stable[local]:
   pop_storage_array n env x annotation a st gas
 Proof
   simp[pop_storage_array_def] >> rpt strip_tac >>
-  Cases_on ‘st.frame.static_context’ >> gvs[] >>
   Cases_on ‘eval_atom st.scopes a’ >> gvs[] >>
   rename1 ‘SOME v’ >> Cases_on ‘v’ >> gvs[] >>
   rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[] >>
@@ -136,14 +135,14 @@ Proof
   rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[] >>
   rename1 ‘StorageReference space ignored data offset ignored_ty ignored_layout’ >>
   Cases_on ‘space’ >> gvs[] >>
-  Cases_on ‘clear_storage_value env (n + LENGTH env.type_declarations)
-    st.world.accounts addr data offset element = INR FuelExhausted’
+  Cases_on ‘clear_storage_value_checked st.frame.static_context env (n + LENGTH env.type_declarations)
+    st.world.accounts addr data offset element = INR (FuelExhausted, NONE)’
   >- gvs[abrupt_result_def] >>
-  ‘clear_storage_value env (m + LENGTH env.type_declarations)
+  ‘clear_storage_value_checked st.frame.static_context env (m + LENGTH env.type_declarations)
     st.world.accounts addr data offset element =
-   clear_storage_value env (n + LENGTH env.type_declarations)
+   clear_storage_value_checked st.frame.static_context env (n + LENGTH env.type_declarations)
     st.world.accounts addr data offset element’ by
-    (irule (cj 1 solidityStorageTheory.clear_storage_fuel_stable) >> simp[]) >>
+    (irule (cj 1 solidityStorageTheory.clear_shrink_storage_fuel_stable) >> simp[]) >>
   simp[]
 QED
 
@@ -157,15 +156,14 @@ Proof
   rename1 ‘ValueTarget ref’ >> Cases_on ‘ref’ >> gvs[] >>
   rename1 ‘StorageReference space addr slot offset stored_ty layout’ >>
   Cases_on ‘space’ >> gvs[] >>
-  Cases_on ‘st.frame.static_context’ >> gvs[] >>
-  Cases_on ‘clear_storage_value env (n + LENGTH env.type_declarations)
-    st.world.accounts addr slot offset stored_ty = INR FuelExhausted’
+  Cases_on ‘clear_storage_value_checked st.frame.static_context env (n + LENGTH env.type_declarations)
+    st.world.accounts addr slot offset stored_ty = INR (FuelExhausted, NONE)’
   >- gvs[abrupt_result_def] >>
-  ‘clear_storage_value env (m + LENGTH env.type_declarations)
+  ‘clear_storage_value_checked st.frame.static_context env (m + LENGTH env.type_declarations)
     st.world.accounts addr slot offset stored_ty =
-   clear_storage_value env (n + LENGTH env.type_declarations)
+   clear_storage_value_checked st.frame.static_context env (n + LENGTH env.type_declarations)
     st.world.accounts addr slot offset stored_ty’ by
-    (irule (cj 1 solidityStorageTheory.clear_storage_fuel_stable) >> simp[]) >>
+    (irule (cj 1 solidityStorageTheory.clear_shrink_storage_fuel_stable) >> simp[]) >>
   simp[]
 QED
 
@@ -223,25 +221,25 @@ Proof
 QED
 
 Theorem store_storage_value_fuel_stable[local]:
-  (∀env fuel addr slot layout src dst v st m.
-     FST (store_storage_value env fuel addr slot layout src dst v st) ≠
+  (∀static env fuel addr slot layout src dst v st m.
+     FST (store_storage_value static env fuel addr slot layout src dst v st) ≠
        INR FuelExhausted ∧ fuel ≤ m ⇒
-     store_storage_value env m addr slot layout src dst v st =
-       store_storage_value env fuel addr slot layout src dst v st) ∧
-  (∀env fuel addr data layout src dst v i n st m.
-     FST (store_storage_elements env fuel addr data layout src dst v i n st) ≠
+     store_storage_value static env m addr slot layout src dst v st =
+       store_storage_value static env fuel addr slot layout src dst v st) ∧
+  (∀static env fuel addr data layout src dst v i n st m.
+     FST (store_storage_elements static env fuel addr data layout src dst v i n st) ≠
        INR FuelExhausted ∧ fuel ≤ m ⇒
-     store_storage_elements env m addr data layout src dst v i n st =
-       store_storage_elements env fuel addr data layout src dst v i n st) ∧
-  (∀env fuel addr slot layout field_layout fields v j st m.
-     FST (store_storage_fields env fuel addr slot layout field_layout fields v j st) ≠
+     store_storage_elements static env m addr data layout src dst v i n st =
+       store_storage_elements static env fuel addr data layout src dst v i n st) ∧
+  (∀static env fuel addr slot layout field_layout fields v j st m.
+     FST (store_storage_fields static env fuel addr slot layout field_layout fields v j st) ≠
        INR FuelExhausted ∧ fuel ≤ m ⇒
-     store_storage_fields env m addr slot layout field_layout fields v j st =
-       store_storage_fields env fuel addr slot layout field_layout fields v j st)
+     store_storage_fields static env m addr slot layout field_layout fields v j st =
+       store_storage_fields static env fuel addr slot layout field_layout fields v j st)
 Proof
   ho_match_mp_tac solidityABITheory.store_storage_value_ind >> rpt strip_tac >>
   qpat_x_assum ‘FST _ ≠ INR FuelExhausted’ mp_tac
-  >~ [‘store_storage_value env _ addr slot layout src dst v st = _’] >-
+  >~ [‘store_storage_value static env _ addr slot layout src dst v st = _’] >-
    (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
     Cases_on ‘same_storage v addr slot’ >> simp[] >>
     IF_CASES_TAC >> simp[] >>
@@ -250,15 +248,15 @@ Proof
     rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
-    imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
+    imp_res_tac (cj 4 solidityStorageTheory.clear_shrink_storage_fuel_stable) >> gvs[] >>
     rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[])
-  >~ [‘store_storage_elements env _ addr data layout src dst v i n st = _’] >-
+  >~ [‘store_storage_elements static env _ addr data layout src dst v i n st = _’] >-
    (once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
     Cases_on ‘n = 0’ >> simp[] >>
     rpt BasicProvers.TOP_CASE_TAC >> gvs[] >>
     rpt strip_tac >> gvs[] >>
     spose_not_then strip_assume_tac >> gvs[] >>
-    imp_res_tac solidityStorageTheory.shrink_storage_array_fuel_stable >> gvs[] >>
+    imp_res_tac (cj 4 solidityStorageTheory.clear_shrink_storage_fuel_stable) >> gvs[] >>
     rpt (first_x_assum (drule_at_then Any assume_tac)) >> gvs[]) >>
   once_rewrite_tac[solidityABITheory.store_storage_value_def] >> simp[LET_THM] >>
   qmatch_goalsub_rename_tac ‘is_stored_scalar_type field_ty’ >>
@@ -1186,13 +1184,12 @@ Proof
 QED
 
 Triviality low_level_operand_transport:
-  source_sum_pair_transport (λst. case d of
-     ReferenceValue (MemoryReference p ty) => byte_contents st (MemoryReference p ty)
-   | _ => packed_call_data st d)
+  source_sum_pair_transport (low_level_call_data kind value d)
 Proof
-  transport_start [packed_call_data_transport, byte_contents_transport] >>
+  transport_start [low_level_call_data_def, packed_call_data_transport, byte_contents_transport] >>
   transport_step [packed_call_data_transport, byte_contents_transport] >>
-  transport_step [packed_call_data_transport, byte_contents_transport]
+  transport_step [packed_call_data_transport, byte_contents_transport] >>
+  transport_if_then_case [memory_base_transport, byte_contents_transport]
 QED
 
 val low_level_operand_step = transport_step_with is_source_selector [TransportCase]
@@ -1203,7 +1200,6 @@ Triviality call_low_level_replays:
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >> rpt gen_tac >> disch_tac >>
   simp[call_low_level_def, LET_THM] >>
-  low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
   low_level_operand_step >> low_level_operand_step >> low_level_operand_step >>
@@ -1406,11 +1402,9 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> rpt gen_tac >> disch_tac >>
   pure_once_rewrite_tac[call_create_def] >>
   replay_operand_normalize >>
-  Cases_on `st.frame.static_context` >> simp[abort_result_literal, invalid_result_literal] >>
   high_operand_step >> high_operand_step >> high_operand_step >> high_operand_step >>
   qmatch_goalsub_abbrev_tac `option_CASE salt_arg
-    <|completion := InvalidCompletion "bad creation operands"; state := st;
-      unused_gas_evidence := gas|> _` >>
+    (abrupt_result (InvalidCompletion "bad creation operands") st gas) _` >>
   Cases_on `salt_arg` >> simp[invalid_result_literal] >>
   gvs (transport_basics @ map transport_simps external_call_base_rules) >>
   qabbrev_tac `p = FST (memory_load 64 st)` >>
@@ -1425,6 +1419,8 @@ Proof
   >- (rename1 `_ = INR failed` >> PairCases_on `failed` >>
       rename1 `_ = INR (completion,writes)` >>
       Cases_on `abi_read_failure completion` >> gvs (map transport_simps external_call_base_rules)) >>
+  Cases_on `st.frame.static_context` >>
+  gs (abort_result_literal :: map transport_simps external_call_base_rules) >>
   transport_case_until (fn tm => same_const (fst (strip_comb tm)) ``select_source_create``) true >>
   gs[invalid_result_literal]
   >- (drule_then strip_assume_tac solidityEVMBoundaryPropsTheory.select_source_create_replay >>
@@ -1830,7 +1826,7 @@ QED
 Triviality storage_copy_inputs_transport:
   source_pair_transport (source_length ty v) ∧
   source_pair_transport (source_part env ty v i) ∧
-  source_pair_transport (store_storage_word env addr slot off ty x) ∧
+  source_pair_transport (store_storage_word static env addr slot off ty x) ∧
   source_slot_word env ty v i (set_source_calls tape hist st) = source_slot_word env ty v i st
 Proof
   rpt conj_tac
@@ -1860,11 +1856,11 @@ Proof
   copy_bytes_step >> copy_bytes_step >> copy_bytes_step
 QED
 
-Triviality copy_byte_contents_transport:
-  source_pair_transport (copy_byte_contents v dst)
+Triviality copy_byte_contents_mode_transport:
+  source_pair_transport (copy_byte_contents_mode static v dst)
 Proof
   Cases_on `dst` >> Cases_on `v` >> transport_start
-    (solidityMemoryTheory.copy_byte_contents_def :: copy_bytes_to_storage_transport :: copy_bytes_rules) >>
+    (solidityMemoryTheory.copy_byte_contents_mode_def :: copy_bytes_to_storage_transport :: copy_bytes_rules) >>
   rpt (CHANGED_TAC (transport_case_then_if
     (copy_bytes_to_storage_transport :: copy_bytes_rules))) >>
   qmatch_goalsub_abbrev_tac `if same then _ else _` >> Cases_on `same` >>
@@ -1881,6 +1877,12 @@ Proof
        solidityMemoryTheory.memory_write_def,solidityMemoryTheory.memory_touch_def]
 QED
 
+Triviality copy_byte_contents_transport:
+  source_pair_transport (copy_byte_contents v dst)
+Proof
+  transport_tac [solidityMemoryTheory.copy_byte_contents_def, copy_byte_contents_mode_transport]
+QED
+
 val storage_pair_cases = GEN_REWRITE_TAC
   (fn rw => TOP_DEPTH_CONV (FIRST_CONV [BETA_CONV,rw])) Rewrite.empty_rewrites
   [pairTheory.pair_case_def,optionTheory.option_case_def,pairTheory.FST,pairTheory.SND];
@@ -1893,8 +1895,8 @@ Proof
 QED
 
 Triviality store_scalar_elements_transport:
-  ∀env addr data src dst v cache word i n.
-    source_pair_transport (store_scalar_elements env addr data src dst v cache word i n)
+  ∀static env addr data src dst v cache word i n.
+    source_pair_transport (store_scalar_elements static env addr data src dst v cache word i n)
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   qid_spec_tac `n` >> completeInduct_on `n` >> rpt gen_tac >>
@@ -1932,7 +1934,7 @@ Proof
   copy_bytes_step >> copy_bytes_step >> copy_bytes_step >>
   simp_tac bool_ss [Once pairTheory.PAIR_FST_SND_EQ, pairTheory.FST, pairTheory.SND] >>
   pure_once_rewrite_tac[GSYM set_source_calls_world] >>
-  qpat_assum `∀env addr data src dst v cache word i st tape hist. _` (fn th =>
+  qpat_assum `∀static env addr data src dst v cache word i st tape hist. _` (fn th =>
     simp_tac bool_ss [th])
 QED
 
@@ -1944,12 +1946,12 @@ val storage_type_cases = GEN_REWRITE_TAC
   [pairTheory.pair_case_def,solidityASTTheory.sol_type_case_def];
 
 Triviality store_storage_value_transport:
-  (∀env fuel addr slot layout src dst v.
-    source_pair_transport (store_storage_value env fuel addr slot layout src dst v)) ∧
-  (∀env fuel addr data layout src dst v i n.
-    source_pair_transport (store_storage_elements env fuel addr data layout src dst v i n)) ∧
-  (∀env fuel addr slot layout field_layout fields v j.
-    source_pair_transport (store_storage_fields env fuel addr slot layout field_layout fields v j))
+  (∀static env fuel addr slot layout src dst v.
+    source_pair_transport (store_storage_value static env fuel addr slot layout src dst v)) ∧
+  (∀static env fuel addr data layout src dst v i n.
+    source_pair_transport (store_storage_elements static env fuel addr data layout src dst v i n)) ∧
+  (∀static env fuel addr slot layout field_layout fields v j.
+    source_pair_transport (store_storage_fields static env fuel addr slot layout field_layout fields v j))
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   ho_match_mp_tac solidityABITheory.store_storage_value_ind >>
@@ -1968,7 +1970,7 @@ Resume store_storage_value_transport[value]:
   Cases_on `bad` >> pure_asm_rewrite_tac[COND_CLAUSES]
   >- simp transport_basics >>
   Cases_on `byte_sequence_type dst` >> pure_asm_rewrite_tac[COND_CLAUSES]
-  >- simp[transport_simps copy_byte_contents_transport] >>
+  >- simp[transport_simps copy_byte_contents_mode_transport] >>
   Cases_on `src` >> storage_type_cases >>
   simp_tac bool_ss (pairTheory.SND :: transport_basics) THEN_LT
   Q.SELECT_GOALS_LT_THEN [`sol_type_CASE _ (* sg *)`]
@@ -1993,8 +1995,9 @@ Resume store_storage_value_transport[value]:
   >- simp[] >>
   rule_assum_tac (REWRITE_RULE [markerTheory.Abbrev_def]) >>
   qmatch_goalsub_abbrev_tac
-     `shrink_storage_array _ _ _ _ (SND ary) _ (FST ary) _` >>
+     `shrink_storage_array_checked _ _ _ _ _ (SND ary) _ (FST ary) _` >>
   Cases_on `ary` >> gvs[markerTheory.Abbrev_def] >>
+  IF_CASES_TAC >> gvs[combinTheory.I_THM] >>
   qmatch_goalsub_abbrev_tac `sum_CASE shrunk _ _` >>
   Cases_on `shrunk` >> gvs[markerTheory.Abbrev_def]
   >- (qmatch_goalsub_rename_tac `FST (payload : (address -> account_state) # bytes32 option)` >>
@@ -2006,7 +2009,9 @@ Resume store_storage_value_transport[value]:
       asm_simp_tac bool_ss [transport_simps store_scalar_elements_transport,pairTheory.PAIR_MAP,
         combinTheory.I_THM] >>
       gvs[transport_simps memory_word_transport,transport_simps store_scalar_elements_transport]) >>
-  simp[]
+  rename1 `INR failure = _` >> PairCases_on `failure` >>
+  pure_once_rewrite_tac[GSYM set_source_calls_world] >>
+  simp[transport_simps memory_word_transport]
 QED
 
 Resume store_storage_value_transport[elements]:
@@ -2060,7 +2065,6 @@ Proof
   Cases_on `kind` >> simp[] >>
   qmatch_goalsub_rename_tac `case off of 0 => _ | SUC k => _` >> Cases_on `off` >> simp[] >>
   qmatch_goalsub_abbrev_tac `if same then _ else _` >> Cases_on `same` >> simp[] >>
-  Cases_on `static` >> simp[] >>
   qmatch_goalsub_abbrev_tac `sum_CASE (overlap : bytes32 option + source_completion) _ _` >>
   reverse (Cases_on `overlap`) >- simp[transport_simps store_storage_value_transport] >>
   rename1 `Abbrev (INL overlap_slot = _)` >>
@@ -2097,10 +2101,10 @@ Proof
   transport_tac [write_target_def,source_write_target_value_transport]
 QED
 
-Triviality static_storage_target_calls[simp]:
-  static_storage_target (set_source_calls tape hist st) t = static_storage_target st t
+Triviality static_storage_write_calls[simp]:
+  static_storage_write env t v (set_source_calls tape hist st) = static_storage_write env t v st
 Proof
-  simp[static_storage_target_def]
+  simp[static_storage_write_def]
 QED
 
 Triviality source_reset_default_transport:
@@ -2111,7 +2115,7 @@ Triviality source_reset_default_transport:
         (case write_target_value env t (ScalarValue v) st of
            SOME out => normal_result out gas
          | NONE => abrupt_result
-            (if static_storage_target st t then AbortCompletion
+            (if static_storage_write env t (ScalarValue v) st then AbortCompletion
              else InvalidCompletion "bad reset target") st gas))
 Proof
   transport_tac (source_write_target_value_transport :: target_write_rules)
@@ -2172,18 +2176,21 @@ Proof
   simp_tac bool_ss [prim_recTheory.num_case_def, transport_simps source_result_base_transport] >>
   qmatch_goalsub_rename_tac `sol_type_CASE aty` >> Cases_on `aty` >>
   simp_tac bool_ss [TypeBase.case_def_of ``:sol_type``, transport_simps source_result_base_transport]
-  >~ [`push_storage_bytes _ _ _ _`] >-
-   (target_write_step >> pure_once_rewrite_tac[GSYM set_source_calls_world] >>
-    simp_tac bool_ss (map transport_simps target_write_rules))
-  >~ [`pop_storage_bytes _ _ _`] >-
-   (target_write_step >> pure_once_rewrite_tac[GSYM set_source_calls_world] >>
-    simp_tac bool_ss (map transport_simps target_write_rules)) >>
+  >>~- ([`push_storage_bytes _ _ _ _`],
+        target_write_step >> simp[LET_THM] >>
+        target_write_step >> pure_once_rewrite_tac[GSYM set_source_calls_world] >>
+        simp_tac bool_ss (map transport_simps target_write_rules))
+  >>~- ([`pop_storage_bytes _ _ _`],
+        target_write_step >> simp[LET_THM] >>
+        pure_once_rewrite_tac[GSYM set_source_calls_world] >>
+        simp_tac bool_ss (map transport_simps target_write_rules)) >>
   qmatch_goalsub_rename_tac `case dim of NONE => _ | SOME k => _` >>
   Cases_on `dim` >> simp_tac bool_ss [optionTheory.option_case_def,transport_simps source_result_base_transport] >>
   simp_tac bool_ss [LET_THM] >> IF_CASES_TAC >>
   simp_tac bool_ss [transport_simps source_result_base_transport] >>
   target_write_step >> target_write_step >> target_write_step >> target_write_step >>
   target_write_step >> target_write_step >> target_write_step >>
+  target_write_step >> target_write_step >>
   pure_once_rewrite_tac[GSYM set_source_calls_world] >>
   simp_tac bool_ss (map transport_simps target_write_rules)
 QED
@@ -3166,14 +3173,8 @@ Triviality reset_static:
 Proof
   strip_tac >> simp[reset_target_def] >>
   rpt (split_inner_case >> gvs[]) >>
-  imp_res_tac write_target_static >> gvs[]
-QED
-
-Triviality copy_array_static[simp]:
-  SND (copy_to_storage env fuel overlap_guard ty v dst T st) = st
-Proof
-  Cases_on ‘dst’ >> simp[solidityABITheory.copy_to_storage_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[])
+  imp_res_tac write_target_static >>
+  imp_res_tac (SIMP_RULE bool_ss [] (Q.SPEC ‘T’ (cj 1 solidityStorageTheory.clear_storage_checked_static))) >> gvs[]
 QED
 
 Triviality copy_raw_bytes_static:
@@ -3190,13 +3191,113 @@ Proof
   rpt (split_inner_case >> gvs[])
 QED
 
-Triviality copy_bytes_static:
-  st.frame.static_context ⇒ frame_world (SND (copy_byte_contents v dst st)) = frame_world st
+Triviality copy_bytes_mode_static[simp]:
+  frame_world (SND (copy_byte_contents_mode T v dst st)) = frame_world st
 Proof
-  strip_tac >> Cases_on ‘dst’ >> simp[solidityMemoryTheory.copy_byte_contents_def] >>
+  Cases_on ‘dst’ >> simp[solidityMemoryTheory.copy_byte_contents_mode_def] >>
   rpt (split_inner_case >> gvs[REWRITE_RULE [pairTheory.PAIR_EQ] copy_raw_bytes_static]) >>
   imp_res_tac byte_contents_frame_world >> imp_res_tac storage_bytes_static >>
   gvs[REWRITE_RULE [pairTheory.PAIR_EQ] copy_raw_bytes_static]
+QED
+
+Triviality copy_bytes_static:
+  st.frame.static_context ⇒ frame_world (SND (copy_byte_contents v dst st)) = frame_world st
+Proof
+  simp[solidityMemoryTheory.copy_byte_contents_def, REWRITE_RULE [pairTheory.PAIR_EQ] copy_bytes_mode_static]
+QED
+
+Triviality storage_copy_reads_frame_world:
+  frame_world (SND (source_length ty v st)) = frame_world st ∧
+  frame_world (SND (source_part env ty v i st)) = frame_world st
+Proof
+  conj_tac >>
+  Cases_on ‘v’ >> simp[solidityABITheory.source_length_def, solidityABITheory.source_part_def] >>
+  Cases_on ‘r’ >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY,
+       REWRITE_RULE [pairTheory.PAIR_EQ] (cj 3 array_access_frame_world)] >>
+  rpt (split_inner_case >> gvs[])
+QED
+
+Triviality scalar_copy_static:
+  ∀static env addr data src dst v cache word i n st.
+    static ⇒
+    frame_world (SND (store_scalar_elements static env addr data src dst v cache word i n st)) =
+      frame_world st
+Proof
+  ho_match_mp_tac solidityABITheory.store_scalar_elements_ind >> rpt strip_tac >>
+  ‘static = T’ by simp[] >> gvs[] >>
+  once_rewrite_tac[solidityABITheory.store_scalar_elements_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (split_inner_case >> gvs[]) >>
+  rpt (qpat_x_assum ‘source_part _ _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] storage_copy_reads_frame_world]
+QED
+
+Triviality store_storage_static:
+  (∀static env fuel addr slot layout src dst v st.
+     static ⇒
+     frame_world (SND (store_storage_value static env fuel addr slot layout src dst v st)) =
+       frame_world st) ∧
+  (∀static env fuel addr data layout src dst v i n st.
+     static ⇒
+     frame_world (SND (store_storage_elements static env fuel addr data layout src dst v i n st)) =
+       frame_world st) ∧
+  (∀static env fuel addr slot layout field_layout fields v j st.
+     static ⇒
+     frame_world (SND (store_storage_fields static env fuel addr slot layout field_layout fields v j st)) =
+       frame_world st)
+Proof
+  ho_match_mp_tac solidityABITheory.store_storage_value_ind >>
+  rpt strip_tac >> ‘static = T’ by simp[] >> gvs[] >>
+  once_rewrite_tac[solidityABITheory.store_storage_value_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY]
+  >~ [‘same_storage v addr slot’] >-
+   (Cases_on ‘same_storage v addr slot’ >> gvs[] >>
+    IF_CASES_TAC >> gvs[] >>
+    Cases_on ‘byte_sequence_type dst’ >>
+    gvs[REWRITE_RULE [pairTheory.PAIR_EQ] copy_bytes_mode_static] >>
+    Cases_on ‘src’ >> gvs[] >> Cases_on ‘dst’ >> gvs[]
+    >~ [‘source_length’] >-
+     (qmatch_goalsub_rename_tac ‘source_length src_ty v st’ >>
+      Cases_on ‘source_length src_ty v st’ >> gvs[] >>
+      rename1 ‘source_length _ _ _ = (len,mid)’ >> Cases_on ‘len’ >> gvs[] >>
+      qpat_x_assum ‘source_length _ _ _ = _’ (mp_tac o result_frame_observation 1) >>
+      simp[REWRITE_RULE [pairTheory.PAIR_EQ] storage_copy_reads_frame_world] >>
+      strip_tac >>
+      IF_CASES_TAC >> gvs[] >>
+      rpt (split_inner_case >> gvs[]) >>
+      imp_res_tac (SIMP_RULE bool_ss [] (Q.SPEC ‘T’ (cj 4 solidityStorageTheory.clear_storage_checked_static))) >>
+      gvs[REWRITE_RULE [pairTheory.PAIR_EQ] (SIMP_RULE bool_ss [] (Q.SPEC ‘T’ scalar_copy_static))]) >>
+    rpt (split_inner_case >> gvs[]))
+  >~ [‘storage_element_location’] >-
+   (Cases_on ‘n = 0’ >> gvs[] >>
+    Cases_on ‘storage_element_location env data dst i’ >> gvs[] >>
+    rpt (split_inner_case >> gvs[]) >>
+    rpt (qpat_x_assum ‘source_part _ _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+    simp[REWRITE_RULE [pairTheory.PAIR_EQ] storage_copy_reads_frame_world]) >>
+  rpt (split_inner_case >> gvs[solidityABITheory.store_storage_word_def]) >>
+  rpt (qpat_x_assum ‘source_part _ _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
+  simp[REWRITE_RULE [pairTheory.PAIR_EQ] storage_copy_reads_frame_world] >>
+  rpt strip_tac >> gvs[]
+QED
+
+val static_store_frame_rewrites = REWRITE_RULE [pairTheory.PAIR_EQ]
+  (SIMP_RULE bool_ss [] (Q.SPEC ‘T’ (cj 1 store_storage_static)));
+
+Triviality copy_array_static:
+  frame_world (SND (copy_to_storage env fuel overlap_guard ty v dst T st)) = frame_world st
+Proof
+  Cases_on ‘dst’ >> simp[solidityABITheory.copy_to_storage_def] >>
+  rpt (split_inner_case >> gvs[static_store_frame_rewrites]) >>
+  pairarg_tac >> gvs[] >>
+  rpt (split_inner_case >> gvs[static_store_frame_rewrites]) >>
+  qpat_x_assum ‘materialize_storage _ _ _ _ _ _ _ = _’ (fn eq =>
+    mp_tac (REWRITE_RULE [eq] (PART_MATCH (#2 o TypeBase.dest_case o lhs)
+      (cj 1 stored_copy_frame_world) (lhs (concl eq))))) >>
+  rpt (qpat_x_assum ‘store_storage_value _ _ _ _ _ _ _ _ _ _ = _’
+    (mp_tac o result_frame_observation 1)) >>
+  qpat_x_assum ‘memory_load 64 _ = _’ (mp_tac o result_frame_observation 1) >>
+  simp[static_store_frame_rewrites] >> rpt strip_tac >> gvs[]
 QED
 
 Triviality allocate_encoding_frame_world:
@@ -3249,6 +3350,18 @@ Proof
   imp_res_tac static_call_world >> gvs[define_binding_def]
 QED
 
+Triviality low_level_call_data_frame_world:
+  low_level_call_data kind value d st = INL (bs, out) ⇒ frame_world out = frame_world st
+Proof
+  Cases_on ‘d’ >> simp[low_level_call_data_def]
+  >- (strip_tac >> drule packed_call_data_frame_world >> simp[])
+  >- (Cases_on ‘r’ >> simp[] >>
+      TRY (IF_CASES_TAC >> simp[]) >>
+      strip_tac >> gvs[] >>
+      FIRST [drule packed_call_data_frame_world, drule byte_contents_frame_world] >> simp[]) >>
+  strip_tac >> drule packed_call_data_frame_world >> simp[]
+QED
+
 Triviality low_level_static_context:
   st.frame.static_context ⇒
   frame_world (call_low_level x ty kind target value g data st gas).state = frame_world st
@@ -3257,8 +3370,7 @@ Proof
   high_operand_step >> high_operand_step >> high_operand_step >>
   high_operand_step >> high_operand_step >> high_operand_step >>
   rpt (BasicProvers.CASE_TAC >> gvs[]) >>
-  imp_res_tac byte_contents_frame_world >>
-  imp_res_tac packed_call_data_frame_world >> gvs[] >>
+  imp_res_tac low_level_call_data_frame_world >> gvs[] >>
   imp_res_tac static_call_world >> gvs[] >>
   imp_res_tac materialize_revert_frame_world >> gvs[]
 QED
@@ -3382,9 +3494,10 @@ Proof
   rpt (qpat_x_assum ‘event_log _ _ _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
   rpt (qpat_x_assum ‘copy_byte_contents _ _ _ = _’ (mp_tac o result_frame_observation 1)) >>
   rpt (qpat_x_assum ‘copy_to_storage _ _ _ _ _ _ T _ = _’
-    (mp_tac o AP_TERM “SND : (unit + source_completion) # source_state -> source_state”)) >>
+    (mp_tac o result_frame_observation 1)) >>
   simp[REWRITE_RULE [pairTheory.PAIR_EQ] event_log_frame_world,
-       REWRITE_RULE [pairTheory.PAIR_EQ] copy_bytes_static] >>
+       REWRITE_RULE [pairTheory.PAIR_EQ] copy_bytes_static,
+       REWRITE_RULE [pairTheory.PAIR_EQ] copy_array_static] >>
   rw[] >> gvs[] >>
   imp_res_tac operation_frame_world >> gvs[] >>
   rename1 ‘eval_atom _ _ = SOME v’ >> Cases_on ‘v’ >> gvs[] >>
