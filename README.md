@@ -103,8 +103,10 @@ Verifereum through `externalCall`, a provisional adapter with a fixed gas
 budget (a `gas` option caps it) and a fresh callee frame; a delegate call's
 frame runs the callee's code in the caller's account. Source `new C` runs the
 compiler's initcode, and Yul `create`/`create2` the initcode in memory, on
-Verifereum through `run_create_call`. Core well-formedness alone does not rule out `InvalidCompletion`:
-for example, a storage write in a static frame is deliberately invalid.
+Verifereum through `run_create_call`. A storage write in a static frame
+produces `AbortCompletion`, which settles as `ContractAborted`. Core
+well-formedness alone does not rule out `InvalidCompletion`. For example,
+execution can reach an unsupported access to reserved memory.
 
 ## Yul
 

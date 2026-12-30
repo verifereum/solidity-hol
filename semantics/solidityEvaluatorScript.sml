@@ -691,10 +691,7 @@ Definition define_binding_def:
       bind_local x <| binding_type := ty; binding_value := v |> st.scopes
 End
 
-(* A storage write in a static frame fails; the EVM would halt exceptionally,
- * which no source completion models yet. An immutable is assigned only during
- * creation, in its reserved word.
- *)
+(* An immutable is assigned only during creation, in its reserved word. *)
 Definition write_target_value_def:
   write_target_value env t v (st : source_state) =
     case (FLOOKUP st.targets (ast_key t), v) of
@@ -733,8 +730,7 @@ Definition write_target_value_def:
     | _ => NONE
 End
 
-(* A target in persistent or transient storage, in a static frame: a write
- * there fails, and this names why. *)
+(* Writes to persistent and transient storage abort in static frames. *)
 Definition static_storage_target_def:
   static_storage_target (st : source_state) t ⇔
     st.frame.static_context ∧
@@ -756,7 +752,7 @@ Definition reset_target_def:
     case FLOOKUP st.targets (ast_key t) of
       SOME (ValueTarget (StorageReference PersistentStorage addr slot offset stored_ty _)) =>
         if st.frame.static_context then
-          abrupt_result (InvalidCompletion "storage reset in static frame") st gas
+          abrupt_result AbortCompletion st gas
         else
           (case clear_storage_value env (n + LENGTH env.type_declarations)
                   st.world.accounts addr slot offset stored_ty of
@@ -771,9 +767,9 @@ Definition reset_target_def:
             case write_target_value env t (ScalarValue v) st of
               SOME st' => normal_result st' gas
             | NONE =>
-                abrupt_result (InvalidCompletion
-                  (if static_storage_target st t then "transient reset in static frame"
-                   else "bad reset target")) st gas
+                abrupt_result
+                  (if static_storage_target st t then AbortCompletion
+                   else InvalidCompletion "bad reset target") st gas
 End
 
 (* The pinned profile checks push against 2^64, independently of source
@@ -784,7 +780,7 @@ End
 Definition push_storage_array_def:
   push_storage_array clear_tail env x annotation a (st : source_state) gas =
     if st.frame.static_context then
-      abrupt_result (InvalidCompletion "array push in static frame") st gas
+      abrupt_result AbortCompletion st gas
     else case eval_atom st.scopes a of
       SOME (ReferenceValue
         (StorageReference PersistentStorage addr slot 0 (ArrayT element NONE) layout)) =>
@@ -826,7 +822,7 @@ End
 Definition pop_storage_array_def:
   pop_storage_array n env x annotation a (st : source_state) gas =
     if st.frame.static_context then
-      abrupt_result (InvalidCompletion "array pop in static frame") st gas
+      abrupt_result AbortCompletion st gas
     else case eval_atom st.scopes a of
       SOME (ReferenceValue
         (StorageReference PersistentStorage addr slot 0 (ArrayT element NONE) layout)) =>
@@ -886,7 +882,7 @@ Definition emit_event_def:
         case event_log env st st.frame.self_address topic vs of
           (INL (e, spill), st1) =>
             if st.frame.static_context then
-              abrupt_result (InvalidCompletion "emit in static frame") st gas
+              abrupt_result AbortCompletion st1 gas
             else
               let (p, st2) = memory_load 64 st1 in
               normal_result
@@ -967,7 +963,7 @@ Definition call_create_def:
   call_create catching env x ty code params value salt args (st : source_state)
     gas =
     if st.frame.static_context then
-      abrupt_result (InvalidCompletion "creation in static frame") st gas else
+      abrupt_result AbortCompletion st gas else
     case (eval_atom st.scopes value, eval_atoms st.scopes args,
           case salt of NONE => SOME NONE | SOME a =>
             case eval_atom st.scopes a of
@@ -1055,7 +1051,8 @@ Definition call_external_mode_def:
                        (write_call_data p selector data st1) in
            let static = (kind = ExternalStaticCall ∨ st.frame.static_context) in
            if static ∧ v ≠ 0 then
-             abrupt_result (InvalidCompletion "value in static frame") st gas
+             if kind = ExternalCall then abrupt_result AbortCompletion st2 gas
+             else abrupt_result (InvalidCompletion "value in static frame") st gas
            else
              case select_source_call kind callee (selector ++ data) (Num v) limit
                     st2.frame st2.world st2.call_outcomes st2.call_trace of
@@ -1161,7 +1158,7 @@ Definition call_transfer_def:
       (SOME (ScalarValue (AddressValue callee)),
        SOME (ScalarValue (IntegerValue v))) =>
         if st.frame.static_context ∧ v ≠ 0 then
-          abrupt_result (InvalidCompletion "value in static frame") st gas
+          abrupt_result AbortCompletion st gas
         else
           (case select_source_call ExternalCall callee [] (Num v) (if v = 0 then call_stipend else 0)
                  st.frame st.world st.call_outcomes st.call_trace of
@@ -1210,7 +1207,8 @@ Definition call_low_level_def:
          | INL (bs, st0) =>
            let static = (kind = ExternalStaticCall ∨ st.frame.static_context) in
            if static ∧ v ≠ 0 then
-             abrupt_result (InvalidCompletion "value in static frame") st gas
+             if kind = ExternalCall then abrupt_result AbortCompletion st0 gas
+             else abrupt_result (InvalidCompletion "value in static frame") st gas
            else
            case select_source_call kind callee bs (Num v) limit
                   st0.frame st0.world st0.call_outcomes st0.call_trace of
@@ -1342,7 +1340,7 @@ End
 Definition self_destruct_stmt_def:
   self_destruct_stmt target (st : source_state) gas =
     if st.frame.static_context then
-      abrupt_result (InvalidCompletion "selfdestruct in static frame") st gas
+      abrupt_result AbortCompletion st gas
     else
       case eval_atom st.scopes target of
         SOME (ScalarValue (AddressValue beneficiary)) =>
@@ -1581,12 +1579,15 @@ Definition simple_stmt_def:
          | _ => abrupt_result (InvalidCompletion "bad byte sequence copy") st gas)
     | ResetTargetStmt t ty => reset_target n env t ty st gas
     | WriteScalarStmt t ty a =>
-        (case write_target env t a st of
-           SOME st' => normal_result st' gas
-         | NONE =>
-             abrupt_result (InvalidCompletion
-               (if static_storage_target st t then "storage write in static frame"
-                else "bad scalar write")) st gas)
+        (case eval_atom st.scopes a of
+           NONE => abrupt_result (InvalidCompletion "bad scalar write") st gas
+         | SOME v =>
+             if (case v of ScalarValue _ => static_storage_target st t | _ => F) then
+               abrupt_result AbortCompletion st gas
+             else
+               case write_target_value env t v st of
+                 SOME st' => normal_result st' gas
+               | NONE => abrupt_result (InvalidCompletion "bad scalar write") st gas)
     | ReturnStmt atoms =>
         (case eval_atoms st.scopes atoms of
            SOME vs => abrupt_result (ReturnCompletion vs) st gas

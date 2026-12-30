@@ -239,7 +239,7 @@ Definition replace_storage_bytes_def:
     else (case storage_byte_length accounts addr slot of
       INR c => INR c
     | INL old_length =>
-        if static then INR (InvalidCompletion "byte copy in static frame") else
+        if static then INR AbortCompletion else
         let length = LENGTH bs in
         let old_slots = if old_length < 32 then 0 else (old_length + 31) DIV 32 in
         let new_slots = if length < 32 then 0 else (length + 31) DIV 32 in
@@ -344,7 +344,7 @@ Definition copy_storage_bytes_def:
             case storage_byte_length accounts dst_addr dst_slot of
               INR c => INR c
             | INL old_length =>
-                if static then INR (InvalidCompletion "byte copy in static frame") else
+                if static then INR AbortCompletion else
                 let old_slots = if old_length < 32 then 0 else (old_length + 31) DIV 32 in
                 let new_slots = if length < 32 then 0 else (length + 31) DIV 32 in
                 let data_slot = mapping_slot [] dst_slot in

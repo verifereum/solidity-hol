@@ -815,7 +815,8 @@ written, then `data`, and call `a` with the bytes of `data` as its input,
 giving the success flag and the return data. The data is passed where it is: a
 literal or calldata is not copied into allocated memory. `call` sends `v` (0
 without the option): a caller that cannot pay it fails the call without
-running it, and sending value from a static frame is an `InvalidCompletion`.
+running it. Sending value from a static frame aborts the caller's frame
+with `AbortCompletion`.
 `staticcall` makes a static call. `delegatecall` runs
 `a`'s code as this contract, on its own storage and balance, with this call's
 `msg.sender` and `msg.value`, and moves no value. The source does not track

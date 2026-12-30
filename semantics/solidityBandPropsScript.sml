@@ -3141,7 +3141,7 @@ Theorem copy_bytes_to_storage_body_band_effect[local]:
      case storage_byte_length st1.world.accounts addr slot of
        INR c => (INR c, st1)
      | INL old =>
-         if static then (INR (InvalidCompletion "byte copy in static frame"), st1) else
+         if static then (INR AbortCompletion, st1) else
          (λ(bs, st).
            case replace_storage_bytes st.world.accounts addr slot bs F of
              INL accounts => (INL (), st with world := st.world with accounts := accounts)
@@ -3151,7 +3151,7 @@ Theorem copy_bytes_to_storage_body_band_effect[local]:
      case storage_byte_length st2.world.accounts addr slot of
        INR c => (INR c, st2)
      | INL old =>
-         if static then (INR (InvalidCompletion "byte copy in static frame"), st2) else
+         if static then (INR AbortCompletion, st2) else
          (λ(bs, st).
            case replace_storage_bytes st.world.accounts addr slot bs F of
              INL accounts => (INL (), st with world := st.world with accounts := accounts)
@@ -4054,20 +4054,22 @@ QED
 
 Theorem write_target_value_band_results[local]:
   source_band_inputs st1 st2 ⇒ source_band_results st1
-    (case write_target_value env t v st1 of NONE => abrupt_result (InvalidCompletion msg) entry1 gas
+    (case write_target_value env t v st1 of NONE => abrupt_result c st1 gas
       | SOME s => normal_result s gas)
-    (case write_target_value env t v st2 of NONE => abrupt_result (InvalidCompletion msg') entry2 gas
+    (case write_target_value env t v st2 of NONE => abrupt_result c st2 gas
       | SOME s => normal_result s gas)
 Proof
   strip_tac >>
   ‘source_band_effect st1
     (case write_target_value env t v st1 of NONE => (F, st1) | SOME s => (T, s))
     (case write_target_value env t v st2 of NONE => (F, st2) | SOME s => (T, s))’ by simp[] >>
-  Cases_on ‘write_target_value env t v st1’ >> simp[] >>
+  Cases_on ‘write_target_value env t v st1’ >>
   Cases_on ‘write_target_value env t v st2’ >>
-  gvs[source_band_effect_def, source_band_pair_def, source_band_results_def,
-    supported_completion_def, source_band_inputs_def, source_results_agree_def] >>
-  metis_tac[]
+  gvs[source_band_effect_def, source_band_pair_def] >>
+  TRY (match_mp_tac source_band_results_abrupt >> simp[] >> NO_TAC) >>
+  TRY (match_mp_tac source_band_results_normal >> simp[] >> NO_TAC) >>
+  gvs[source_band_results_def, source_band_inputs_def] >>
+  metis_tac[abrupt_result_clear]
 QED
 
 Theorem reset_default_band_results[local]:
@@ -4076,13 +4078,13 @@ Theorem reset_default_band_results[local]:
        SOME v =>
          (case write_target_value env t (ScalarValue v) st1 of
             SOME out => normal_result out gas
-          | NONE => abrupt_result (InvalidCompletion msg1) st1 gas)
+          | NONE => abrupt_result c st1 gas)
      | NONE => abrupt_result (InvalidCompletion "bad reset type") st1 gas)
     (case default_scalar env ty of
        SOME v =>
          (case write_target_value env t (ScalarValue v) st2 of
             SOME out => normal_result out gas
-          | NONE => abrupt_result (InvalidCompletion msg2) st2 gas)
+          | NONE => abrupt_result c st2 gas)
      | NONE => abrupt_result (InvalidCompletion "bad reset type") st2 gas)
 Proof
   Cases_on ‘default_scalar env ty’ >>
@@ -4095,6 +4097,8 @@ Theorem reset_target_band_results[local,simp]:
 Proof
   strip_tac >> band_related_tac source_band_results_related >> simp[] >>
   rpt gen_tac >> strip_tac >> simp[reset_target_def, LET_THM] >> band_fields_tac >>
+  ‘static_storage_target s1 t = static_storage_target s2 t’ by
+    simp[static_storage_target_def] >>
   Cases_on ‘FLOOKUP s2.targets (ast_key t)’ >> simp[reset_default_band_results] >>
   Cases_on ‘x’ >> simp[reset_default_band_results] >>
   rename1 ‘SOME (ValueTarget ref)’ >> Cases_on ‘ref’ >> simp[reset_default_band_results] >>
@@ -5097,7 +5101,8 @@ val typed_call_encode_tac =
   Cases_on ‘res’ >> simp[pairTheory.UNCURRY]
   >| [rename1 ‘encoded_runtime_values _ _ _ _ = (INL payload, out)’ >>
       PairCases_on ‘payload’ >> gvs[LET_THM] >>
-      (IF_CASES_TAC >> simp[supported_completion_def]) >>
+      (IF_CASES_TAC >> simp[supported_completion_def])
+      >- (IF_CASES_TAC >> simp[supported_completion_def]) >>
       rename1 ‘source_band_inputs out out2’ >>
       band_results_related_pair_tac (Term ‘out2 : source_state’) >> simp[] >>
       rpt gen_tac >> strip_tac >> band_fields_tac >>
@@ -5546,6 +5551,10 @@ Proof
   >~ [‘set_target’] >- (define_atom_tac >>
     rename1 ‘eval_atom _ atom = SOME rv’ >> Cases_on ‘rv’ >> simp[]) >>
   simp[write_target_def] >> define_atom_tac >> simp[supported_completion_def] >>
+  TRY (match_mp_tac write_target_value_band_results >> simp[] >> NO_TAC) >>
+  rename1 ‘eval_atom _ _ = SOME v’ >> Cases_on ‘v’ >>
+  simp[static_storage_target_def] >>
+  rpt (IF_CASES_TAC >> simp[]) >>
   match_mp_tac write_target_value_band_results >> simp[]
 QED
 

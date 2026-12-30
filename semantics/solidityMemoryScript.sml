@@ -538,7 +538,7 @@ Definition copy_bytes_to_storage_def:
         case storage_byte_length st1.world.accounts addr slot of
           INR c => (INR c, st1)
         | INL old =>
-            if static then (INR (InvalidCompletion "byte copy in static frame"), st1) else
+            if static then (INR AbortCompletion, st1) else
             let st2 = scratch_write (if 32 ≤ n ∨ 32 ≤ old then SOME slot else NONE) st1;
                 (bs, st3) =
                   (case v of

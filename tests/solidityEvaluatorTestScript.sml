@@ -352,9 +352,33 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* The EVM halts exceptionally on SSTORE in a static frame. *)
-Theorem static_store_invalid:
-  run_store static_state 5 = InvalidCompletion "storage write in static frame"
+Theorem static_store_aborts:
+  run_store static_state 5 = AbortCompletion ∧
+  run_entry 10 (core_program_environment (storage_program [counter])) store_proc
+    [ScalarValue (IntegerValue 5)] static_state.frame static_state.world
+    (SOME FEMPTY) (runtime_band 0) NONE CallEntry = ContractAborted static_state.world
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_store_with_unbound_operand_is_invalid:
+  (eval_block 10 (core_program_environment (storage_program [counter]))
+    [DefineStmt (AstId 25) (ReferenceType u8) (StateReferenceOperation (AstId 200));
+     CaptureValueStmt (AstId 23) (BoundAtom (AstId 25));
+     WriteScalarStmt (AstId 23) u8 (BoundAtom (AstId 21))]
+    static_state []).completion = InvalidCompletion "bad scalar write"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_value_call_retains_reserved_memory_violation:
+  (λr. (r.completion, r.state.band.violated))
+    (call_low_level (AstId 1)
+      (ProductType [SingleType BoolT; SingleType (LocatedT MemoryLoc BytesT)])
+      ExternalCall (ConstantAtom (AddressValue 0x5000w)) (k 1) NONE
+      (ConstantAtom (BytesValue [1w]))
+      (static_state with band := runtime_band 32) []) =
+    (AbortCompletion, T)
 Proof
   CONV_TAC cv_eval
 QED
@@ -417,7 +441,7 @@ Proof
 QED
 
 Theorem valid_headers_reach_static_copy_guard:
-  static_byte_copy 0w 0w = INR (InvalidCompletion "byte copy in static frame")
+  static_byte_copy 0w 0w = INR (AbortCompletion)
 Proof
   CONV_TAC cv_eval
 QED
@@ -444,7 +468,7 @@ Proof
 QED
 
 Theorem valid_header_reaches_static_event_guard:
-  static_byte_event 0w = InvalidCompletion "emit in static frame"
+  static_byte_event 0w = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -1644,7 +1668,7 @@ Proof
 QED
 
 Theorem transient_static_write_rejected:
-  (transient_counter_run static_state 5).completion = InvalidCompletion "storage write in static frame"
+  (transient_counter_run static_state 5).completion = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -2071,7 +2095,7 @@ QED
 Theorem reset_storage_in_static_frame_fails:
   (reset_target 1 recursive_reset_env (AstId 1) (StructT (AstId 900))
      (recursive_reset_state with frame := recursive_reset_state.frame with static_context := T)
-     []).completion = InvalidCompletion "storage reset in static frame"
+     []).completion = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -2082,7 +2106,7 @@ Theorem reset_transient_in_static_frame_fails:
         frame := initial_state.frame with static_context := T;
         targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
           (StorageReference TransientStorage 0w 3w 0 (UintT 8) (LayoutId 0))) |>)
-     []).completion = InvalidCompletion "transient reset in static frame"
+     []).completion = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -2390,10 +2414,10 @@ val () = cv_auto_trans static_copy_outcomes_def;
 
 Theorem static_aggregate_copy_fails_closed_before_read:
   static_copy_outcomes =
-    (InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
+    (AbortCompletion, PanicCompletion 33,
+     AbortCompletion, PanicCompletion 33,
+     AbortCompletion, PanicCompletion 33,
+     AbortCompletion, PanicCompletion 33,
      NormalCompletion)
 Proof
   CONV_TAC cv_eval

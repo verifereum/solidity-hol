@@ -1759,7 +1759,7 @@ Definition copy_to_storage_def:
     case dst of
       StorageReference PersistentStorage addr slot 0 ty layout =>
         if same_storage v addr slot then (INL (), st)
-        else if static then (INR (InvalidCompletion "array copy in static frame"), st)
+        else if static then (INR AbortCompletion, st)
         else
           (case (case v of
                    ReferenceValue (StorageReference PersistentStorage a s 0 rty _) =>
