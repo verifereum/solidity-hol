@@ -659,6 +659,21 @@ Proof
   simp[core_flow_exit_shape_def]
 QED
 
+Theorem sequence_projected_exits_shape:
+  core_flow_shape ctx old ∧ core_context_extends ctx mid ∧
+  core_flow_exit_shape ctx mid old step ∧ step.flow_normal = SOME out ∧
+  core_flow_exit_shape mid next out later ∧
+  core_flow_project ctx later.flow_break = SOME breaks ∧
+  core_flow_project ctx later.flow_continue = SOME continues ⇒
+  core_flow_exit_shape ctx next old (later with <| flow_break := breaks; flow_continue := continues |>)
+Proof
+  rw[] >> fs[core_flow_exit_shape_def] >>
+  `∀f. core_flow_retains_shape mid out f ⇒ core_flow_retains_shape ctx old f` by
+    metis_tac[flow_retains_trans, flow_retains_weaken] >>
+  `∀x. core_flow_live ctx x ⇒ core_flow_live mid x` by metis_tac[flow_live_extends] >>
+  rpt conj_tac >> rpt strip_tac >> metis_tac[project_flow_shape]
+QED
+
 Theorem sequence_exits_shape:
   core_flow_shape ctx old ∧ core_context_extends ctx mid ∧
   core_flow_exit_shape ctx mid old step ∧ step.flow_normal = SOME out ∧
@@ -669,13 +684,8 @@ Theorem sequence_exits_shape:
     (core_flow_merge_exits (step with flow_normal := NONE)
        (later with <| flow_break := breaks; flow_continue := continues |>))
 Proof
-  strip_tac >> irule merge_exits_shape >> conj_tac
-  >- fs[core_flow_exit_shape_def] >>
-  fs[core_flow_exit_shape_def] >>
-  `∀f. core_flow_retains_shape mid out f ⇒ core_flow_retains_shape ctx old f` by
-    metis_tac[flow_retains_trans, flow_retains_weaken] >>
-  `∀x. core_flow_live ctx x ⇒ core_flow_live mid x` by metis_tac[flow_live_extends] >>
-  rpt conj_tac >> rpt strip_tac >> metis_tac[project_flow_shape]
+  strip_tac >> drule_all sequence_projected_exits_shape >> strip_tac >>
+  irule merge_exits_shape >> fs[core_flow_exit_shape_def]
 QED
 
 (* When a loop reaches its condition, that projected flow supplies the
