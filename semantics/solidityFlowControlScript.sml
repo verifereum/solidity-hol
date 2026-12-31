@@ -2,7 +2,8 @@ Theory solidityFlowControl
 Ancestors
   solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
-  solidityMemory solidityMemoryDefault solidityMemorySafety solidityState solidityStorageSafety solidityTypeSafety
+  solidityMemory solidityMemoryDefault solidityMemorySafety solidityState solidityStorage solidityStorageSafety
+  solidityTypeSafety integer words
 
 Definition core_flow_exit_state_def:
   core_flow_exit_state env heap ctx outer exit st ⇔
@@ -161,6 +162,59 @@ Proof
       fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
          core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]) >>
   simp[core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Theorem core_flow_result_declared_reference:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ∧
+  (∃id. op = StateReferenceOperation id ∨ op = ImmutableReferenceOperation id) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty op) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[wf_core_operation_def, core_operation_atoms_def] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def]
+  >- (Cases_on ‘lookup_state_variable env id’ >> gvs[] >>
+      drule_all state_reference_typed >>
+      disch_then (qspec_then ‘st.frame.self_address’ strip_assume_tac) >> simp[] >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+      Cases_on ‘id’ >>
+      gvs[state_reference_def, fresh_core_id_def, core_runtime_value_type_def, core_reference_type_def,
+         core_flow_value_typed_def, core_ready_reference_def, core_flow_access_ok_def]) >>
+  Cases_on ‘ALOOKUP env.immutables id’ >> gvs[] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  simp[core_runtime_value_type_def, core_reference_type_def, core_flow_value_typed_def,
+       core_ready_reference_def, core_flow_access_ok_def] >> fs[fresh_core_id_def]
+QED
+
+Theorem core_flow_result_storage_slot:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (StorageSlotOperation item a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (StorageSlotOperation item a)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (StorageSlotOperation item a)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+     elementary_scalar_has_type_def] >>
+  rename1 ‘eval_atom _ _ = SOME (ReferenceValue ref)’ >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, storage_slot_value_def] >>
+  Cases_on ‘ref’ >> gvs[value_has_type_def, core_ready_value_def, core_ready_reference_def,
+     scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘StorageReference backend owner slot offset rty layout’ >>
+  Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def, storage_slot_value_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def,
+     core_ready_value_def, scalar_has_type_def, elementary_scalar_has_type_def, integer_in_range_def] >>
+  qspec_then ‘slot : 256 word’ mp_tac w2n_lt >>
+  simp[dimword_def, fcpTheory.index_bit0, fcpTheory.finite_bit0,
+       fcpTheory.index_one, fcpTheory.finite_one]
 QED
 
 Theorem core_flow_result_capture_value:
