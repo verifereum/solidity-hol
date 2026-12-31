@@ -2128,6 +2128,142 @@ Proof
   simp[core_flow_state_typed_def, core_scope_frame_typed_def]
 QED
 
+Triviality core_flow_dynamic_storage_base:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_check_atoms env flow [BoundAtom root] ∧
+  storage_base (ALOOKUP ctx.bindings root) = SOME object ∧ pushed_element object = SOME element ⇒
+  ∃slot layout. eval_atom st.scopes (BoundAtom root) = SOME
+    (ReferenceValue (StorageReference PersistentStorage st.frame.self_address slot 0 object layout)) ∧
+    (object = BytesT ∧ element = FixedBytesT 1 ∨ object = ArrayT element NONE)
+Proof
+  strip_tac >>
+  ‘object = BytesT ∧ element = FixedBytesT 1 ∨ object = ArrayT element NONE’ by
+    (Cases_on ‘object’ >> gvs[pushed_element_def] >>
+     rename1 ‘ArrayT item len’ >> Cases_on ‘len’ >> gvs[]) >>
+  ‘located_object_shape StorageLoc object’ by simp[located_object_shape_def, byte_sequence_type_def] >>
+  drule_all core_flow_storage_base_ready >> strip_tac >> gvs[]
+QED
+
+Triviality core_flow_bind_storage_push:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  value_has_type env (ReferenceType item)
+    (ReferenceValue (StorageReference PersistentStorage st.frame.self_address slot offset item layout)) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (ReferenceType item) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x (CoreReference CoreWritable) flow)))
+    (normal_result (define_binding x (ReferenceType item)
+      (ReferenceValue (StorageReference PersistentStorage st.frame.self_address slot offset item layout))
+      (scratch_write scratch (st with world := world))) gas)
+Proof
+  strip_tac >> irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, core_reference_type_def,
+     core_flow_value_typed_def, core_ready_reference_def, core_flow_access_ok_def, core_flow_write_scratch_word]
+QED
+
+Theorem core_flow_result_array_push:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ArrayPushOperation clear_tail a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayPushOperation clear_tail a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ArrayPushOperation clear_tail a)) st gas)
+Proof
+  Cases_on ‘a’ >>
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       wf_core_operation_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  rename1 ‘storage_base (ALOOKUP ctx.bindings root)’ >>
+  Cases_on ‘storage_base (ALOOKUP ctx.bindings root)’ >> gvs[] >>
+  rename1 ‘pushed_element object’ >> Cases_on ‘pushed_element object’ >> gvs[] >>
+  ‘core_flow_check_atoms env flow [BoundAtom root]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_dynamic_storage_base >> strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def, push_storage_array_def, LET_THM]
+  >~ [‘push_storage_bytes clear_tail _ _ _’] >-
+   (mp_tac (Q.INST [‘accounts’ |-> ‘st.world.accounts’, ‘addr’ |-> ‘st.frame.self_address’,
+                    ‘slot’ |-> ‘slot’, ‘layout’ |-> ‘layout’] push_storage_bytes_typed) >>
+    Cases_on ‘push_storage_bytes clear_tail st.world.accounts st.frame.self_address slot’ >> simp[]
+    >- (rename1 ‘push_storage_bytes _ _ _ _ = INL data’ >> PairCases_on ‘data’ >> simp[] >>
+        strip_tac >> Cases_on ‘st.frame.static_context’ >> simp[]
+        >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+        irule core_flow_bind_storage_push >> simp[] >> qexists_tac ‘ghost’ >> simp[]) >>
+    rpt strip_tac >> gvs[core_flow_result_typed_def, abrupt_result_def]) >>
+  rename1 ‘storage_type_ok env element’ >>
+  qabbrev_tac ‘length = w2n (lookup_storage slot (lookup_account st.frame.self_address st.world.accounts).storage)’ >>
+  IF_CASES_TAC
+  >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  ‘∃data offset. fixed_array_element env st.frame.self_address (mapping_slot [] slot) element
+       (length + 1) layout (&length) = ValueOk (ReferenceValue
+         (StorageReference PersistentStorage st.frame.self_address data offset element layout)) ∧
+     value_has_type env (ReferenceType element)
+       (ReferenceValue (StorageReference PersistentStorage st.frame.self_address data offset element layout))’ by
+    (irule fixed_array_element_in_bounds >> simp[]) >>
+  simp[] >> IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  ‘∃accounts. write_storage env st.world.accounts st.frame.self_address slot 0 (UintT 256)
+      (IntegerValue (&(length + 1))) = SOME accounts’ by
+    (irule write_storage_array_length >> fs[] >> decide_tac) >>
+  simp[] >> irule core_flow_bind_storage_push >> simp[] >> qexists_tac ‘ghost’ >> simp[]
+QED
+
+Triviality core_flow_bind_storage_pop:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (ProductType []) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (normal_result (define_binding x (ProductType []) (TupleValue []) st) gas)
+Proof
+  strip_tac >> irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, core_flow_value_typed_def, core_ready_value_def]
+QED
+
+Theorem core_flow_result_array_pop:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ArrayPopOperation a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayPopOperation a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ArrayPopOperation a)) st gas)
+Proof
+  Cases_on ‘a’ >>
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       wf_core_operation_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  rename1 ‘storage_base (ALOOKUP ctx.bindings root)’ >>
+  Cases_on ‘storage_base (ALOOKUP ctx.bindings root)’ >> gvs[] >>
+  rename1 ‘pushed_element object’ >> Cases_on ‘pushed_element object’ >> gvs[] >>
+  ‘core_flow_check_atoms env flow [BoundAtom root]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_dynamic_storage_base >> strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def, pop_storage_array_def, LET_THM]
+  >~ [‘pop_storage_bytes _ _ _’] >-
+   (mp_tac (Q.INST [‘accounts’ |-> ‘st.world.accounts’, ‘addr’ |-> ‘st.frame.self_address’,
+                    ‘slot’ |-> ‘slot’] pop_storage_bytes_progress) >>
+    Cases_on ‘pop_storage_bytes st.world.accounts st.frame.self_address slot’ >> simp[]
+    >- (IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+        irule core_flow_bind_storage_pop >> simp[] >> qexists_tac ‘ghost’ >>
+        simp[core_flow_write_scratch_word]) >>
+    rpt strip_tac >> gvs[core_flow_result_typed_def, abrupt_result_def]) >>
+  rename1 ‘storage_type_ok env element’ >>
+  qabbrev_tac ‘length = w2n (lookup_storage slot (lookup_account st.frame.self_address st.world.accounts).storage)’ >>
+  IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  ‘∃data offset. fixed_array_element env st.frame.self_address (mapping_slot [] slot) element
+       length layout (&(length - 1)) = ValueOk (ReferenceValue
+         (StorageReference PersistentStorage st.frame.self_address data offset element layout)) ∧
+     value_has_type env (ReferenceType element)
+       (ReferenceValue (StorageReference PersistentStorage st.frame.self_address data offset element layout))’ by
+    (irule fixed_array_element_in_bounds >> simp[Abbr ‘length’, GSYM arithmeticTheory.NOT_ZERO_LT_ZERO]) >>
+  ‘storage_clear_result_ok (clear_storage_value_checked st.frame.static_context env
+    (n + LENGTH env.type_declarations) st.world.accounts st.frame.self_address data offset element)’ by
+    (irule (cj 1 storage_clear_progress) >> simp[] >>
+     Cases_on ‘storage_bytes element’ >> gvs[value_has_type_def, storage_scalar_bytes]) >>
+  simp[] >> qmatch_asmsub_abbrev_tac ‘storage_clear_result_ok cleared’ >>
+  Cases_on ‘cleared’ >> gvs[storage_clear_result_ok_def]
+  >- (rename1 ‘cleared = INL out’ >> PairCases_on ‘out’ >> simp[] >> IF_CASES_TAC
+      >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+      ‘∃accounts. write_storage env out0 st.frame.self_address slot 0 (UintT 256)
+          (IntegerValue (&(length - 1))) = SOME accounts’ by
+        (irule write_storage_array_length >>
+         ‘length < 2 ** 256’ by
+           (mp_tac (INST_TYPE [alpha |-> “:256”] w2n_lt) >> simp[Abbr ‘length’, dimword_def]) >>
+         decide_tac) >>
+      simp[] >> irule core_flow_bind_storage_pop >> simp[] >> qexists_tac ‘ghost’ >>
+      simp[core_flow_write_scratch_word]) >>
+  rename1 ‘cleared = INR out’ >> PairCases_on ‘out’ >>
+  gvs[storage_clear_result_ok_def, core_flow_result_typed_def, abrupt_result_def, DISJ_IMP_THM]
+QED
+
 Triviality core_flow_store_heap_word:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧

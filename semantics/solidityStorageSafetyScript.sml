@@ -490,6 +490,53 @@ Proof
   rpt (IF_CASES_TAC >> gvs[storage_byte_range_length])
 QED
 
+Theorem fixed_array_element_in_bounds:
+  storage_type_ok env ty ∧ i < length ⇒
+  ∃data offset. fixed_array_element env addr slot ty length layout (&i) =
+    ValueOk (ReferenceValue (StorageReference PersistentStorage addr data offset ty layout)) ∧
+    value_has_type env (ReferenceType ty)
+      (ReferenceValue (StorageReference PersistentStorage addr data offset ty layout))
+Proof
+  strip_tac >> drule fixed_array_element_typed >>
+  disch_then (qspecl_then [‘slot’,‘length’,‘layout’,‘&i’,‘addr’] strip_assume_tac) >>
+  gvs[fixed_array_element_def, AllCaseEqs(), pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem write_storage_array_length:
+  length < 2 ** 256 ⇒ ∃next. write_storage env accounts addr slot 0 (UintT 256)
+    (IntegerValue (&length)) = SOME next
+Proof
+  strip_tac >> simp[write_storage_def, LET_THM] >>
+  ‘∃w. write_storage_word env (lookup_storage slot (lookup_account addr accounts).storage)
+        0 (UintT 256) (IntegerValue (&length)) = SOME w’ by
+    (irule write_storage_word_scalar >>
+     simp[storage_bytes_def, scalar_has_type_def, elementary_scalar_has_type_def, integer_in_range_def]) >>
+  simp[]
+QED
+
+Theorem push_storage_bytes_typed:
+  case push_storage_bytes clear_tail accounts addr slot of
+    INL (next, data, offset) => value_has_type env (ReferenceType (FixedBytesT 1))
+      (ReferenceValue (StorageReference PersistentStorage addr data offset (FixedBytesT 1) layout))
+  | INR c => c = PanicCompletion 34 ∨ c = PanicCompletion 65
+Proof
+  simp[push_storage_bytes_def, LET_THM] >> Cases_on ‘storage_byte_length accounts addr slot’
+  >- (simp[storage_byte_location_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+      simp[value_has_type_def, storage_type_ok_def, elementary_storage_type_ok_def,
+           solidityASTTheory.valid_fixed_bytes_width_def, storage_bytes_def] >> decide_tac) >>
+  gvs[storage_byte_length_def, LET_THM, AllCaseEqs()]
+QED
+
+Theorem pop_storage_bytes_progress:
+  case pop_storage_bytes accounts addr slot of
+    INL _ => T
+  | INR c => c = PanicCompletion 34 ∨ c = PanicCompletion 49
+Proof
+  simp[pop_storage_bytes_def, LET_THM] >> Cases_on ‘storage_byte_length accounts addr slot’
+  >- (simp[pairTheory.ELIM_UNCURRY] >> rpt (IF_CASES_TAC >> simp[])) >>
+  gvs[storage_byte_length_def, LET_THM, AllCaseEqs()]
+QED
+
 Theorem navigate_storage_index_owner:
   navigate_storage env accounts (StorageReference PersistentStorage owner slot 0 ty layout) s =
     ValueOk (ReferenceValue ref) ⇒
