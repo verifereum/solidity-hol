@@ -1,7 +1,7 @@
 Theory solidityFlowControl
 Ancestors
-  solidityABIEncodeSafety solidityCalldataSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
-  solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
+  solidityABIEncodeSafety solidityABISafety solidityCalldataSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
+  solidityEntrySafety solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
   solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
   solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
   solidityStorage solidityStorageSafety solidityTypeSafety integer words
@@ -1833,6 +1833,57 @@ Proof
   simp[core_flow_result_typed_def, abrupt_result_def]
 QED
 
+Triviality core_flow_decode_source:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ loc ≠ StorageLoc ∧
+  value_has_type env (SingleType (LocatedT loc BytesT)) (ReferenceValue ref) ∧
+  core_ready_reference env heap st.frame.self_address ref ⇒
+  ∃bs len next. decode_source st ref = INL (bs,len,next) ∧ LENGTH bs = len ∧
+    len ≤ decode_bound ref (FST (memory_load 64 next)) len ∧
+    (∀reach. ¬decode_reads_free_pointer ref reach) ∧
+    core_flow_state_typed env heap ctx outer flow ghost next ∧ next.band = st.band ∧
+    (∀reach. reach ≤ len ⇒
+      ¬decode_reads_band next.band ref reach ∧
+      (decode_reads ref reach next).band = st.band ∧
+      core_flow_state_typed env heap ctx outer flow ghost (decode_reads ref reach next))
+Proof
+  strip_tac >> Cases_on ‘loc’ >> Cases_on ‘ref’ >>
+  gvs[value_has_type_def, core_ready_reference_def, decode_source_def, byte_contents_def,
+      byte_sequence_type_def, listTheory.LENGTH_TAKE_EQ, decode_bound_def, decode_reads_free_pointer_def,
+      decode_reads_def, decode_reads_band_def] >>
+  rename1 ‘memory_load p st’ >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘core_heap_reference_ready env heap p BytesT’ by fs[] >>
+  ‘p + 32 + FST (memory_load p st) ≤ FST (memory_load 64 st)’ by
+    (drule_all (SIMP_RULE (srw_ss()) [byte_sequence_type_def, memory_bytes_length]
+      (Q.INST [‘ty’ |-> ‘BytesT’] core_heap_bytes_span)) >> simp[]) >>
+  ‘(p = 96 ∧ FST (memory_load p st) = 0 ∧ 128 ≤ st.band.base ∨
+    st.band.base + st.band.reserve ≤ p) ∧
+    96 ≤ p ∧ 128 ≤ st.band.base ∧
+    (FST (memory_load p st) ≠ 0 ⇒ p + 32 + FST (memory_load p st) ≤ st.memory_size)’ by
+    (‘p = 96 ∨ ∃n. FLOOKUP heap.allocations (p,BytesT) = SOME n’ by
+       (fs[core_heap_reference_ready_def, byte_sequence_type_def, memory_allocation_type_def] >> metis_tac[]) >>
+     gvs[]
+     >- fs[core_heap_typed_def, core_heap_header_def] >>
+     drule_all core_heap_lookup_allocation >>
+     fs[core_heap_allocation_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘st.memory_size ≤ (memory_touch p 32 st).memory_size’ by
+    (simp[memory_touch_def, yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
+  ‘p < 2 ** 256 ∧ p + 32 < 2 ** 256’ by
+    (fs[core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘(memory_touch p 32 st).band = st.band’ by
+    (simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >> decide_tac) >>
+  simp[pairTheory.ELIM_UNCURRY, memory_load_next, memory_load_touch, core_flow_state_memory_touch,
+       yul_mem_read_exact_length] >>
+  qexists_tac ‘memory_touch p 32 st’ >>
+  simp[pairTheory.PAIR_FST_SND_EQ, memory_load_next, memory_load_touch, arithmeticTheory.MIN_DEF,
+       core_flow_state_memory_touch] >>
+  ‘FST (memory_load p st) ≤ MIN (FST (memory_load p st))
+      ((memory_touch p 32 st).memory_size - (p + 32))’ by
+    (simp[arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  rw[] >>
+  simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >> decide_tac
+QED
+
 Triviality core_flow_storage_index_step:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ storage_type_ok env item ∧
   ((∃len. item = ArrayT t len) ∨ item = BytesT ∧ t = FixedBytesT 1) ⇒
@@ -3340,6 +3391,90 @@ Proof
   drule_all core_flow_bind_return >>
   simp[bind_call_result_def, normal_result_def, core_flow_exit_state_def, core_flow_normal_def] >>
   strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
+QED
+
+Triviality core_flow_decoded_values_ready:
+  ∀tys values.
+    EVERY (abi_type_ok env) tys ∧
+    LIST_REL (materialized_abi_argument env limit heap) tys values ⇒
+    LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
+    core_ready_values env heap self values
+Proof
+  Induct >> Cases_on ‘values’ >> simp[Once core_ready_value_def] >>
+  rpt strip_tac >> fs[materialized_abi_argument_def] >>
+  metis_tac[materialized_abi_argument_ready, materialized_abi_argument_def]
+QED
+
+Theorem core_flow_result_abi_decode:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  check_core_stmts env ctx [DefineStmt x ty (AbiDecodeOperation tys a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AbiDecodeOperation tys a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AbiDecodeOperation tys a)) st gas)
+Proof
+  ‘∀ty. wf_core_operation env ctx ty (AbiDecodeOperation tys a) ⇔
+     EVERY (decoded_type_ok env) tys ∧ ty = call_result_type tys ∧
+     ∃loc. loc ≠ StorageLoc ∧ wf_core_atom env ctx (SingleType (LocatedT loc BytesT)) a’ by
+    (simp[wf_core_operation_def] >> gen_tac >> rpt (AP_TERM_TAC ORELSE AP_THM_TAC) >>
+     eq_tac >> strip_tac
+     >- (qexists_tac ‘MemoryLoc’ >> simp[])
+     >- (qexists_tac ‘CalldataLoc’ >> simp[]) >>
+     Cases_on ‘loc’ >> gvs[]) >>
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  ‘∃ref. v = ReferenceValue ref’ by
+    (Cases_on ‘v’ >>
+     gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  pop_assum strip_assume_tac >> gvs[core_runtime_value_type_def, core_ready_value_def] >>
+  rename1 ‘eval_atom st.scopes a = SOME (ReferenceValue ref)’ >>
+  drule_all core_flow_decode_source >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, LET_THM] >>
+  IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  rename1 ‘decode_source st ref = INL (bs,len,initial)’ >>
+  qabbrev_tac ‘free = FST (memory_load 64 initial)’ >>
+  qabbrev_tac ‘bound = decode_bound ref free len’ >>
+  ‘96 ≤ free ∧ initial.band.base + initial.band.reserve ≤ free’ by
+    (fs[Abbr ‘free’, core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def] >>
+     decide_tac) >>
+  ‘EVERY (abi_type_ok env) tys’ by
+    fs[listTheory.EVERY_MEM, decoded_type_ok_def] >>
+  ‘case decode_input env tys bs len bound 0 free initial.band of
+      INL (vs,_) => LIST_REL (decoded_argument_typed env len) tys vs
+    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65’ by
+    (mp_tac (Q.INST [‘input_base’ |-> ‘0’, ‘input_size’ |-> ‘len’,
+                     ‘reserved’ |-> ‘(initial : source_state).band’] decode_input_typed) >>
+     simp[]) >>
+  Cases_on ‘decode_input env tys bs len bound 0 free initial.band’ >>
+  gvs[]
+  >- (rename1 ‘decode_input _ _ _ _ _ _ _ _ = INL input’ >> PairCases_on ‘input’ >> gvs[] >>
+      drule decode_input_reach >> strip_tac >>
+      ‘¬(bound < input1)’ by decide_tac >> simp[] >>
+      qabbrev_tac ‘read_st = decode_reads ref input1 initial’ >>
+      ‘core_flow_state_typed env heap ctx outer flow ghost read_st ∧ read_st.band = st.band’ by
+        (fs[Abbr ‘read_st’] >> metis_tac[]) >>
+      ‘core_heap_typed env heap read_st’ by fs[core_flow_state_typed_def] >>
+      drule_all materialize_abi_arguments_progress >>
+      Cases_on ‘materialize_arguments env tys input0 read_st’ >> simp[]
+      >- (rename1 ‘materialize_arguments _ _ _ _ = INL output’ >> PairCases_on ‘output’ >>
+          simp[] >> strip_tac >>
+          drule materialize_arguments_preserves_context >> strip_tac >>
+          drule_all core_flow_decoded_values_ready >> strip_tac >>
+          qabbrev_tac ‘returned = normal_result output1 gas with completion := ReturnCompletion output0’ >>
+          ‘normal_result (define_binding x (call_result_type tys) (pack_results output0) output1) gas =
+           bind_call_result x (call_result_type tys) returned’ by
+            simp[Abbr ‘returned’, normal_result_def, bind_call_result_def] >>
+          pop_assum SUBST1_TAC >> irule core_flow_bind_invocation >>
+          simp[core_flow_invocation_typed_def, Abbr ‘returned’, normal_result_def] >>
+          metis_tac[]) >>
+      strip_tac >> gvs[band_fail_def, core_flow_result_typed_def, abrupt_result_def] >>
+      IF_CASES_TAC >> simp[]) >>
+  ‘¬decode_reads_band st.band ref (LENGTH bs)’ by metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+  gvs[core_flow_result_typed_def, abrupt_result_def]
 QED
 
 Triviality core_flow_invocation_return:

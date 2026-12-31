@@ -336,6 +336,157 @@ Proof
   simp[Once abi_type_def, head_lengths_def, abi_stride_def, LET_THM]
 QED
 
+Triviality decode_memory_reach:
+  (∀env fuel ty bs total bound pos free band reach.
+     reach ≤ total ⇒
+     ∀v next last. decode_memory_value env fuel ty bs total bound pos free band reach = INL (v,next,last) ⇒
+       last ≤ total) ∧
+  (∀env fuel ty bs total bound data i n free band reach.
+     reach ≤ total ∧ data + (i + n) * abi_stride env ty ≤ total ⇒
+     ∀vs next last. decode_memory_elements env fuel ty bs total bound data i n free band reach = INL (vs,next,last) ⇒
+       last ≤ total) ∧
+  (∀env fuel tys bs total bound base head free band reach.
+     reach ≤ total ∧ head_lengths (abi_types env (LENGTH env.type_declarations) tys) head ≤ total ⇒
+     ∀vs next last. decode_memory_fields env fuel tys bs total bound base head free band reach = INL (vs,next,last) ⇒
+       last ≤ total) ∧
+  (∀env fuel ty bs total bound base head free band reach.
+     reach ≤ total ∧ head + abi_stride env ty ≤ total ⇒
+     ∀v next last. decode_memory_part env fuel ty bs total bound base head free band reach = INL (v,next,last) ⇒
+       last ≤ total)
+Proof
+  ho_match_mp_tac decode_memory_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- simp[Once decode_memory_value_def]
+  >- suspend "fields"
+  >- suspend "part"
+QED
+
+Resume decode_memory_reach[value]:
+  rpt strip_tac >>
+  qpat_x_assum ‘decode_memory_value _ _ _ _ _ _ _ _ _ _ = INL _’ mp_tac >>
+  once_rewrite_tac[decode_memory_value_def] >>
+  Cases_on ‘ty’ >>
+  TRY (rename1 ‘ArrayT elem len’ >> Cases_on ‘len’) >>
+  PURE_REWRITE_TAC
+    [solidityASTTheory.sol_type_case_def, byte_sequence_type_def,
+     solidityASTTheory.sol_type_distinct, optionTheory.option_case_def,
+     LET_THM, pairTheory.UNCURRY, pairTheory.FST, pairTheory.SND] >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss
+    [solidityASTTheory.sol_type_case_def, solidityASTTheory.sol_type_distinct,
+     solidityASTTheory.sol_type_11, optionTheory.option_case_def, byte_sequence_type_def,
+     LET_THM, pairTheory.UNCURRY, pairTheory.PAIR_EQ, pairTheory.FST, pairTheory.SND,
+     arithmeticTheory.NOT_GREATER]) >>
+  simp_tac bool_ss
+    [AllCaseEqs(), sumTheory.sum_distinct, sumTheory.INL_11, pairTheory.PAIR_EQ,
+     arithmeticTheory.NOT_GREATER] >>
+  rpt strip_tac >>
+  rpt (qpat_x_assum ‘MAX _ _ = last’ (SUBST1_TAC o SYM)) >>
+  asm_simp_tac bool_ss [arithmeticTheory.MAX_LE] >>
+  gvs[arithmeticTheory.MAX_LE] >>
+  rpt (qpat_x_assum ‘(if _ then _ else _) = INL _’ mp_tac >>
+       simp_tac bool_ss
+         [AllCaseEqs(), sumTheory.sum_distinct, sumTheory.INL_11, pairTheory.PAIR_EQ,
+          arithmeticTheory.NOT_GREATER] >>
+       rpt strip_tac) >>
+  gvs[arithmeticTheory.MAX_LE] >>
+  res_tac >> fs[Once head_lengths_add, arithmeticTheory.MAX_LE]
+QED
+
+Resume decode_memory_reach[elements]:
+  rpt strip_tac >>
+  rename1 ‘last ≤ input_size’ >>
+  qpat_x_assum ‘decode_memory_elements _ _ _ _ _ _ _ _ _ _ _ _ = INL _’ mp_tac >>
+  simp[Once decode_memory_value_def] >> IF_CASES_TAC >> simp[] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  rename1 ‘decode_memory_part _ _ _ _ _ _ _ _ _ _ _ = INL out’ >>
+  PairCases_on ‘out’ >>
+  simp_tac bool_ss
+    [pairTheory.UNCURRY, AllCaseEqs(), sumTheory.sum_distinct, sumTheory.INL_11,
+     pairTheory.PAIR_EQ] >>
+  rpt strip_tac >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [sumTheory.INL_11, pairTheory.PAIR_EQ]) >>
+  ‘data + i * abi_stride env ty + abi_stride env ty ≤ input_size’ by
+    (qpat_x_assum ‘data + (i + n) * _ ≤ input_size’ mp_tac >>
+     ‘1 ≤ n’ by decide_tac >>
+     ‘abi_stride env ty ≤ n * abi_stride env ty’ by
+       (qsuff_tac ‘1 * abi_stride env ty ≤ n * abi_stride env ty’ >- simp[] >>
+        simp[arithmeticTheory.LE_MULT_RCANCEL]) >>
+     ONCE_REWRITE_TAC[arithmeticTheory.RIGHT_ADD_DISTRIB] >> decide_tac) >>
+  ‘i + 1 + (n - 1) = i + n’ by decide_tac >>
+  res_tac >> fs[pairTheory.FORALL_PROD]
+QED
+
+Resume decode_memory_reach[fields]:
+  rpt strip_tac >>
+  rename1 ‘last ≤ input_size’ >>
+  qpat_x_assum ‘head_lengths _ _ ≤ input_size’ (assume_tac o REWRITE_RULE [abi_head_lengths_cons]) >>
+  ‘head + abi_stride env ty ≤ input_size’ by
+    (qpat_x_assum ‘head_lengths _ _ ≤ input_size’ mp_tac >>
+     ONCE_REWRITE_TAC[head_lengths_add] >> decide_tac) >>
+  qpat_x_assum ‘decode_memory_fields _ _ _ _ _ _ _ _ _ _ _ = INL _’ mp_tac >>
+  simp[Once decode_memory_value_def] >> BasicProvers.TOP_CASE_TAC >> simp[] >>
+  rename1 ‘decode_memory_part _ _ _ _ _ _ _ _ _ _ _ = INL out’ >>
+  PairCases_on ‘out’ >>
+  simp_tac bool_ss
+    [pairTheory.UNCURRY, AllCaseEqs(), sumTheory.sum_distinct, sumTheory.INL_11,
+     pairTheory.PAIR_EQ] >>
+  rpt strip_tac >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [sumTheory.INL_11, pairTheory.PAIR_EQ]) >>
+  res_tac >> fs[pairTheory.FORALL_PROD]
+QED
+
+Resume decode_memory_reach[part]:
+  rpt strip_tac >>
+  qpat_x_assum ‘decode_memory_part _ _ _ _ _ _ _ _ _ _ _ = INL _’ mp_tac >>
+  simp[Once decode_memory_value_def, LET_THM] >>
+  rpt (IF_CASES_TAC >> gvs[]) >> strip_tac >>
+  first_x_assum irule >> gvs[abi_stride_def, LET_THM, arithmeticTheory.MAX_LE] >> metis_tac[]
+QED
+
+Finalise decode_memory_reach
+
+Triviality decode_abi_argument_reach:
+  reach ≤ input_size ∧ head + abi_stride env ty ≤ input_size ∧
+  decode_abi_argument env ty bs input_size bound head input_base free reserved reach =
+    INL (v,next,last) ⇒ last ≤ input_size
+Proof
+  simp[decode_abi_argument_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  Cases_on ‘ty’ >> simp[] >>
+  rpt (strip_tac >> drule_all (cj 1 decode_memory_reach) >> simp[]) >>
+  rename1 ‘abi_stride env (LocatedT loc element)’ >> Cases_on ‘loc’ >>
+  simp[LET_THM, abi_stride_def, abi_type_located] >>
+  rpt (strip_tac >> drule_all (cj 1 decode_memory_reach) >> simp[])
+  >~ [‘decode_memory_part’] >-
+    (strip_tac >> irule (cj 4 decode_memory_reach) >>
+     gvs[abi_stride_def, LET_THM] >> metis_tac[]) >>
+  rpt (IF_CASES_TAC >> simp[]) >> simp[arithmeticTheory.MAX_LE] >> decide_tac
+QED
+
+Triviality decode_abi_arguments_reach:
+  ∀tys head free reach vs last.
+    reach ≤ input_size ∧
+    head_lengths (abi_types env (LENGTH env.type_declarations) tys) head ≤ input_size ∧
+    decode_abi_arguments env tys bs input_size bound head input_base free reserved reach =
+      INL (vs,last) ⇒ last ≤ input_size
+Proof
+  Induct >> simp[decode_abi_arguments_def, head_lengths_def, abi_head_lengths_cons] >>
+  rpt gen_tac >> rpt BasicProvers.TOP_CASE_TAC >> gvs[] >> strip_tac >>
+  ‘head + abi_stride env h ≤ input_size’ by
+    (qpat_x_assum ‘head_lengths _ _ ≤ input_size’ mp_tac >>
+     ONCE_REWRITE_TAC[head_lengths_add] >> decide_tac) >>
+  drule_all decode_abi_argument_reach >> strip_tac >> gvs[] >> res_tac
+QED
+
+Theorem decode_input_reach:
+  decode_input env tys bs input_size bound input_base free reserved = INL (vs,last) ⇒
+  last ≤ input_size
+Proof
+  simp[decode_input_def] >> IF_CASES_TAC >> simp[] >> strip_tac >>
+  irule decode_abi_arguments_reach >>
+  metis_tac[arithmeticTheory.NOT_GREATER, arithmeticTheory.ZERO_LESS_EQ]
+QED
+
 Triviality decode_abi_arguments_typed:
   ∀tys head free reach.
     EVERY (abi_type_ok env) tys ∧

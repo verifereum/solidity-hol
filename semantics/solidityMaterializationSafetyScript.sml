@@ -435,14 +435,14 @@ Proof
   metis_tac[]
 QED
 
-Theorem materialize_abi_argument:
+Triviality materialize_abi_argument_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   abi_type_ok env ty ∧ decoded_argument_typed env limit ty v ∧
-  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  core_heap_typed env heap st ⇒
   case (case ty of
           LocatedT MemoryLoc element => materialize_value env element v st
         | _ => INL (call_result_value st.frame.self_address ty v, st)) of
-    INR c => c = PanicCompletion 65
+    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
         next.band = st.band ∧ materialized_abi_argument env limit heap1 ty value
@@ -458,18 +458,18 @@ Proof
   >- suspend "calldata_argument"
 QED
 
-Resume materialize_abi_argument[calldata_argument]:
+Resume materialize_abi_argument_progress[calldata_argument]:
   fs[decoded_argument_typed_def] >> gvs[call_result_value_def] >>
   qexists_tac `heap` >>
   simp[materialized_abi_argument_def, value_has_type_def, decoded_argument_typed_def]
 QED
 
-Resume materialize_abi_argument[memory_argument]:
+Resume materialize_abi_argument_progress[memory_argument]:
   `located_object_shape MemoryLoc element ∧ declared_type_ok env element` by
     fs[located_type_ok_def, located_layout_ok_def, declared_type_ok_def] >>
   imp_res_tac located_memory_has_shape >>
   fs[decoded_argument_typed_def] >>
-  drule_all (CONJUNCT1 materialize_value_typed) >>
+  drule_all (CONJUNCT1 materialize_value_progress) >>
   Cases_on `materialize_value env element v st` >> simp[] >>
   rename1 `materialize_value _ _ _ _ = INL materialized` >> PairCases_on `materialized` >>
   simp[] >> strip_tac >>
@@ -477,7 +477,52 @@ Resume materialize_abi_argument[memory_argument]:
   qexists_tac `heap1` >> simp[materialized_abi_argument_def, value_has_type_def]
 QED
 
-Finalise materialize_abi_argument
+Finalise materialize_abi_argument_progress
+
+Theorem materialize_abi_argument:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  abi_type_ok env ty ∧ decoded_argument_typed env limit ty v ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case (case ty of
+          LocatedT MemoryLoc element => materialize_value env element v st
+        | _ => INL (call_result_value st.frame.self_address ty v, st)) of
+    INR c => c = PanicCompletion 65
+  | INL (value,next) =>
+      ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
+        next.band = st.band ∧ materialized_abi_argument env limit heap1 ty value
+Proof
+  strip_tac >> drule_all materialize_abi_argument_progress >>
+  BasicProvers.TOP_CASE_TAC >> simp[band_fail_def]
+QED
+
+Theorem materialize_abi_arguments_progress:
+  ∀tys vs st heap.
+    wf_core_environment env ∧ wf_core_function_ids env ∧
+    EVERY (abi_type_ok env) tys ∧ LIST_REL (decoded_argument_typed env limit) tys vs ∧
+    core_heap_typed env heap st ⇒
+    case materialize_arguments env tys vs st of
+      INR c => c = band_fail st (PanicCompletion 65)
+    | INL (values,next) =>
+        ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
+          next.band = st.band ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
+Proof
+  Induct >> Cases_on `vs` >> simp[materialize_arguments_def]
+  >- (rpt strip_tac >> qexists_tac `heap` >> simp[]) >>
+  rpt strip_tac >>
+  drule_all materialize_abi_argument_progress >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def, DISJ_IMP_THM] >>
+  rename1 `_ = INL head_value` >> PairCases_on `head_value` >> gvs[] >>
+  strip_tac >>
+  last_x_assum (qspecl_then [`t`, `head_value1`, `heap1`] mp_tac) >>
+  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
+  rename1 `materialize_arguments _ _ _ _ = INL tail_values` >> PairCases_on `tail_values` >>
+  simp[] >> strip_tac >>
+  rename1 `core_heap_typing_extends heap1 final_heap` >>
+  qexists_tac `final_heap` >> simp[] >> conj_tac
+  >- (irule core_heap_typing_extends_trans >> qexists_tac `heap1` >> simp[]) >>
+  drule_all (Q.SPECL [`[h]`, `[head_value0]`] materialized_abi_arguments_extend
+    |> SIMP_RULE (srw_ss()) []) >> simp[]
+QED
 
 Theorem materialize_abi_arguments_typed:
   ∀tys vs st heap.
@@ -490,22 +535,17 @@ Theorem materialize_abi_arguments_typed:
         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
           next.band = st.band ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
 Proof
-  Induct >> Cases_on `vs` >> simp[materialize_arguments_def]
-  >- (rpt strip_tac >> qexists_tac `heap` >> simp[]) >>
-  rpt strip_tac >>
-  drule_all materialize_abi_argument >>
-  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
-  rename1 `_ = INL head_value` >> PairCases_on `head_value` >> gvs[] >>
-  strip_tac >>
-  last_x_assum (qspecl_then [`t`, `head_value1`, `heap1`] mp_tac) >>
-  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
-  rename1 `materialize_arguments _ _ _ _ = INL tail_values` >> PairCases_on `tail_values` >>
-  simp[] >> strip_tac >>
-  rename1 `core_heap_typing_extends heap1 final_heap` >>
-  qexists_tac `final_heap` >> simp[] >> conj_tac
-  >- (irule core_heap_typing_extends_trans >> qexists_tac `heap1` >> simp[]) >>
-  drule_all (Q.SPECL [`[h]`, `[head_value0]`] materialized_abi_arguments_extend
-    |> SIMP_RULE (srw_ss()) []) >> simp[]
+  rpt strip_tac >> drule_all materialize_abi_arguments_progress >>
+  BasicProvers.TOP_CASE_TAC >> simp[band_fail_def]
+QED
+
+Theorem materialize_arguments_preserves_context:
+  ∀tys vs st values next. materialize_arguments env tys vs st = INL (values,next) ⇒
+    materialize_keeps_context st next
+Proof
+  Induct >> Cases_on ‘vs’ >> rw[materialize_arguments_def, AllCaseEqs()] >>
+  imp_res_tac (CONJUNCT1 materialize_value_preserves_context) >>
+  first_x_assum drule >> strip_tac >> gvs[]
 QED
 
 (* Hold the bodies of proof-only abbreviations opaque to the simplifier.

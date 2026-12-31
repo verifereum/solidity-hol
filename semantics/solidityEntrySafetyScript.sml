@@ -99,7 +99,7 @@ Proof
   simp[] >> strip_tac >> irule entry_abi_arguments_typed >> simp[]
 QED
 
-Triviality materialized_abi_argument_ready:
+Theorem materialized_abi_argument_ready:
   abi_type_ok env ty ∧ materialized_abi_argument env limit heap ty v ⇒
   core_ready_value env heap self v
 Proof

@@ -279,7 +279,7 @@ Proof
   decide_tac
 QED
 
-Triviality yul_mem_read_exact_length:
+Theorem yul_mem_read_exact_length:
   ∀n p mem. LENGTH (yul_mem_read mem p n) = n
 Proof
   Induct >> simp[yul_mem_read_def]
