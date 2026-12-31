@@ -274,8 +274,8 @@ Proof
   Induct >> Cases_on ‘atoms’ >>
   simp[eval_atoms_def, core_flow_check_atoms_def, core_flow_operands_ready_def] >>
   rpt strip_tac >>
-  rename1 ‘core_atom_function_word_ok env first’ >>
-  rename1 ‘EVERY (core_atom_function_word_ok env) rest’ >>
+  rename1 ‘core_atom_literal_ok env first’ >>
+  rename1 ‘EVERY (core_atom_literal_ok env) rest’ >>
   ‘core_flow_check_atoms env flow [first] ∧ core_flow_check_atoms env flow rest’ by
     simp[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
   first_x_assum drule_all >> strip_tac >> drule_all core_flow_abi_atom_ready >>

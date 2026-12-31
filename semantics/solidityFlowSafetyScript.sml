@@ -133,8 +133,9 @@ Definition core_ready_reference_def:
         else core_heap_reference_ready env heap p ty
     | MemoryWordReference a _ => a ∈ heap.initialized_words
     | StorageReference _ owner _ _ _ _ => owner = self
-    | CalldataReference _ length ty => length < 2 ** 256 ∧
-        (case ty of ArrayT _ (SOME declared) => length = declared | _ => T)
+    | CalldataReference _ length ty =>
+        (case ty of ArrayT _ (SOME declared) => length = declared ∧ length < 2 ** 256
+                  | _ => length < 2 ** 64)
     | _ => T
 End
 
@@ -327,10 +328,10 @@ Proof
         (qspecl_then [‘x’,‘ty’] mp_tac) >> simp[] >> strip_tac >>
       gvs[core_flow_atom_def] >> metis_tac[CONJUNCT1 core_flow_ready_sound]) >>
   fs[eval_atom_def, core_flow_check_atoms_def] >>
-  rename1 ‘core_atom_function_word_ok env (ConstantAtom s)’ >>
-  Cases_on ‘s’ >> gvs[core_ready_value_def, core_atom_function_word_ok_def] >>
+  rename1 ‘core_atom_literal_ok env (ConstantAtom s)’ >>
+  Cases_on ‘s’ >> gvs[core_ready_value_def, core_atom_literal_ok_def] >>
   rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >>
-  gvs[core_ready_value_def, core_atom_function_word_ok_def]
+  gvs[core_ready_value_def, core_atom_literal_ok_def]
 QED
 
 Theorem core_flow_values_ready_eval:

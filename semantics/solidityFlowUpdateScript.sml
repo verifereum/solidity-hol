@@ -274,9 +274,9 @@ Proof
 QED
 
 Triviality return_atoms_function_word_ok:
-  ∀rs. EVERY (core_atom_function_word_ok env) (MAP (λ(x,_). BoundAtom x) rs)
+  ∀rs. EVERY (core_atom_literal_ok env) (MAP (λ(x,_). BoundAtom x) rs)
 Proof
-  Induct >> simp[pairTheory.FORALL_PROD, core_atom_function_word_ok_def]
+  Induct >> simp[pairTheory.FORALL_PROD, core_atom_literal_ok_def]
 QED
 
 Theorem core_flow_read_returns_progress:
@@ -347,7 +347,7 @@ QED
 
 Theorem core_flow_atom_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atom env ctx ty a ∧
-  core_atom_function_word_ok env a ⇒
+  core_atom_literal_ok env a ⇒
   ∃v. eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap ty v ∧
     core_flow_value_typed env heap st.frame.self_address flow ghost (core_flow_atom flow a) v
 Proof
@@ -363,7 +363,7 @@ QED
 Theorem core_flow_atoms_values:
   ∀tys atoms.
     core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atoms env ctx tys atoms ∧
-    EVERY (core_atom_function_word_ok env) atoms ⇒
+    EVERY (core_atom_literal_ok env) atoms ⇒
     ∃vs. eval_atoms st.scopes atoms = SOME vs ∧
       core_runtime_values_type env heap tys vs ∧
       core_flow_values_typed env heap st.frame.self_address flow ghost
@@ -388,7 +388,7 @@ Proof
   Cases_on ‘ty’ >>
   simp[check_core_stmts_def, wf_core_operation_def] >>
   rw[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
-  ‘EVERY (core_atom_function_word_ok env) atoms’ by fs[listTheory.EVERY_MEM] >>
+  ‘EVERY (core_atom_literal_ok env) atoms’ by fs[listTheory.EVERY_MEM] >>
   drule_all core_flow_atoms_values >> strip_tac >>
   simp[eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
     normal_result_def, core_flow_normal_def, outcome_result_def] >>
@@ -645,7 +645,7 @@ Proof
   Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, core_runtime_values_type_list_rel] >>
   drule listTheory.LIST_REL_LENGTH >> strip_tac >>
   fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
-    core_atom_function_word_ok_def, listTheory.oEL_THM] >>
+    core_atom_literal_ok_def, listTheory.oEL_THM] >>
   ‘∃component.
       (case core_flow_atom flow (BoundAtom source) of CoreProduct facts => oEL i facts
         | fact => if core_flow_ready flow fact then SOME CoreReady else NONE) = SOME component ∧

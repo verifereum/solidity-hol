@@ -885,7 +885,7 @@ Theorem core_flow_result_environment:
   check_core_stmts env ctx [DefineStmt x ty (EnvironmentOperation observation)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (EnvironmentOperation observation)) = SOME exits ∧
   (observation = GasLeft ⇒ boundary "missing gasleft observation") ∧
-  (observation = MsgData ⇒ LENGTH st.frame.call_data < 2 ** 256) ⇒
+  (observation = MsgData ⇒ LENGTH st.frame.call_data < 2 ** 64) ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
     (eval_stmt n env (DefineStmt x ty (EnvironmentOperation observation)) st gas)
 Proof
@@ -1025,7 +1025,11 @@ Proof
   rpt (IF_CASES_TAC >> gvs[]) >>
   TRY (qmatch_goalsub_rename_tac ‘memory_touch addr 32 st = st’ >>
        disj2_tac >> qexists_tac ‘addr’ >> simp[]) >>
-  rename1 ‘case len of NONE => T | SOME _ => F’ >> Cases_on ‘len’ >> gvs[]
+  TRY (rename1 ‘eval_atom _ _ = SOME (ReferenceValue (StorageReference _ _ _ _ (ArrayT _ len) _))’ >>
+       Cases_on ‘len’ >> gvs[]) >>
+  TRY (rename1 ‘eval_atom _ _ = SOME (ReferenceValue (CalldataReference _ _ (ArrayT _ len)))’ >>
+       Cases_on ‘len’ >> gvs[]) >>
+  decide_tac
 QED
 
 Theorem core_flow_result_array_length:
@@ -1338,6 +1342,9 @@ Proof
   gvs[core_runtime_value_type_def, value_has_type_def, core_ready_value_def, core_ready_reference_def] >>
   rename1 ‘eval_atom st.scopes a = SOME (ReferenceValue (CalldataReference data length item))’ >>
   rename1 ‘eval_atom st.scopes start = SOME (ScalarValue (IntegerValue lo))’ >>
+  ‘length < 2 ** 64’ by
+    (Cases_on ‘item’ >> gvs[byte_sequence_type_def] >>
+     rename1 ‘ArrayT _ declared’ >> Cases_on ‘declared’ >> gvs[]) >>
   ‘∃hi. (case stop of NONE => SOME (ScalarValue (IntegerValue (&length)))
                        | SOME b => eval_atom st.scopes b) = SOME (ScalarValue (IntegerValue hi))’ by
      (Cases_on ‘stop’ >> simp[] >>
@@ -1348,9 +1355,9 @@ Proof
   simp[Once eval_block_def, simple_stmt_def, eval_operation_def, LET_THM] >>
   (IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def]) >> simp[] >>
   ‘&(Num (hi - lo)) = hi - lo’ by (simp[INT_OF_NUM] >> intLib.ARITH_TAC) >>
-  ‘Num (hi - lo) < 2 ** 256’ by
+  ‘Num (hi - lo) < 2 ** 64’ by
     (‘hi - lo ≤ &length’ by intLib.ARITH_TAC >>
-     ‘Num (hi - lo) ≤ length’ by metis_tac[INT_LE] >> simp[] >> decide_tac) >>
+     ‘Num (hi - lo) ≤ length’ by metis_tac[INT_LE] >> metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS]) >>
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
      core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def] >>
@@ -1445,7 +1452,7 @@ Theorem core_flow_result_navigate_memory_field:
     (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) st gas)
 Proof
   simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, wf_core_operation_def,
-       core_operation_atoms_def, navigation_atoms_def, core_atom_function_word_ok_def, AllCaseEqs()] >>
+       core_operation_atoms_def, navigation_atoms_def, core_atom_literal_ok_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   Cases_on ‘lookup_struct env id’ >> gvs[] >>
   rename1 ‘lookup_struct env id = SOME fields’ >> Cases_on ‘ALOOKUP fields f’ >> gvs[] >>
@@ -1466,9 +1473,9 @@ Proof
     (fs[core_flow_navigate_def, navigation_atoms_def] >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
   ‘core_flow_check_atoms env flow [index]’ by
     (simp[core_flow_check_atoms_def] >>
-     Cases_on ‘index’ >> gvs[core_atom_function_word_ok_def, wf_core_atom_def] >>
+     Cases_on ‘index’ >> gvs[core_atom_literal_ok_def, wf_core_atom_def] >>
      rename1 ‘ConstantAtom s’ >> Cases_on ‘s’ >>
-     gvs[scalar_has_type_def, elementary_scalar_has_type_def, core_atom_function_word_ok_def]) >>
+     gvs[scalar_has_type_def, elementary_scalar_has_type_def, core_atom_literal_ok_def]) >>
   drule_all core_flow_uint256_atom >> simp[]
 QED
 
@@ -1537,7 +1544,7 @@ Theorem core_flow_result_navigate_memory_byte:
     (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (IndexNavigation i))) st gas)
 Proof
   simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
-       core_operation_atoms_def, navigation_atoms_def, core_atom_function_word_ok_def,
+       core_operation_atoms_def, navigation_atoms_def, core_atom_literal_ok_def,
        AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule_all core_flow_memory_byte_navigation >> strip_tac >>
   rename1 ‘eval_atom st.scopes i = SOME (ScalarValue (IntegerValue offset))’ >>
@@ -1629,7 +1636,7 @@ QED
 
 Triviality core_flow_storage_navigation_operand:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  core_atom_function_word_ok env (BoundAtom root) ∧ located_object_shape StorageLoc item ∧
+  core_atom_literal_ok env (BoundAtom root) ∧ located_object_shape StorageLoc item ∧
   storage_base (ALOOKUP ctx.bindings root) = SOME item ∧
   core_flow_navigate ctx flow (BoundAtom root) nav = SOME fact ⇒
   ∃slot layout. eval_atom st.scopes (BoundAtom root) = SOME
@@ -1663,8 +1670,8 @@ Theorem core_flow_result_navigate_storage_field:
 Proof
   simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
        navigation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  ‘core_atom_function_word_ok env (BoundAtom root) ∧ located_object_shape StorageLoc (StructT id)’ by
-    simp[core_atom_function_word_ok_def, located_object_shape_def] >>
+  ‘core_atom_literal_ok env (BoundAtom root) ∧ located_object_shape StorageLoc (StructT id)’ by
+    simp[core_atom_literal_ok_def, located_object_shape_def] >>
   drule_all core_flow_storage_navigation_operand >> strip_tac >> gvs[] >>
   ‘ty = ReferenceType t ∧ ∃fields. lookup_struct env id = SOME fields ∧ ALOOKUP fields f = SOME t’ by
     (gvs[wf_core_operation_def, storage_base_def, AllCaseEqs()] >>
@@ -1731,8 +1738,8 @@ Theorem core_flow_result_navigate_storage_index:
 Proof
   simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
        navigation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  ‘core_atom_function_word_ok env (BoundAtom root) ∧ located_object_shape StorageLoc item’ by
-    (Cases_on ‘item’ >> gvs[core_atom_function_word_ok_def, located_object_shape_def, byte_sequence_type_def]) >>
+  ‘core_atom_literal_ok env (BoundAtom root) ∧ located_object_shape StorageLoc item’ by
+    (Cases_on ‘item’ >> gvs[core_atom_literal_ok_def, located_object_shape_def, byte_sequence_type_def]) >>
   drule_all core_flow_storage_navigation_operand >> strip_tac >> gvs[] >>
   ‘ty = ReferenceType t ∧ wf_core_atom env ctx (SingleType (UintT 256)) index ∧
    ((∃len. item = ArrayT t len) ∨ item = BytesT ∧ t = FixedBytesT 1)’ by
@@ -1799,7 +1806,7 @@ Theorem core_flow_result_navigate_calldata_field:
     (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) st gas)
 Proof
   simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, wf_core_operation_def,
-       core_operation_atoms_def, navigation_atoms_def, core_atom_function_word_ok_def, AllCaseEqs()] >>
+       core_operation_atoms_def, navigation_atoms_def, core_atom_literal_ok_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   Cases_on ‘lookup_struct env id’ >> gvs[] >>
   rename1 ‘lookup_struct env id = SOME fields’ >> Cases_on ‘ALOOKUP fields f’ >> gvs[] >>
@@ -1960,7 +1967,7 @@ Triviality core_flow_value_target_atom:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   ALOOKUP flow.captured t = SOME (CoreValueTarget fact) ∧
   core_flow_write creation t (core_flow_atom flow a) flow = SOME out ∧
-  core_atom_function_word_ok env a ∧ wf_core_atom env ctx ty a ⇒
+  core_atom_literal_ok env a ∧ wf_core_atom env ctx ty a ⇒
   ∃v. eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap ty v ∧
     core_ready_value env heap st.frame.self_address v
 Proof

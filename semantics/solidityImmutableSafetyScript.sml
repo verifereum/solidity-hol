@@ -68,9 +68,9 @@ Triviality core_immutable_default_value:
 Proof
   strip_tac >> drule_all core_memory_scalar_default >> strip_tac >>
   qexists_tac ‘s’ >> simp[core_immutable_value_typed_def] >>
-  Cases_on ‘s’ >> gvs[core_atom_function_word_ok_def] >>
+  Cases_on ‘s’ >> gvs[core_atom_literal_ok_def] >>
   rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >>
-  gvs[core_atom_function_word_ok_def, memory_word_def, scalar_number_def] >>
+  gvs[core_atom_literal_ok_def, memory_word_def, scalar_number_def] >>
   drule_all wf_core_function_ids_lookup >> simp[]
 QED
 

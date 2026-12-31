@@ -159,12 +159,13 @@ Definition core_try_flow_def:
       [CoreReady])
 End
 
-Definition core_atom_function_word_ok_def:
-  (core_atom_function_word_ok env (ConstantAtom (InternalFunctionValue (INL f))) ⇔
+Definition core_atom_literal_ok_def:
+  (core_atom_literal_ok env (ConstantAtom (InternalFunctionValue (INL f))) ⇔
     IS_SOME (ALOOKUP env.function_ids f)) ∧
-  (core_atom_function_word_ok env (ConstantAtom (InternalFunctionValue (INR w))) ⇔
+  (core_atom_literal_ok env (ConstantAtom (InternalFunctionValue (INR w))) ⇔
     w < 2 ** 64) ∧
-  (core_atom_function_word_ok env _ ⇔ T)
+  (core_atom_literal_ok env (ConstantAtom (BytesValue bs)) ⇔ LENGTH bs < 2 ** 64) ∧
+  (core_atom_literal_ok env _ ⇔ T)
 End
 
 Definition core_flow_operands_ready_def:
@@ -229,7 +230,7 @@ End
 
 Definition core_flow_define_def:
   core_flow_define env ctx x annotation op flow =
-    if ¬EVERY (core_atom_function_word_ok env) (core_operation_atoms op) then NONE
+    if ¬EVERY (core_atom_literal_ok env) (core_operation_atoms op) then NONE
     else
       case op of
         DefaultReferenceOperation loc ty =>
@@ -480,7 +481,7 @@ End
 
 Definition core_flow_check_atoms_def:
   core_flow_check_atoms env flow atoms ⇔
-    core_flow_operands_ready flow atoms ∧ EVERY (core_atom_function_word_ok env) atoms
+    core_flow_operands_ready flow atoms ∧ EVERY (core_atom_literal_ok env) atoms
 End
 
 Definition core_flow_check_leaf_def:
@@ -506,12 +507,12 @@ Definition core_flow_check_leaf_def:
           (SOME (core_flow_capture t (CoreValueTarget v) flow)))
           (core_flow_navigate ctx flow a nav)
     | BindReferenceStmt t _ a =>
-        if core_atom_function_word_ok env a
+        if core_atom_literal_ok env a
         then OPTION_MAP (λnext. core_flow_normal (SOME next))
                (core_flow_write creation t (core_flow_atom flow a) flow)
         else NONE
     | WriteScalarStmt t _ a =>
-        if core_atom_function_word_ok env a
+        if core_atom_literal_ok env a
         then OPTION_MAP (λnext. core_flow_normal (SOME next))
                (core_flow_write creation t (core_flow_atom flow a) flow)
         else NONE
@@ -676,7 +677,7 @@ val () = cv_auto_trans core_flow_ready_def;
 val () = cv_auto_trans core_flow_atom_def;
 val () = cv_auto_trans core_default_flow_def;
 val () = cv_auto_trans core_try_flow_def;
-val () = cv_auto_trans core_atom_function_word_ok_def;
+val () = cv_auto_trans core_atom_literal_ok_def;
 val () = cv_auto_trans core_flow_operands_ready_def;
 val () = cv_auto_trans core_flow_binding_type_def;
 val () = cv_auto_trans core_navigation_slot_def;
