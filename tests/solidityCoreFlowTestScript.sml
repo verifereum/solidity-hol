@@ -12,17 +12,23 @@ val () = holbuild_extra_deps [
   "../testdata/differential/expected/library_storage_returns.json",
   "../testdata/differential/expected/reference_forms.json",
   "../testdata/differential/expected/inline_arrays.json",
-  "../testdata/differential/expected/immutables_creation.json"
+  "../testdata/differential/expected/immutables_creation.json",
+  "../testdata/differential/expected/uninitialized_storage_pointers.json",
+  "../testdata/differential/expected/function_values.json",
+  "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/unoptimized.json",
+  "../testdata/core-flow/uninitialized_storage_pointers_0_9.json"
 ];
 
-fun prepare fixture contract =
+val differential_dir = "testdata/differential/";
+val compatibility_pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292";
+val primary_pin = "e1c1dafd1e6d72a1381810a75912492fea602ea1";
+
+fun prepare_fixture pin path fixture contract =
   let
-    val directory = "testdata/differential/"
     val artifact = solidityPrepareLib.read_artifact_for_pin
-      {root = "..", path = "../" ^ directory ^ "expected/" ^ fixture ^ ".json",
-       pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292"}
+      {root = "..", path = "../" ^ path, pin = pin}
     val template = solidityPrepareLib.prepare_contract_template
-      artifact (directory ^ fixture ^ ".sol") (SOME contract)
+      artifact (differential_dir ^ fixture ^ ".sol") (SOME contract)
     val addresses = case solidityPrepareLib.link_keys template of
         [] => []
       | [key] => [(key, “0x3000w : address”)]
@@ -31,6 +37,9 @@ fun prepare fixture contract =
     solidityPrepareLib.prepare_bound template addresses
   end;
 
+fun prepare fixture =
+  prepare_fixture compatibility_pin (differential_dir ^ "expected/" ^ fixture ^ ".json") fixture;
+
 fun program (prepared : solidityPrepareLib.prepared) = lhs (concl (#program_def prepared));
 
 fun named_entry (prepared : solidityPrepareLib.prepared) name =
@@ -38,6 +47,54 @@ fun named_entry (prepared : solidityPrepareLib.prepared) name =
     SOME {id, reason = NONE, ...} =>
       let val id_tm = numSyntax.term_of_int id in “SOME (AstId ^id_tm)” end
   | _ => raise Fail ("entry has no admitted procedure: " ^ name);
+
+fun safe_named_entry prepared name =
+  let
+    val prog = program prepared
+    val entry = named_entry prepared name
+  in
+    “safe_core_entry (core_program_environment ^prog) ^prog F ^entry”
+  end;
+
+val storage_pointers = prepare "uninitialized_storage_pointers" "UninitializedStoragePointers";
+val sort_compat = safe_named_entry storage_pointers "sort";
+val add_to_each_compat = safe_named_entry storage_pointers "addToEach";
+
+Theorem storage_pointer_flow_on_0_8_39:
+  ^sort_compat ∧ ^add_to_each_compat
+Proof
+  conj_tac >- CONV_TAC cv_eval >> CONV_TAC cv_eval
+QED
+
+(* The 0.9.0 artifact differs in source only by the version pragma. *)
+val storage_pointers_primary =
+  prepare_fixture primary_pin "testdata/core-flow/uninitialized_storage_pointers_0_9.json"
+    "uninitialized_storage_pointers" "UninitializedStoragePointers";
+val sort_primary = safe_named_entry storage_pointers_primary "sort";
+val add_to_each_primary = safe_named_entry storage_pointers_primary "addToEach";
+
+Theorem storage_pointer_flow_on_0_9_0:
+  ^sort_primary ∧ ^add_to_each_primary
+Proof
+  conj_tac >- CONV_TAC cv_eval >> CONV_TAC cv_eval
+QED
+
+val function_values = prepare "function_values" "FunctionValues";
+val memory_aggregates = safe_named_entry function_values "memoryAggregates";
+val higher_order = safe_named_entry function_values "higherOrder";
+
+Theorem internal_function_values_are_admitted:
+  ^memory_aggregates ∧ ^higher_order
+Proof
+  conj_tac >- CONV_TAC cv_eval >> CONV_TAC cv_eval
+QED
+
+Theorem terminal_root_is_admitted:
+  (root = NONE ∨ ∃f. root = SOME f ∧ MEM f prog.unsupported_procedures) ⇒
+  safe_core_entry env prog creation root
+Proof
+  rw[] >> simp[safe_core_entry_def]
+QED
 
 val try_named = prepare "try_success" "TrySuccess";
 val try_named_program = program try_named;
@@ -171,6 +228,34 @@ Theorem initialized_references_can_be_reassigned_in_loops:
     [^ready_loop_stmt]) ∧
   IS_SOME (check_core_flow_stmt (core_program_environment ^constructor_program) F
     ^ready_loop_context ^ready_loop_flow ^ready_loop_stmt)
+Proof
+  conj_tac >> EVAL_TAC
+QED
+
+val terminating_if_context = “
+  <| bindings := [(AstId 1, SingleType ^loop_reference_type);
+                   (AstId 2, SingleType ^loop_reference_type);
+                   (AstId 3, SingleType BoolT);
+                   (AstId 4, SingleType (AddressT PayableAddress))];
+     targets := []; returns := []; in_loop := F |>”;
+val terminating_if_flow = “
+  <| values := [(AstId 1, CoreUnassigned); (AstId 2, CoreReady);
+                 (AstId 3, CoreReady); (AstId 4, CoreReady)];
+     captured := []; succeeded := []; shells := [] |>”;
+val terminating_if_stmt = “
+  IfStmt (BoundAtom (AstId 3))
+    [DefineStmt (AstId 5) (ProductType []) (SelfDestructOperation (BoundAtom (AstId 4)))]
+    [CaptureBindingStmt (AstId 6) (AstId 1);
+     BindReferenceStmt (AstId 6) ^loop_reference_type (BoundAtom (AstId 2))]”;
+
+Theorem selfdestruct_arm_leaves_initializing_arm_as_only_successor:
+  IS_SOME (check_core_stmts (core_program_environment ^constructor_program)
+    ^terminating_if_context [^terminating_if_stmt]) ∧
+  (case check_core_flow_stmt (core_program_environment ^constructor_program) F
+     ^terminating_if_context ^terminating_if_flow ^terminating_if_stmt of
+     NONE => NONE
+   | SOME exits => OPTION_MAP (λflow. core_flow_atom flow (BoundAtom (AstId 1))) exits.flow_normal) =
+  SOME CoreReady
 Proof
   conj_tac >> EVAL_TAC
 QED
