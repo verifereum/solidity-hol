@@ -51,6 +51,48 @@ Proof
   simp[] >> rpt strip_tac >> gvs[] >> Cases_on ‘x = a’ >> gvs[]
 QED
 
+Triviality core_flow_value_fresh_call_success:
+  (∀env heap self flow ghost fact v live x success.
+     ¬live x ∧ core_flow_anchored flow.shells live fact ⇒
+     (core_flow_value_typed env heap self flow
+        (ghost with call_success := (x =+ success) ghost.call_success) fact v ⇔
+      core_flow_value_typed env heap self flow ghost fact v)) ∧
+  (∀env heap self flow ghost facts vs live x success.
+     ¬live x ∧ core_flow_anchored_values flow.shells live facts ⇒
+     (core_flow_values_typed env heap self flow
+        (ghost with call_success := (x =+ success) ghost.call_success) facts vs ⇔
+      core_flow_values_typed env heap self flow ghost facts vs))
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >>
+  rw[core_flow_value_typed_def, core_flow_anchored_def, combinTheory.APPLY_UPDATE_THM] >>
+  metis_tac[]
+QED
+
+Theorem core_flow_state_fresh_call_success:
+  core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ¬core_flow_live ctx x ⇒
+  core_flow_state_typed env heap ctx outer flow
+    (ghost with call_success := (x =+ success) ghost.call_success) st
+Proof
+  strip_tac >>
+  ‘∀y. MEM y flow.succeeded ⇒ x ≠ y’ by
+    (fs[core_flow_shape_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  fs[core_flow_state_typed_def, core_flow_witness_typed_def, listTheory.EVERY_MEM,
+     combinTheory.APPLY_UPDATE_THM] >>
+  conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
+      irule (iffRL (cj 1 core_flow_value_fresh_call_success)) >> simp[] >>
+      qexists_tac ‘core_flow_live ctx’ >> fs[core_flow_shape_def] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _’ (drule_then mp_tac) >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME (CoreValueTarget fact)’ >>
+  qpat_assum ‘core_flow_shape _ _’
+    (mp_tac o Q.SPECL [‘t’,‘CoreValueTarget fact’] o cj 7 o REWRITE_RULE [core_flow_shape_def]) >>
+  Cases_on ‘fact’ >> simp[core_flow_value_typed_def]
+QED
+
 Theorem core_heap_typed_targets_update[simp]:
   core_heap_typed env heap (st with targets := targets) ⇔ core_heap_typed env heap st
 Proof
@@ -403,7 +445,7 @@ Proof
   Induct >> Cases_on ‘vs’ >> simp[core_runtime_value_type_def]
 QED
 
-Triviality core_flow_values_type_list_rel:
+Theorem core_flow_values_type_list_rel:
   ∀facts vs. core_flow_values_typed env heap self flow ghost facts vs ⇔
     LIST_REL (core_flow_value_typed env heap self flow ghost) facts vs
 Proof

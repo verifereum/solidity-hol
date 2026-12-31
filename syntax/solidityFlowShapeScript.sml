@@ -3,13 +3,15 @@ Ancestors option[qualified,ignore_grammar]
   solidityAST solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf alist list
 
 Definition core_flow_anchored_def:
-  (core_flow_anchored shells (CoreShell x) ⇔ IS_SOME (ALOOKUP shells x)) ∧
-  (core_flow_anchored shells (CoreShellSlot x _) ⇔ IS_SOME (ALOOKUP shells x)) ∧
-  (core_flow_anchored shells (CoreProduct values) ⇔ core_flow_anchored_values shells values) ∧
-  (core_flow_anchored _ _ ⇔ T) ∧
-  (core_flow_anchored_values shells [] ⇔ T) ∧
-  (core_flow_anchored_values shells (v::vs) ⇔
-    core_flow_anchored shells v ∧ core_flow_anchored_values shells vs)
+  (core_flow_anchored (shells : (ast_id # core_shell) list) live (CoreShell x) ⇔ IS_SOME (ALOOKUP shells x)) ∧
+  (core_flow_anchored shells live (CoreShellSlot x _) ⇔ IS_SOME (ALOOKUP shells x)) ∧
+  (core_flow_anchored shells live (CoreProduct values) ⇔ core_flow_anchored_values shells live values) ∧
+  (core_flow_anchored shells live (CoreSuccessFlag x) ⇔ live x) ∧
+  (core_flow_anchored shells live (CoreOnSuccess x) ⇔ live x) ∧
+  (core_flow_anchored _ _ _ ⇔ T) ∧
+  (core_flow_anchored_values shells live [] ⇔ T) ∧
+  (core_flow_anchored_values shells live (v::vs) ⇔
+    core_flow_anchored shells live v ∧ core_flow_anchored_values shells live vs)
 End
 
 Definition core_flow_shape_def:
@@ -18,7 +20,8 @@ Definition core_flow_shape_def:
     (∀t. IS_SOME (ALOOKUP flow.captured t) ⇔ IS_SOME (ALOOKUP ctx.targets t)) ∧
     ALL_DISTINCT (MAP FST flow.captured) ∧
     (∀x. IS_SOME (ALOOKUP flow.shells x) ⇒ core_flow_live ctx x) ∧
-    (∀x value. ALOOKUP flow.values x = SOME value ⇒ core_flow_anchored flow.shells value) ∧
+    EVERY (core_flow_live ctx) flow.succeeded ∧
+    (∀x value. ALOOKUP flow.values x = SOME value ⇒ core_flow_anchored flow.shells (core_flow_live ctx) value) ∧
     ∀t cap. ALOOKUP flow.captured t = SOME cap ⇒
       case cap of
         CoreBindingTarget x => core_flow_live ctx x
@@ -46,27 +49,29 @@ Definition core_flow_exit_shape_def:
 End
 
 Theorem anchored_mono:
-  (∀(shells : (ast_id # core_shell) list) v (other : (ast_id # core_shell) list).
-     core_flow_anchored shells v ∧
-     (∀x. IS_SOME (ALOOKUP shells x) ⇒ IS_SOME (ALOOKUP other x)) ⇒
-     core_flow_anchored other v) ∧
-  (∀(shells : (ast_id # core_shell) list) vs (other : (ast_id # core_shell) list).
-     core_flow_anchored_values shells vs ∧
-     (∀x. IS_SOME (ALOOKUP shells x) ⇒ IS_SOME (ALOOKUP other x)) ⇒
-     core_flow_anchored_values other vs)
+  (∀shells live v other live'.
+     core_flow_anchored shells live v ∧
+     (∀x. IS_SOME (ALOOKUP shells x) ⇒ IS_SOME (ALOOKUP other x)) ∧
+     (∀x. live x ⇒ live' x) ⇒
+     core_flow_anchored other live' v) ∧
+  (∀shells live vs other live'.
+     core_flow_anchored_values shells live vs ∧
+     (∀x. IS_SOME (ALOOKUP shells x) ⇒ IS_SOME (ALOOKUP other x)) ∧
+     (∀x. live x ⇒ live' x) ⇒
+     core_flow_anchored_values other live' vs)
 Proof
   ho_match_mp_tac core_flow_anchored_ind >>
   rw[core_flow_anchored_def] >> metis_tac[]
 QED
 
 Theorem anchored_values_every:
-  core_flow_anchored_values shells vs ⇔ EVERY (core_flow_anchored shells) vs
+  core_flow_anchored_values shells live vs ⇔ EVERY (core_flow_anchored shells live) vs
 Proof
   Induct_on `vs` >> simp[core_flow_anchored_def]
 QED
 
 Theorem flow_shape_atom:
-  core_flow_shape ctx flow ⇒ core_flow_anchored flow.shells (core_flow_atom flow a)
+  core_flow_shape ctx flow ⇒ core_flow_anchored flow.shells (core_flow_live ctx) (core_flow_atom flow a)
 Proof
   Cases_on `a` >> simp[core_flow_atom_def, core_flow_anchored_def] >>
   rename1 `ALOOKUP flow.values x` >> Cases_on `ALOOKUP flow.values x` >>
@@ -104,6 +109,8 @@ QED
 Theorem flow_shape_loop[simp]:
   core_flow_shape (ctx with in_loop := b) flow ⇔ core_flow_shape ctx flow
 Proof
+  `core_flow_live (ctx with in_loop := b) = core_flow_live ctx` by
+    simp[FUN_EQ_THM, core_flow_live_def] >>
   simp[core_flow_shape_def, core_flow_live_def]
 QED
 
@@ -130,7 +137,9 @@ QED
 Theorem flow_shape_true[simp]:
   core_flow_shape ctx (core_flow_true flow a) ⇔ core_flow_shape ctx flow
 Proof
-  Cases_on `core_flow_atom flow a` >> simp[core_flow_true_def, core_flow_shape_def]
+  mp_tac flow_shape_atom >>
+  Cases_on `core_flow_atom flow a` >>
+  simp[core_flow_true_def, core_flow_shape_def, core_flow_anchored_def] >> metis_tac[]
 QED
 
 Theorem flow_retains_true[simp]:
@@ -143,14 +152,14 @@ Proof
 QED
 
 Theorem leave_value_anchored:
-  (∀ctx flow v shells out.
-    core_flow_anchored flow.shells v ∧
+  (∀ctx flow v shells out live.
+    core_flow_anchored flow.shells live v ∧
     (∀x. core_flow_live ctx x ⇒ ALOOKUP shells x = ALOOKUP flow.shells x) ∧
-    core_flow_leave_value ctx flow v = SOME out ⇒ core_flow_anchored shells out) ∧
-  (∀ctx flow vs shells outs.
-    core_flow_anchored_values flow.shells vs ∧
+    core_flow_leave_value ctx flow v = SOME out ⇒ core_flow_anchored shells (core_flow_live ctx) out) ∧
+  (∀ctx flow vs shells outs live.
+    core_flow_anchored_values flow.shells live vs ∧
     (∀x. core_flow_live ctx x ⇒ ALOOKUP shells x = ALOOKUP flow.shells x) ∧
-    core_flow_leave_values ctx flow vs = SOME outs ⇒ core_flow_anchored_values shells outs)
+    core_flow_leave_values ctx flow vs = SOME outs ⇒ core_flow_anchored_values shells (core_flow_live ctx) outs)
 Proof
   ho_match_mp_tac core_flow_leave_value_ind >>
   rw[core_flow_leave_value_def, AllCaseEqs(), core_flow_anchored_def] >>
@@ -273,7 +282,9 @@ Proof
   fs[core_flow_shape_def] >> rpt conj_tac
   >- (gen_tac >> Cases_on `core_flow_live ctx x` >> fs[] >> metis_tac[])
   >- (gen_tac >> Cases_on `core_flow_live ctx x` >> simp[])
-  >- (rpt strip_tac >> irule (CONJUNCT1 leave_value_anchored) >> metis_tac[]) >>
+  >- simp[EVERY_FILTER, EVERY_MEM]
+  >- (rpt strip_tac >> irule (CONJUNCT1 leave_value_anchored) >>
+      metis_tac[]) >>
   rpt strip_tac >>
   qpat_x_assum `∀t cap. ALOOKUP old.captured t = SOME cap ⇒ _` drule >>
   Cases_on `cap` >> simp[] >>
@@ -328,12 +339,12 @@ Proof
 QED
 
 Theorem join_value_anchored:
-  core_flow_anchored left.shells v ⇒
-  core_flow_anchored (core_flow_join left right).shells (core_flow_join_value left right v w)
+  core_flow_anchored left.shells live v ⇒
+  core_flow_anchored (core_flow_join left right).shells live (core_flow_join_value left right v w)
 Proof
   rw[core_flow_join_value_def] >>
   simp[core_flow_anchored_def, AllCaseEqs()] >>
-  TRY (irule (CONJUNCT1 anchored_mono) >> qexists_tac `left.shells` >> simp[] >> NO_TAC) >>
+  TRY (irule (CONJUNCT1 anchored_mono) >> qexistsl_tac [`live`,`left.shells`] >> simp[] >> NO_TAC) >>
   Cases_on `v` >> Cases_on `w` >> simp[core_flow_anchored_def]
 QED
 
@@ -348,6 +359,7 @@ Theorem join_shape:
 Proof
   simp[core_flow_shape_def, join_values_lookup, optionTheory.IS_SOME_MAP] >>
   strip_tac >> rpt conj_tac
+  >- (fs[core_flow_join_def, MEM_FILTER, EVERY_MEM] >> metis_tac[])
   >- (rpt gen_tac >> Cases_on `ALOOKUP left.values x` >>
       simp[] >> strip_tac >> irule join_value_anchored >> metis_tac[]) >>
   rpt strip_tac >> first_x_assum drule >>
@@ -381,7 +393,7 @@ Proof
 QED
 
 Theorem flow_navigate_target:
-  core_flow_anchored flow.shells (core_flow_atom flow a) ∧
+  core_flow_anchored flow.shells (core_flow_live ctx) (core_flow_atom flow a) ∧
   core_flow_navigate ctx flow a nav = SOME v ⇒
   (case v of
      CoreReference _ => T
@@ -393,22 +405,22 @@ Proof
 QED
 
 Theorem flow_navigate_anchored:
-  core_flow_anchored flow.shells (core_flow_atom flow a) ∧
-  core_flow_navigate ctx flow a nav = SOME v ⇒ core_flow_anchored flow.shells v
+  core_flow_anchored flow.shells (core_flow_live ctx) (core_flow_atom flow a) ∧
+  core_flow_navigate ctx flow a nav = SOME v ⇒ core_flow_anchored flow.shells (core_flow_live ctx) v
 Proof
   strip_tac >> drule_all flow_navigate_target >>
   Cases_on `v` >> simp[core_flow_anchored_def]
 QED
 
 Theorem flow_product_component_anchored:
-  core_flow_anchored shells (CoreProduct vs) ∧ oEL n vs = SOME v ⇒
-  core_flow_anchored shells v
+  core_flow_anchored shells live (CoreProduct vs) ∧ oEL n vs = SOME v ⇒
+  core_flow_anchored shells live v
 Proof
   rw[core_flow_anchored_def, anchored_values_every, oEL_EQ_EL, EVERY_EL]
 QED
 
 Theorem default_flow_anchored[simp]:
-  core_flow_anchored shells (core_default_flow ty)
+  core_flow_anchored shells live (core_default_flow ty)
 Proof
   simp[core_default_flow_def] >> rpt (CASE_TAC >> simp[core_flow_anchored_def])
 QED
@@ -424,39 +436,43 @@ Proof
 QED
 
 Theorem try_flow_anchored[simp]:
-  core_flow_anchored shells (core_try_flow x tys)
+  live x ⇒ core_flow_anchored shells live (core_try_flow x tys)
 Proof
   simp[core_try_flow_def, core_flow_anchored_def, anchored_values_every, EVERY_MAP, EVERY_MEM] >>
-  rw[core_flow_anchored_def]
+  rpt strip_tac >> IF_CASES_TAC >> simp[core_flow_anchored_def]
 QED
 
 Theorem flow_define_shape_cases:
   core_flow_shape ctx flow ∧ core_flow_define env ctx x ann oper flow = SOME (v, mid) ⇒
-    (mid = flow ∧ core_flow_anchored flow.shells v) ∨
+    (mid = flow ∧ core_flow_anchored flow.shells (λy. y = x ∨ core_flow_live ctx y) v) ∨
     (∃shell. v = CoreShell x ∧
        mid = flow with shells := (x, shell)::core_flow_forget x flow.shells)
 Proof
-  strip_tac >> Cases_on `oper` >>
+  strip_tac >>
+  `∀a. core_flow_anchored flow.shells (λy. y = x ∨ core_flow_live ctx y) (core_flow_atom flow a)` by
+    (gen_tac >> irule (cj 1 anchored_mono) >>
+     qexistsl_tac [`core_flow_live ctx`,`flow.shells`] >> simp[flow_shape_atom]) >>
+  Cases_on `oper` >>
   gvs[core_flow_define_def, AllCaseEqs(), optionTheory.OPTION_MAP_EQ_SOME,
       core_flow_anchored_def, anchored_values_every, EVERY_MAP, EVERY_MEM]
-  >- (disj1_tac >> irule flow_shape_atom >> metis_tac[])
-  >- (rpt strip_tac >> irule flow_shape_atom >> metis_tac[])
-  >- (disj1_tac >> drule flow_shape_atom >>
-      qmatch_asmsub_rename_tac `core_flow_atom flow a = CoreProduct vs` >>
-      disch_then (qspec_then `a` mp_tac) >> simp[] >>
-      metis_tac[flow_product_component_anchored])
-  >- (disj1_tac >> irule flow_navigate_anchored >> metis_tac[flow_shape_atom]) >>
+  >- metis_tac[flow_product_component_anchored]
+  >- (disj1_tac >> irule (cj 1 anchored_mono) >>
+      qexistsl_tac [`core_flow_live ctx`,`flow.shells`] >>
+      simp[] >> metis_tac[flow_navigate_anchored, flow_shape_atom]) >>
   disj2_tac >> metis_tac[]
 QED
 
 Theorem set_value_shape:
-  core_flow_shape ctx flow ∧ core_flow_anchored flow.shells v ∧
+  core_flow_shape ctx flow ∧ core_flow_anchored flow.shells (core_flow_live next) v ∧
   next.targets = ctx.targets ∧ (∀y. core_flow_live next y ⇔ y = x ∨ core_flow_live ctx y) ⇒
   core_flow_shape next (core_flow_set_value x v flow)
 Proof
   simp[core_flow_shape_def, core_flow_set_value_def] >> strip_tac >> rpt conj_tac
   >- (qx_gen_tac `y` >> Cases_on `x = y` >> simp[] >> metis_tac[])
-  >- (metis_tac [optionTheory.SOME_11])
+  >- (fs[EVERY_MEM] >> metis_tac[])
+  >- (rpt gen_tac >> rename1 `ALOOKUP flow.values y` >> Cases_on `x = y` >> simp[] >>
+      strip_tac >> gvs[] >> irule (cj 1 anchored_mono) >>
+      qexistsl_tac [`core_flow_live ctx`,`flow.shells`] >> simp[] >> metis_tac[])
   >> rpt strip_tac >> first_x_assum drule >>
   Cases_on `cap` >> simp[] >> metis_tac[]
 QED
@@ -525,7 +541,9 @@ Theorem define_shape:
   core_flow_retains_shape ctx flow (core_flow_set_value x v mid)
 Proof
   strip_tac >> drule_all flow_define_shape_cases >> strip_tac >> gvs[]
-  >- (irule set_value_shape >> simp[bind_core_id_def] >> qexists_tac `ctx` >> simp[]) >>
+  >- (`core_flow_live (bind_core_id x ty ctx) = (λy. y = x ∨ core_flow_live ctx y)` by
+        simp[FUN_EQ_THM] >>
+      irule set_value_shape >> simp[bind_core_id_def] >> qexists_tac `ctx` >> simp[]) >>
   reverse conj_tac >- (irule update_shell_retains >> fs[core_flow_live_def, fresh_core_id_def]) >>
   `core_flow_shape (bind_core_id x ty ctx) (core_flow_set_value x CoreReady flow)` by
     (irule set_value_shape >> simp[bind_core_id_def, core_flow_anchored_def] >>
@@ -566,6 +584,8 @@ Proof
   `ALOOKUP flow.captured t = NONE` by
     (qpat_x_assum `∀t. IS_SOME (ALOOKUP flow.captured t) ⇔ _` (qspec_then `t` mp_tac) >>
      Cases_on `ALOOKUP flow.captured t` >> simp[]) >>
+  `core_flow_live (ctx with targets := (t,ty)::ctx.targets) = core_flow_live ctx` by
+    simp[FUN_EQ_THM, core_flow_live_def] >>
   drule forget_not_found >> strip_tac >> simp[GSYM ALOOKUP_NONE] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (qx_gen_tac `u` >> Cases_on `t = u` >> simp[])
@@ -574,7 +594,7 @@ Proof
 QED
 
 Theorem write_shape:
-  core_flow_shape ctx flow ∧ core_flow_anchored flow.shells v ∧
+  core_flow_shape ctx flow ∧ core_flow_anchored flow.shells (core_flow_live ctx) v ∧
   core_flow_write creation t v flow = SOME out ⇒
   core_flow_shape ctx out ∧ core_flow_retains_shape ctx flow out
 Proof
@@ -596,7 +616,7 @@ Theorem capture_navigation_shape:
   core_flow_retains_shape ctx flow (core_flow_capture t (CoreValueTarget v) flow)
 Proof
   strip_tac >> irule capture_shape >> simp[] >>
-  `core_flow_anchored flow.shells (core_flow_atom flow a)` by metis_tac[flow_shape_atom] >>
+  `core_flow_anchored flow.shells (core_flow_live ctx) (core_flow_atom flow a)` by metis_tac[flow_shape_atom] >>
   drule_all flow_navigate_target >> Cases_on `v` >> simp[]
 QED
 

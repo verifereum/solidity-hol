@@ -367,8 +367,12 @@ Triviality word_value_function_id:
   word_value env ty w = INL (ScalarValue (InternalFunctionValue (INL id))) ⇒
   IS_SOME (ALOOKUP env.function_ids id)
 Proof
-  Cases_on ‘ty’ >> simp[word_value_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[stored_value_def, AllCaseEqs()] >> metis_tac[scalar_of_number_function_id]
+  ‘∀u w. stored_value u w ≠ SOME (InternalFunctionValue (INL id))’ by
+    (Cases >> simp[stored_value_def]) >>
+  Cases_on ‘ty’ >>
+  simp[word_value_def, memory_object_type_def, word_type_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  metis_tac[scalar_of_number_function_id]
 QED
 
 Triviality non_object_word_value:
@@ -4681,4 +4685,88 @@ Proof
   Cases_on ‘types’ >> Cases_on ‘values’ >>
   fs[pack_results_def, core_runtime_value_type_def, core_ready_value_def,
      core_runtime_values_type_list_rel, core_runtime_single_types]
+QED
+
+Triviality core_flow_default_call_results:
+  ∀rets. wf_core_environment env ∧ wf_core_function_ids env ∧
+    EVERY (core_binding_type env) rets ∧ ¬ghost.call_success x ⇒
+    ∃vs. default_call_results env rets = SOME vs ∧
+      LIST_REL (value_has_type env) (MAP SingleType rets) vs ∧
+      LIST_REL (core_flow_value_typed env heap self flow ghost)
+        (MAP (λty. if core_default_flow ty = CoreReady then CoreReady else CoreOnSuccess x) rets) vs
+Proof
+  Induct >> simp[default_call_results_def] >> rpt strip_tac >>
+  drule_all default_runtime_value_typed >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >> simp[] >>
+  IF_CASES_TAC >> simp[core_flow_value_typed_def] >>
+  drule core_default_flow_typed >> simp[core_flow_value_typed_def]
+QED
+
+Triviality core_flow_ready_call_results:
+  ∀rets vs. LIST_REL (value_has_type env) (MAP SingleType rets) vs ∧
+    core_ready_values env heap self vs ⇒
+    LIST_REL (core_flow_value_typed env heap self flow ghost)
+      (MAP (λty. if core_default_flow ty = CoreReady then CoreReady else CoreOnSuccess x) rets) vs
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[core_ready_value_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[core_flow_value_typed_def]
+QED
+
+Triviality core_flow_bind_try_results:
+  core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  fresh_core_id ctx x ∧
+  LIST_REL (value_has_type env) (MAP SingleType rets) vs ∧
+  LIST_REL (core_flow_value_typed env heap st.frame.self_address flow
+     (ghost with call_success := (x =+ success) ghost.call_success))
+    (MAP (λty. if core_default_flow ty = CoreReady then CoreReady else CoreOnSuccess x) rets) vs ∧
+  ty = ProductType (MAP SingleType (BoolT :: rets) ++ [RevertDataType]) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x (core_try_flow x rets) flow)))
+    (normal_result (define_binding x ty
+       (TupleValue (ScalarValue (BoolValue success) :: vs ++ [ScalarValue (BytesValue data)])) st) gas)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘next = ghost with call_success := (x =+ success) ghost.call_success’ >>
+  ‘core_flow_state_typed env heap ctx outer flow next st’ by
+    (simp[Abbr ‘next’] >> irule core_flow_state_fresh_call_success >>
+     fs[core_flow_live_def, fresh_core_id_def] >> qexists_tac ‘ghost’ >> simp[]) >>
+  irule core_flow_result_normal_at >> qexists_tac ‘next’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_try_flow_def, core_flow_value_typed_def,
+     core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+     elementary_scalar_has_type_def, core_ready_value_def, core_runtime_values_type_list_rel,
+     core_runtime_single_types, core_flow_values_type_list_rel, Abbr ‘next’, combinTheory.APPLY_UPDATE_THM] >>
+  conj_tac >> irule listTheory.LIST_REL_APPEND_suff >> simp[core_runtime_value_type_def, value_has_type_def,
+     core_flow_value_typed_def, core_ready_value_def]
+QED
+
+Theorem core_flow_result_try_external_call:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_flow_shape ctx flow ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "call outside the model" ∧ boundary "missing call outcome" ∧
+  boundary "inconsistent static call outcome" ∧ boundary "unsupported: reserved memory" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [DefineStmt x ty (TryExternalCallOperation kind sel params rets target value g args)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (TryExternalCallOperation kind sel params rets target value g args)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (TryExternalCallOperation kind sel params rets target value g args)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  irule core_flow_call_external >> simp[] >> qexistsl_tac [‘flow’,‘ghost’] >>
+  fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM, combinTheory.o_DEF] >>
+  conj_tac
+  >- (rpt strip_tac >> irule core_flow_result_weaken_heap >>
+      qexists_tac ‘more’ >> simp[] >>
+      irule (SIMP_RULE (srw_ss()) [] core_flow_bind_try_results) >> simp[] >> qexists_tac ‘ghost’ >> simp[] >>
+      irule core_flow_ready_call_results >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >>
+  ‘EVERY (core_binding_type env) rets’ by
+    (fs[wf_external_call_def, listTheory.EVERY_MEM] >> metis_tac[external_return_abi_type]) >>
+  mp_tac (Q.INST [‘ghost’ |-> ‘ghost with call_success := (x =+ F) ghost.call_success’,
+      ‘self’ |-> ‘next.frame.self_address’] (Q.SPEC ‘rets’ core_flow_default_call_results)) >>
+  simp[combinTheory.APPLY_UPDATE_THM] >> strip_tac >> simp[] >>
+  irule (SIMP_RULE (srw_ss()) [] core_flow_bind_try_results) >> simp[] >> qexists_tac ‘ghost’ >> simp[]
 QED
