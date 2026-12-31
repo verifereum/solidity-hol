@@ -1,6 +1,6 @@
 Theory solidityMemoryReadSafety
 Ancestors
-  solidityABI solidityABISafety solidityAST solidityCoreWf solidityMemory
+  solidityABI solidityABISafety solidityABISizeSafety solidityAST solidityCoreWf solidityMemory
   solidityMemorySafety solidityMemoryUpdate yulEvaluator rich_list arithmetic
 
 Definition core_heap_slots_typed_def:
@@ -120,134 +120,6 @@ Proof
   PairCases_on ‘result’ >> rw[memory_abi_read_typed_def] >> metis_tac[]
 QED
 
-Theorem memory_value_progress:
-  (∀env fuel ty v reach st heap.
-     abi_object_leaves_ok env fuel ty ∧ core_heap_typed env heap st ∧
-     memory_abi_value_typed env heap ty v ⇒
-     memory_abi_read_typed env heap st (IS_SOME o value_abi_value env ty)
-       (memory_value env fuel ty v reach st)) ∧
-  (∀env fuel elem p n reach st heap.
-     abi_object_leaves_ok env fuel elem ∧ core_heap_typed env heap st ∧
-     core_heap_slots_typed env heap p (REPLICATE n elem) ⇒
-     memory_abi_read_typed env heap st (IS_SOME o values_abi_value env elem)
-       (memory_elements env fuel elem p n reach st)) ∧
-  (∀env fuel tys p reach st heap.
-     abi_object_fields_ok env fuel tys ∧ core_heap_typed env heap st ∧
-     core_heap_slots_typed env heap p tys ⇒
-     memory_abi_read_typed env heap st (IS_SOME o fields_abi_value env tys)
-       (memory_fields env fuel tys p reach st))
-Proof
-  ho_match_mp_tac memory_value_ind >> rpt conj_tac
-  >- suspend "value"
-  >- suspend "elements"
-  >- simp[Once memory_value_def, memory_abi_read_typed_def, Once value_abi_value_def]
-  >- suspend "fields"
-QED
-
-Resume memory_value_progress[value]:
-  rpt strip_tac >>
-  qpat_x_assum ‘memory_abi_value_typed _ _ _ _’
-    (strip_assume_tac o REWRITE_RULE[memory_abi_value_typed_def])
-  >- (Cases_on ‘ty’ >> gvs[abi_scalar_type_def] >>
-      simp[Once memory_value_def, memory_abi_read_typed_def, abi_scalar_encodable, abi_scalar_type_def]) >>
-  qpat_x_assum ‘v = ReferenceValue _’ SUBST_ALL_TAC >>
-  qpat_x_assum ‘memory_object_type ty’ mp_tac >> Cases_on ‘ty’ >> simp[memory_object_type_def] >>
-  pure_once_rewrite_tac[memory_value_def] >>
-  simp[LET_THM, pairTheory.ELIM_UNCURRY, byte_sequence_type_def]
-  >- (mp_tac (Q.INST [‘ty’ |-> ‘BytesT’, ‘p’ |-> ‘q’] core_heap_memory_bytes) >>
-      simp[byte_sequence_type_def] >> strip_tac >>
-      simp[memory_abi_read_typed_def, Once value_abi_value_def, abi_value_def])
-  >- (mp_tac (Q.INST [‘ty’ |-> ‘StringT’, ‘p’ |-> ‘q’] core_heap_memory_bytes) >>
-      simp[byte_sequence_type_def] >> strip_tac >>
-      simp[memory_abi_read_typed_def, Once value_abi_value_def, abi_value_def])
-  >- (rename1 ‘core_heap_reference_ready env heap q (ArrayT elem len)’ >>
-      drule_all core_heap_array_length >>
-      disch_then (qx_choose_then ‘n’ (qx_choose_then ‘next’ (map_every assume_tac o CONJUNCTS))) >>
-      ‘core_heap_slots_typed env heap (memory_data (ArrayT elem len) q) (REPLICATE n elem)’ by
-        (Cases_on ‘n = 0’ >- simp[core_heap_slots_typed_def] >>
-         irule core_heap_array_slots >>
-         qpat_x_assum ‘n = 0 ∨ _’ strip_assume_tac >> simp[] >>
-         qexists_tac ‘next’ >> simp[]) >>
-      ‘abi_object_leaves_ok env fuel elem’ by
-        (qpat_x_assum ‘abi_object_leaves_ok _ _ (ArrayT _ _)’ mp_tac >>
-         simp[Once abi_object_leaves_ok_def]) >>
-      qabbrev_tac ‘reach1 = case len of NONE => touched_reach reach q 32 | SOME k => reach’ >>
-      qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9 x10. _’
-        (qspecl_then [‘ArrayT elem len’, ‘ReferenceValue (MemoryReference q (ArrayT elem len))’,
-                     ‘MemoryReference q (ArrayT elem len)’, ‘q’, ‘ArrayT elem len’, ‘elem’,
-                     ‘len’, ‘n’, ‘next’, ‘reach1’] mp_tac) >>
-      simp[Abbr ‘reach1’] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-      Cases_on ‘memory_elements env fuel elem (memory_data (ArrayT elem len) q) n
-        (case len of NONE => touched_reach reach q 32 | SOME k => reach) next’ >>
-      rename1 ‘_ = (res,tail)’ >> PairCases_on ‘tail’ >>
-      simp[memory_abi_read_typed_def] >> rw[] >>
-      simp[Once value_abi_value_def, optionTheory.IS_SOME_MAP])
-  >- (rename1 ‘core_heap_reference_ready env heap q (StructT id)’ >>
-      drule_all core_heap_struct_slots >> strip_tac >>
-      ‘fuel ≠ 0 ∧ abi_object_fields_ok env (fuel − 1) (MAP SND fields)’ by
-        (qpat_x_assum ‘abi_object_leaves_ok _ _ (StructT _)’ mp_tac >>
-         simp[Once abi_object_leaves_ok_def]) >>
-      qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7. _’
-        (qspecl_then [‘StructT id’, ‘ReferenceValue (MemoryReference q (StructT id))’,
-                     ‘MemoryReference q (StructT id)’, ‘q’, ‘StructT id’, ‘id’, ‘fields’] mp_tac) >>
-      simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-      Cases_on ‘memory_fields env (fuel − 1) (MAP SND fields) q reach st’ >>
-      rename1 ‘_ = (res,tail)’ >> PairCases_on ‘tail’ >>
-      simp[memory_abi_read_typed_def] >> rw[] >>
-      simp[Once value_abi_value_def, optionTheory.IS_SOME_MAP])
-QED
-
-Resume memory_value_progress[elements]:
-  rpt strip_tac >> Cases_on ‘n’
-  >- simp[Once memory_value_def, memory_abi_read_typed_def, Once value_abi_value_def] >>
-  rename1 ‘REPLICATE (SUC k) elem’ >>
-  ‘core_heap_slots_typed env heap p (elem :: REPLICATE k elem)’ by
-    (qpat_x_assum ‘core_heap_slots_typed _ _ _ (REPLICATE _ _)’ mp_tac >> simp[Once REPLICATE]) >>
-  drule_all core_heap_abi_read_head >> strip_tac >>
-  rename1 ‘read_memory_word env elem p st = (INL w,loaded)’ >>
-  ‘core_heap_slots_typed env heap (p + 32) (REPLICATE k elem)’ by
-    (irule core_heap_slots_tail >> qexists_tac ‘elem’ >> simp[]) >>
-  qpat_x_assum ‘∀x1 x2 x3 x4. _’
-    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’] mp_tac) >>
-  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
-  rename1 ‘memory_value env fuel elem w _ loaded = (INL v,reached,read_state)’ >>
-  qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9. _’
-    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’,
-                 ‘INL (v:runtime_value)’, ‘(reached,read_state)’, ‘reached’, ‘read_state’, ‘v’] mp_tac) >>
-  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
-  pure_once_rewrite_tac[memory_value_def] >>
-  simp[LET_THM, memory_abi_read_typed_def, Once value_abi_value_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> fs[])
-QED
-
-Resume memory_value_progress[fields]:
-  rpt strip_tac >>
-  rename1 ‘core_heap_slots_typed env heap p (ty :: tys)’ >>
-  ‘abi_object_leaves_ok env fuel ty ∧ abi_object_fields_ok env fuel tys’ by
-    (qpat_x_assum ‘abi_object_fields_ok _ _ _’ mp_tac >> simp[Once abi_object_leaves_ok_def]) >>
-  drule_all core_heap_abi_read_head >> strip_tac >>
-  rename1 ‘read_memory_word env ty p st = (INL w,loaded)’ >>
-  ‘core_heap_slots_typed env heap (p + 32) tys’ by
-    (irule core_heap_slots_tail >> qexists_tac ‘ty’ >> simp[]) >>
-  qpat_x_assum ‘∀x1 x2 x3 x4. _’
-    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’] mp_tac) >>
-  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
-  rename1 ‘memory_value env fuel ty w _ loaded = (INL v,reached,read_state)’ >>
-  qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9. _’
-    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’,
-                 ‘INL (v:runtime_value)’, ‘(reached,read_state)’, ‘reached’, ‘read_state’, ‘v’] mp_tac) >>
-  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
-  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
-  pure_once_rewrite_tac[memory_value_def] >>
-  simp[LET_THM, memory_abi_read_typed_def, Once value_abi_value_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> fs[])
-QED
-
-Finalise memory_value_progress
-
 Theorem core_heap_slots_head_span:
   core_heap_typed env heap st ∧ core_heap_slots_typed env heap p (ty :: tys) ⇒
   p + 32 ≤ FST (memory_load 64 st)
@@ -316,6 +188,189 @@ Proof
   mp_tac (Q.SPEC `32` DIVISION) >> simp[] >>
   disch_then (qspec_then `n + 31` assume_tac) >>
   `(n + 31) MOD 32 < 32` by simp[] >> decide_tac
+QED
+
+Triviality core_heap_array_size:
+  core_heap_typed env heap st ∧ core_heap_reference_ready env heap p (ArrayT elem len) ∧
+  memory_length (ArrayT elem len) p st = (n,next) ⇒
+  case len of NONE => n < 2 ** 64 | SOME k => n = k
+Proof
+  Cases_on ‘len’ >> simp[memory_length_def] >> strip_tac >>
+  drule_all core_heap_array_length >> gvs[memory_length_def] >> strip_tac >> gvs[] >>
+  drule_all core_heap_lookup_allocation >>
+  fs[core_heap_allocation_typed_def, core_heap_extent_def, byte_sequence_type_def,
+     core_heap_typed_def, core_heap_header_def] >> decide_tac
+QED
+
+Theorem memory_value_encoding_progress:
+  (∀env fuel ty v reach st heap.
+     abi_object_leaves_ok env fuel ty ∧ core_heap_typed env heap st ∧
+     memory_abi_value_typed env heap ty v ⇒
+     memory_abi_read_typed env heap st (λv. IS_SOME (value_abi_value env ty v) ∧ abi_tree_encoding_bounded env fuel ty v)
+       (memory_value env fuel ty v reach st)) ∧
+  (∀env fuel elem p n reach st heap.
+     abi_object_leaves_ok env fuel elem ∧ core_heap_typed env heap st ∧
+     core_heap_slots_typed env heap p (REPLICATE n elem) ⇒
+     memory_abi_read_typed env heap st (λvs. IS_SOME (values_abi_value env elem vs) ∧ LENGTH vs = n ∧
+            EVERY (abi_tree_encoding_bounded env fuel elem) vs)
+       (memory_elements env fuel elem p n reach st)) ∧
+  (∀env fuel tys p reach st heap.
+     abi_object_fields_ok env fuel tys ∧ core_heap_typed env heap st ∧
+     core_heap_slots_typed env heap p tys ⇒
+     memory_abi_read_typed env heap st (λvs. IS_SOME (fields_abi_value env tys vs) ∧
+            LIST_REL (abi_tree_encoding_bounded env fuel) tys vs)
+       (memory_fields env fuel tys p reach st))
+Proof
+  ho_match_mp_tac memory_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- simp[Once memory_value_def, memory_abi_read_typed_def, Once value_abi_value_def]
+  >- suspend "fields"
+QED
+
+Resume memory_value_encoding_progress[value]:
+  rpt strip_tac >>
+  qpat_x_assum ‘memory_abi_value_typed _ _ _ _’
+    (strip_assume_tac o REWRITE_RULE[memory_abi_value_typed_def])
+  >- (Cases_on ‘ty’ >> gvs[abi_scalar_type_def] >>
+      simp[Once memory_value_def, memory_abi_read_typed_def, abi_scalar_encodable, abi_tree_scalar_encoding_bounded, abi_scalar_type_def]) >>
+  qpat_x_assum ‘v = ReferenceValue _’ SUBST_ALL_TAC >>
+  qpat_x_assum ‘memory_object_type ty’ mp_tac >> Cases_on ‘ty’ >> simp[memory_object_type_def] >>
+  pure_once_rewrite_tac[memory_value_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY, byte_sequence_type_def]
+  >- (mp_tac (Q.INST [‘ty’ |-> ‘BytesT’, ‘p’ |-> ‘q’] core_heap_memory_bytes) >>
+      simp[byte_sequence_type_def] >> strip_tac >>
+      simp[memory_abi_read_typed_def, Once value_abi_value_def, abi_value_def] >>
+      irule abi_tree_bytes_encoding_bounded >> simp[byte_sequence_type_def] >>
+      mp_tac (Q.INST [‘ty’ |-> ‘BytesT’, ‘p’ |-> ‘q’] core_heap_bytes_span) >>
+      fs[byte_sequence_type_def, core_heap_typed_def, core_heap_header_def] >> decide_tac)
+  >- (mp_tac (Q.INST [‘ty’ |-> ‘StringT’, ‘p’ |-> ‘q’] core_heap_memory_bytes) >>
+      simp[byte_sequence_type_def] >> strip_tac >>
+      simp[memory_abi_read_typed_def, Once value_abi_value_def, abi_value_def] >>
+      irule abi_tree_bytes_encoding_bounded >> simp[byte_sequence_type_def] >>
+      mp_tac (Q.INST [‘ty’ |-> ‘StringT’, ‘p’ |-> ‘q’] core_heap_bytes_span) >>
+      fs[byte_sequence_type_def, core_heap_typed_def, core_heap_header_def] >> decide_tac)
+  >- (rename1 ‘core_heap_reference_ready env heap q (ArrayT elem len)’ >>
+      drule_all core_heap_array_length >>
+      disch_then (qx_choose_then ‘n’ (qx_choose_then ‘next’ (map_every assume_tac o CONJUNCTS))) >>
+      ‘(case len of NONE => n < 2 ** 64 | SOME k => n = k)’ by
+        (mp_tac (Q.INST [‘p’ |-> ‘q’] core_heap_array_size) >> simp[]) >>
+      ‘core_heap_slots_typed env heap (memory_data (ArrayT elem len) q) (REPLICATE n elem)’ by
+        (Cases_on ‘n = 0’ >- simp[core_heap_slots_typed_def] >>
+         irule core_heap_array_slots >>
+         qpat_x_assum ‘n = 0 ∨ _’ strip_assume_tac >> simp[] >>
+         qexists_tac ‘next’ >> simp[]) >>
+      ‘abi_object_leaves_ok env fuel elem’ by
+        (qpat_x_assum ‘abi_object_leaves_ok _ _ (ArrayT _ _)’ mp_tac >>
+         simp[Once abi_object_leaves_ok_def]) >>
+      qabbrev_tac ‘reach1 = case len of NONE => touched_reach reach q 32 | SOME k => reach’ >>
+      qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9 x10. _’
+        (qspecl_then [‘ArrayT elem len’, ‘ReferenceValue (MemoryReference q (ArrayT elem len))’,
+                     ‘MemoryReference q (ArrayT elem len)’, ‘q’, ‘ArrayT elem len’, ‘elem’,
+                     ‘len’, ‘n’, ‘next’, ‘reach1’] mp_tac) >>
+      simp[Abbr ‘reach1’] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+      Cases_on ‘memory_elements env fuel elem (memory_data (ArrayT elem len) q) n
+        (case len of NONE => touched_reach reach q 32 | SOME k => reach) next’ >>
+      rename1 ‘_ = (res,tail)’ >> PairCases_on ‘tail’ >>
+      simp[memory_abi_read_typed_def] >> rw[] >>
+      simp[Once value_abi_value_def, optionTheory.IS_SOME_MAP] >>
+      irule abi_tree_array_encoding_bounded >> simp[])
+  >- (rename1 ‘core_heap_reference_ready env heap q (StructT id)’ >>
+      drule_all core_heap_struct_slots >> strip_tac >>
+      ‘fuel ≠ 0 ∧ abi_object_fields_ok env (fuel − 1) (MAP SND fields)’ by
+        (qpat_x_assum ‘abi_object_leaves_ok _ _ (StructT _)’ mp_tac >>
+         simp[Once abi_object_leaves_ok_def]) >>
+      qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7. _’
+        (qspecl_then [‘StructT id’, ‘ReferenceValue (MemoryReference q (StructT id))’,
+                     ‘MemoryReference q (StructT id)’, ‘q’, ‘StructT id’, ‘id’, ‘fields’] mp_tac) >>
+      simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+      Cases_on ‘memory_fields env (fuel − 1) (MAP SND fields) q reach st’ >>
+      rename1 ‘_ = (res,tail)’ >> PairCases_on ‘tail’ >>
+      simp[memory_abi_read_typed_def] >> rw[] >>
+      simp[Once value_abi_value_def, optionTheory.IS_SOME_MAP] >>
+      irule abi_tree_struct_encoding_bounded >> metis_tac[])
+QED
+
+Resume memory_value_encoding_progress[elements]:
+  rpt strip_tac >> Cases_on ‘n’
+  >- simp[Once memory_value_def, memory_abi_read_typed_def, Once value_abi_value_def] >>
+  rename1 ‘REPLICATE (SUC k) elem’ >>
+  ‘core_heap_slots_typed env heap p (elem :: REPLICATE k elem)’ by
+    (qpat_x_assum ‘core_heap_slots_typed _ _ _ (REPLICATE _ _)’ mp_tac >> simp[Once REPLICATE]) >>
+  drule_all core_heap_abi_read_head >> strip_tac >>
+  rename1 ‘read_memory_word env elem p st = (INL w,loaded)’ >>
+  ‘core_heap_slots_typed env heap (p + 32) (REPLICATE k elem)’ by
+    (irule core_heap_slots_tail >> qexists_tac ‘elem’ >> simp[]) >>
+  qpat_x_assum ‘∀x1 x2 x3 x4. _’
+    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’] mp_tac) >>
+  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
+  rename1 ‘memory_value env fuel elem w _ loaded = (INL v,reached,read_state)’ >>
+  qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9. _’
+    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’,
+                 ‘INL (v:runtime_value)’, ‘(reached,read_state)’, ‘reached’, ‘read_state’, ‘v’] mp_tac) >>
+  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
+  pure_once_rewrite_tac[memory_value_def] >>
+  simp[LET_THM, memory_abi_read_typed_def, Once value_abi_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> fs[])
+QED
+
+Resume memory_value_encoding_progress[fields]:
+  rpt strip_tac >>
+  rename1 ‘core_heap_slots_typed env heap p (ty :: tys)’ >>
+  ‘abi_object_leaves_ok env fuel ty ∧ abi_object_fields_ok env fuel tys’ by
+    (qpat_x_assum ‘abi_object_fields_ok _ _ _’ mp_tac >> simp[Once abi_object_leaves_ok_def]) >>
+  drule_all core_heap_abi_read_head >> strip_tac >>
+  rename1 ‘read_memory_word env ty p st = (INL w,loaded)’ >>
+  ‘core_heap_slots_typed env heap (p + 32) tys’ by
+    (irule core_heap_slots_tail >> qexists_tac ‘ty’ >> simp[]) >>
+  qpat_x_assum ‘∀x1 x2 x3 x4. _’
+    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’] mp_tac) >>
+  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
+  rename1 ‘memory_value env fuel ty w _ loaded = (INL v,reached,read_state)’ >>
+  qpat_x_assum ‘∀x1 x2 x3 x4 x5 x6 x7 x8 x9. _’
+    (qspecl_then [‘touched_reach reach p 32’, ‘INL (w:runtime_value)’,‘loaded’,‘w’,
+                 ‘INL (v:runtime_value)’, ‘(reached,read_state)’, ‘reached’, ‘read_state’, ‘v’] mp_tac) >>
+  simp[] >> disch_then (qspec_then ‘heap’ mp_tac) >> simp[] >>
+  disch_then (strip_assume_tac o MATCH_MP memory_abi_read_success) >>
+  pure_once_rewrite_tac[memory_value_def] >>
+  simp[LET_THM, memory_abi_read_typed_def, Once value_abi_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> fs[])
+QED
+
+Finalise memory_value_encoding_progress
+
+Triviality memory_abi_read_weaken:
+  (∀v. stronger v ⇒ weaker v) ∧
+  memory_abi_read_typed env heap st stronger result ⇒
+  memory_abi_read_typed env heap st weaker result
+Proof
+  PairCases_on ‘result’ >> simp[memory_abi_read_typed_def] >> metis_tac[]
+QED
+
+Theorem memory_value_progress:
+  (∀env fuel ty v reach st heap.
+     abi_object_leaves_ok env fuel ty ∧ core_heap_typed env heap st ∧
+     memory_abi_value_typed env heap ty v ⇒
+     memory_abi_read_typed env heap st (IS_SOME o value_abi_value env ty)
+       (memory_value env fuel ty v reach st)) ∧
+  (∀env fuel elem p n reach st heap.
+     abi_object_leaves_ok env fuel elem ∧ core_heap_typed env heap st ∧
+     core_heap_slots_typed env heap p (REPLICATE n elem) ⇒
+     memory_abi_read_typed env heap st (IS_SOME o values_abi_value env elem)
+       (memory_elements env fuel elem p n reach st)) ∧
+  (∀env fuel tys p reach st heap.
+     abi_object_fields_ok env fuel tys ∧ core_heap_typed env heap st ∧
+     core_heap_slots_typed env heap p tys ⇒
+     memory_abi_read_typed env heap st (IS_SOME o fields_abi_value env tys)
+       (memory_fields env fuel tys p reach st))
+Proof
+  rpt conj_tac >> rpt strip_tac >> irule memory_abi_read_weaken
+  >- (irule_at Any (cj 1 memory_value_encoding_progress) >> simp[])
+  >- (irule_at Any (cj 2 memory_value_encoding_progress) >> simp[])
+  >- (irule_at Any (cj 3 memory_value_encoding_progress) >> simp[])
 QED
 
 Triviality core_heap_free_lt:
