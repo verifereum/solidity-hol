@@ -262,8 +262,8 @@ Resume eval_core_typed_with_leaf_context[loop]:
         (mp_tac (Q.SPECL [‘prelude’,‘ctx with in_loop := F’,‘pre_ctx’]
            check_core_stmts_binding_prefix) >> simp[] >> strip_tac >> simp[]) >>
       ‘core_flow_shape pre_ctx pre’ by
-        (‘core_flow_exit_shape (ctx with in_loop := F) pre_ctx flow pre_exit’ by
-           (irule (cj 1 check_core_flow_shape) >> simp[] >>
+        (‘core_flow_exit_shape (ctx with in_loop := F) pre_ctx (core_flow_loop_head flow) pre_exit’ by
+           (irule (cj 1 check_core_flow_shape) >> simp[flow_shape_loop_head] >>
             qexistsl_tac [‘creation’,‘env’,‘prelude’] >> simp[]) >>
          fs[core_flow_exit_shape_def]) >>
       ‘core_stmts_within env creation
@@ -281,13 +281,13 @@ Resume eval_core_typed_with_leaf_context[loop]:
       first_assum irule >> simp[] >>
       conj_tac
       >- (qexistsl_tac [‘prog’,‘root’] >> simp[]) >>
-      qexistsl_tac [‘flow’,‘ghost’] >> simp[]) >>
+      qexistsl_tac [‘core_flow_loop_head flow’,‘ghost’] >> simp[flow_shape_loop_head]) >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
   ‘∀r. (pop_result r).completion = r.completion ∧
        (pop_result r).unused_gas_evidence = r.unused_gas_evidence’ by simp[pop_result_def] >>
   gvs[] >> first_assum irule >> simp[] >> conj_tac
   >- (qexistsl_tac [‘prog’,‘root’] >> simp[]) >>
-  qexistsl_tac [‘flow’,‘witness’] >> simp[]
+  qexistsl_tac [‘core_flow_loop_head flow’,‘witness’] >> simp[flow_shape_loop_head]
 QED
 
 Resume eval_core_typed_with_leaf_context[invoke]:
