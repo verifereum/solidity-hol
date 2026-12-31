@@ -1197,8 +1197,7 @@ Definition wf_core_operation_def:
       BoundAtom x =>
         (case ALOOKUP ctx.bindings x of
            SOME (SingleType (LocatedT loc ty)) =>
-             byte_sequence_type ty ∨
-               (case ty of ArrayT _ NONE => T | ArrayT _ (SOME _) => loc ≠ StorageLoc | _ => F)
+             byte_sequence_type ty ∨ (case ty of ArrayT _ _ => T | _ => F)
          | SOME (ReferenceType (ArrayT _ NONE)) => T
          | _ => F)
     | _ => F) ∧

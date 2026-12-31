@@ -277,6 +277,13 @@ Definition core_event_arguments_fit_def:
     abi_arguments_fit env 0 (MAP FST (FILTER (λ(_, indexed, _). ¬indexed) args))
 End
 
+Definition core_array_length_operand_ok_def:
+  core_array_length_operand_ok ctx a ⇔
+    case core_flow_binding_type ctx a of
+      SOME (SingleType (LocatedT StorageLoc (ArrayT _ (SOME _)))) => F
+    | _ => T
+End
+
 Definition core_flow_define_def:
   core_flow_define env ctx x annotation op flow =
     if ¬core_call_arguments_fit env op ∨
@@ -301,6 +308,9 @@ Definition core_flow_define_def:
           OPTION_MAP (λvalue. (value, flow)) (core_flow_navigate ctx flow a nav)
       | ImmutableReferenceOperation _ => SOME (CoreReference CoreImmutable, flow)
       | StateReferenceOperation _ => SOME (CoreReference CoreWritable, flow)
+      | ArrayLengthOperation a =>
+          if core_array_length_operand_ok ctx a ∧ core_flow_operands_ready flow [a]
+          then SOME (CoreReady, flow) else NONE
       | ArrayPushOperation _ a =>
           if ¬core_flow_operands_ready flow [a] then NONE
           else
@@ -785,6 +795,7 @@ val () = cv_auto_trans_rec abi_encoded_size_bound_def (
 val () = cv_auto_trans abi_arguments_fit_def;
 val () = cv_auto_trans core_call_arguments_fit_def;
 val () = cv_auto_trans core_event_arguments_fit_def;
+val () = cv_auto_trans core_array_length_operand_ok_def;
 val () = cv_auto_trans core_flow_define_def;
 val () = cv_auto_trans core_flow_set_value_def;
 val () = cv_auto_trans core_flow_capture_def;

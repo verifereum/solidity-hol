@@ -1060,8 +1060,8 @@ Proof
      rename1 ‘ALOOKUP ctx.bindings key’ >> Cases_on ‘ALOOKUP ctx.bindings key’ >> gvs[] >>
      rename1 ‘ALOOKUP ctx.bindings key = SOME operand’ >> Cases_on ‘operand’ >> gvs[] >>
      rename1 ‘ALOOKUP ctx.bindings key = SOME (_ item)’ >> Cases_on ‘item’ >>
-     gvs[byte_sequence_type_def] >>
-     TRY (rename1 ‘ArrayT elem len’ >> Cases_on ‘len’ >> gvs[])) >> gvs[] >>
+     gvs[byte_sequence_type_def, core_array_length_operand_ok_def, core_flow_binding_type_def] >>
+     rpt (BasicProvers.FULL_CASE_TAC >> gvs[byte_sequence_type_def])) >> gvs[] >>
   ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
   drule_all core_flow_atom_ready >> strip_tac >>
   ‘(∃s next. eval_operation env st (ArrayLengthOperation a) = INL (ScalarValue s,next) ∧
