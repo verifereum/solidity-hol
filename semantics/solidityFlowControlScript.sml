@@ -3733,6 +3733,169 @@ Proof
    drule select_source_call_invalid >> metis_tac[])
 QED
 
+Triviality select_source_create_invalid:
+  select_source_create salt initcode value limit fr world tape sites = INR reason ⇒
+  reason = "creation outside the model" ∨ reason = "missing call outcome"
+Proof
+  Cases_on ‘tape’ >> simp[select_source_create_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality core_flow_encoded_arguments:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  LIST_REL (abi_encoder_input_sized env heap st.frame.self_address) tys vs ∧
+  encoded_runtime_values env (SND (memory_load 64 st)) tys vs = (res,encoded) ⇒
+  core_flow_state_typed env heap ctx outer flow ghost encoded ∧ encoded.frame = st.frame ∧
+  FST (memory_load 64 encoded) = FST (memory_load 64 st) ∧
+  (∀data spill. res = INL (data,spill) ⇒
+     LENGTH data ≤ abi_encoded_tuple_bound env (LENGTH env.type_declarations) tys ∧ LENGTH spill ≤ 32) ∧
+  (∀reason writes. res = INR (InvalidCompletion reason,writes) ⇒ storage_abi_boundary reason)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘initial = SND (memory_load 64 st)’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost initial’ by
+    simp[Abbr ‘initial’, memory_load_next, core_flow_state_memory_touch] >>
+  ‘core_heap_typed env heap initial’ by fs[core_flow_state_typed_def] >>
+  ‘LIST_REL (abi_encoder_input_typed env heap) tys vs’ by
+    (irule listTheory.LIST_REL_mono >>
+     qpat_assum ‘LIST_REL (abi_encoder_input_sized _ _ _) _ _’ (irule_at Any) >>
+     simp[abi_encoder_input_sized_def]) >>
+  drule_all encoded_runtime_values_progress >> strip_tac >>
+  drule encoded_runtime_values_preserves_context >> strip_tac >>
+  ‘initial.frame = st.frame ∧ FST (memory_load 64 initial) = FST (memory_load 64 st)’ by
+    (simp[Abbr ‘initial’, memory_load_next, memory_load_touch] >> simp[memory_touch_def]) >>
+  simp[] >> conj_tac
+  >- (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘initial’] >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  ‘FST (encoded_runtime_values env initial tys vs) = INL (data,spill)’ by simp[] >>
+  drule_all encoded_runtime_values_size >> simp[]
+QED
+
+Triviality core_flow_write_encoding:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  free = FST (memory_load 64 st) ∧ free + LENGTH data < 2 ** 256 ⇒
+  core_flow_state_typed env heap ctx outer flow ghost
+    (memory_write (free + LENGTH data) spill (memory_write free data st))
+Proof
+  strip_tac >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘free < 2 ** 256’ by decide_tac >>
+  drule core_heap_write_above_free >>
+  disch_then (qspecl_then [‘data’,‘free’] mp_tac) >> simp[] >> strip_tac >>
+  irule core_flow_write_above_free >> gvs[] >>
+  irule core_flow_write_above_free >> simp[]
+QED
+
+Triviality core_flow_fixed_bytes_atom:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  wf_core_atom env ctx (SingleType (FixedBytesT k)) a ∧ core_flow_check_atoms env flow [a] ⇒
+  ∃bs. eval_atom st.scopes a = SOME (ScalarValue (BytesValue bs)) ∧ LENGTH bs = k
+Proof
+  strip_tac >> drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def]
+QED
+
+Triviality core_flow_call_create:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings x = NONE ∧
+  ty = (if catching then ProductType [SingleType BoolT;
+          SingleType (AddressT NonpayableAddress); RevertDataType]
+        else SingleType (AddressT NonpayableAddress)) ∧
+  boundary "creation outside the model" ∧ boundary "missing call outcome" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  abi_arguments_fit env 0 params ∧
+  EVERY (abi_type_ok env) params ∧ LIST_REL (wf_abi_atom env ctx) params args ∧
+  wf_core_atom env ctx (SingleType (UintT 256)) value ∧
+  (case salt of NONE => T | SOME a => wf_core_atom env ctx (SingleType (FixedBytesT 32)) a) ∧
+  core_flow_check_atoms env flow (value :: (option_atoms salt ++ args)) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (call_create catching env x ty code params value salt args st gas)
+Proof
+  strip_tac >>
+  ‘core_flow_check_atoms env flow [value] ∧ core_flow_check_atoms env flow args ∧
+   core_flow_check_atoms env flow (option_atoms salt)’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_uint256_atom >> strip_tac >>
+  drule_all core_flow_abi_atoms_sized >> strip_tac >>
+  ‘∃salt_word : bytes32 option. (case salt of NONE => SOME NONE | SOME a =>
+      case eval_atom st.scopes a of SOME (ScalarValue (BytesValue bs)) =>
+         if LENGTH bs = 32 then SOME (SOME (word_of_bytes_be bs)) else NONE
+      | _ => NONE) = SOME salt_word’ by
+    (Cases_on ‘salt’ >> gvs[option_atoms_def] >>
+     drule_all core_flow_fixed_bytes_atom >> strip_tac >> simp[]) >>
+  simp[call_create_def, pairTheory.ELIM_UNCURRY] >>
+  qabbrev_tac ‘p = FST (memory_load 64 st)’ >>
+  Cases_on ‘2 ** 64 ≤ p + LENGTH code’ >>
+  gvs[core_flow_result_typed_def, abrupt_result_def] >>
+  Cases_on ‘encoded_runtime_values env (SND (memory_load 64 st)) params vs’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (encoded,mid)’ >>
+  drule_all core_flow_encoded_arguments >> strip_tac >>
+  Cases_on ‘encoded’
+  >- suspend "encoded" >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR err,mid)’ >> PairCases_on ‘err’ >>
+  drule solidityBandPropsTheory.encoded_runtime_values_abi_outcome >>
+  Cases_on ‘err0’ >>
+  gvs[core_flow_result_typed_def, abrupt_result_def,
+      solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
+      solidityABITheory.abi_read_failure_def] >>
+  metis_tac[]
+QED
+
+Resume core_flow_call_create[encoded]:
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INL encoded,mid)’ >> PairCases_on ‘encoded’ >>
+  gvs[LET_THM] >>
+  qabbrev_tac ‘p = FST (memory_load 64 mid)’ >>
+  qabbrev_tac ‘initcode = code ++ encoded0’ >>
+  qabbrev_tac ‘written = memory_write (p + (LENGTH code + LENGTH encoded0)) encoded1
+                             (memory_write p initcode mid)’ >>
+  ‘p + LENGTH initcode < 2 ** 256’ by
+    (fs[abi_arguments_fit_def, Abbr ‘initcode’, Abbr ‘p’] >> decide_tac) >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost written’ by
+    (mp_tac (Q.INST [‘data’ |-> ‘initcode’, ‘spill’ |-> ‘encoded1’,
+                    ‘st’ |-> ‘mid’, ‘free’ |-> ‘p’] core_flow_write_encoding) >>
+     fs[Abbr ‘written’, Abbr ‘initcode’, Abbr ‘p’]) >>
+  Cases_on ‘st.frame.static_context’ >> simp[core_flow_result_typed_def, abrupt_result_def] >>
+  Cases_on ‘select_source_create salt_word initcode (Num i) external_call_gas written.frame
+               written.world written.call_outcomes written.call_trace’
+  >- (rename1 ‘select_source_create _ _ _ _ _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
+      simp[LET_THM] >> Cases_on ‘catching’ >> Cases_on ‘result0’ >>
+      simp[core_flow_result_typed_def, core_flow_exit_state_def, core_flow_normal_def,
+           normal_result_def, abrupt_result_def] >>
+      qexistsl_tac [‘heap’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+      fs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+         elementary_scalar_has_type_def, core_flow_value_typed_def, core_ready_value_def]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def] >>
+  drule select_source_create_invalid >> metis_tac[]
+QED
+
+Finalise core_flow_call_create
+
+Theorem core_flow_result_create:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "creation outside the model" ∧ boundary "missing call outcome" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  op = (if catching then TryCreateContractOperation code params value salt args
+        else CreateContractOperation code params value salt args) ∧
+  check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty op) st gas)
+Proof
+  Cases_on ‘catching’ >>
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, wf_core_operation_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  irule core_flow_call_create >>
+  fs[fresh_core_id_def, wf_core_operation_def, core_operation_atoms_def,
+     core_flow_check_atoms_def, core_flow_operands_ready_def, combinTheory.o_DEF,
+     listTheory.EVERY_MEM] >>
+  qexists_tac ‘ghost’ >> simp[]
+QED
+
 Theorem core_flow_result_self_destruct:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (SelfDestructOperation a)] = SOME next ∧
