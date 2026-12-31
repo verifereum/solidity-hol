@@ -184,6 +184,35 @@ Proof
   metis_tac[core_heap_typing_extends_trans, CONJUNCT1 core_ready_value_extends]
 QED
 
+Theorem prepare_entry_arguments_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  EVERY (core_binding_type env) tys ∧ EVERY (abi_type_ok env o external_abi_type) tys ∧
+  LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) args ∧
+  st.memory = FEMPTY ∧ 128 ≤ st.band.base ∧
+  st.band.base + st.band.reserve < 2 ** 64 ∧ ¬st.band.violated ∧
+  (∀code. copy = SOME code ⇒ LENGTH code < 2 ** 64) ⇒
+  case entry_memory copy st of
+    INR c => c = PanicCompletion 65
+  | INL initial =>
+      case materialize_arguments env tys args initial of
+        INR c => c = PanicCompletion 65
+      | INL (values,next) =>
+          ∃heap. core_heap_typed env heap next ∧ next.band = st.band ∧
+            LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
+            core_ready_values env heap next.frame.self_address values
+Proof
+  strip_tac >> drule_all entry_memory_heap_header >>
+  disch_then (qspec_then ‘copy’ strip_assume_tac) >> simp[] >>
+  rename1 ‘entry_memory copy st = INL initial’ >>
+  drule_all entry_memory_band >> strip_tac >>
+  drule core_heap_empty >> disch_then (qspec_then ‘env’ assume_tac) >>
+  ‘¬initial.band.violated’ by simp[] >>
+  drule_all materialize_entry_arguments_typed >>
+  Cases_on ‘materialize_arguments env tys args initial’ >> simp[] >>
+  rename1 ‘materialize_arguments _ _ _ _ = INL prepared’ >> PairCases_on ‘prepared’ >>
+  simp[] >> metis_tac[]
+QED
+
 Definition call_entry_id_def:
   call_entry_id prog (fr : source_frame) =
     case (if 4 ≤ LENGTH fr.call_data

@@ -71,6 +71,28 @@ Proof
   qexists_tac ‘heap’ >> fs[core_flow_state_typed_def]
 QED
 
+Theorem core_flow_result_terminal:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [stmt] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
+  (stmt = BreakStmt ∨ stmt = ContinueStmt ∨ (∃code. stmt = PanicStmt code) ∨
+   (∃a. stmt = RevertStmt a)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits (eval_stmt n env stmt st gas)
+Proof
+  strip_tac >> gvs[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >>
+  simp[Once eval_block_def, simple_stmt_def]
+  >- metis_tac[core_flow_result_loop_control]
+  >- metis_tac[core_flow_result_loop_control]
+  >- simp[core_flow_result_typed_def, abrupt_result_def]
+  >- (Cases_on ‘a’ >> gvs[provisional_revert_payload_def] >>
+      rename1 ‘ConstantAtom s’ >> Cases_on ‘s’ >>
+      gvs[provisional_revert_payload_def, eval_atom_def, core_flow_result_typed_def, abrupt_result_def]) >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  Cases_on ‘s’ >> gvs[core_runtime_value_type_def, value_has_type_def,
+    core_flow_result_typed_def, abrupt_result_def]
+QED
+
 Theorem core_flow_result_pure_definitions:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty oper] = SOME next ∧
