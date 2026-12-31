@@ -3,7 +3,7 @@ Ancestors
   solidityAST solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEntry solidityEntrySafety
   solidityEvaluator solidityMemory solidityMemoryDefault solidityMemorySafety solidityMemoryUpdate
   solidityScalar solidityState solidityStorage solidityTypeSafety solidityFlowSafety
-  solidityMemoryReadSafety yulEvaluator
+  solidityMemoryReadSafety solidityImmutableMemorySafety yulEvaluator
 
 Definition core_immutable_value_typed_def:
   core_immutable_value_typed env ty s ⇔
@@ -172,6 +172,16 @@ Proof
      AP_TERM_TAC >> first_x_assum irule >> decide_tac) >>
   qpat_x_assum ‘∀i. i < LENGTH env.immutables ⇒ _’ (drule_then strip_assume_tac) >>
   fs[] >> qexists_tac ‘s’ >> simp[]
+QED
+
+Theorem creation_immutables_preserved_by_words:
+  creation_immutables_typed env old ∧ memory_preserves_immutable_words old next ⇒
+  creation_immutables_typed env next
+Proof
+  rw[creation_immutables_typed_def, memory_preserves_immutable_words_def] >>
+  ‘FST (memory_load (128 + 32 * i) next) = FST (memory_load (128 + 32 * i) old)’ by
+    (first_x_assum irule >> decide_tac) >>
+  simp[] >> first_x_assum drule >> simp[]
 QED
 
 Theorem creation_immutables_lookup:

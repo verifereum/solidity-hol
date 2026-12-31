@@ -2,7 +2,7 @@ Theory solidityEntrySafety
 Ancestors
   solidityEntry solidityMemory solidityMemorySafety solidityABISafety solidityMaterializationSafety
   solidityABI solidityAST solidityCoreWf solidityEvaluator solidityEvaluatorProps solidityFlowSafety
-  solidityState yulEvaluator
+  solidityState solidityImmutableMemorySafety yulEvaluator
 
 Theorem entry_memory_heap_header:
   st.memory = FEMPTY ∧ 128 ≤ st.band.base ∧
@@ -381,4 +381,51 @@ Proof
       Cases_on `decode_arguments env (MAP (external_abi_type o SND) p.parameters)
         (DROP 4 fr.call_data) 4 (reserved.base + reserved.reserve) reserved` >>
       gvs[] >> rw[] >> gvs[])
+QED
+
+Theorem materialize_entry_arguments_preserves_immutable_words:
+  ∀tys vs st heap values next.
+    wf_core_environment env ∧ wf_core_function_ids env ∧
+    EVERY (core_binding_type env) tys ∧ EVERY (abi_type_ok env o external_abi_type) tys ∧
+    LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) vs ∧
+    core_heap_typed env heap st ∧ materialize_arguments env tys vs st = INL (values,next) ⇒
+    memory_preserves_immutable_words st next
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[materialize_arguments_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on ‘case h' of
+      LocatedT MemoryLoc item => materialize_value env item h st
+    | _ => INL (call_result_value st.frame.self_address h' h,st)’ >> fs[] >>
+  rename1 ‘_ = INL result’ >> PairCases_on ‘result’ >> fs[] >>
+  Cases_on ‘materialize_arguments env tys t result1’ >> fs[] >>
+  rename1 ‘materialize_arguments env tys t result1 = INL tail_result’ >>
+  PairCases_on ‘tail_result’ >> fs[] >>
+  ‘∃more. core_heap_typed env more result1’ by
+    (drule_all materialize_entry_argument >> fs[] >> metis_tac[]) >>
+  ‘memory_preserves_immutable_words st result1’ by
+    (qpat_x_assum ‘(case h' of _ => _) = INL (result0,result1)’ mp_tac >>
+     Cases_on ‘h'’ >> simp[] >> rename1 ‘LocatedT loc item’ >>
+     Cases_on ‘loc’ >> simp[] >>
+     ‘abi_object_leaves_ok env (LENGTH env.type_declarations) item ∧ valid_type_shape item ∧
+       declared_type_ok env item ∧ decoded_memory_typed env (LENGTH env.type_declarations) item h’ by
+       (fs[external_abi_type_def, abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def,
+           located_type_ok_def, located_layout_ok_def, declared_type_ok_def, decoded_argument_typed_def] >>
+        drule located_memory_has_shape >> simp[]) >>
+     mp_tac (Q.SPECL [‘env’,‘item’,‘h’,‘st’,‘heap’,‘LENGTH env.type_declarations’]
+       (CONJUNCT1 materialize_value_progress_with_immutable_words)) >>
+     Cases_on ‘materialize_value env item h st’ >> simp[] >>
+     rename1 ‘_ = INL pair’ >> PairCases_on ‘pair’ >> rw[] >> simp[]) >>
+  irule memory_preserves_immutable_words_trans >> qexists_tac ‘result1’ >> gvs[] >>
+  first_x_assum irule >> conj_tac
+  >- (qexistsl_tac [‘tail_result0’,‘t’] >> simp[]) >>
+  qexists_tac ‘more’ >> simp[]
+QED
+
+Theorem entry_memory_keeps_frame:
+  entry_memory copy st = INL next ⇒ next.frame = st.frame
+Proof
+  Cases_on ‘copy’ >> simp[entry_memory_def, AllCaseEqs()] >> strip_tac >>
+  gvs[AllCaseEqs(), memory_store_frame_world, memory_write_frame] >>
+  drule solidityMemoryDefaultTheory.allocate_memory_preserves_context >>
+  simp[memory_store_frame_world, memory_write_frame]
 QED

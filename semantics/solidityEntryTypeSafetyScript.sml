@@ -1,7 +1,7 @@
 Theory solidityEntryTypeSafety
 Ancestors
-  solidityCore solidityCoreWf solidityEntry solidityEntrySafety solidityEntryOutputSafety
-  solidityEvaluator solidityFlowControl solidityImmutableSafety solidityState solidityStorageSafety
+  solidityCore solidityCoreExecutionSafety solidityCoreWf solidityEntry solidityEntrySafety solidityEntryOutputSafety
+  solidityEvaluator solidityFlowControl solidityImmutableMemorySafety solidityMaterializationSafety solidityMemorySafety solidityImmutableSafety solidityState solidityStorageSafety
 
 Definition core_entry_boundary_def:
   core_entry_boundary prog creation entry reserve reason ⇔
@@ -168,4 +168,44 @@ Proof
   >- (strip_tac >>
       qpat_x_assum ‘∀args. LIST_REL _ _ args ⇒ _’ drule >> simp[]) >>
   strip_tac >> gvs[] >> Cases_on ‘gas’ >> gvs[core_entry_boundary_def]
+QED
+
+Theorem prepare_core_frame_context:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  EVERY (core_binding_type env) tys ∧ EVERY (abi_type_ok env o external_abi_type) tys ∧
+  LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) args ∧
+  initial.memory = FEMPTY ∧ 128 ≤ initial.band.base ∧
+  initial.band.base + initial.band.reserve < 2 ** 64 ∧ ¬initial.band.violated ∧
+  LENGTH initial.frame.call_data < 2 ** 64 ∧
+  (∀bs. copy = SOME bs ⇒ LENGTH bs < 2 ** 64) ∧
+  (if creation then
+     IS_NONE initial.immutables ∧ 128 + 32 * LENGTH env.immutables ≤ initial.band.base
+   else ∃imm. initial.immutables = SOME imm ∧ deployed_immutables_typed env imm) ∧
+  entry_memory copy initial = INL initialized ∧
+  materialize_arguments env tys args initialized = INL (values,prepared) ⇒
+  ∃heap. core_heap_typed env heap prepared ∧
+    core_execution_context_typed env creation initial.band.reserve prepared ∧
+    LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
+    core_ready_values env heap prepared.frame.self_address values
+Proof
+  strip_tac >>
+  drule_all prepare_entry_arguments_typed >> simp[] >> strip_tac >>
+  qexists_tac ‘heap’ >> simp[] >>
+  drule entry_memory_keeps_immutables >> strip_tac >>
+  drule entry_memory_keeps_frame >> strip_tac >>
+  drule materialize_arguments_preserves_context >> strip_tac >>
+  simp[core_execution_context_typed_def, core_flow_phase_typed_def] >>
+  Cases_on ‘creation’ >> fs[] >>
+  ‘creation_immutables_typed env initialized’ by
+    (irule entry_memory_creation_immutables >> simp[] >>
+     qexistsl_tac [‘copy’,‘initial’] >> simp[]) >>
+  ‘core_heap_header initialized’ by
+    (mp_tac (Q.INST [‘st’ |-> ‘initial’] entry_memory_heap_header) >> simp[] >> metis_tac[]) >>
+  drule core_heap_empty >>
+  disch_then (qspec_then ‘env’ assume_tac) >>
+  irule creation_immutables_preserved_by_words >>
+  qexists_tac ‘initialized’ >> simp[] >>
+  irule materialize_entry_arguments_preserves_immutable_words >> simp[] >>
+  qexistsl_tac [‘env’,‘<|allocations := FEMPTY; initialized_words := {}|>’,‘limit’,‘tys’,‘values’,‘args’] >>
+  simp[]
 QED

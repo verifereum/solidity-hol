@@ -1,6 +1,6 @@
 Theory solidityMaterializationSafety
 Ancestors
-  solidityABISafety solidityMemoryDefault solidityMemorySafety solidityMemoryUpdate solidityABI solidityMemory
+  solidityABISafety solidityImmutableMemorySafety solidityMemoryDefault solidityMemorySafety solidityMemoryUpdate solidityABI solidityMemory
   solidityCoreWf solidityAST solidityEvaluator solidityStorage solidityStorageSafety finite_map alist rich_list
 
 Triviality abi_scalar_slot_value:
@@ -62,7 +62,37 @@ Proof
   qexists_tac `LENGTH fields` >> simp[] >> metis_tac[]
 QED
 
-Theorem materialize_value_progress:
+Overload materialize_keeps_context[local] =
+  ``λ(old : source_state) (next : source_state).
+    next.frame = old.frame ∧ next.immutables = old.immutables ∧
+    next.scopes = old.scopes ∧ next.targets = old.targets``
+
+Triviality new_byte_array_preserves_context:
+  new_byte_array bs st = INL (p,next) ⇒ materialize_keeps_context st next
+Proof
+  simp[new_byte_array_def, AllCaseEqs()] >> rw[] >>
+  drule allocate_byte_array_preserves_context >> strip_tac >>
+  asm_simp_tac bool_ss [copy_with_cleanup_def, memory_write_def, memory_touch_def,
+    LET_THM, combinTheory.K_THM, solidityStateTheory.source_state_accfupds]
+QED
+
+Theorem materialize_value_preserves_context:
+  (∀env ty v st value next. materialize_value env ty v st = INL (value,next) ⇒
+     materialize_keeps_context st next) ∧
+  (∀env tys vs p st next. materialize_words env tys vs p st = INL next ⇒
+     materialize_keeps_context st next)
+Proof
+  ho_match_mp_tac materialize_value_ind >>
+  rpt strip_tac >> qpat_x_assum ‘_ = INL _’ mp_tac >>
+  simp[Once materialize_value_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> imp_res_tac allocate_memory_preserves_context >>
+  imp_res_tac new_byte_array_preserves_context >>
+  gvs[write_memory_word_def, AllCaseEqs(), memory_store_def, memory_write_def, memory_touch_def] >>
+  rpt IF_CASES_TAC >> gvs[]
+QED
+
+Theorem materialize_value_progress_with_immutable_words:
   (∀env ty v st heap fuel.
      wf_core_environment env ∧ wf_core_function_ids env ∧
      abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
@@ -72,7 +102,8 @@ Theorem materialize_value_progress:
      | INL (value,next) =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
            core_heap_typed env heap1 next ∧ next.band = st.band ∧
-           core_heap_slot_value env heap1 ty value) ∧
+           core_heap_slot_value env heap1 ty value ∧
+           memory_preserves_immutable_words st next) ∧
   (∀env tys vs a st heap fuel p ty length i.
      wf_core_environment env ∧ wf_core_function_ids env ∧
      abi_object_fields_ok env fuel tys ∧
@@ -87,8 +118,9 @@ Theorem materialize_value_progress:
      | INL next =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
            core_heap_typed env heap1 next ∧ next.band = st.band ∧
-           ∀j item. oEL j tys = SOME item ⇒
-             core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
+           (∀j item. oEL j tys = SOME item ⇒
+             core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words) ∧
+           memory_preserves_immutable_words st next)
 Proof
   ho_match_mp_tac materialize_value_ind >> rpt conj_tac
   >- suspend "value"
@@ -99,7 +131,7 @@ Proof
   >- simp[]
 QED
 
-Resume materialize_value_progress[words]:
+Resume materialize_value_progress_with_immutable_words[words]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   pure_once_rewrite_tac[materialize_value_def] >>
   fs[Once abi_object_leaves_ok_def] >>
@@ -117,6 +149,10 @@ Resume materialize_value_progress[words]:
     (first_x_assum (qspecl_then [`0`, `ty`] mp_tac) >>
      simp[listTheory.oEL_def]) >>
   drule_all core_heap_write_slot >> strip_tac >> simp[] >>
+  `memory_preserves_immutable_words st next` by
+    (irule memory_preserves_immutable_words_trans >> qexists_tac `head_result1` >> simp[] >>
+     irule memory_slot_write_preserves_immutable_words >> simp[] >>
+     qexistsl_tac [`env`,`heap1`,`i`,`ty`,`length`,`p`,`object_ty`,`head_result0`] >> simp[]) >>
   qabbrev_tac `written = heap1 with initialized_words :=
     core_heap_slot_address p object_ty i INSERT heap1.initialized_words` >>
   `core_heap_typing_extends heap1 written` by simp[Abbr `written`] >>
@@ -138,6 +174,8 @@ Resume materialize_value_progress[words]:
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `heap1` >> simp[] >>
       irule core_heap_typing_extends_trans >> qexists_tac `written` >> simp[]) >>
+  reverse conj_tac
+  >- (irule memory_preserves_immutable_words_trans >> qexists_tac `next` >> simp[]) >>
   rpt gen_tac >> Cases_on `j` >> simp[listTheory.oEL_def]
   >- (strip_tac >> qpat_x_assum `core_heap_typing_extends written _` mp_tac >>
       simp[core_heap_typing_extends_def, pred_setTheory.SUBSET_DEF, Abbr `written`]) >>
@@ -190,7 +228,7 @@ Proof
   irule core_heap_allocate_extends >> metis_tac[]
 QED
 
-Resume materialize_value_progress[value]:
+Resume materialize_value_progress_with_immutable_words[value]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `abi_scalar_type ty`
   >- (drule_all decoded_abi_typed_scalar >> strip_tac >> gvs[] >>
@@ -204,7 +242,10 @@ Resume materialize_value_progress[value]:
       drule_all materialize_bytes_typed >> disch_then (qspec_then `bs` mp_tac) >>
       Cases_on `materialize_value env ty (ScalarValue (BytesValue bs)) st` >> simp[] >>
       rename1 `materialize_value _ _ _ _ = INL result` >> PairCases_on `result` >>
-      simp[] >> metis_tac[]) >>
+      rw[] >> qexists_tac `heap1` >> simp[] >>
+      irule memory_prefix_preserves_immutable_words >>
+      fs[core_heap_typed_def] >>
+      drule (CONJUNCT1 materialize_value_preserves_context) >> simp[]) >>
   Cases_on `ty` >>
   gvs[Once abi_object_leaves_ok_def, byte_sequence_type_def, Once decoded_memory_typed_def] >>
   pure_once_rewrite_tac[materialize_value_def] >> gvs[LET_THM]
@@ -212,7 +253,7 @@ Resume materialize_value_progress[value]:
   >- suspend "struct"
 QED
 
-Resume materialize_value_progress[struct]:
+Resume materialize_value_progress_with_immutable_words[struct]:
   rename1 `lookup_struct env id = SOME fields` >>
   fs[decoded_memory_fields_list_rel] >> imp_res_tac listTheory.LIST_REL_LENGTH >> fs[] >>
   qpat_x_assum `LENGTH fields = LENGTH vs` (assume_tac o SYM) >>
@@ -240,6 +281,10 @@ Resume materialize_value_progress[struct]:
   rename1 `core_heap_typing_extends fresh_heap final_heap` >>
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `fresh_heap` >> simp[]) >>
+  reverse conj_tac
+  >- (irule memory_preserves_immutable_words_trans >> qexists_tac `allocated1` >>
+      simp[] >> irule allocate_memory_preserves_immutable_words >> fs[core_heap_typed_def] >>
+      qexistsl_tac [`32 * LENGTH fields`,`FST (memory_load 64 st)`] >> simp[]) >>
   simp[core_heap_slot_value_def, memory_object_type_def] >>
   irule core_heap_struct_slots_ready >> simp[core_heap_slot_address_def] >>
   fs[core_heap_typing_extends_def] >> metis_tac[]
@@ -272,7 +317,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Resume materialize_value_progress[array]:
+Resume materialize_value_progress_with_immutable_words[array]:
   rename1 `valid_type_shape (ArrayT item len)` >>
   fs[decoded_memory_elements_list_rel, declared_type_ok_def, valid_type_shape_def] >>
   `abi_object_fields_ok env fuel (REPLICATE (LENGTH vs) item)` by
@@ -302,12 +347,64 @@ Resume materialize_value_progress[array]:
   rename1 `core_heap_typing_extends fresh_heap final_heap` >>
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `fresh_heap` >> simp[]) >>
+  reverse conj_tac
+  >- (irule memory_preserves_immutable_words_trans >>
+      qexists_tac `if len = NONE then memory_store allocated0 (LENGTH vs) allocated1 else allocated1` >>
+      simp[] >>
+      `core_heap_header st` by fs[core_heap_typed_def] >>
+      `memory_preserves_immutable_words st allocated1` by
+        metis_tac[allocate_memory_preserves_immutable_words] >>
+      Cases_on `len` >> fs[] >>
+      irule memory_preserves_immutable_words_trans >> qexists_tac `allocated1` >> simp[] >>
+      `allocated0 = FST (memory_load 64 st)` by
+        (drule allocate_memory_heap_header >>
+         disch_then (qspec_then `32 * LENGTH vs + 32` mp_tac) >> simp[]) >>
+      `allocated0 < 2 ** 256` by (fs[core_heap_header_def] >> decide_tac) >>
+      irule memory_store_preserves_immutable_words >>
+      fs[memory_preserves_immutable_words_def, core_heap_header_def, arithmeticTheory.LESS_MOD] >>
+      decide_tac) >>
   simp[core_heap_slot_value_def, memory_object_type_def] >>
   irule core_heap_array_slots_ready >> simp[] >>
   fs[core_heap_typing_extends_def] >> metis_tac[]
 QED
 
-Finalise materialize_value_progress
+Finalise materialize_value_progress_with_immutable_words
+
+Theorem materialize_value_progress:
+  (∀env ty v st heap fuel.
+     wf_core_environment env ∧ wf_core_function_ids env ∧
+     abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
+     decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ⇒
+     case materialize_value env ty v st of
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+     | INL (value,next) =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧
+           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_slot_value env heap1 ty value) ∧
+  (∀env tys vs a st heap fuel p ty length i.
+     wf_core_environment env ∧ wf_core_function_ids env ∧
+     abi_object_fields_ok env fuel tys ∧
+     EVERY (λitem. valid_type_shape item ∧ declared_type_ok env item) tys ∧
+     LIST_REL (decoded_memory_typed env fuel) tys vs ∧
+     core_heap_typed env heap st ∧
+     FLOOKUP heap.allocations (p,ty) = SOME length ∧
+     a = core_heap_slot_address p ty i ∧
+     (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
+     case materialize_words env tys vs a st of
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+     | INL next =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧
+           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           ∀j item. oEL j tys = SOME item ⇒
+             core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
+Proof
+  conj_tac >> rpt gen_tac >> strip_tac
+  >- (drule_all (CONJUNCT1 materialize_value_progress_with_immutable_words) >>
+      Cases_on `materialize_value env ty v st` >> simp[] >>
+      rename1 `_ = INL result` >> PairCases_on `result` >> simp[] >> metis_tac[]) >>
+  drule_all (CONJUNCT2 materialize_value_progress_with_immutable_words) >>
+  Cases_on `materialize_words env tys vs a st` >> simp[] >> metis_tac[]
+QED
 
 Theorem materialize_value_typed:
   (∀env ty v st heap fuel.
@@ -342,36 +439,6 @@ Proof
       Cases_on `materialize_value env ty v st` >> simp[band_fail_def]) >>
   drule_all (CONJUNCT2 materialize_value_progress) >>
   Cases_on `materialize_words env tys vs a st` >> simp[band_fail_def]
-QED
-
-Overload materialize_keeps_context[local] =
-  ``λ(old : source_state) (next : source_state).
-    next.frame = old.frame ∧ next.immutables = old.immutables ∧
-    next.scopes = old.scopes ∧ next.targets = old.targets``
-
-Triviality new_byte_array_preserves_context:
-  new_byte_array bs st = INL (p,next) ⇒ materialize_keeps_context st next
-Proof
-  simp[new_byte_array_def, AllCaseEqs()] >> rw[] >>
-  drule allocate_byte_array_preserves_context >> strip_tac >>
-  asm_simp_tac bool_ss [copy_with_cleanup_def, memory_write_def, memory_touch_def,
-    LET_THM, combinTheory.K_THM, solidityStateTheory.source_state_accfupds]
-QED
-
-Theorem materialize_value_preserves_context:
-  (∀env ty v st value next. materialize_value env ty v st = INL (value,next) ⇒
-     materialize_keeps_context st next) ∧
-  (∀env tys vs p st next. materialize_words env tys vs p st = INL next ⇒
-     materialize_keeps_context st next)
-Proof
-  ho_match_mp_tac materialize_value_ind >>
-  rpt strip_tac >> qpat_x_assum ‘_ = INL _’ mp_tac >>
-  simp[Once materialize_value_def, LET_THM] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
-  rw[] >> imp_res_tac allocate_memory_preserves_context >>
-  imp_res_tac new_byte_array_preserves_context >>
-  gvs[write_memory_word_def, AllCaseEqs(), memory_store_def, memory_write_def, memory_touch_def] >>
-  rpt IF_CASES_TAC >> gvs[]
 QED
 
 Definition materialized_abi_argument_def:
