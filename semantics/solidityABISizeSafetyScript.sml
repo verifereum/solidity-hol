@@ -27,6 +27,31 @@ Proof
   simp[encoded_abi_tuple_def, LET_THM, pairTheory.ELIM_UNCURRY, encoded_abi_parts_bound]
 QED
 
+Theorem enc_tuple_length_bound:
+  ∀types values head tail heads tails.
+    LENGTH types = LENGTH values ⇒
+    LENGTH (enc_tuple head tail types values heads tails) ≤
+      SUM (MAP LENGTH heads) + SUM (MAP LENGTH tails) +
+      SUM (MAP (λ(t,v). LENGTH (enc t v) + 32) (ZIP (types,values)))
+Proof
+  Induct >> Cases_on ‘values’ >>
+  simp[Once enc_def, rich_listTheory.LENGTH_FLAT, listTheory.SUM_APPEND,
+       listTheory.REV_REVERSE_LEM, listTheory.MAP_REVERSE, rich_listTheory.SUM_REVERSE,
+       simpLib.Excl "enc_def"] >>
+  rpt strip_tac >> rename1 ‘enc_tuple _ _ types vs _ _’ >>
+  rename1 ‘is_dynamic part_ty’ >> Cases_on ‘is_dynamic part_ty’ >>
+  full_simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [] >>
+  qmatch_goalsub_abbrev_tac ‘enc_tuple hl tl types vs hds tls’ >>
+  first_x_assum (qspecl_then [‘vs’,‘hl’,‘tl’,‘hds’,‘tls’] mp_tac) >>
+  simp[Abbr ‘hl’, Abbr ‘tl’, Abbr ‘hds’, Abbr ‘tls’] >> decide_tac
+QED
+
+Definition abi_tree_encoding_bounded_def:
+  abi_tree_encoding_bounded env fuel ty v ⇔
+    ∀a. value_abi_value env ty v = SOME a ⇒
+      LENGTH (enc (abi_type env fuel ty) a) ≤ abi_encoded_size_bound env fuel ty
+End
+
 Triviality scalar_abi_size:
   abi_scalar_type ty ∧ scalar_has_type env ty v ∧ abi_value ty (ScalarValue v) = SOME a ⇒
   LENGTH (enc (abi_type env fuel ty) a) ≤ 32
@@ -39,6 +64,108 @@ Proof
   decide_tac
 QED
 
+Theorem abi_tree_scalar_encoding_bounded:
+  abi_scalar_type ty ∧ scalar_has_type env ty v ⇒
+  abi_tree_encoding_bounded env fuel ty (ScalarValue v)
+Proof
+  simp[abi_tree_encoding_bounded_def] >> strip_tac >>
+  Cases_on ‘ty’ >>
+  gvs[abi_scalar_type_def, Once value_abi_value_def, Once abi_encoded_size_bound_def] >>
+  rpt strip_tac >> irule scalar_abi_size >> simp[abi_scalar_type_def] >>
+  metis_tac[]
+QED
+
+Theorem abi_tree_bytes_encoding_bounded:
+  byte_sequence_type ty ∧ LENGTH bs < 2 ** 64 ⇒
+  abi_tree_encoding_bounded env fuel ty (ScalarValue (BytesValue bs))
+Proof
+  simp[byte_sequence_type_def, abi_tree_encoding_bounded_def] >> strip_tac >>
+  gvs[Once value_abi_value_def, abi_value_def, Once abi_type_def] >>
+  simp[Once abi_encoded_size_bound_def, LET_THM] >>
+  ‘ceil32 (LENGTH bs) ≤ LENGTH bs + 31’ by
+    (simp[ceil32_def] >>
+     qspec_then ‘LENGTH bs + 31’ mp_tac
+       (SIMP_RULE (srw_ss()) [] (Q.SPEC ‘32’ arithmeticTheory.DIVISION)) >>
+     simp[Once arithmeticTheory.MULT_COMM] >> decide_tac) >>
+  full_simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [] >> decide_tac
+QED
+
+Triviality abi_tree_field_encodings_bound:
+  ∀tys vs parts.
+    LIST_REL (abi_tree_encoding_bounded env fuel) tys vs ∧
+    fields_abi_value env tys vs = SOME parts ⇒
+    LENGTH (abi_types env fuel tys) = LENGTH parts ∧
+    SUM (MAP (λ(t,v). LENGTH (enc t v) + 32) (ZIP (abi_types env fuel tys,parts))) ≤
+      abi_encoded_tuple_bound env fuel tys
+Proof
+  Induct >> Cases_on ‘vs’ >>
+  simp[Once value_abi_value_def, cj 2 abi_type_def, cj 3 abi_type_def,
+       cj 2 abi_encoded_size_bound_def, cj 3 abi_encoded_size_bound_def] >>
+  rpt strip_tac >> gvs[AllCaseEqs(), LET_THM] >>
+  fs[abi_tree_encoding_bounded_def] >> res_tac >> gvs[] >> decide_tac
+QED
+
+Triviality values_abi_value_fields:
+  ∀vs. values_abi_value env ty vs =
+    fields_abi_value env (REPLICATE (LENGTH vs) ty) vs
+Proof
+  Induct >> simp (tl (CONJUNCTS value_abi_value_def))
+QED
+
+Triviality abi_types_replicate:
+  ∀n. abi_types env fuel (REPLICATE n ty) = REPLICATE n (abi_type env fuel ty)
+Proof
+  Induct >> simp[cj 2 abi_type_def, cj 3 abi_type_def]
+QED
+
+Triviality abi_encoded_tuple_bound_replicate:
+  ∀n. abi_encoded_tuple_bound env fuel (REPLICATE n ty) =
+      n * (32 + abi_encoded_size_bound env fuel ty)
+Proof
+  Induct >> simp[cj 2 abi_encoded_size_bound_def, cj 3 abi_encoded_size_bound_def,
+                 arithmeticTheory.MULT_CLAUSES]
+QED
+
+Theorem abi_tree_struct_encoding_bounded:
+  lookup_struct env id = SOME fields ∧ fuel ≠ 0 ∧
+  LIST_REL (abi_tree_encoding_bounded env (fuel - 1)) (MAP SND fields) vs ⇒
+  abi_tree_encoding_bounded env fuel (StructT id) (TupleValue vs)
+Proof
+  strip_tac >> simp[abi_tree_encoding_bounded_def, Once value_abi_value_def] >>
+  Cases_on ‘fields_abi_value env (MAP SND fields) vs’ >> gvs[] >>
+  simp[Once abi_type_def, Once abi_encoded_size_bound_def, LET_THM] >>
+  drule_all abi_tree_field_encodings_bound >> strip_tac >>
+  irule arithmeticTheory.LESS_EQ_TRANS >>
+  irule_at Any (SIMP_RULE (srw_ss()) [] (Q.SPECL [‘types’,‘values’,‘head’,‘tail’,‘[]’,‘[]’]
+    enc_tuple_length_bound)) >>
+  gvs[]
+QED
+
+Theorem abi_tree_array_encoding_bounded:
+  EVERY (abi_tree_encoding_bounded env fuel ty) vs ∧
+  (case len of NONE => LENGTH vs < 2 ** 64 | SOME n => LENGTH vs = n) ⇒
+  abi_tree_encoding_bounded env fuel (ArrayT ty len) (TupleValue vs)
+Proof
+  strip_tac >> simp[abi_tree_encoding_bounded_def, Once value_abi_value_def] >>
+  simp[values_abi_value_fields] >>
+  Cases_on ‘fields_abi_value env (REPLICATE (LENGTH vs) ty) vs’ >> simp[] >>
+  ‘LIST_REL (abi_tree_encoding_bounded env fuel) (REPLICATE (LENGTH vs) ty) vs’ by
+    (qpat_x_assum ‘EVERY _ vs’ mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> Induct_on ‘vs’ >> simp[]) >>
+  drule_all abi_tree_field_encodings_bound >>
+  simp[abi_types_replicate, abi_encoded_tuple_bound_replicate] >> strip_tac >>
+  rename1 ‘fields_abi_value _ _ _ = SOME encoded’ >>
+  Cases_on ‘len’ >>
+  pure_once_rewrite_tac[abi_type_def, abi_encoded_size_bound_def] >>
+  gvs[LET_THM] >>
+  qmatch_goalsub_abbrev_tac ‘LENGTH (enc_tuple hl 0 ts encoded hs [])’ >>
+  mp_tac (Q.SPECL [‘ts’,‘encoded’,‘hl’,‘0’,‘hs’,‘[]’] enc_tuple_length_bound) >>
+  full_simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [Abbr ‘ts’, Abbr ‘hl’, Abbr ‘hs’] >>
+  strip_tac >> fs[] >>
+  ‘LENGTH (encoded : abi_value list) * (abi_encoded_size_bound env fuel ty + 32) ≤
+   2 ** 64 * (abi_encoded_size_bound env fuel ty + 32)’ by
+    simp[arithmeticTheory.LE_MULT_RCANCEL] >>
+  qpat_x_assum ‘LENGTH encoded * _ ≤ _’ (assume_tac o numLib.REDUCE_RULE) >> decide_tac
+QED
 Triviality storage_byte_data_bound:
   length < 2 ** 64 ⇒ LENGTH (storage_byte_data accounts addr slot length) ≤ 2 ** 64 + 32
 Proof
