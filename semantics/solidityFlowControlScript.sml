@@ -1270,6 +1270,81 @@ Proof
       core_flow_result_typed_def, abrupt_result_def]
 QED
 
+Triviality core_flow_memory_array_navigation:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (ArrayT item len))) ∧
+  core_flow_navigate ctx flow (BoundAtom root) (IndexNavigation index) = SOME fact ∧
+  wf_core_atom env ctx (SingleType (UintT 256)) index ⇒
+  ∃p i. eval_atom st.scopes (BoundAtom root) =
+          SOME (ReferenceValue (MemoryReference p (ArrayT item len))) ∧
+    eval_atom st.scopes index = SOME (ScalarValue (IntegerValue i)) ∧
+    (case memory_array_element (ArrayT item len) p i st of
+       INR c => c = PanicCompletion 50 ∨ c = band_fail st (PanicCompletion 50)
+     | INL (q,ty,next) =>
+         ty = item ∧ core_reference_type env heap (element_type MemoryLoc item)
+           (MemoryWordReference q item) ∧
+         core_flow_state_typed env heap ctx outer flow ghost next ∧
+         core_flow_value_typed env heap next.frame.self_address flow ghost fact
+           (ReferenceValue (MemoryWordReference q item)))
+Proof
+  strip_tac >> drule_all core_flow_memory_index >> strip_tac >>
+  ‘ArrayT item len ≠ FixedBytesT 1’ by simp[] >>
+  drule_all core_flow_memory_navigation_operand >>
+  disch_then (qx_choose_then ‘p’ (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+  qexistsl_tac [‘p’,‘i’] >> simp[] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘(p = 96 ∧ len = NONE) ∨ ∃n. FLOOKUP heap.allocations (p,ArrayT item len) = SOME n’ by
+    (qpat_x_assum ‘_ ∨ ∃owner shell. _’ strip_assume_tac >>
+     fs[core_heap_reference_ready_def, core_shell_state_typed_def, memory_allocation_type_def,
+        byte_sequence_type_def] >> metis_tac[]) >>
+  pop_assum strip_assume_tac
+  >- fs[core_heap_typed_def, memory_zero_slot_array_element] >>
+  drule_all core_heap_allocated_array_element >> disch_then (qspec_then ‘i’ mp_tac) >>
+  Cases_on ‘memory_array_element (ArrayT item len) p i st’ >> simp[] >>
+  rename1 ‘memory_array_element _ _ _ _ = INL result’ >> PairCases_on ‘result’ >> simp[] >>
+  strip_tac >> gvs[core_reference_type_def] >>
+  (conj_tac >- (simp[core_memory_word_slot_def] >> metis_tac[])) >>
+  (conj_tac >-
+    (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[])) >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  gvs[core_flow_value_typed_def, core_flow_access_ok_def, core_ready_reference_def,
+      core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def,
+      memory_zero_slot_array_element] >>
+  fs[core_shell_state_typed_def] >>
+  ‘∃k. len = SOME k ∧ n = k ∧ shell.shell_slots = CoreArraySlots k’ by
+    (Cases_on ‘len’ >> gvs[core_shell_layout_def]) >>
+  gvs[core_shell_slot_value_def] >>
+  qexists_tac ‘Num i’ >> simp[] >>
+  Cases_on ‘index’ >> gvs[core_navigation_slot_def, core_heap_slot_type_def, AllCaseEqs()] >>
+  rename1 ‘ConstantAtom s’ >> Cases_on ‘s’ >>
+  gvs[eval_atom_def, core_navigation_slot_def, core_shell_slot_at_def, integerTheory.INT_NOT_LT]
+QED
+
+Theorem core_flow_result_capture_memory_array:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (ArrayT item len))) ∧
+  check_core_stmts env ctx [CaptureReferenceFieldStmt t (BoundAtom root) (IndexNavigation i)] =
+    SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CaptureReferenceFieldStmt t (BoundAtom root)
+    (IndexNavigation i)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CaptureReferenceFieldStmt t (BoundAtom root) (IndexNavigation i)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all core_flow_memory_array_navigation >> strip_tac >>
+  rename1 ‘ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (ArrayT element len)))’ >>
+  rename1 ‘eval_atom st.scopes i = SOME (ScalarValue (IntegerValue offset))’ >>
+  Cases_on ‘memory_array_element (ArrayT element len) p offset st’ >> gvs[]
+  >- (rename1 ‘memory_array_element _ _ _ _ = INL result’ >> PairCases_on ‘result’ >> gvs[] >>
+      simp[Once eval_block_def, simple_stmt_def, byte_sequence_type_def] >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+      irule core_flow_state_capture >> simp[] >> metis_tac[]) >>
+  fs[band_fail_def] >> Cases_on ‘st.band.violated’ >>
+  gvs[Once eval_block_def, simple_stmt_def, byte_sequence_type_def, core_flow_result_typed_def,
+      abrupt_result_def, DISJ_IMP_THM]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧

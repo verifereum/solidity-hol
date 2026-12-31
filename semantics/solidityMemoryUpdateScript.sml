@@ -380,6 +380,18 @@ Proof
   Cases_on `len` >> fs[memory_data_def, core_heap_slot_address_def, arithmeticTheory.LESS_MOD]
 QED
 
+Theorem memory_zero_slot_array_element:
+  core_heap_header st ⇒
+  memory_array_element (ArrayT item NONE) 96 i st = INR (band_fail st (PanicCompletion 50))
+Proof
+  strip_tac >>
+  `(memory_touch 96 32 st).band = st.band` by
+    (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+  fs[core_heap_header_def, memory_array_element_def, memory_length_def, memory_load_def,
+     memory_read_def] >>
+  `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]
+QED
+
 Theorem core_heap_ready_array_element:
   core_heap_typed env heap st ∧ core_heap_reference_ready env heap p (ArrayT item len) ⇒
   case memory_array_element (ArrayT item len) p i st of
@@ -390,12 +402,7 @@ Theorem core_heap_ready_array_element:
       next.targets = st.targets
 Proof
   rw[core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def]
-  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
-      `(memory_touch 96 32 st).band = st.band` by
-        (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
-      fs[core_heap_header_def, memory_array_element_def, memory_length_def, memory_load_def,
-         memory_read_def] >>
-      `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]) >>
+  >- fs[core_heap_typed_def, memory_zero_slot_array_element] >>
   drule_all core_heap_allocated_array_element >> disch_then (qspec_then `i` mp_tac) >>
   Cases_on `memory_array_element (ArrayT item len) p i st` >> simp[] >>
   rename1 `memory_array_element _ _ _ _ = INL result` >> PairCases_on `result` >> simp[]
