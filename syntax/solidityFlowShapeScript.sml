@@ -413,6 +413,16 @@ Proof
   simp[core_default_flow_def] >> rpt (CASE_TAC >> simp[core_flow_anchored_def])
 QED
 
+Theorem core_procedure_initial_flow_shape:
+  core_flow_shape (procedure_check_context p) (core_procedure_initial_flow p)
+Proof
+  simp[core_flow_shape_def, core_flow_live_def, core_procedure_initial_flow_def,
+       procedure_check_context_def, MAP_APPEND, ALOOKUP_APPEND, ALOOKUP_MAP, ALOOKUP_MAP_2] >>
+  conj_tac >> gen_tac >>
+  Cases_on `ALOOKUP p.parameters x` >> Cases_on `ALOOKUP p.return_bindings x` >>
+  simp[core_flow_anchored_def]
+QED
+
 Theorem try_flow_anchored[simp]:
   core_flow_anchored shells (core_try_flow x tys)
 Proof

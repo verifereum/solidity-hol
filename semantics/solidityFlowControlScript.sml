@@ -199,3 +199,78 @@ Proof
   irule core_flow_exit_state_pop_jump >>
   qpat_assum ‘core_flow_exit_state _ _ _ _ _ _’ (irule_at Any) >> simp[]
 QED
+
+Theorem core_flow_result_pop_checked:
+  core_flow_result_typed env boundary heap ctx inner (types::outer) exits r ∧
+  check_core_stmts env ctx stmts = SOME inner ∧
+  ctx.bindings = types ++ FLAT outer ∧ ALL_DISTINCT (MAP FST ctx.bindings) ∧
+  core_flow_project_exits ctx exits = SOME out ⇒
+  core_flow_result_typed env boundary heap ctx ctx outer out (pop_result r)
+Proof
+  strip_tac >> drule_all check_core_stmts_binding_prefix >> strip_tac >>
+  drule check_core_stmts_extends >> strip_tac >>
+  irule core_flow_result_pop >>
+  qpat_assum ‘core_flow_result_typed _ _ _ _ _ _ _ _’ (irule_at Any) >>
+  qexists_tac ‘added’ >> simp[]
+QED
+
+Triviality core_flow_project_checked_shape:
+  core_flow_shape ctx flow ∧ check_core_stmts env ctx stmts = SOME inner ∧
+  check_core_flow env creation ctx flow stmts = SOME exits ∧
+  core_flow_project_exits ctx exits = SOME out ⇒
+  core_flow_exit_shape ctx ctx flow out
+Proof
+  strip_tac >> drule_all (cj 1 check_core_flow_shape) >> strip_tac >>
+  drule check_core_stmts_extends >> strip_tac >>
+  irule project_exits_shape >> metis_tac[flow_live_extends]
+QED
+
+Theorem core_flow_result_if:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_shape ctx flow ∧ ALL_DISTINCT (MAP FST ctx.bindings) ∧
+  check_core_stmts env ctx [IfStmt atom yes no] = SOME next ∧
+  check_core_flow_stmt env creation ctx flow (IfStmt atom yes no) = SOME exits ∧
+  (∀arm arm_flow inner out types.
+     (arm = yes ∧ arm_flow = core_flow_true flow atom ∨ arm = no ∧ arm_flow = flow) ∧
+     check_core_stmts env ctx arm = SOME inner ∧ check_core_flow env creation ctx arm_flow arm = SOME out ∧
+     core_flow_state_typed env heap ctx (types::outer) arm_flow ghost (push_scope st) ⇒
+     core_flow_result_typed env boundary heap ctx inner (types::outer) out
+       (eval_block n env arm (push_scope st) gas)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits (eval_stmt n env (IfStmt atom yes no) st gas)
+Proof
+  simp[check_core_stmts_def, Once check_core_flow_def, AllCaseEqs(), optionTheory.IS_SOME_EXISTS] >>
+  strip_tac >> gvs[] >>
+  rename1 ‘check_core_stmts env ctx yes = SOME yes_ctx’ >>
+  rename1 ‘check_core_stmts env ctx no = SOME no_ctx’ >>
+  rename1 ‘core_flow_project_exits ctx yes_exit = SOME left’ >>
+  rename1 ‘core_flow_project_exits ctx no_exit = SOME right’ >>
+  drule_all core_flow_branch_progress >> strip_tac >>
+  simp[eval_block_def] >>
+  Cases_on ‘b’ >> gvs[]
+  >- (qpat_assum ‘core_flow_state_typed _ _ _ _ (core_flow_true _ _) _ _’
+        (strip_assume_tac o MATCH_MP core_flow_state_push_scope) >>
+      qpat_x_assum ‘∀arm arm_flow inner out types. _’
+        (qspecl_then [‘yes’,‘core_flow_true flow atom’,‘yes_ctx’,‘yes_exit’,‘local_types’] mp_tac) >>
+      simp[] >> strip_tac >>
+      irule core_flow_result_merge_left >>
+      irule core_flow_result_pop_checked >>
+      qpat_assum ‘core_flow_result_typed _ _ _ _ _ _ _ _’ (irule_at Any) >>
+      simp[] >> metis_tac[]) >>
+  drule core_flow_state_push_scope >> strip_tac >>
+  qpat_x_assum ‘∀arm arm_flow inner out types. _’
+    (qspecl_then [‘no’,‘flow’,‘no_ctx’,‘no_exit’,‘local_types’] mp_tac) >>
+  simp[] >> strip_tac >>
+  ‘core_flow_exit_shape ctx ctx flow left’ by
+    (‘core_flow_shape ctx (core_flow_true flow atom)’ by simp[] >>
+     ‘core_flow_exit_shape ctx ctx (core_flow_true flow atom) left’ suffices_by simp[] >>
+     drule_all (Q.INST [‘stmts’ |-> ‘yes’] core_flow_project_checked_shape) >> simp[]) >>
+  ‘core_flow_exit_shape ctx ctx flow right’ by
+    (drule_all (Q.INST [‘stmts’ |-> ‘no’] core_flow_project_checked_shape) >> simp[]) >>
+  irule core_flow_result_merge_right >>
+  rpt conj_tac
+  >- (qexists_tac ‘flow’ >> fs[core_flow_exit_shape_def])
+  >- (qexists_tac ‘flow’ >> simp[]) >>
+  irule core_flow_result_pop_checked >>
+  qpat_assum ‘core_flow_result_typed _ _ _ _ _ _ _ _’ (irule_at Any) >>
+  simp[] >> metis_tac[]
+QED
