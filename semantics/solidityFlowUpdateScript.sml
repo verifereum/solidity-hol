@@ -1,7 +1,7 @@
 Theory solidityFlowUpdate
 Ancestors
   solidityCore solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety
-  solidityMemorySafety solidityScalar solidityState solidityTypeSafety
+  solidityMemory solidityMemorySafety solidityScalar solidityState solidityTypeSafety
 
 Triviality core_flow_forget_lookup:
   ALOOKUP (core_flow_forget x entries) y = if x = y then NONE else ALOOKUP entries y
@@ -381,6 +381,101 @@ Theorem core_ready_values_every:
   ∀vs. core_ready_values env heap self vs ⇔ EVERY (core_ready_value env heap self) vs
 Proof
   Induct >> simp[core_ready_value_def]
+QED
+
+Triviality default_elementary_ready:
+  default_elementary ty = SOME s ⇒ core_ready_value env heap self (ScalarValue s)
+Proof
+  Cases_on ‘ty’ >>
+  rw[solidityMemoryTheory.default_elementary_def, AllCaseEqs()] >>
+  simp[core_ready_value_def]
+QED
+
+Triviality default_scalar_ready:
+  default_scalar env ty = SOME s ⇒ core_ready_value env heap self (ScalarValue s)
+Proof
+  Cases_on ‘ty’ >>
+  rw[default_scalar_def, AllCaseEqs(), core_ready_value_def] >>
+  metis_tac[default_elementary_ready]
+QED
+
+Theorem core_default_flow_typed:
+  default_runtime_value env ty = SOME v ⇒
+  core_flow_value_typed env heap self flow ghost (core_default_flow ty) v
+Proof
+  Cases_on ‘ty’
+  >~ [‘LocatedT _ _’] >-
+    (rename1 ‘LocatedT loc element’ >> Cases_on ‘loc’ >>
+     simp[default_runtime_value_def, core_default_flow_def, AllCaseEqs(), core_flow_value_typed_def] >>
+     Cases_on ‘element’ >>
+     rw[core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def,
+        core_heap_reference_ready_def, byte_sequence_type_def, AllCaseEqs()] >>
+     gvs[core_ready_value_def, core_ready_reference_def, core_heap_reference_ready_def,
+         byte_sequence_type_def] >>
+     rename1 ‘ArrayT _ length’ >> Cases_on ‘length’ >> fs[]) >>
+  rw[default_runtime_value_def, core_default_flow_def, core_flow_value_typed_def,
+     optionTheory.OPTION_MAP_EQ_SOME] >>
+  metis_tac[default_scalar_ready]
+QED
+
+Theorem core_heap_typed_enter_procedure[simp]:
+  core_heap_typed env heap (enter_procedure st scope) ⇔ core_heap_typed env heap st
+Proof
+  simp[core_heap_typed_def, core_heap_header_def, core_heap_allocation_typed_def,
+       core_heap_word_typed_def, read_memory_word_def, memory_load_def, memory_read_def,
+       enter_procedure_def]
+QED
+
+Theorem core_flow_procedure_entry:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ wf_core_procedure env p ∧
+  core_heap_typed env heap st ∧
+  LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
+  core_ready_values env heap st.frame.self_address args ⇒
+  ∃scope. entry_scope env p args = SOME scope ∧
+    core_flow_state_typed env heap (procedure_check_context p) []
+      (core_procedure_initial_flow p) ghost (enter_procedure st scope)
+Proof
+  strip_tac >>
+  ‘MAP SingleType (MAP SND p.parameters) = MAP (λ(_,ty). SingleType ty) p.parameters’ by
+    simp[listTheory.MAP_MAP_o, combinTheory.o_DEF, pairTheory.ELIM_UNCURRY] >>
+  ‘LIST_REL (core_runtime_value_type env heap) (MAP (λ(_,ty). SingleType ty) p.parameters) args’ by
+    (qpat_assum ‘MAP SingleType _ = _’ (SUBST1_TAC o GSYM) >>
+     simp[core_runtime_single_types]) >>
+  ‘EVERY (λ(_,ty). ∃v. default_runtime_value env ty = SOME v ∧
+                         core_runtime_value_type env heap (SingleType ty) v) p.return_bindings’ by
+    (fs[wf_core_procedure_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD,
+        core_runtime_value_type_def] >> metis_tac[default_runtime_value_typed]) >>
+  drule_all entry_scope_frame_typed >> disch_then (qspec_then ‘st’ strip_assume_tac) >>
+  ‘LIST_REL (λty v. core_ready_value env heap st.frame.self_address v)
+       (MAP (λ(_,ty). SingleType ty) p.parameters) args’ by
+    fs[core_ready_values_every, listTheory.EVERY_EL, listTheory.LIST_REL_EL_EQN] >>
+  drule (SIMP_RULE (srw_ss()) [] (Q.INST [‘has_core_type’ |->
+     ‘λty v. core_ready_value env heap st.frame.self_address v’] bind_parameters_typed)) >>
+  strip_tac >>
+  ‘EVERY (λ(_,ty). ∃v. default_runtime_value env ty = SOME v) p.return_bindings’ by
+    (fs[listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[]) >>
+  drule (SIMP_RULE (srw_ss()) [] (Q.INST [‘has_core_type’ |->
+      ‘λty v. ∃item. ty = SingleType item ∧ default_runtime_value env item = SOME v’]
+    bind_defaults_typed)) >> strip_tac >>
+  gvs[entry_scope_def] >>
+  simp[core_flow_state_typed_def, core_flow_witness_typed_def,
+       core_procedure_initial_flow_def] >>
+  simp[procedure_check_context_def, listTheory.MAP_APPEND,
+       alistTheory.ALOOKUP_APPEND, alistTheory.ALOOKUP_MAP, alistTheory.ALOOKUP_MAP_2] >>
+  conj_tac
+  >- (gen_tac >> Cases_on ‘ALOOKUP p.parameters x’ >>
+      Cases_on ‘ALOOKUP p.return_bindings x’ >> simp[]) >>
+  rpt gen_tac >>
+  Cases_on ‘ALOOKUP p.parameters x’ >> simp[]
+  >- (Cases_on ‘ALOOKUP p.return_bindings x’ >> simp[] >>
+      strip_tac >> drule_all bind_parameters_lookup_none >> strip_tac >>
+      first_x_assum drule >> strip_tac >>
+      simp[enter_procedure_def, lookup_binding_def, finite_mapTheory.FLOOKUP_FUNION,
+           single_binding_def] >>
+      irule core_default_flow_typed >> simp[]) >>
+  strip_tac >> first_x_assum drule >> strip_tac >>
+  simp[enter_procedure_def, lookup_binding_def, finite_mapTheory.FLOOKUP_FUNION,
+       single_binding_def, core_flow_value_typed_def]
 QED
 
 Triviality tuple_component_flow_typed:

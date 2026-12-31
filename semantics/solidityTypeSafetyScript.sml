@@ -257,7 +257,7 @@ Proof
   first_x_assum (qspecl_then [‘x'’, ‘ty'’] mp_tac) >> simp[]
 QED
 
-Triviality bind_parameters_typed:
+Theorem bind_parameters_typed:
   ∀params args.
     LIST_REL has_core_type (MAP (λ(_, ty). SingleType ty) params) args ⇒
     ∃scope. bind_parameters params args = SOME scope ∧
@@ -276,7 +276,7 @@ Proof
   rw[] >> gvs[single_binding_def]
 QED
 
-Triviality bind_defaults_typed:
+Theorem bind_defaults_typed:
   ∀rs.
     EVERY (λ(_, ty). ∃v. default_runtime_value env ty = SOME v ∧
                          has_core_type (SingleType ty) v) rs ⇒
@@ -294,7 +294,7 @@ Proof
   rw[] >> gvs[single_binding_def]
 QED
 
-Triviality bind_parameters_lookup_none:
+Theorem bind_parameters_lookup_none:
   ∀params args scope x.
     bind_parameters params args = SOME scope ∧ ALOOKUP params x = NONE ⇒
     FLOOKUP scope (ast_key x) = NONE

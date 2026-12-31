@@ -600,13 +600,18 @@ Termination
   rw[solidityCoreTheory.core_stmt_size_def, listTheory.list_size_def]
 End
 
-Definition core_procedure_flow_def:
-  core_procedure_flow env creation (p : core_procedure) ⇔
-    let flow = <|
+Definition core_procedure_initial_flow_def:
+  core_procedure_initial_flow (p : core_procedure) =
+    <|
       values := MAP (λ(x,_). (x, CoreReady)) p.parameters ++
                 MAP (λ(x,ty). (x, core_default_flow ty)) p.return_bindings;
-      captured := []; shells := []; succeeded := [] |> in
-    case check_core_flow env creation (procedure_check_context p) flow p.body of
+      captured := []; shells := []; succeeded := [] |>
+End
+
+Definition core_procedure_flow_def:
+  core_procedure_flow env creation (p : core_procedure) ⇔
+    case check_core_flow env creation (procedure_check_context p)
+           (core_procedure_initial_flow p) p.body of
       NONE => F
     | SOME exits =>
         IS_NONE exits.flow_break ∧ IS_NONE exits.flow_continue ∧
@@ -710,5 +715,6 @@ Proof
   rw[] >> fs[]
 QED
 
+val () = cv_auto_trans core_procedure_initial_flow_def;
 val () = cv_auto_trans core_procedure_flow_def;
 val () = cv_auto_trans safe_core_entry_def;
