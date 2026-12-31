@@ -4,7 +4,7 @@ Ancestors
   solidityEntrySafety solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
   solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
   solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
-  solidityStorage solidityStorageSafety solidityTypeSafety integer words
+  solidityStorage solidityStorageCopySafety solidityStorageSafety solidityTypeSafety integer words
   solidityBandProps[qualified,ignore_grammar]
 
 Definition core_flow_exit_state_def:
@@ -2311,6 +2311,68 @@ Proof
   PairCases_on ‘copied’ >>
   Cases_on ‘copied0’ >> gvs[core_flow_result_typed_def, abrupt_result_def, normal_result_def, core_flow_normal_def] >>
   rw[core_flow_exit_state_def] >> qexistsl_tac [‘heap’,‘ghost’] >> simp[]
+QED
+
+Theorem core_flow_result_copy_storage_objects:
+  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ ¬byte_sequence_type src ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx
+    [CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_check_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘∃x. a = BoundAtom x’ by
+    (Cases_on ‘a’ >> gvs[wf_core_atom_def, scalar_has_type_def] >>
+     rename1 ‘ConstantAtom scalar’ >> Cases_on ‘scalar’ >>
+     gvs[wf_core_atom_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  gvs[] >>
+  ‘(case LocatedT loc src of LocatedT _ (ArrayT e len) => SOME (ArrayT e len)
+     | LocatedT _ (StructT id) => SOME (StructT id) | _ => NONE) = SOME src’ by
+    (drule copy_convertible_source_shape >> Cases_on ‘src’ >>
+     gvs[located_object_shape_def, byte_sequence_type_def]) >>
+  ‘∃ref. eval_atom st.scopes (BoundAtom x) = SOME (ReferenceValue ref) ∧
+     value_has_type env (SingleType (LocatedT loc src)) (ReferenceValue ref) ∧
+     core_ready_reference env heap st.frame.self_address ref’ by
+    (‘core_flow_check_atoms env flow [BoundAtom x]’ by
+       fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+     qpat_x_assum ‘wf_core_atom env ctx _ b’ kall_tac >>
+     drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+     gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+         elementary_scalar_has_type_def, core_ready_value_def]) >>
+  ‘∃addr slot layout. storage_type_ok env dst ∧ eval_atom st.scopes b =
+    SOME (ReferenceValue (StorageReference PersistentStorage addr slot 0 dst layout))’ by
+    (‘core_flow_check_atoms env flow [b]’ by
+       fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+     qpat_x_assum ‘wf_core_atom env ctx _ (BoundAtom x)’ kall_tac >>
+     drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+     gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+         elementary_scalar_has_type_def] >>
+     rename1 ‘eval_atom st.scopes b = SOME (ReferenceValue target)’ >>
+     Cases_on ‘target’ >> gvs[value_has_type_def] >>
+     rename1 ‘StorageReference backend addr slot offset element layout’ >>
+     Cases_on ‘backend’ >> Cases_on ‘offset’ >>
+     gvs[value_has_type_def, located_type_ok_def, located_layout_ok_def]) >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256’ by
+    metis_tac[safe_core_entry_struct_bound] >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  mp_tac (Q.INST [‘fuel’ |-> ‘n + LENGTH env.type_declarations’,
+     ‘static’ |-> ‘st.frame.static_context’, ‘guarded’ |-> ‘guard’] copy_to_storage_progress) >>
+  impl_tac >- (simp[] >> rpt strip_tac >>
+    qpat_assum ‘∀id fields. lookup_struct env id = SOME fields ⇒ _’
+      (qspecl_then [‘id’,‘fields’] mp_tac) >> simp[] >> decide_tac) >>
+  Cases_on ‘copy_to_storage env (n + LENGTH env.type_declarations) guard src (ReferenceValue ref)
+    (StorageReference PersistentStorage addr slot 0 dst layout) st.frame.static_context st’ >>
+  rename1 ‘copy_to_storage _ _ _ _ _ _ _ _ = (res,written)’ >> Cases_on ‘res’
+  >- (simp[] >> strip_tac >> irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+      irule core_flow_state_heap_extends >> fs[copy_state_ok_def] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+  rename1 ‘INR c’ >> Cases_on ‘c’ >> simp[core_flow_result_typed_def, abrupt_result_def] >> metis_tac[]
 QED
 
 Triviality core_flow_dynamic_storage_base:

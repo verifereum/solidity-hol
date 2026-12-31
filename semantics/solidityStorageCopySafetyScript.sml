@@ -645,7 +645,7 @@ Proof
   simp[Once copy_convertible_def, byte_sequence_type_def, copy_element_pair_def]
 QED
 
-Theorem copy_convertible_source_shape[local]:
+Theorem copy_convertible_source_shape:
   ∀src dst. copy_convertible (loc,src) (StorageLoc,dst) ⇒
     located_object_shape MemoryLoc src ∧ ¬is_stored_scalar_type src
 Proof
@@ -979,3 +979,332 @@ Proof
   PairCases_on `r` >> Cases_on `r0` >> gvs[copy_state_ok_def] >>
   Cases_on `y` >> gvs[copy_error_ok_def]
 QED
+
+Theorem copy_item_destination[local]:
+  ∀src dst. copy_convertible (loc,src) (StorageLoc,dst) ∧
+    (∀id. copy_struct_id src = SOME id ⇒ id ∈ ids) ⇒ copy_item ids dst
+Proof
+  Induct >> rpt gen_tac >> strip_tac >> drule copy_convertible_cases >>
+  rpt strip_tac >> gvs[copy_item_def, copy_struct_id_def, copy_element_pair_def,
+     located_object_shape_def, byte_sequence_type_def] >>
+  qpat_assum `copy_convertible (loc,ArrayT _ _) _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once copy_convertible_def]) >>
+  simp[]
+  >- (Cases_on `e'` >> gvs[copy_struct_id_def, is_stored_scalar_type_def]) >>
+  first_x_assum drule >> simp[] >> metis_tac[copy_convertible_destination_shape]
+QED
+
+Theorem copy_contains_destination[local]:
+  ∀src dst. copy_convertible (loc,src) (StorageLoc,dst) ∧
+    sol_type_size src ≤ sol_type_size needle ∧ type_contains env n needle src ⇒
+    type_contains env n needle dst
+Proof
+  Induct >> rpt gen_tac >> strip_tac >> drule copy_convertible_cases >>
+  rpt strip_tac >> gvs[byte_sequence_type_def, type_reachable_def, copy_element_pair_def] >>
+  rename1 `copy_convertible (loc,ArrayT element len) (StorageLoc,ArrayT other len')` >>
+  `element ≠ needle ∧ sol_type_size element ≤ sol_type_size needle` by
+    (conj_tac >- (strip_tac >> gvs[sol_type_size_def] >> decide_tac) >>
+     fs[sol_type_size_def] >> decide_tac) >>
+  gvs[]
+  >- (Cases_on `element` >> gvs[is_stored_scalar_type_def, type_reachable_def]) >>
+  metis_tac[]
+QED
+
+Theorem copy_contains_aggregate[local]:
+  copy_item ids ty ∧ type_contains env fuel needle ty ⇒
+    (∃element len. ty = ArrayT element len) ∨ (∃id. ty = StructT id)
+Proof
+  Cases_on `ty` >>
+  simp[copy_item_def, type_reachable_def, located_object_shape_def,
+       is_stored_scalar_type_def, byte_sequence_type_def]
+QED
+
+Theorem copy_contains_progress[local]:
+  (∀env fuel accounts addr needle ty slot vslot scratch ids.
+    copy_context env ids ∧ copy_item ids ty ∧ storage_type_ok env ty ∧
+    type_contains env (LENGTH env.type_declarations) needle needle ∧
+    type_contains env (LENGTH env.type_declarations) needle ty ⇒
+    case FST (storage_contains env fuel accounts addr needle ty slot vslot scratch) of
+      INL _ => T | INR c => c = FuelExhausted) ∧
+  (∀env fuel accounts addr needle ty data slots vslot n scratch ids.
+    copy_context env ids ∧ copy_item ids ty ∧ storage_type_ok env ty ∧
+    type_contains env (LENGTH env.type_declarations) needle needle ∧
+    type_contains env (LENGTH env.type_declarations) needle ty ⇒
+    case FST (storage_contains_elements env fuel accounts addr needle ty data slots vslot n scratch) of
+      INL _ => T | INR c => c = FuelExhausted) ∧
+  (∀env fuel accounts addr needle slot layout fields vslot scratch ids.
+    copy_context env ids ∧ type_contains env (LENGTH env.type_declarations) needle needle ∧
+    EVERY (copy_item ids o SND) fields ∧
+    EVERY (λ(f,ty). storage_type_ok env ty ∧
+      IS_SOME (ALOOKUP (MAP (λv. (v.state_id,v)) layout) f)) fields ⇒
+    case FST (storage_contains_fields env fuel accounts addr needle slot layout fields vslot scratch) of
+      INL _ => T | INR c => c = FuelExhausted)
+Proof
+  ho_match_mp_tac storage_contains_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- simp[storage_contains_def]
+  >- suspend "fields"
+QED
+
+Resume copy_contains_progress[value]:
+  rpt strip_tac >> drule_all copy_contains_aggregate >> strip_tac >> gvs[]
+  >- suspend "array"
+  >- suspend "struct"
+QED
+
+Resume copy_contains_progress[array]:
+  rename1 `storage_type_ok env (ArrayT element len)` >>
+  simp[Once storage_contains_def, LET_THM] >>
+  `storage_type_ok env element` by metis_tac[copy_array_storage_type] >>
+  `IS_SOME (fixed_storage_slots env element)` by
+    (Cases_on `element`
+     >~ [`fixed_storage_slots _ (ArrayT _ _)`] >-
+       (rename1 `ArrayT e length` >> Cases_on `length` >> fs[storage_type_ok_def] >>
+        simp[Once fixed_storage_slots_def]) >>
+     fs[storage_type_ok_def, Once fixed_storage_slots_def, storage_bytes_def,
+        elementary_storage_type_ok_def, AllCaseEqs(), optionTheory.IS_SOME_MAP] >>
+     Cases_on `f` >> fs[]) >>
+  Cases_on `fixed_storage_slots env element` >> gvs[ELIM_UNCURRY] >>
+  IF_CASES_TAC >> simp[] >>
+  first_x_assum irule >> simp[PAIR, MULT_COMM] >> conj_tac
+  >- (qexists_tac `ids` >> fs[copy_item_def, copy_struct_id_def, located_object_shape_def]) >>
+  fs[copy_item_def, copy_struct_id_def, located_object_shape_def] >>
+  metis_tac[type_reachable_def]
+QED
+
+Resume copy_contains_progress[struct]:
+  rename1 `storage_type_ok env (StructT id)` >>
+  `wf_core_environment env ∧ copy_struct_checked env ids id` by
+    fs[copy_item_def, copy_struct_id_def, copy_context_def] >>
+  fs[storage_type_ok_def, IS_SOME_EXISTS] >> drule_all copy_layout >> strip_tac >>
+  fs[copy_struct_checked_def] >> gvs[] >>
+  simp[Once storage_contains_def] >> IF_CASES_TAC >> simp[] >>
+  IF_CASES_TAC >> simp[] >> first_x_assum irule >>
+  fs[DE_MORGAN_THM, EVERY_MEM, FORALL_PROD, EVERY_MAP, combinTheory.o_DEF, wf_core_state_variable_def] >>
+  conj_tac >- metis_tac[] >> qexists_tac `ids` >> metis_tac[]
+QED
+
+Resume copy_contains_progress[elements]:
+  rpt strip_tac >> simp[Once storage_contains_def] >>
+  IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `contained = storage_contains env fuel accounts addr needle ty data vslot scratch` >>
+  `case FST contained of INL _ => T | INR c => c = FuelExhausted` by
+    (simp[Abbr `contained`] >> first_x_assum irule >> simp[] >> qexists_tac `ids` >> simp[]) >>
+  PairCases_on `contained` >> Cases_on `contained0` >> gvs[] >>
+  Cases_on `x` >> gvs[] >> first_x_assum irule >>
+  qexists_tac `ids` >> simp[]
+QED
+
+Resume copy_contains_progress[fields]:
+  rpt strip_tac >>
+  simp[Once storage_contains_def] >> IF_CASES_TAC >> gvs[]
+  >- (first_x_assum irule >> qexists_tac `ids` >> simp[]) >>
+  Cases_on `ALOOKUP (MAP (λv. (v.state_id,v)) layout) f` >> gvs[] >>
+  rename1 `ALOOKUP _ f = SOME member` >>
+  qabbrev_tac `contained = storage_contains env fuel accounts addr needle ty
+                              (slot + member.state_slot) vslot scratch` >>
+  `case FST contained of INL _ => T | INR c => c = FuelExhausted` by
+    (simp[Abbr `contained`] >> first_x_assum irule >> simp[] >> qexists_tac `ids` >> simp[]) >>
+  PairCases_on `contained` >> Cases_on `contained0` >> gvs[] >>
+  rename1 `INL matching` >> Cases_on `matching` >> gvs[] >> first_x_assum irule >>
+  qexists_tac `ids` >> simp[]
+QED
+
+Finalise copy_contains_progress[local]
+
+Theorem copy_overlap_progress[local]:
+  wf_core_environment env ∧ memory_type_ok env (LENGTH env.type_declarations) [] src ∧
+  storage_type_ok env dst ∧ copy_convertible (loc,src) (StorageLoc,dst) ⇒
+  case FST (storage_copy_overlap env fuel accounts guarded addr slot src dst v) of
+    INL _ => T | INR c => c = FuelExhausted
+Proof
+  strip_tac >>
+  Cases_on `v` >> simp[storage_copy_overlap_def] >>
+  Cases_on `r` >> simp[storage_copy_overlap_def] >>
+  rename1 `case backend of PersistentStorage => _ | TransientStorage => _` >>
+  Cases_on `backend` >> simp[] >> rename1 `case offset of 0 => _ | SUC _ => _` >>
+  Cases_on `offset` >> simp[storage_copy_overlap_def] >>
+  IF_CASES_TAC >> gvs[] >>
+  rename1 `type_contains env (LENGTH env.type_declarations) src src` >>
+  drule (cj 1 copy_struct_collect) >> strip_tac >>
+  `copy_context env ids` by simp[copy_context_def] >>
+  `copy_item ids dst` by (irule copy_item_destination >> simp[] >> metis_tac[]) >>
+  `type_contains env (LENGTH env.type_declarations) src dst` by
+    (irule copy_contains_destination >> qexistsl_tac [`loc`,`src`] >> simp[]) >>
+  irule (cj 1 copy_contains_progress) >> simp[] >> qexists_tac `ids` >> simp[]
+QED
+
+Theorem copy_convertible_memory_source[local]:
+  ∀src dst. copy_convertible (loc,src) (StorageLoc,dst) ⇒
+    copy_convertible (MemoryLoc,src) (StorageLoc,dst)
+Proof
+  Induct >> rpt gen_tac >> strip_tac >>
+  drule copy_convertible_cases >> strip_tac >> gvs[byte_sequence_type_def] >>
+  TRY (simp[Once copy_convertible_def, located_object_shape_def, byte_sequence_type_def] >> NO_TAC) >>
+  drule copy_convertible_source_shape >> strip_tac >>
+  qpat_x_assum `copy_convertible (loc,ArrayT _ _) _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once copy_convertible_def]) >>
+  simp[Once copy_convertible_def] >> metis_tac[]
+QED
+
+Theorem copy_overlap_source[local]:
+  FST (storage_copy_overlap env fuel accounts guarded addr slot src dst v) = INL (SOME s) ⇒
+  ∃input layout. v = ReferenceValue (StorageReference PersistentStorage addr input 0 src layout)
+Proof
+  Cases_on `v` >> simp[storage_copy_overlap_def] >>
+  Cases_on `r` >> simp[storage_copy_overlap_def] >>
+  rename1 `case backend of PersistentStorage => _ | TransientStorage => _` >>
+  Cases_on `backend` >> simp[] >> rename1 `case offset of 0 => _ | SUC _ => _` >>
+  Cases_on `offset` >> simp[] >> IF_CASES_TAC >> gvs[]
+QED
+
+Theorem copy_state_load_free[local]:
+  core_heap_typed env heap st ⇒ copy_state_ok env heap st (SND (memory_load 64 st))
+Proof
+  strip_tac >> simp[memory_load_next] >> irule copy_state_touch >>
+  fs[core_heap_typed_def, core_heap_header_def, memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >>
+  decide_tac
+QED
+
+Theorem copy_overlap_write[local]:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_heap_typed env heap st ∧
+  storage_type_ok env src ∧ declared_type_ok env src ∧
+  memory_type_ok env (LENGTH env.type_declarations) [] src ∧
+  storage_type_ok env dst ∧ copy_convertible (StorageLoc,src) (StorageLoc,dst) ∧
+  (∀id fields. lookup_struct env id = SOME fields ⇒
+     32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ⇒
+  case
+    (case materialize_storage env fuel st.world.accounts addr s src st of
+       INR (c,next) => (INR c,next)
+     | INL (tmp,initialized) =>
+         case store_storage_value static env fuel addr slot layout src dst tmp initialized of
+           (INL _,next) => (INL (),memory_store 64 (FST (memory_load 64 st)) next)
+         | r => r)
+  of
+    (INL (),next) => copy_state_ok env heap st next
+  | (INR (InvalidCompletion reason),_) => storage_abi_boundary reason
+  | (INR (PanicCompletion _),_) => T
+  | (INR (RevertCompletion _),_) => T
+  | (INR AbortCompletion,_) => T
+  | (INR FuelExhausted,_) => T
+  | _ => F
+Proof
+  strip_tac >> drule copy_convertible_source_shape >> strip_tac >>
+  drule_all materialize_storage_layout_progress >>
+  disch_then (qspecl_then [`s`,`fuel`,`addr`,`st.world.accounts`] mp_tac) >>
+  Cases_on `materialize_storage env fuel st.world.accounts addr s src st` >> simp[]
+  >- suspend "write" >>
+  rename1 `materialize_storage _ _ _ _ _ _ _ = INR stopped` >> PairCases_on `stopped` >>
+  Cases_on `stopped0` >> simp[]
+QED
+
+Resume copy_overlap_write[write]:
+  rename1 `materialize_storage _ _ _ _ _ _ _ = INL copied` >> PairCases_on `copied` >>
+  simp[] >> strip_tac >>
+  `copy_source env heap1 MemoryLoc src copied0` by
+    (fs[core_heap_slot_value_def, copy_source_def] >>
+     Cases_on `src` >> gvs[located_object_shape_def, byte_sequence_type_def, is_value_type_def]) >>
+  drule (cj 1 copy_struct_collect) >> strip_tac >>
+  `copy_context env ids ∧ copy_type_pair env ids MemoryLoc src dst` by
+    (simp[copy_context_def, copy_type_pair_def] >>
+     metis_tac[copy_convertible_memory_source]) >>
+  mp_tac (Q.SPECL [`static`,`env`,`fuel`,`addr`,`slot`,`layout`,`src`,`dst`,
+           `copied0`,`copied1`,`heap1`,`ids`,`MemoryLoc`] (cj 1 copy_recursive_progress)) >>
+  impl_tac >- metis_tac[] >>
+  Cases_on `store_storage_value static env fuel addr slot layout src dst copied0 copied1` >>
+  rename1 `store_storage_value _ _ _ _ _ _ _ _ _ _ = (res,written)` >>
+  Cases_on `res` >> simp[copy_error_ok_def, storage_abi_boundary_def]
+  >- suspend "restore" >>
+  rename1 `INR c` >> Cases_on `c` >> simp[copy_error_ok_def, storage_abi_boundary_def]
+QED
+
+Resume copy_overlap_write[restore]:
+  strip_tac >> fs[copy_state_ok_def] >>
+  `memory_preserves_heap_prefix st written` by metis_tac[memory_preserves_heap_prefix_trans] >>
+  `core_heap_header st ∧ core_heap_header written` by fs[core_heap_typed_def] >>
+  drule_all finalize_scratch_allocation >> strip_tac >>
+  `memory_store 64 (FST (memory_load 64 st)) written = next` by
+    (fs[finalize_allocation_def, LET_THM, core_heap_header_def, arithmeticTheory.LESS_MOD] >>
+     `FST (memory_load 64 st) < 2 ** 256` by decide_tac >>
+     fs[arithmeticTheory.LESS_MOD]) >>
+  simp[copy_state_ok_def] >>
+  `core_heap_typed env heap next` by (irule core_heap_preserved_by_prefix >> simp[] >> metis_tac[]) >>
+  `FST (memory_load 64 st) < 2 ** 256` by
+    (irule LESS_TRANS >> qexists_tac `2 ** 64` >> fs[core_heap_header_def]) >>
+  `FST (memory_load 64 next) = FST (memory_load 64 st)` by
+    (qpat_x_assum `memory_store _ _ _ = next` (SUBST1_TAC o SYM) >>
+     irule memory_store_load >> simp[]) >>
+  fs[]
+QED
+
+Finalise copy_overlap_write[local]
+
+Theorem copy_to_storage_progress:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_heap_typed env heap st ∧
+  value_has_type env (SingleType (LocatedT loc src)) (ReferenceValue ref) ∧
+  core_ready_reference env heap st.frame.self_address ref ∧
+  memory_type_ok env (LENGTH env.type_declarations) [] src ∧
+  storage_type_ok env dst ∧ copy_convertible (loc,src) (StorageLoc,dst) ∧
+  (∀id fields. lookup_struct env id = SOME fields ⇒
+     32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ⇒
+  case copy_to_storage env fuel guarded src (ReferenceValue ref)
+    (StorageReference PersistentStorage addr slot 0 dst layout) static st of
+    (INL (),next) => copy_state_ok env heap st next
+  | (INR (InvalidCompletion reason),_) => storage_abi_boundary reason
+  | (INR (PanicCompletion _),_) => T
+  | (INR (RevertCompletion _),_) => T
+  | (INR AbortCompletion,_) => T
+  | (INR FuelExhausted,_) => T
+  | _ => F
+Proof
+  strip_tac >> simp[copy_to_storage_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `overlap =
+    storage_copy_overlap env fuel st.world.accounts guarded addr slot src dst (ReferenceValue ref)` >>
+  `case FST overlap of INL _ => T | INR c => c = FuelExhausted` by
+    (simp[Abbr `overlap`] >> irule copy_overlap_progress >> simp[] >> qexists_tac `loc` >> simp[]) >>
+  PairCases_on `overlap` >> simp[] >>
+  qabbrev_tac `mid = scratch_write (if static then overlap1 else NONE) st` >>
+  `copy_state_ok env heap st mid` by simp[Abbr `mid`, copy_state_scratch] >>
+  `core_heap_typed env heap mid ∧ mid.frame = st.frame` by fs[copy_state_ok_def] >>
+  Cases_on `overlap0` >> gvs[]
+  >- (rename1 `storage_copy_overlap _ _ _ _ _ _ _ _ _ = (INL found,_)` >>
+      Cases_on `found` >- suspend "disjoint" >> suspend "overlap")
+QED
+
+Resume copy_to_storage_progress[disjoint]:
+  simp[] >>
+  mp_tac (Q.INST [`static` |-> `static`, `fuel` |-> `fuel`, `st` |-> `mid`]
+    store_storage_value_progress) >> simp[] >>
+  Cases_on `store_storage_value static env fuel addr slot layout src dst (ReferenceValue ref) mid` >>
+  rename1 `store_storage_value _ _ _ _ _ _ _ _ _ _ = (res,written)` >>
+  Cases_on `res`
+  >- (simp[] >> strip_tac >> irule copy_state_trans >> qexists_tac `mid` >> simp[copy_state_ok_def]) >>
+  rename1 `INR c` >> Cases_on `c` >> simp[storage_abi_boundary_def]
+QED
+
+Resume copy_to_storage_progress[overlap]:
+  rename1 `storage_copy_overlap _ _ _ _ _ _ _ _ _ = (INL (SOME s),_)` >>
+  `∃input l. ref = StorageReference PersistentStorage addr input 0 src l` by
+    (`FST (storage_copy_overlap env fuel st.world.accounts guarded addr slot src dst
+         (ReferenceValue ref)) = INL (SOME s)` by fs[markerTheory.Abbrev_def] >>
+     drule copy_overlap_source >> simp[]) >>
+  `loc = StorageLoc ∧ storage_type_ok env src ∧ declared_type_ok env src` by
+    (Cases_on `loc` >> gvs[value_has_type_def, located_type_ok_def, located_layout_ok_def, declared_type_ok_def]) >>
+  gvs[] >>
+  qabbrev_tac `loaded = SND (memory_load 64 mid)` >>
+  `copy_state_ok env heap mid loaded` by simp[Abbr `loaded`, copy_state_load_free] >>
+  `core_heap_typed env heap loaded ∧
+   FST (memory_load 64 loaded) = FST (memory_load 64 mid)` by fs[copy_state_ok_def] >>
+  simp[pairTheory.ELIM_UNCURRY] >>
+  mp_tac (Q.INST [`st` |-> `loaded`] copy_overlap_write) >>
+  simp[] >> suspend "finish"
+QED
+
+Resume copy_to_storage_progress[finish]:
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >>
+  irule copy_state_trans >> qexists_tac `mid` >> simp[] >>
+  irule copy_state_trans >> qexists_tac `loaded` >> simp[]
+QED
+
+Finalise copy_to_storage_progress

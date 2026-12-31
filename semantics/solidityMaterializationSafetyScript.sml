@@ -2062,6 +2062,42 @@ Proof
   PairCases_on `y` >> Cases_on `y0` >> fs[storage_copy_completion_ok_def]
 QED
 
+Theorem materialize_storage_layout_progress:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  storage_type_ok env ty ∧ declared_type_ok env ty ∧ located_object_shape MemoryLoc ty ∧
+  memory_type_ok env (LENGTH env.type_declarations) [] ty ∧
+  (∀id fields. lookup_struct env id = SOME fields ⇒
+     32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ∧
+  core_heap_typed env heap st ⇒
+  case materialize_storage env fuel accounts addr slot ty st of
+    INR (InvalidCompletion reason, _) => storage_abi_boundary reason
+  | INR (PanicCompletion _, _) => T
+  | INR (FuelExhausted, _) => T
+  | INR _ => F
+  | INL (value,next) =>
+      ∃heap1. core_heap_typing_extends heap heap1 ∧
+        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_slot_value env heap1 ty value ∧
+        memory_preserves_heap_prefix st next ∧ next.frame = st.frame ∧
+        next.immutables = st.immutables ∧ next.scopes = st.scopes ∧
+        next.targets = st.targets
+Proof
+  strip_tac >>
+  `¬is_stored_scalar_type ty` by
+    (Cases_on `ty` >> fs[located_object_shape_def, byte_sequence_type_def,
+                         is_stored_scalar_type_def]) >>
+  drule (CONJUNCT1 storage_copy_struct_collect) >> simp[] >>
+  disch_then (qx_choose_then `ids` strip_assume_tac) >>
+  `storage_copy_result_ok (storage_copy_value_ok env heap st ty)
+    (materialize_storage env fuel accounts addr slot ty st)` by
+    ((irule (CONJUNCT1 storage_copy_typed_rec) >> simp[] >> qexists_tac `ids` >>
+     simp[storage_copy_common_def, storage_copy_item_ok_def, storage_copy_memory_item_def] >> (bossLib.gvs []))) >>
+  Cases_on `materialize_storage env fuel accounts addr slot ty st`
+  >- (PairCases_on `x` >>
+      fs[storage_copy_value_ok_def, storage_copy_state_ok_def] >> metis_tac[]) >>
+  PairCases_on `y` >> Cases_on `y0` >> fs[storage_copy_completion_ok_def]
+QED
+
 Theorem materialize_storage_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   located_type_ok env StorageLoc ty ∧ located_type_ok env MemoryLoc ty ∧
@@ -2081,24 +2117,8 @@ Theorem materialize_storage_progress:
         next.immutables = st.immutables ∧ next.scopes = st.scopes ∧
         next.targets = st.targets
 Proof
-  strip_tac >>
-  `storage_type_ok env ty ∧ declared_type_ok env ty ∧
-   located_object_shape MemoryLoc ty ∧
-   memory_type_ok env (LENGTH env.type_declarations) [] ty` by
-    fs[located_type_ok_def, located_layout_ok_def, declared_type_ok_def] >>
-  `¬is_stored_scalar_type ty` by
-    (Cases_on `ty` >> fs[located_object_shape_def, byte_sequence_type_def,
-                         is_stored_scalar_type_def]) >>
-  drule (CONJUNCT1 storage_copy_struct_collect) >> simp[] >>
-  disch_then (qx_choose_then `ids` strip_assume_tac) >>
-  `storage_copy_result_ok (storage_copy_value_ok env heap st ty)
-    (materialize_storage env fuel accounts addr slot ty st)` by
-    ((irule (CONJUNCT1 storage_copy_typed_rec) >> simp[] >> qexists_tac `ids` >>
-     simp[storage_copy_common_def, storage_copy_item_ok_def, storage_copy_memory_item_def] >> (bossLib.gvs []))) >>
-  Cases_on `materialize_storage env fuel accounts addr slot ty st`
-  >- (PairCases_on `x` >>
-      fs[storage_copy_value_ok_def, storage_copy_state_ok_def] >> metis_tac[]) >>
-  PairCases_on `y` >> Cases_on `y0` >> fs[storage_copy_completion_ok_def]
+  strip_tac >> irule materialize_storage_layout_progress >>
+  fs[located_type_ok_def, located_layout_ok_def, declared_type_ok_def] >> metis_tac[]
 QED
 
 Theorem materialize_storage_typed:
