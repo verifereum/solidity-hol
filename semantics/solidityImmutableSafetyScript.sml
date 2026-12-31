@@ -7,17 +7,17 @@ Ancestors
 
 Definition core_immutable_value_typed_def:
   core_immutable_value_typed env ty s ⇔
-    scalar_has_type env ty s ∧ core_atom_function_word_ok env (ConstantAtom s)
+    scalar_has_type env ty s ∧
+    (∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f))
 End
 
 Theorem core_immutable_value_ready:
   core_immutable_value_typed env ty s ⇔
   scalar_has_type env ty s ∧ core_ready_value env heap self (ScalarValue s)
 Proof
-  Cases_on ‘s’ >> simp[core_immutable_value_typed_def, core_ready_value_def,
-    core_atom_function_word_ok_def] >>
+  Cases_on ‘s’ >> simp[core_immutable_value_typed_def, core_ready_value_def] >>
   rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >>
-  simp[core_immutable_value_typed_def, core_ready_value_def, core_atom_function_word_ok_def]
+  simp[core_immutable_value_typed_def, core_ready_value_def]
 QED
 
 Definition deployed_immutables_typed_def:
@@ -275,7 +275,7 @@ Proof
   >- (drule alistTheory.ALOOKUP_MEM >> strip_tac >>
       qpat_x_assum ‘∀e. MEM e env.immutables ⇒ _’ (drule_then mp_tac) >>
       simp[reference_scalar_type_def]) >>
-  rw[] >> gvs[core_atom_function_word_ok_def]
+  simp[]
 QED
 
 Triviality core_heap_store_immutable_word:

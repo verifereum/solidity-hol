@@ -139,7 +139,7 @@ End
 Definition core_ready_value_def:
   (core_ready_value env heap self (ReferenceValue ref) ⇔ core_ready_reference env heap self ref) ∧
   (core_ready_value env heap self (ScalarValue (InternalFunctionValue choice)) ⇔
-     case choice of INL f => IS_SOME (ALOOKUP env.function_ids f) | INR w => w < 2 ** 64) ∧
+     case choice of INL f => IS_SOME (ALOOKUP env.function_ids f) | INR _ => T) ∧
   (core_ready_value env heap self (TupleValue vs) ⇔ core_ready_values env heap self vs) ∧
   (core_ready_value env heap self _ ⇔ T) ∧
   (core_ready_values env heap self [] ⇔ T) ∧
