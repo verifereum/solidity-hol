@@ -473,6 +473,23 @@ Proof
   strip_tac >> drule_all storage_bytes_bounds >> simp[]
 QED
 
+Triviality storage_byte_range_length:
+  ∀n i. LENGTH (storage_byte_range accounts addr slot length i n) = n
+Proof
+  Induct >> simp[storage_byte_range_def, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem storage_byte_contents_progress:
+  byte_sequence_type ty ⇒
+  case storage_byte_contents accounts (StorageReference PersistentStorage addr slot 0 ty layout) of
+    INL bs => LENGTH bs < 2 ** 64
+  | INR c => c = PanicCompletion 34 ∨
+      c = InvalidCompletion "unsupported: a stored sequence of 2^64 or more elements encoded to memory"
+Proof
+  strip_tac >> simp[storage_byte_contents_def, storage_byte_length_def, LET_THM] >>
+  rpt (IF_CASES_TAC >> gvs[storage_byte_range_length])
+QED
+
 Theorem navigate_storage_index_owner:
   navigate_storage env accounts (StorageReference PersistentStorage owner slot 0 ty layout) s =
     ValueOk (ReferenceValue ref) ⇒

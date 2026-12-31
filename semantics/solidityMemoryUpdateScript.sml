@@ -637,6 +637,18 @@ Proof
   simp[] >> decide_tac
 QED
 
+Theorem core_heap_write_above_free:
+  core_heap_typed env heap st ∧ FST (memory_load 64 st) ≤ a ∧ a < 2 ** 256 ⇒
+  core_heap_typed env heap (memory_write a bs st) ∧
+  FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
+  (memory_write a bs st).band = st.band
+Proof
+  strip_tac >> ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  mp_tac (Q.INST [‘old’ |-> ‘st’] memory_write_preserves_heap_prefix) >>
+  impl_tac >- simp[memory_preserves_heap_prefix_def] >> strip_tac >>
+  simp[] >> irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac ‘st’ >> simp[]
+QED
+
 Theorem core_heap_register_fresh_length_object:
   core_heap_typed env heap st ∧ core_heap_header next ∧ memory_preserves_heap_prefix st next ∧
   p = FST (memory_load 64 st) ∧ (ty = BytesT ∨ ∃element. ty = ArrayT element NONE) ∧
