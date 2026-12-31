@@ -51,6 +51,7 @@ Definition core_operation_callees_def:
            SOME (SingleType (FunctionT InternalFn _ ps rs)) =>
              MAP FST (FILTER (λ(f, p).
                MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs ∧
+               IS_SOME (ALOOKUP env.function_ids f) ∧
                (creation ⇒ MEM f env.creation_function_ids)) env.procedures)
          | _ => [])
     | _ => []
@@ -117,7 +118,7 @@ Theorem core_operation_callees_indirect:
   ALOOKUP ctx.bindings x = SOME (SingleType (FunctionT InternalFn m ps rs)) ∧
   lookup_procedure env f = SOME p ∧
   MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs ∧
-  (creation ⇒ MEM f env.creation_function_ids) ⇒
+  IS_SOME (ALOOKUP env.function_ids f) ∧ (creation ⇒ MEM f env.creation_function_ids) ⇒
   MEM f (core_operation_callees env creation ctx
            (FunctionValueCallOperation (BoundAtom x) atoms))
 Proof

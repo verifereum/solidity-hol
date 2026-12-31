@@ -633,6 +633,7 @@ Theorem core_flow_function_call_args:
     LIST_REL (value_has_type env) (MAP SingleType ps) args ∧
     core_ready_values env heap st.frame.self_address args ∧
     (∀f. choice = INL f ⇒
+      IS_SOME (ALOOKUP env.function_ids f) ∧
       ∃p. lookup_procedure env f = SOME p ∧ MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs) ∧
     ty = call_result_type rs ∧ fresh_core_id ctx x ∧ next = bind_core_id x ty ctx ∧
     exits = core_flow_normal (SOME (core_flow_set_value x CoreReady flow))
@@ -647,7 +648,11 @@ Proof
   drule_all core_flow_bound_value >> strip_tac >>
   fs[core_runtime_value_type_def, core_runtime_single_types] >>
   drule internal_function_value_typed >> strip_tac >>
-  qexists_tac ‘w’ >> simp[]
+  qexists_tac ‘w’ >> simp[] >>
+  ‘core_ready_value env heap st.frame.self_address v’ by
+    (irule (cj 1 core_flow_ready_sound) >> first_assum (irule_at Any) >>
+     fs[core_flow_state_typed_def] >> metis_tac[]) >>
+  Cases_on ‘w’ >> gvs[core_ready_value_def]
 QED
 
 Triviality tuple_component_flow_typed:
