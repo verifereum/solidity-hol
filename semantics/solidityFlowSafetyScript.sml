@@ -840,6 +840,24 @@ Proof
   simp[EXTENSION, core_flow_live_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
+Theorem core_flow_scope_view_typed:
+  core_scope_frame_typed has_core_type ctx outer st ⇒
+  core_flow_scope_view ctx st.scopes = st.scopes
+Proof
+  rw[core_scope_frame_typed_def] >> Cases_on ‘st.scopes’ >> gvs[core_flow_scope_view_def] >>
+  simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> gen_tac >>
+  rename1 ‘FLOOKUP scope key’ >>
+  ‘key = ast_key (AstId key)’ by simp[ast_key_def] >>
+  ‘case ALOOKUP local_types (AstId key) of
+     NONE => FLOOKUP scope key = NONE
+   | SOME ty => ∃b. FLOOKUP scope key = SOME b ∧ b.binding_type = ty ∧
+       has_core_type ty b.binding_value’ by
+    (fs[core_scope_typed_def] >> first_x_assum (qspec_then ‘AstId key’ mp_tac) >> simp[ast_key_def]) >>
+  Cases_on ‘ALOOKUP local_types (AstId key)’ >> fs[] >>
+  simp[core_flow_live_def, ALOOKUP_APPEND] >>
+  qexists_tac ‘AstId key’ >> simp[ast_key_def]
+QED
+
 Triviality core_scope_typed_restrict:
   core_scope_typed has_core_type (added ++ types) scope ∧
   ctx.bindings = types ++ FLAT outer ∧
