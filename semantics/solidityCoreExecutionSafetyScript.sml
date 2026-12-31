@@ -2,7 +2,7 @@ Theory solidityCoreExecutionSafety
 Ancestors
   solidityCore solidityCoreExecutionContext solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEvaluator
   solidityEvaluatorProps solidityFlowControl solidityFlowSafety solidityFlowShape
-  solidityImmutableSafety solidityMemorySafety solidityState solidityTypeSafety
+  solidityImmutableSafety solidityLeafContextSafety solidityMemorySafety solidityState solidityTypeSafety
 
 Definition core_stmts_within_def:
   core_stmts_within env creation reached ctx stmts ⇔
@@ -61,20 +61,6 @@ Proof
   gvs[core_stmts_within_def, core_procedure_callees_def]
 QED
 
-Definition core_checked_leaf_context_def:
-  core_checked_leaf_context env prog creation root reserve ⇔
-    ∀n stmt st gas ctx next outer flow exits ghost heap.
-      wf_core_environment env ∧ safe_core_entry env prog creation root ∧
-      core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-      core_execution_context_typed env creation reserve st ∧
-      check_core_stmts env ctx [stmt] = SOME next ∧
-      core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
-      (case stmt of DefineStmt _ _ op =>
-         (case op of InternalCallOperation _ _ => F | FunctionValueCallOperation _ _ => F | _ => T)
-       | _ => T) ⇒
-      core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
-End
-
 Triviality core_execution_procedure_bindings:
   wf_core_procedure env p ⇒ ALL_DISTINCT (MAP FST (procedure_check_context p).bindings)
 Proof
@@ -84,7 +70,6 @@ QED
 
 Triviality core_flow_result_checked_leaf:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧
-  core_checked_leaf_context env prog creation root reserve ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [stmt] = SOME next ∧
@@ -100,12 +85,11 @@ Triviality core_flow_result_checked_leaf:
   core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
 Proof
   strip_tac >> reverse conj_tac
-  >- (fs[core_checked_leaf_context_def] >>
-      qpat_x_assum ‘∀n stmt st gas ctx next outer flow exits ghost heap. _’ irule >> simp[] >>
-      conj_tac
-      >- (qexistsl_tac [‘ctx’,‘exits’,‘flow’,‘ghost’,‘heap’,‘next’,‘outer’] >> simp[] >>
-          Cases_on ‘stmt’ >> fs[Once check_core_flow_def]) >>
-      Cases_on ‘stmt’ >> fs[]) >>
+  >- (rewrite_tac[core_execution_context_preserved_def] >>
+      irule core_flow_leaf_context >> simp[] >> conj_tac
+      >- (qexistsl_tac [‘prog’,‘root’] >> simp[]) >>
+      qexistsl_tac [‘ctx’,‘exits’,‘flow’,‘gas’,‘ghost’,‘heap’,‘n’,‘next’,‘outer’,‘stmt’] >>
+      simp[] >> Cases_on ‘stmt’ >> fs[Once check_core_flow_def]) >>
   fs[core_execution_context_typed_def] >>
   qpat_x_assum ‘st.band.reserve = reserve’ (SUBST_ALL_TAC o SYM) >>
   irule core_flow_result_leaf >> simp[] >> reverse conj_tac
@@ -114,12 +98,11 @@ Proof
   Cases_on ‘stmt’ >> fs[Once check_core_flow_def]
 QED
 
-Theorem eval_core_typed_with_leaf_context:
+Theorem eval_core_type_safe:
   (∀n env stmts st gas prog creation root reached reserve ctx next outer flow exits heap ghost.
     wf_core_program env prog ∧ safe_core_entry env prog creation (SOME root) ∧
     ¬MEM root prog.unsupported_procedures ∧
     reached = core_reachable_ids (LENGTH env.procedures) env creation [root] ∧
-    core_checked_leaf_context env prog creation (SOME root) reserve ∧
     core_stmts_within env creation reached ctx stmts ∧
     check_core_stmts env ctx stmts = SOME next ∧
     check_core_flow env creation ctx flow stmts = SOME exits ∧
@@ -133,7 +116,6 @@ Theorem eval_core_typed_with_leaf_context:
     wf_core_program env prog ∧ safe_core_entry env prog creation (SOME root) ∧
     ¬MEM root prog.unsupported_procedures ∧
     reached = core_reachable_ids (LENGTH env.procedures) env creation [root] ∧
-    core_checked_leaf_context env prog creation (SOME root) reserve ∧
     core_stmts_within env creation reached ctx [stmt] ∧
     check_core_stmts env ctx [stmt] = SOME next ∧
     check_core_flow_stmt env creation ctx flow stmt = SOME exits ∧
@@ -148,7 +130,6 @@ Theorem eval_core_typed_with_leaf_context:
     wf_core_program env prog ∧ safe_core_entry env prog creation (SOME root) ∧
     ¬MEM root prog.unsupported_procedures ∧
     reached = core_reachable_ids (LENGTH env.procedures) env creation [root] ∧
-    core_checked_leaf_context env prog creation (SOME root) reserve ∧
     core_stmts_within env creation reached ctx [WhileStmt prelude c loop_stmts] ∧
     check_core_stmts env ctx [WhileStmt prelude c loop_stmts] = SOME next ∧
     check_core_flow_stmt env creation ctx flow (WhileStmt prelude c loop_stmts) = SOME exits ∧
@@ -162,7 +143,6 @@ Theorem eval_core_typed_with_leaf_context:
     wf_core_program env prog ∧ safe_core_entry env prog creation (SOME root) ∧
     ¬MEM root prog.unsupported_procedures ∧
     reached = core_reachable_ids (LENGTH env.procedures) env creation [root] ∧
-    core_checked_leaf_context env prog creation (SOME root) reserve ∧
     MEM f reached ∧ lookup_procedure env f = SOME p ∧ core_heap_typed env heap st ∧
     LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
     core_ready_values env heap st.frame.self_address args ∧
@@ -187,7 +167,7 @@ Proof
   metis_tac[wf_core_program_def]
 QED
 
-Resume eval_core_typed_with_leaf_context[sequence]:
+Resume eval_core_type_safe[sequence]:
   rename1 ‘eval_block n env (stmt::rest) st gas’ >>
   ‘∃mid. check_core_stmts env ctx [stmt] = SOME mid ∧
          check_core_stmts env mid rest = SOME next’ by
@@ -211,7 +191,7 @@ Resume eval_core_typed_with_leaf_context[sequence]:
   first_assum irule >> simp[] >> metis_tac[]
 QED
 
-Resume eval_core_typed_with_leaf_context[call]:
+Resume eval_core_type_safe[call]:
   rename1 ‘eval_stmt n env (DefineStmt x ty (InternalCallOperation f atoms)) st gas’ >>
   ‘MEM f reached’ by fs[core_stmts_within_def, core_stmts_callees_def, core_operation_callees_def] >>
   irule core_flow_result_direct_call >>
@@ -223,7 +203,7 @@ Resume eval_core_typed_with_leaf_context[call]:
   qexistsl_tac [‘prog’,‘root’] >> simp[]
 QED
 
-Resume eval_core_typed_with_leaf_context[indirect]:
+Resume eval_core_type_safe[indirect]:
   rename1 ‘eval_stmt n env (DefineStmt x ty (FunctionValueCallOperation a atoms)) st gas’ >>
   drule core_stmts_within_call >> strip_tac >>
   ‘creation = IS_NONE st.immutables’ by metis_tac[creation_phase] >>
@@ -238,7 +218,7 @@ Resume eval_core_typed_with_leaf_context[indirect]:
   qexistsl_tac [‘prog’,‘root’] >> simp[]
 QED
 
-Resume eval_core_typed_with_leaf_context[if]:
+Resume eval_core_type_safe[if]:
   irule core_flow_result_if_at >>
   qpat_assum ‘core_flow_state_typed env heap ctx outer flow ghost st’ (irule_at Any) >>
   qpat_assum ‘check_core_flow_stmt env creation ctx flow _ = SOME exits’ (irule_at Any) >>
@@ -250,7 +230,7 @@ Resume eval_core_typed_with_leaf_context[if]:
    qexistsl_tac [‘arm_flow’,‘ghost’] >> simp[]]
 QED
 
-Resume eval_core_typed_with_leaf_context[loop]:
+Resume eval_core_type_safe[loop]:
   rename1 ‘eval_loop n env prelude c loop_stmts st gas’ >>
   ‘next = ctx’ by fs[check_core_stmts_def, AllCaseEqs(), optionTheory.IS_SOME_EXISTS] >>
   irule core_flow_result_while_at >>
@@ -290,7 +270,7 @@ Resume eval_core_typed_with_leaf_context[loop]:
   qexistsl_tac [‘core_flow_loop_head flow’,‘witness’] >> simp[flow_shape_loop_head]
 QED
 
-Resume eval_core_typed_with_leaf_context[invoke]:
+Resume eval_core_type_safe[invoke]:
   rename1 ‘invoke_source n env f args st gas’ >>
   drule_all core_stmts_within_procedure >> strip_tac >>
   ‘wf_core_environment env ∧ wf_core_function_ids env’ by
@@ -306,4 +286,4 @@ Resume eval_core_typed_with_leaf_context[invoke]:
   qexistsl_tac [‘core_procedure_initial_flow p’,‘ARB’] >> simp[core_procedure_initial_flow_shape]
 QED
 
-Finalise eval_core_typed_with_leaf_context
+Finalise eval_core_type_safe
