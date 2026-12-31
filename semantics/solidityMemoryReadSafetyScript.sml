@@ -279,11 +279,25 @@ Proof
   decide_tac
 QED
 
+Triviality yul_mem_read_exact_length:
+  ∀n p mem. LENGTH (yul_mem_read mem p n) = n
+Proof
+  Induct >> simp[yul_mem_read_def]
+QED
+
+Theorem memory_load_uint256_bound:
+  FST (memory_load p st) < 2 ** 256
+Proof
+  simp[memory_load_def, memory_read_def] >>
+  qspec_then `yul_mem_read st.memory (p MOD 2 ** 256) 32` mp_tac
+    (GEN_ALL solidityScalarTheory.num_of_be_bytes_bound) >>
+  simp[yul_mem_read_exact_length]
+QED
+
 Theorem memory_bytes_length:
   LENGTH (FST (memory_bytes p st)) = FST (memory_load p st)
 Proof
-  `∀n p mem. LENGTH (yul_mem_read mem p n) = n` by (Induct >> simp[yul_mem_read_def]) >>
-  simp[memory_bytes_def, memory_read_def, pairTheory.ELIM_UNCURRY]
+  simp[memory_bytes_def, memory_read_def, pairTheory.ELIM_UNCURRY, yul_mem_read_exact_length]
 QED
 
 Theorem core_heap_bytes_span:

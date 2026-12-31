@@ -828,6 +828,35 @@ Proof
      elementary_scalar_has_type_def, integer_in_range_def, core_flow_value_typed_def, core_ready_value_def]
 QED
 
+Theorem core_flow_result_environment:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (EnvironmentOperation observation)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (EnvironmentOperation observation)) = SOME exits ∧
+  (observation = GasLeft ⇒ boundary "missing gasleft observation") ∧
+  (observation = MsgData ⇒ LENGTH st.frame.call_data < 2 ** 256) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (EnvironmentOperation observation)) st gas)
+Proof
+  strip_tac >> Cases_on ‘observation = GasLeft’
+  >- metis_tac[core_flow_result_gasleft] >>
+  fs[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+     core_operation_atoms_def, AllCaseEqs()] >> gvs[] >>
+  ‘w2n st.frame.tx_params.prevRandao < 2 ** 256’ by
+    (qspec_then ‘st.frame.tx_params.prevRandao’ mp_tac w2n_lt >>
+     simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [dimword_def]) >>
+  Cases_on ‘observation’ >>
+  gvs[Once eval_block_def, simple_stmt_def, eval_operation_def, environment_type_def,
+      environment_value_def, outcome_result_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+     elementary_scalar_has_type_def, core_flow_value_typed_def, core_ready_value_def,
+     core_ready_reference_def, located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+     solidityScalarTheory.wrap_integer_in_range,
+     listTheory.LENGTH_TAKE_EQ, byte_sequence_type_def] >>
+  fs[integer_in_range_def, Once memory_type_ok_def, Once abi_object_leaves_ok_def,
+     declared_type_ok_def, byte_sequence_type_def, Once mapping_reachable_def] >> decide_tac
+QED
+
 Theorem core_flow_result_copy_to_memory:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧ ¬st.band.violated ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
@@ -903,6 +932,84 @@ Resume core_flow_result_copy_to_memory[calldata]:
 QED
 
 Finalise core_flow_result_copy_to_memory
+
+Triviality core_array_length_step:
+  wf_core_environment env ∧ eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap ty v ∧
+  core_ready_value env heap st.frame.self_address v ∧
+  ((∃loc item. ty = SingleType (LocatedT loc item) ∧
+      (byte_sequence_type item ∨
+       case item of ArrayT _ NONE => T | ArrayT _ (SOME _) => loc ≠ StorageLoc | _ => F)) ∨
+   ∃elem. ty = ReferenceType (ArrayT elem NONE)) ⇒
+  (∃s next. eval_operation env st (ArrayLengthOperation a) = INL (ScalarValue s,next) ∧
+    (next = st ∨ ∃p. next = memory_touch p 32 st)) ∨
+  eval_operation env st (ArrayLengthOperation a) = INR (PanicCompletion 34)
+Proof
+  ‘∀loc item elem. element_type loc item ≠ ArrayT elem NONE’ by
+    (ntac 2 gen_tac >> Cases_on ‘item’ >> simp[element_type_def, is_stored_scalar_type_def]) >>
+  strip_tac >>
+  ‘∀id elem. ALOOKUP env.immutables id ≠ SOME (ArrayT elem NONE)’ by
+    (fs[wf_core_environment_def, listTheory.EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+     imp_res_tac alistTheory.ALOOKUP_MEM >>
+     qpat_x_assum ‘∀e. MEM e env.immutables ⇒ _’ (drule_then mp_tac) >>
+     simp[reference_scalar_type_def, storage_bytes_def]) >>
+  ‘∀p. FST (memory_load p st) < 2 ** 256’ by (gen_tac >> irule memory_load_uint256_bound) >>
+  gvs[] >> TRY (Cases_on ‘loc’) >> Cases_on ‘v’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+      elementary_scalar_has_type_def] >>
+  rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >>
+  TRY (rename1 ‘eval_atom _ _ = SOME (ReferenceValue (StorageReference backend _ _ offset _ _))’ >>
+       Cases_on ‘backend’ >> Cases_on ‘offset’) >>
+  gvs[core_reference_type_def, core_runtime_value_type_def, value_has_type_def,
+      core_ready_value_def, core_ready_reference_def, eval_operation_def, storage_bytes_def, AllCaseEqs()] >>
+  TRY (Cases_on ‘item’) >>
+  gvs[byte_sequence_type_def, storage_array_length_def, storage_bytes_def, outcome_result_def,
+      storage_byte_length_def, LET_THM, AllCaseEqs()] >>
+  TRY (rename1 ‘memory_length (ArrayT _ len) _ _’ >> Cases_on ‘len’) >>
+  gvs[byte_sequence_type_def, memory_length_def,
+    pairTheory.ELIM_UNCURRY, memory_load_next, memory_load_uint256_bound,
+    located_type_ok_def, located_layout_ok_def, located_object_shape_def, solidityASTTheory.valid_array_length_def] >>
+  rpt (IF_CASES_TAC >> gvs[]) >>
+  TRY (qmatch_goalsub_rename_tac ‘memory_touch addr 32 st = st’ >>
+       disj2_tac >> qexists_tac ‘addr’ >> simp[]) >>
+  rename1 ‘case len of NONE => T | SOME _ => F’ >> Cases_on ‘len’ >> gvs[]
+QED
+
+Theorem core_flow_result_array_length:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ArrayLengthOperation a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayLengthOperation a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ArrayLengthOperation a)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘∃operand. ty = SingleType (UintT 256) ∧ wf_core_atom env ctx operand a ∧
+    ((∃loc item. operand = SingleType (LocatedT loc item) ∧
+       (byte_sequence_type item ∨
+        case item of ArrayT _ NONE => T | ArrayT _ (SOME _) => loc ≠ StorageLoc | _ => F)) ∨
+     ∃elem. operand = ReferenceType (ArrayT elem NONE))’ by
+    (Cases_on ‘a’ >> gvs[wf_core_operation_def, wf_core_atom_def] >>
+     rename1 ‘ALOOKUP ctx.bindings key’ >> Cases_on ‘ALOOKUP ctx.bindings key’ >> gvs[] >>
+     rename1 ‘ALOOKUP ctx.bindings key = SOME operand’ >> Cases_on ‘operand’ >> gvs[] >>
+     rename1 ‘ALOOKUP ctx.bindings key = SOME (_ item)’ >> Cases_on ‘item’ >>
+     gvs[byte_sequence_type_def] >>
+     TRY (rename1 ‘ArrayT elem len’ >> Cases_on ‘len’ >> gvs[])) >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  ‘(∃s next. eval_operation env st (ArrayLengthOperation a) = INL (ScalarValue s,next) ∧
+     (next = st ∨ ∃p. next = memory_touch p 32 st)) ∨
+   eval_operation env st (ArrayLengthOperation a) = INR (PanicCompletion 34)’ by
+    (irule core_array_length_step >> simp[] >> metis_tac[]) >>
+  gvs[] >> simp[Once eval_block_def, simple_stmt_def] >>
+  TRY (qmatch_goalsub_rename_tac ‘abrupt_result (PanicCompletion 34) st gas’ >>
+       simp[core_flow_result_typed_def, abrupt_result_def]) >>
+  drule eval_array_length_uint256 >> strip_tac >>
+  ‘∃i. s = IntegerValue i’ by (Cases_on ‘s’ >> gvs[scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  gvs[] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+     core_flow_value_typed_def, core_ready_value_def] >> metis_tac[core_flow_state_memory_touch]
+QED
 
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
