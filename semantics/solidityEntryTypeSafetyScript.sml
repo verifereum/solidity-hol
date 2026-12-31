@@ -1,0 +1,171 @@
+Theory solidityEntryTypeSafety
+Ancestors
+  solidityCore solidityCoreWf solidityEntry solidityEntrySafety solidityEntryOutputSafety
+  solidityEvaluator solidityFlowControl solidityImmutableSafety solidityState solidityStorageSafety
+
+Definition core_entry_boundary_def:
+  core_entry_boundary prog creation entry reserve reason ⇔
+    core_evaluation_boundary reserve reason ∨
+    reason = "unconsumed gas observation" ∨
+    reason = "unconsumed call outcome" ∨
+    (reason = "unknown procedure" ∧ ∃f. entry = SOME f ∧ MEM f prog.unsupported_procedures) ∨
+    (reason = "no creation procedure" ∧ creation ∧ prog.creation_procedure = NONE)
+End
+
+Theorem run_prepared_core_frame_boundary:
+  initial = <|
+    world := (if kind = CreationEntry then
+      w with original := update_account fr.self_address empty_account_state w.original
+      else w);
+    frame := fr; immutables := imm; scopes := [];
+    memory := FEMPTY; memory_size := 0; targets := FEMPTY;
+    return_data := SOME []; band := reserved; call_outcomes := outcomes; call_trace := []
+  |> ∧
+  entry_memory copy initial = INL initialized ∧
+  materialize_arguments env (MAP SND p.parameters) args initialized = INL (values,prepared) ∧
+  invoke_source fuel env p.procedure_id values prepared gas = r ∧
+  wf_core_environment env ∧
+  core_flow_invocation_typed env (core_evaluation_boundary reserved.reserve) heap
+    (MAP SND p.return_bindings) prepared r ∧
+  (kind = CallEntry ⇒ EVERY (abi_type_ok env o external_abi_type) (MAP SND p.return_bindings)) ∧
+  (kind = FallbackEntry ⇒ fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)) ∧
+  (kind = CreationEntry ⇒ p.return_bindings = [] ∧
+    (∀vs. r.completion = ReturnCompletion vs ⇒ creation_immutables_typed env r.state)) ∧
+  r.state.band.reserve = reserved.reserve ∧ (r.state.band.violated ⇒ reserved.reserve ≠ 0) ∧
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
+    ContractInvalid reason ⇒
+  core_entry_boundary prog (kind = CreationEntry) entry reserved.reserve reason
+Proof
+  strip_tac >>
+  Cases_on ‘∃vs. r.completion = ReturnCompletion vs’
+  >- (qpat_x_assum ‘∃vs. _’ strip_assume_tac >>
+      rename1 ‘r.completion = ReturnCompletion returned’ >>
+      qpat_x_assum ‘core_flow_invocation_typed _ _ _ _ _ _’ mp_tac >>
+      simp[core_flow_invocation_typed_def] >> strip_tac >>
+      ‘LIST_REL (λty v. value_has_type env (SingleType ty) v) (MAP SND p.return_bindings) returned’ by
+        (fs[listTheory.LIST_REL_MAP1, combinTheory.o_DEF] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> FIRST_ASSUM ACCEPT_TAC) >>
+      ‘finish_source_frame w r.state.world r.completion = FrameSuccess returned r.state.world’ by
+        simp[finish_source_frame_def] >>
+      mp_tac (Q.INST [‘heap’ |-> ‘more’,‘vs’ |-> ‘returned’,‘final’ |-> ‘r.state.world’]
+        run_entry_frame_success_boundary) >>
+      impl_tac >- (simp[] >> strip_tac >> fs[]) >>
+      simp[core_entry_boundary_def, core_evaluation_boundary_def, solidityABIEncodeSafetyTheory.indexed_event_boundary_def] >>
+      metis_tac[]) >>
+  ‘r.completion ≠ NormalCompletion ∧ r.completion ≠ BreakCompletion ∧ r.completion ≠ ContinueCompletion ∧
+    ∀msg. r.completion = InvalidCompletion msg ⇒ core_evaluation_boundary reserved.reserve msg’ by
+    (Cases_on ‘r.completion’ >> gvs[core_flow_invocation_typed_def]) >>
+  ‘∀vs final. finish_source_frame w r.state.world r.completion ≠ FrameSuccess vs final’ by
+    (Cases_on ‘r.completion’ >> gvs[finish_source_frame_def]) >>
+  ‘r = (case entry_memory copy initial of
+         INR c => abrupt_result c initial gas
+       | INL initialized =>
+         case materialize_arguments env (MAP SND p.parameters) args initialized of
+           INL (values, prepared) => invoke_source fuel env p.procedure_id values prepared gas
+         | INR c => abrupt_result c initialized gas)’ by simp[] >>
+  mp_tac run_entry_frame_failure_boundary >>
+  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  rw[] >> simp[core_entry_boundary_def, core_evaluation_boundary_def] >>
+  metis_tac[core_evaluation_boundary_def]
+QED
+
+Theorem call_contract_frame_boundary:
+  wf_core_program (core_program_environment prog) prog ∧
+  (∀p args kind.
+     dispatch (core_program_environment prog) prog (runtime_band reserve) fr =
+       DispatchCall p args kind ⇒
+     ∀why. run_entry_with_gas fuel (core_program_environment prog) p args fr w
+             (SOME imm) (runtime_band reserve) NONE kind gas = ContractInvalid why ⇒
+           core_entry_boundary prog F (call_entry_id prog fr) reserve why) ∧
+  call_contract_with_gas fuel prog reserve imm fr w gas = ContractInvalid reason ⇒
+  core_entry_boundary prog F (call_entry_id prog fr) reserve reason
+Proof
+  strip_tac >>
+  ‘96 ≤ (runtime_band reserve).base + (runtime_band reserve).reserve’ by
+    simp[runtime_band_def] >>
+  mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,
+                 ‘reserved’ |-> ‘runtime_band reserve’] dispatch_core_progress) >> simp[] >>
+  Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
+  gvs[call_contract_with_gas_thm, unconsumed_gas_result_def, AllCaseEqs()] >>
+  fs[core_entry_boundary_def]
+QED
+
+Theorem call_contract_outcomes_frame_boundary:
+  wf_core_program (core_program_environment prog) prog ∧
+  (∀p args kind.
+     dispatch (core_program_environment prog) prog (runtime_band reserve) fr =
+       DispatchCall p args kind ⇒
+     ∀why. FST (FST (run_entry_frame_with_calls fuel (core_program_environment prog) p args fr w
+                      (SOME imm) (runtime_band reserve) NONE kind gas (SOME outcomes) nested)) =
+             ContractInvalid why ⇒
+           core_entry_boundary prog F (call_entry_id prog fr) reserve why) ∧
+  FST (call_contract_with_outcomes fuel prog reserve imm fr w gas outcomes nested) =
+    ContractInvalid reason ⇒
+  core_entry_boundary prog F (call_entry_id prog fr) reserve reason
+Proof
+  strip_tac >>
+  ‘96 ≤ (runtime_band reserve).base + (runtime_band reserve).reserve’ by
+    simp[runtime_band_def] >>
+  mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,
+                 ‘reserved’ |-> ‘runtime_band reserve’] dispatch_core_progress) >> simp[] >>
+  Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
+  gvs[call_contract_with_outcomes_def, unconsumed_call_result_def,
+      unconsumed_gas_result_def, AllCaseEqs(), LET_THM] >>
+  fs[core_entry_boundary_def]
+QED
+
+Theorem deploy_contract_frame_boundary:
+  wf_core_program (core_program_environment prog) prog ∧
+  (∀f payable p args.
+     prog.creation_procedure = SOME (f,payable) ∧
+     lookup_procedure (core_program_environment prog) f = SOME p ∧
+     LIST_REL (decoded_argument_typed (core_program_environment prog) (LENGTH fr.call_data))
+       (MAP SND p.parameters) args ⇒
+     ∀why. run_entry_with_gas fuel (core_program_environment prog) p args
+             (fr with call_data := []) w NONE
+             <| base := 128 + 32 * LENGTH prog.immutables; reserve := reserve; violated := F |>
+             (if p.parameters = [] then NONE else SOME fr.call_data) CreationEntry gas =
+             ContractInvalid why ⇒
+           core_entry_boundary prog T (SOME f) reserve why) ∧
+  deploy_contract_with_gas fuel prog reserve fr w gas = ContractInvalid reason ⇒
+  core_entry_boundary prog T (OPTION_MAP FST prog.creation_procedure) reserve reason
+Proof
+  strip_tac >>
+  Cases_on ‘prog.creation_procedure’ >>
+  fs[deploy_contract_with_gas_thm, unconsumed_gas_result_def, core_entry_boundary_def]
+  >- (Cases_on ‘gas’ >> gvs[]) >>
+  rename1 ‘prog.creation_procedure = SOME entry’ >> PairCases_on ‘entry’ >>
+  gvs[deploy_contract_with_gas_thm, unconsumed_gas_result_def] >>
+  qpat_x_assum ‘_ = ContractInvalid reason’ mp_tac >>
+  IF_CASES_TAC
+  >- (Cases_on ‘gas’ >> simp[]) >>
+  pop_assum kall_tac >> strip_tac >>
+  Cases_on ‘lookup_procedure (core_program_environment prog) entry0’ >> fs[]
+  >- (‘MEM entry0 prog.unsupported_procedures’ by
+        fs[wf_core_program_def, wf_core_dispatch_def] >>
+      Cases_on ‘gas’ >> gvs[core_entry_boundary_def]) >>
+  rename1 ‘lookup_procedure _ entry0 = SOME p’ >>
+  ‘¬MEM entry0 prog.unsupported_procedures’ by
+    (fs[wf_core_program_def, listTheory.EVERY_MEM] >>
+     qpat_x_assum ‘∀f. MEM f prog.unsupported_procedures ⇒ _’ (qspec_then ‘entry0’ mp_tac) >>
+     simp[]) >>
+  ‘EVERY (decoded_type_ok (core_program_environment prog) o SND) p.parameters’ by
+    fs[wf_core_program_def, wf_core_dispatch_def] >>
+  ‘EVERY (abi_type_ok (core_program_environment prog)) (MAP SND p.parameters)’ by
+    (fs[listTheory.EVERY_MAP, listTheory.EVERY_MEM, decoded_type_ok_def] >>
+     rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  qabbrev_tac ‘reserved : source_band =
+    <|base := 32 * LENGTH prog.immutables + 128; reserve := reserve; violated := F|>’ >>
+  qabbrev_tac ‘copied = if p.parameters = [] then 0 else 32 * ((LENGTH (fr : source_frame).call_data + 31) DIV 32)’ >>
+  qabbrev_tac ‘free = reserve + (32 * LENGTH prog.immutables + (copied + 128))’ >>
+  ‘96 ≤ free ∧ reserved.base + reserved.reserve ≤ free’ by
+    (simp[Abbr ‘free’, Abbr ‘reserved’] >> decide_tac) >>
+  mp_tac (Q.INST [‘tys’ |-> ‘MAP SND p.parameters’,‘bs’ |-> ‘(fr : source_frame).call_data’,‘input_base’ |-> ‘0’,
+                 ‘env’ |-> ‘core_program_environment prog’]
+     solidityABISafetyTheory.decode_arguments_typed) >>
+  simp[] >>
+  Cases_on ‘decode_arguments (core_program_environment prog) (MAP SND p.parameters)
+    (fr : source_frame).call_data 0 free reserved’ >> gvs[]
+  >- (strip_tac >>
+      qpat_x_assum ‘∀args. LIST_REL _ _ args ⇒ _’ drule >> simp[]) >>
+  strip_tac >> gvs[] >> Cases_on ‘gas’ >> gvs[core_entry_boundary_def]
+QED

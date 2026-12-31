@@ -295,3 +295,41 @@ Proof
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs(), abi_read_failure_def]) >>
   metis_tac[]
 QED
+
+Theorem run_entry_frame_failure_boundary:
+  initial = <|
+    world := (if kind = CreationEntry then
+      w with original := update_account fr.self_address empty_account_state w.original
+      else w);
+    frame := fr; immutables := imm; scopes := [];
+    memory := FEMPTY; memory_size := 0; targets := FEMPTY;
+    return_data := SOME []; band := reserved; call_outcomes := outcomes; call_trace := []
+  |> ∧
+  r = (case entry_memory copy initial of
+         INR c => abrupt_result c initial gas
+       | INL initialized =>
+         case materialize_arguments env (MAP SND p.parameters) args initialized of
+           INL (values, prepared) => invoke_source fuel env p.procedure_id values prepared gas
+         | INR c => abrupt_result c initialized gas) ∧
+  (∀vs final. finish_source_frame w r.state.world r.completion ≠ FrameSuccess vs final) ∧
+  r.completion ≠ BreakCompletion ∧ r.completion ≠ ContinueCompletion ∧
+  (r.state.band.violated ⇒ reserved.reserve ≠ 0) ∧
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
+    ContractInvalid reason ⇒
+  r.completion = InvalidCompletion reason ∨
+  (r.unused_gas_evidence ≠ [] ∧ reason = "unconsumed gas observation") ∨
+  (reserved.reserve ≠ 0 ∧ r.state.band.violated ∧ reason = "unsupported: reserved memory") ∨
+  (IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] ∧ reason = "unconsumed call outcome")
+Proof
+  rpt strip_tac >>
+  qpat_x_assum ‘FST (FST (run_entry_frame_with_calls _ _ _ _ _ _ _ _ _ _ _ _ _)) = _’ mp_tac >>
+  PURE_ONCE_REWRITE_TAC [run_entry_frame_with_calls_def] >>
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  qpat_x_assum ‘initial = _’ (mp_tac o SYM) >>
+  disch_then (PURE_REWRITE_TAC o single) >>
+  qpat_x_assum ‘r = _’ (mp_tac o SYM) >>
+  disch_then (PURE_REWRITE_TAC o single) >>
+  Cases_on ‘r.completion’ >> gvs[finish_source_frame_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rpt (BasicProvers.FULL_CASE_TAC >> gvs[])
+QED
