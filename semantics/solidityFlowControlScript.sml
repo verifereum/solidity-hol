@@ -4300,3 +4300,323 @@ Proof
       irule core_flow_bind_invocation >> gvs[] >> metis_tac[]) >>
   simp[core_flow_result_typed_def, abrupt_result_def]
 QED
+
+Triviality core_flow_call_data:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  p = FST (memory_load 64 st) ∧ p + LENGTH selector + LENGTH data < 2 ** 256 ⇒
+  core_flow_state_typed env heap ctx outer flow ghost
+    (memory_write (p + LENGTH selector + LENGTH data) spill
+      (write_call_data p selector data st)) ∧
+  FST (memory_load 64 (memory_write (p + LENGTH selector + LENGTH data) spill
+    (write_call_data p selector data st))) = p
+Proof
+  ‘∀old a bs. core_flow_state_typed env heap ctx outer flow ghost old ∧
+     FST (memory_load 64 old) ≤ a ∧ a < 2 ** 256 ⇒
+     core_flow_state_typed env heap ctx outer flow ghost (memory_write a bs old) ∧
+     FST (memory_load 64 (memory_write a bs old)) = FST (memory_load 64 old)’ by
+    (rpt strip_tac >> ‘core_heap_typed env heap old’ by fs[core_flow_state_typed_def] >>
+     drule_all core_heap_write_above_free >> disch_then (qspec_then ‘bs’ strip_assume_tac) >>
+     simp[] >> irule core_flow_write_above_free >> simp[]) >>
+  strip_tac >>
+  ‘p < 2 ** 256 ∧ p + LENGTH selector < 2 ** 256’ by decide_tac >>
+  qabbrev_tac ‘prefix = if selector = [] then st
+       else memory_write p (selector ++ REPLICATE 28 0w) st’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost prefix ∧
+   FST (memory_load 64 prefix) = p’ by
+    (simp[Abbr ‘prefix’] >> IF_CASES_TAC >> simp[] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost (write_call_data p selector data st) ∧
+   FST (memory_load 64 (write_call_data p selector data st)) = p’ by
+    (simp[write_call_data_def] >>
+     qpat_x_assum ‘Abbrev (prefix = _)’ (SUBST1_TAC o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     first_x_assum (qspecl_then [‘prefix’,‘p + LENGTH selector’,‘data’] mp_tac) >> simp[]) >>
+  first_x_assum (qspecl_then [‘write_call_data p selector data st’,
+       ‘p + LENGTH selector + LENGTH data’,‘spill’] mp_tac) >> simp[]
+QED
+
+Triviality core_flow_call_output:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  p = FST (memory_load 64 st) ⇒
+  core_flow_state_typed env heap ctx outer flow ghost (call_output p out data st) ∧
+  FST (memory_load 64 (call_output p out data st)) = p ∧
+  (call_output p out data st).band = st.band
+Proof
+  strip_tac >>
+  ‘core_heap_header st’ by fs[core_flow_state_typed_def, core_heap_typed_def] >>
+  ‘p < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
+  ‘¬yulEvaluator$band_overlaps st.band.base st.band.reserve (p MOD 2 ** 256) out’ by
+    (fs[core_heap_header_def, yulEvaluatorTheory.band_overlaps_def, arithmeticTheory.LESS_MOD] >>
+     decide_tac) >>
+  simp[call_output_def] >>
+  qabbrev_tac ‘touched = memory_touch (FST (memory_load 64 st)) out st’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost touched ∧
+   FST (memory_load 64 touched) = p ∧ touched.band = st.band’ by
+    (simp[Abbr ‘touched’, core_flow_state_memory_touch, memory_load_touch] >>
+     gvs[memory_touch_def]) >>
+  ‘core_heap_typed env heap touched’ by fs[core_flow_state_typed_def] >>
+  mp_tac (Q.INST [‘a’ |-> ‘p’, ‘bs’ |-> ‘TAKE out data’, ‘st’ |-> ‘touched’]
+    core_heap_write_above_free) >> simp[] >> strip_tac >>
+  irule core_flow_write_above_free >> fs[]
+QED
+
+Triviality core_flow_finalize_allocation:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  p = FST (memory_load 64 st) ⇒
+  case finalize_allocation p bytes_needed st of
+    INR c => c = PanicCompletion 65
+  | INL next =>
+      core_flow_state_typed env heap ctx outer flow ghost next ∧ next.band = st.band
+Proof
+  strip_tac >>
+  ‘core_heap_typed env heap st ∧ core_heap_header st’ by
+    fs[core_flow_state_typed_def, core_heap_typed_def] >>
+  drule_all finalize_allocation_heap_header >>
+  disch_then (qspec_then ‘bytes_needed’ strip_assume_tac) >> simp[] >>
+  ‘∃q. st' = memory_store 64 q st’ by
+    (qpat_x_assum ‘finalize_allocation _ _ _ = INL st'’ mp_tac >>
+     simp[finalize_allocation_def, LET_THM] >> strip_tac >> metis_tac[]) >>
+  ‘st'.band = st.band ∧ st.memory_size ≤ st'.memory_size’ by
+    (simp[memory_store_def, memory_write_def, memory_touch_def,
+          solidityScalarTheory.num_to_bytes_length, yulEvaluatorTheory.touched_size_def,
+          yulEvaluatorTheory.band_overlaps_def] >>
+     fs[core_heap_header_def] >> decide_tac) >>
+  qpat_x_assum ‘st' = memory_store 64 q st’ SUBST_ALL_TAC >>
+  simp[] >> irule core_flow_state_heap_extends >>
+  conj_tac
+  >- (irule core_heap_preserved_by_words >> fs[] >> qexists_tac ‘st’ >> fs[] >>
+      rpt strip_tac >> fs[] >> irule memory_load_store_disjoint >>
+      ‘a < 2 ** 256 ∧ 96 ≤ a’ by (fs[core_heap_header_def] >> decide_tac) >>
+      simp[arithmeticTheory.LESS_MOD]) >>
+  qexistsl_tac [‘heap’,‘st’] >> simp[memory_store_def, memory_write_def, memory_touch_def]
+QED
+
+Triviality external_return_abi_type:
+  call_return_ok env kind ty ⇒ core_binding_type env ty ∧ abi_type_ok env (external_abi_type ty)
+Proof
+  Cases_on ‘ty’ >>
+  simp[call_return_ok_def, decoded_type_ok_def, abi_type_ok_def, external_abi_type_def,
+       core_binding_type_def, abi_scalar_type_def, core_scalar_type_def,
+       is_stored_scalar_type_def] >>
+  TRY (rename1 ‘LocatedT loc item’ >> Cases_on ‘loc’) >>
+  simp[call_return_ok_def, decoded_type_ok_def, abi_type_ok_def, external_abi_type_def,
+       abi_scalar_type_def, core_scalar_type_def, is_stored_scalar_type_def,
+       solidityASTTheory.is_value_type_def, declared_type_ok_def, function_type_ok_def, solidityASTTheory.valid_type_shape_def,
+       solidityASTTheory.valid_int_width_def]
+QED
+
+Triviality core_flow_call_return_values:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  EVERY (call_return_ok env kind) rets ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  p = FST (memory_load 64 st) ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ⇒
+  case finalize_allocation p bytes_needed st of
+    INR c => c = PanicCompletion 65
+  | INL allocated =>
+      case decode_arguments env (MAP external_abi_type rets)
+          (FST (memory_read p bytes_needed allocated)) 0 (FST (memory_load 64 allocated)) allocated.band of
+        INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+      | INL decoded =>
+          case materialize_arguments env rets decoded allocated of
+            INR c => c = PanicCompletion 65 ∨ (∃reason. c = InvalidCompletion reason ∧ boundary reason)
+          | INL (values,next) =>
+              ∃more. core_heap_typing_extends heap more ∧
+                core_flow_state_typed env more ctx outer flow ghost next ∧
+                LIST_REL (value_has_type env) (MAP SingleType rets) values ∧
+                core_ready_values env more next.frame.self_address values
+Proof
+  strip_tac >> qpat_x_assum ‘p = _’ SUBST_ALL_TAC >>
+  mp_tac (Q.INST [‘p’ |-> ‘FST (memory_load 64 st)’] core_flow_finalize_allocation) >>
+  Cases_on ‘finalize_allocation (FST (memory_load 64 st)) bytes_needed st’ >> simp[] >> strip_tac >>
+  rename1 ‘finalize_allocation _ _ _ = INL allocated’ >>
+  ‘EVERY (core_binding_type env) rets ∧ EVERY (abi_type_ok env o external_abi_type) rets’ by
+    (fs[listTheory.EVERY_MEM, combinTheory.o_DEF, external_return_abi_type] >> metis_tac[external_return_abi_type]) >>
+  ‘core_heap_typed env heap allocated ∧ core_heap_header allocated’ by
+    fs[core_flow_state_typed_def, core_heap_typed_def] >>
+  ‘96 ≤ FST (memory_load 64 allocated) ∧
+    allocated.band.base + allocated.band.reserve ≤ FST (memory_load 64 allocated)’ by
+    (fs[core_heap_header_def] >> decide_tac) >>
+  qabbrev_tac ‘data = FST (memory_read (FST (memory_load 64 st)) bytes_needed allocated)’ >>
+  mp_tac (Q.INST [‘tys’ |-> ‘MAP external_abi_type rets’, ‘bs’ |-> ‘data’,
+        ‘input_base’ |-> ‘0’, ‘free’ |-> ‘FST (memory_load 64 allocated)’,
+        ‘reserved’ |-> ‘allocated.band’] decode_arguments_typed) >>
+  simp[] >>
+  Cases_on ‘decode_arguments env (MAP external_abi_type rets) data 0
+              (FST (memory_load 64 allocated)) st.band’ >> simp[listTheory.EVERY_MAP, GSYM combinTheory.o_DEF] >>
+  rename1 ‘decode_arguments _ _ _ _ _ _ = INL decoded’ >> strip_tac >>
+  drule_all materialize_entry_arguments_progress >>
+  Cases_on ‘materialize_arguments env rets decoded allocated’ >> simp[]
+  >- (rename1 ‘materialize_arguments _ _ _ _ = INL result’ >>
+      PairCases_on ‘result’ >> simp[] >> strip_tac >>
+      drule materialize_arguments_preserves_context >> strip_tac >>
+      qexists_tac ‘more’ >> simp[] >> irule core_flow_state_heap_extends >>
+      simp[] >> qexistsl_tac [‘heap’,‘allocated’] >> simp[]) >>
+  simp[band_fail_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Triviality core_flow_call_external:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "call outside the model" ∧ boundary "missing call outcome" ∧
+  boundary "inconsistent static call outcome" ∧
+  boundary "unsupported: reserved memory" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  abi_arguments_fit env 32 params ∧ wf_external_call env ctx kind sel params rets target value g args ∧
+  core_flow_check_atoms env flow (sel :: target :: value :: (option_atoms g ++ args)) ∧
+  (∀more next values.
+      core_heap_typing_extends heap more ∧
+      core_flow_state_typed env more ctx outer flow ghost next ∧
+      LIST_REL (value_has_type env) (MAP SingleType rets) values ∧
+      core_ready_values env more next.frame.self_address values ⇒
+      core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer exits
+        (normal_result (define_binding x ty
+          (if catching then TupleValue (ScalarValue (BoolValue T) :: values ++
+                                      [ScalarValue (BytesValue [])]) else pack_results values) next) gas)) ∧
+  (∀next data. catching ∧ core_flow_state_typed env heap ctx outer flow ghost next ⇒
+     case default_call_results env rets of
+       NONE => F
+     | SOME defaults =>
+         core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer exits
+           (normal_result (define_binding x ty
+             (TupleValue (ScalarValue (BoolValue F) :: defaults ++
+                          [ScalarValue (BytesValue data)])) next) gas)) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer exits
+    (call_external_mode catching env x ty kind sel params rets target value g args st gas)
+Proof
+  strip_tac >> fs[wf_external_call_def] >>
+  ‘core_flow_check_atoms env flow [sel] ∧ core_flow_check_atoms env flow [target] ∧
+   core_flow_check_atoms env flow [value] ∧ core_flow_check_atoms env flow (option_atoms g) ∧
+   core_flow_check_atoms env flow args’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_fixed_bytes_atom >> strip_tac >>
+  drule_all core_flow_uint256_atom >> strip_tac >>
+  drule_all core_flow_address_atom >> strip_tac >>
+  drule_all core_flow_callee_gas >> strip_tac >>
+  drule_all core_flow_abi_atoms_sized >> strip_tac >>
+  ‘kind ≠ ExternalCall ⇒ i = 0’ by (strip_tac >> gvs[eval_atom_def]) >>
+  simp[call_external_mode_def, pairTheory.ELIM_UNCURRY] >>
+  Cases_on ‘rets = [] ∧ (lookup_account callee st.world.accounts).code = []’ >>
+  simp[core_flow_result_typed_def, abrupt_result_def] >>
+  Cases_on ‘encoded_runtime_values env (SND (memory_load 64 st)) params vs’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (encoded,mid)’ >>
+  drule_all core_flow_encoded_arguments >> strip_tac >>
+  Cases_on ‘encoded’
+  >- suspend "encoded" >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR err,mid)’ >> PairCases_on ‘err’ >>
+  drule solidityBandPropsTheory.encoded_runtime_values_abi_outcome >>
+  Cases_on ‘err0’ >>
+  gvs[core_flow_result_typed_def, abrupt_result_def,
+      solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
+      solidityABITheory.abi_read_failure_def] >>
+  metis_tac[]
+QED
+
+Resume core_flow_call_external[encoded]:
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INL encoded,mid)’ >> PairCases_on ‘encoded’ >>
+  gvs[LET_THM] >>
+  qabbrev_tac ‘p = FST (memory_load 64 st)’ >>
+  qabbrev_tac ‘written = memory_write (p + (LENGTH encoded0 + 4)) encoded1
+                 (write_call_data p bs encoded0 mid)’ >>
+  ‘p < 2 ** 64 ∧ p + LENGTH bs + LENGTH encoded0 < 2 ** 256’ by
+    (fs[Abbr ‘p’, abi_arguments_fit_def, core_flow_state_typed_def,
+        core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost written ∧ FST (memory_load 64 written) = p’ by
+    (mp_tac (Q.INST [‘st’ |-> ‘mid’, ‘selector’ |-> ‘bs’, ‘data’ |-> ‘encoded0’,
+           ‘spill’ |-> ‘encoded1’] core_flow_call_data) >> fs[Abbr ‘written’, Abbr ‘p’]) >>
+  Cases_on ‘(kind = ExternalStaticCall ∨ st.frame.static_context) ∧ i ≠ 0’ >> simp[]
+  >- (‘kind = ExternalCall’ by metis_tac[] >> simp[core_flow_result_typed_def, abrupt_result_def]) >>
+  Cases_on ‘select_source_call kind callee (bs ++ encoded0) (Num i) limit written.frame
+               written.world written.call_outcomes written.call_trace’
+  >- suspend "received" >>
+  gvs[core_flow_result_typed_def, abrupt_result_def] >>
+  drule select_source_call_invalid >> metis_tac[]
+QED
+
+Resume core_flow_call_external[received]:
+  rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL received’ >>
+  PairCases_on ‘received’ >> simp[LET_THM] >>
+  qabbrev_tac ‘dynamic = EXISTS contractABI$is_dynamic
+       (abi_types env (LENGTH env.type_declarations) (MAP external_abi_type rets))’ >>
+  qabbrev_tac ‘out = if dynamic then 0 else contractABI$head_lengths
+       (abi_types env (LENGTH env.type_declarations) (MAP external_abi_type rets)) 0’ >>
+  qabbrev_tac ‘answered = written with <| return_data := SOME received0.call_return;
+                     call_outcomes := received1; call_trace := received2 |>’ >>
+  qabbrev_tac ‘output = call_output p out received0.call_return answered’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost answered ∧
+   FST (memory_load 64 answered) = p’ by
+    fs[Abbr ‘answered’, memory_load_def, memory_read_def] >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost output ∧ FST (memory_load 64 output) = p’ by
+    (mp_tac (Q.INST [‘st’ |-> ‘answered’, ‘out’ |-> ‘out’, ‘data’ |-> ‘received0.call_return’]
+       core_flow_call_output) >> fs[Abbr ‘output’]) >>
+  Cases_on ‘received0.call_success’ >> simp[]
+  >- suspend "successful" >>
+  Cases_on ‘catching’ >> simp[core_flow_result_typed_def, abrupt_result_def] >>
+  qpat_x_assum ‘∀next data. _ ⇒ _’ (qspecl_then [‘output’,‘received0.call_return’] mp_tac) >>
+  Cases_on ‘default_call_results env rets’ >> simp[core_flow_result_typed_def]
+QED
+
+Resume core_flow_call_external[successful]:
+  qabbrev_tac ‘updated = output with world := source_call_world output.world received0’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost updated ∧ FST (memory_load 64 updated) = p’ by
+    fs[Abbr ‘updated’, memory_load_def, memory_read_def] >>
+  qabbrev_tac ‘copied = if dynamic then memory_write p received0.call_return updated else updated’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost copied ∧ FST (memory_load 64 copied) = p’ by
+    (simp[Abbr ‘copied’] >> IF_CASES_TAC >> simp[] >>
+     ‘p < 2 ** 256 ∧ core_heap_typed env heap updated’ by (fs[core_flow_state_typed_def] >> decide_tac) >>
+     mp_tac (Q.INST [‘st’ |-> ‘updated’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘received0.call_return’]
+        core_heap_write_above_free) >>
+     simp[] >> strip_tac >> irule core_flow_write_above_free >> simp[]) >>
+  qabbrev_tac ‘byte_count = if dynamic then LENGTH received0.call_return else MIN out (LENGTH received0.call_return)’ >>
+  ‘(if dynamic then memory_write p received0.call_return
+       (call_output p 0 received0.call_return answered with
+         world := source_call_world (call_output p 0 received0.call_return answered).world received0)
+    else updated) = copied’ by
+    (Cases_on ‘dynamic’ >> fs[Abbr ‘copied’, Abbr ‘updated’, Abbr ‘output’, Abbr ‘out’]) >>
+  pop_assum SUBST1_TAC >>
+  mp_tac (Q.INST [‘st’ |-> ‘copied’, ‘bytes_needed’ |-> ‘byte_count’] core_flow_call_return_values) >>
+  impl_tac >- simp[] >>
+  Cases_on ‘finalize_allocation p byte_count copied’ >> simp[] >>
+  rename1 ‘finalize_allocation _ _ _ = INL allocated’ >>
+  Cases_on ‘decode_arguments env (MAP external_abi_type rets) (FST (memory_read p byte_count allocated))
+                      0 (FST (memory_load 64 allocated)) allocated.band’ >>
+  simp[] >| [ALL_TAC, strip_tac >> gvs[core_flow_result_typed_def, abrupt_result_def]] >>
+  rename1 ‘decode_arguments _ _ _ _ _ _ = INL decoded’ >>
+  Cases_on ‘materialize_arguments env rets decoded allocated’ >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
+  >- (rename1 ‘materialize_arguments _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
+      simp[] >> strip_tac >>
+      qpat_x_assum ‘∀more next values. _ ⇒ _’ (qspecl_then [‘more’,‘result1’,‘result0’] mp_tac) >>
+      simp[core_flow_result_typed_def]) >>
+  strip_tac >> gvs[]
+QED
+
+Finalise core_flow_call_external
+
+Theorem core_flow_result_external_call:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "call outside the model" ∧ boundary "missing call outcome" ∧
+  boundary "inconsistent static call outcome" ∧ boundary "unsupported: reserved memory" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [DefineStmt x ty (ExternalCallOperation kind sel params rets target value g args)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (ExternalCallOperation kind sel params rets target value g args)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ExternalCallOperation kind sel params rets target value g args)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  irule core_flow_call_external >> simp[] >> qexistsl_tac [‘flow’,‘ghost’] >>
+  fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM, combinTheory.o_DEF] >>
+  rpt strip_tac >>
+  simp[core_flow_result_typed_def, core_flow_normal_def, core_flow_exit_state_def, normal_result_def] >>
+  qexistsl_tac [‘more’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_flow_value_typed_def] >>
+  Cases_on ‘rets’ >> Cases_on ‘values’ >>
+  fs[pack_results_def, core_runtime_value_type_def, core_ready_value_def] >>
+  rename1 ‘LIST_REL _ (MAP SingleType types) values’ >>
+  Cases_on ‘types’ >> Cases_on ‘values’ >>
+  fs[pack_results_def, core_runtime_value_type_def, core_ready_value_def,
+     core_runtime_values_type_list_rel, core_runtime_single_types]
+QED
