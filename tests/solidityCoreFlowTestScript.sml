@@ -1,6 +1,7 @@
 Theory solidityCoreFlowTest
 Ancestors
-  solidityCoreFlow solidityElaborate
+  solidityCoreFlow solidityCoreWf solidityDifferential solidityElaborate
+  solidityEntry solidityEntrySafety solidityImmutableSafety solidityMemory
 Libs
   solidityPrepareLib cv_transLib wordsLib
 
@@ -93,4 +94,54 @@ Theorem constructor_immutable_operations_are_admitted:
     ^constructor_program T (OPTION_MAP FST (^constructor_program).creation_procedure)
 Proof
   CONV_TAC cv_eval
+QED
+
+Definition immutable_constructor_frame_def:
+  immutable_constructor_frame =
+    differential_frame (n2w 0x1212) 0
+      (word_to_bytes (64w : bytes32) T ++ REPLICATE 64 0w)
+End
+
+val () = cv_auto_trans immutable_constructor_frame_def;
+
+Theorem constructor_context_has_a_successful_entry:
+  wf_core_program (core_program_environment ^constructor_program) ^constructor_program ∧
+  128 + 32 * LENGTH (core_program_environment ^constructor_program).immutables < 2 ** 64 ∧
+  LENGTH immutable_constructor_frame.call_data < 2 ** 64 ∧
+  ∃imm w. deploy_contract 1000 ^constructor_program 0 immutable_constructor_frame
+    (differential_world empty_accounts) = ContractCreated imm w
+Proof
+  rpt conj_tac
+  >- CONV_TAC cv_eval
+  >- CONV_TAC cv_eval
+  >- CONV_TAC cv_eval >>
+  CONV_TAC (QUANT_CONV (QUANT_CONV (LAND_CONV cv_eval))) >> simp[]
+QED
+
+Definition immutable_sizes_frame_def:
+  immutable_sizes_frame = differential_frame (n2w 0x1212) 0 [0xe4w; 0xdaw; 0x41w; 0xa7w]
+End
+
+val () = cv_auto_trans immutable_sizes_frame_def;
+val () = cv_auto_trans call_entry_id_def;
+
+Theorem deployed_context_has_a_successful_entry:
+  wf_core_program (core_program_environment ^constructor_program) ^constructor_program ∧
+  safe_core_entry (core_program_environment ^constructor_program) ^constructor_program F
+    (call_entry_id ^constructor_program immutable_sizes_frame) ∧
+  deployed_immutables_typed (core_program_environment ^constructor_program) FEMPTY ∧
+  LENGTH immutable_sizes_frame.call_data < 2 ** 64 ∧
+  ∃w. call_contract 1000 ^constructor_program 0 FEMPTY immutable_sizes_frame
+    (differential_world empty_accounts) = ContractReturned (REPLICATE 64 0w) w
+Proof
+  rpt conj_tac
+  >- CONV_TAC cv_eval
+  >- CONV_TAC cv_eval
+  >- (simp[deployed_immutables_typed_def, #program_def constructor,
+           core_program_environment_def, alistTheory.ALOOKUP_def] >>
+      rw[AllCaseEqs()] >> gvs[default_elementary_def, core_immutable_value_typed_def,
+                              scalar_has_type_def, elementary_scalar_has_type_def,
+                              integer_in_range_def])
+  >- CONV_TAC cv_eval >>
+  CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
 QED

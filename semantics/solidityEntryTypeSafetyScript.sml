@@ -463,3 +463,54 @@ Proof
       run_entry_with_gas_def, run_entry_frame_def] >>
   Cases_on ‘p.parameters = []’ >> gvs[]
 QED
+
+Triviality call_contract_core_type_safe:
+  env = core_program_environment prog ∧ wf_core_program env prog ∧
+  safe_core_entry env prog F (call_entry_id prog fr) ∧
+  core_checked_leaf_context env prog F (call_entry_id prog fr) reserve ∧
+  deployed_immutables_typed env imm ∧ 128 + reserve < 2 ** 64 ∧ LENGTH fr.call_data < 2 ** 64 ∧
+  call_contract_with_gas fuel prog reserve imm fr w gas = ContractInvalid reason ⇒
+  core_entry_boundary prog F (call_entry_id prog fr) reserve reason
+Proof
+  strip_tac >> qpat_x_assum ‘env = _’ SUBST_ALL_TAC >> mp_tac call_contract_frame_boundary >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [run_entry_with_gas_def, run_entry_frame_def] >> rpt strip_tac >>
+     mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,‘installed’ |-> ‘imm’,
+        ‘outcomes’ |-> ‘NONE’,‘nested’ |-> ‘F’,‘reason’ |-> ‘why’] run_dispatched_core_entry_boundary) >>
+     asm_simp_tac bool_ss []) >>
+  simp[]
+QED
+
+Triviality call_contract_with_outcomes_core_type_safe:
+  env = core_program_environment prog ∧ wf_core_program env prog ∧
+  safe_core_entry env prog F (call_entry_id prog fr) ∧
+  core_checked_leaf_context env prog F (call_entry_id prog fr) reserve ∧
+  deployed_immutables_typed env imm ∧ 128 + reserve < 2 ** 64 ∧ LENGTH fr.call_data < 2 ** 64 ∧
+  FST (call_contract_with_outcomes fuel prog reserve imm fr w gas tape nested) =
+    ContractInvalid reason ⇒
+  core_entry_boundary prog F (call_entry_id prog fr) reserve reason
+Proof
+  strip_tac >> qpat_x_assum ‘env = _’ SUBST_ALL_TAC >> mp_tac (Q.INST [‘outcomes’ |-> ‘tape’] call_contract_outcomes_frame_boundary) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,‘installed’ |-> ‘imm’,
+        ‘outcomes’ |-> ‘SOME tape’,‘reason’ |-> ‘why’] run_dispatched_core_entry_boundary) >>
+     asm_simp_tac bool_ss []) >>
+  simp[]
+QED
+
+Triviality deploy_contract_core_type_safe:
+  env = core_program_environment prog ∧ wf_core_program env prog ∧
+  safe_core_entry env prog T (OPTION_MAP FST prog.creation_procedure) ∧
+  core_checked_leaf_context env prog T (OPTION_MAP FST prog.creation_procedure) reserve ∧
+  128 + 32 * LENGTH env.immutables + reserve < 2 ** 64 ∧ LENGTH fr.call_data < 2 ** 64 ∧
+  deploy_contract_with_gas fuel prog reserve fr w gas = ContractInvalid reason ⇒
+  core_entry_boundary prog T (OPTION_MAP FST prog.creation_procedure) reserve reason
+Proof
+  strip_tac >> qpat_x_assum ‘env = _’ SUBST_ALL_TAC >> mp_tac deploy_contract_frame_boundary >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >> rpt strip_tac >>
+     mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,‘reason’ |-> ‘why’] run_creation_core_entry_boundary) >>
+     asm_simp_tac bool_ss []) >>
+  simp[]
+QED
