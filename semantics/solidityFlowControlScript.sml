@@ -1,6 +1,6 @@
 Theory solidityFlowControl
 Ancestors
-  solidityABIEncodeSafety solidityABISafety solidityCalldataSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
+  solidityABI solidityABIEncodeSafety solidityABISafety solidityCalldataSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEntrySafety solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
   solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
   solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
@@ -4829,3 +4829,86 @@ Proof
   fs[fresh_core_id_def, core_flow_value_typed_def, core_ready_value_def, core_runtime_value_type_def,
      value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def]
 QED
+
+Triviality core_flow_event_args:
+  ∀args n.
+    core_flow_state_typed env heap ctx outer flow ghost st ∧
+    emit_indexed_count env ctx args = SOME n ∧
+    core_flow_check_atoms env flow (MAP (λ(_,_,a). a) args) ⇒
+    ∃vs. eval_event_args st.scopes args = SOME vs ∧
+      EVERY (λ(ty,indexed,v). indexed ⇒ abi_encoder_input_typed env heap ty v) vs ∧
+      LIST_REL (abi_encoder_input_sized env heap st.frame.self_address)
+        (MAP FST (FILTER (λ(ty,indexed,v). ¬indexed) vs))
+        (MAP (SND o SND) (FILTER (λ(ty,indexed,v). ¬indexed) vs)) ∧
+      MAP FST (FILTER (λ(ty,indexed,v). ¬indexed) vs) =
+        MAP FST (FILTER (λ(ty,indexed,a). ¬indexed) args)
+Proof
+  Induct >> simp[eval_event_args_def] >> gen_tac >> PairCases_on ‘h’ >>
+  simp[emit_indexed_count_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [h2] ∧
+   core_flow_check_atoms env flow (MAP (λ(_,_,a). a) args)’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  first_x_assum drule_all >> strip_tac >> drule_all core_flow_abi_atom_sized >> strip_tac >>
+  fs[eval_event_args_def, abi_encoder_input_sized_def]
+QED
+
+Theorem core_flow_result_emit:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (∀reason. indexed_event_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [EmitStmt topic args] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (EmitStmt topic args) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (EmitStmt topic args) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all core_flow_event_args >> strip_tac >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  Cases_on ‘event_log env st st.frame.self_address topic vs’ >>
+  rename1 ‘event_log _ _ _ _ _ = (logged,encoded_state)’ >>
+  drule_all event_log_progress >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, emit_event_def] >>
+  Cases_on ‘logged’
+  >- suspend "encoded"
+  >- suspend "failed"
+QED
+
+Resume core_flow_result_emit[encoded]:
+  rename1 ‘event_log _ _ _ _ _ = (INL payload,_)’ >> PairCases_on ‘payload’ >> gvs[] >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost encoded_state’ by
+    (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  qabbrev_tac ‘p = FST (memory_load 64 encoded_state)’ >>
+  ‘p + LENGTH payload0.data < 2 ** 256’ by
+    (fs[core_event_arguments_fit_def, abi_arguments_fit_def, Abbr ‘p’, core_heap_header_def] >>
+     qpat_x_assum ‘∀e spill. _’ (qspecl_then [‘payload0’,‘payload1’] mp_tac) >> simp[] >> decide_tac) >>
+  qabbrev_tac ‘touched = SND (memory_load 64 encoded_state)’ >>
+  qabbrev_tac ‘data_written = memory_write p payload0.data touched’ >>
+  ‘FST (memory_load 64 touched) = p ∧ core_heap_typed env heap touched’ by
+    simp[Abbr ‘touched’, Abbr ‘p’, memory_load_next, memory_load_touch, memory_touch_heap_typed] >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost data_written ∧
+   FST (memory_load 64 data_written) = p’ by
+    (simp[Abbr ‘data_written’] >> conj_tac
+     >- (irule core_flow_write_above_free >>
+         simp[Abbr ‘touched’, memory_load_next, core_flow_state_memory_touch] >>
+         fs[core_heap_header_def] >> decide_tac) >>
+     mp_tac (Q.INST [‘st’ |-> ‘touched’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘(payload0 : event).data’] core_heap_write_above_free) >>
+     simp[] >> fs[core_heap_header_def] >> decide_tac) >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  Cases_on ‘st.frame.static_context’ >> simp[]
+  >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+  simp[] >> irule core_flow_write_above_free >>
+  qpat_x_assum ‘p = FST (memory_load 64 st)’ (SUBST1_TAC o SYM) >>
+  qpat_assum ‘Abbrev (data_written = _)’ (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  simp[arithmeticTheory.LESS_EQ_ADD]
+QED
+
+Resume core_flow_result_emit[failed]:
+  rename1 ‘event_log _ _ _ _ _ = (INR failure,_)’ >> PairCases_on ‘failure’ >>
+  drule solidityBandPropsTheory.event_log_abi_outcome >>
+  Cases_on ‘failure0’ >> simp[core_flow_result_typed_def, abrupt_result_def,
+    solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
+    abi_read_failure_def] >> rw[] >> metis_tac[]
+QED
+
+Finalise core_flow_result_emit

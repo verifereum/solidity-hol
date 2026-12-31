@@ -996,3 +996,113 @@ Proof
       first_x_assum drule_all >> strip_tac >> Cases_on ‘out’ >> gvs[]) >>
   rename1 ‘event_part _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >> gvs[]
 QED
+
+Triviality write_at_each_typed:
+  ∀temps st least next.
+    core_heap_typed env heap st ∧ write_at_each temps st = (least,next) ⇒
+    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+    least = FST (memory_load 64 st) ∧ FST (memory_load 64 next) = least
+Proof
+  Induct >> simp[write_at_each_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac ‘p = FST (memory_load 64 st)’ >>
+  qabbrev_tac ‘touched = SND (memory_load 64 st)’ >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘core_heap_typed env heap touched ∧ touched.band = st.band ∧
+   abi_read_context st touched ∧ FST (memory_load 64 touched) = p’ by
+    (simp[Abbr ‘touched’, Abbr ‘p’, memory_load_next, memory_load_touch, memory_touch_heap_typed] >>
+     conj_tac >- (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+     simp[memory_touch_def]) >>
+  ‘p < 2 ** 256’ by (fs[Abbr ‘p’, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  rename1 ‘memory_write p bytes touched’ >>
+  ‘core_heap_typed env heap (memory_write p bytes touched) ∧
+   FST (memory_load 64 (memory_write p bytes touched)) = p ∧
+   (memory_write p bytes touched).band = touched.band’ by
+    (mp_tac (Q.INST [‘st’ |-> ‘touched’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘bytes’] core_heap_write_above_free) >> simp[]) >>
+  Cases_on ‘write_at_each temps (memory_write p bytes touched)’ >>
+  first_x_assum drule_all >> strip_tac >>
+  gvs[pairTheory.ELIM_UNCURRY, arithmeticTheory.MIN_DEF, memory_write_def, memory_touch_def]
+QED
+
+Triviality event_state_typed:
+  core_heap_typed env heap st ∧ core_heap_typed env heap seen ∧
+  seen.band = st.band ∧ abi_read_context st seen ∧
+  FST (memory_load 64 seen) = FST (memory_load 64 st) ∧ reach ≤ FST (memory_load 64 st) ⇒
+  ∃next. event_state st temps reach seen = INL next ∧ core_heap_typed env heap next ∧
+    next.band = st.band ∧ abi_read_context st next ∧
+    FST (memory_load 64 next) = FST (memory_load 64 st)
+Proof
+  strip_tac >> Cases_on ‘write_at_each temps seen’ >> drule_all write_at_each_typed >>
+  strip_tac >> fs[event_state_def, encoder_state_def, LET_THM, arithmeticTheory.NOT_LESS]
+QED
+
+Theorem event_log_progress:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  EVERY (λ(ty,indexed,v). indexed ⇒ abi_encoder_input_typed env heap ty v) args ∧
+  LIST_REL (abi_encoder_input_sized env heap self)
+    (MAP FST (FILTER (λ(ty,indexed,v). ¬indexed) args))
+    (MAP (SND o SND) (FILTER (λ(ty,indexed,v). ¬indexed) args)) ∧
+  event_log env st logger topic args = (res,next) ⇒
+  core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+  FST (memory_load 64 next) = FST (memory_load 64 st) ∧
+  (∀reason writes. res = INR (InvalidCompletion reason,writes) ⇒ indexed_event_boundary reason) ∧
+  (∀e spill. res = INL (e,spill) ⇒ LENGTH e.data ≤
+    abi_encoded_tuple_bound env (LENGTH env.type_declarations)
+      (MAP FST (FILTER (λ(ty,indexed,v). ¬indexed) args)))
+Proof
+  strip_tac >>
+  qabbrev_tac ‘indexed_args = MAP (λ(ty,indexed,v). (ty,v))
+    (FILTER (λ(ty,indexed,v). indexed) args)’ >>
+  qabbrev_tac ‘data_args = FILTER (λ(ty,indexed,v). ¬indexed) args’ >>
+  qabbrev_tac ‘tys = MAP FST data_args’ >>
+  qabbrev_tac ‘vs = MAP (SND o SND) data_args’ >>
+  ‘EVERY (λ(ty,v). abi_encoder_input_typed env heap ty v) indexed_args’ by
+    (fs[Abbr ‘indexed_args’, listTheory.EVERY_MAP, listTheory.EVERY_MEM, listTheory.MEM_FILTER,
+        pairTheory.ELIM_UNCURRY] >> rw[] >> first_x_assum drule >> simp[]) >>
+  Cases_on ‘event_parts env 0 st indexed_args’ >>
+  rename1 ‘event_parts _ _ _ _ = (parts,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.SPEC ‘0’ (Q.SPECL [‘indexed_args’,‘st’] event_parts_progress))) >>
+  strip_tac >>
+  qpat_x_assum ‘event_log _ _ _ _ _ = _’ mp_tac >>
+  simp_tac bool_ss [event_log_def, LET_THM] >>
+  qpat_assum ‘Abbrev (indexed_args = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum ‘Abbrev (data_args = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum ‘Abbrev (tys = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum ‘Abbrev (vs = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on ‘parts’ >> simp[]
+  >- suspend "data"
+  >- suspend "indexed_failure"
+QED
+
+Resume event_log_progress[data]:
+  ‘LIST_REL (abi_encoder_input_typed env heap) tys vs’ by
+    (irule listTheory.LIST_REL_mono >> qpat_assum ‘LIST_REL (abi_encoder_input_sized _ _ _) _ _’ (irule_at Any) >>
+     simp[abi_encoder_input_sized_def]) >>
+  Cases_on ‘runtime_abi_values env trace1 trace2 tys vs’ >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (encoded,read_trace)’ >> PairCases_on ‘read_trace’ >>
+  ‘trace1 ≤ FST (memory_load 64 trace2)’ by simp[] >>
+  drule_all runtime_abi_values_progress >> strip_tac >>
+  drule runtime_abi_values_context >> strip_tac >>
+  ‘read_trace1.band = st.band ∧ abi_read_context st read_trace1 ∧
+   FST (memory_load 64 read_trace1) = FST (memory_load 64 st) ∧ read_trace0 ≤ FST (memory_load 64 st)’ by simp[] >>
+  mp_tac (Q.INST [‘st’ |-> ‘st’, ‘seen’ |-> ‘read_trace1’, ‘reach’ |-> ‘read_trace0’,
+    ‘temps’ |-> ‘trace0’] event_state_typed) >> impl_tac >- simp[] >>
+  strip_tac >> Cases_on ‘encoded’ >> gvs[LET_THM]
+  >- (rename1 ‘runtime_abi_values _ _ _ _ _ = (INL data_pair,_,_)’ >> PairCases_on ‘data_pair’ >>
+      drule_all runtime_abi_values_size >> strip_tac >>
+      simp[] >> strip_tac >> gvs[] >>
+      irule arithmeticTheory.LESS_EQ_TRANS >>
+      qexists_tac ‘SUM (MAP (λp. LENGTH (SND p) + 32) data_pair0)’ >>
+      simp[encoded_abi_tuple_bound, GSYM pairTheory.ELIM_UNCURRY]) >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >>
+  simp[] >> IF_CASES_TAC >> rw[] >> gvs[indexed_event_boundary_def]
+QED
+
+Resume event_log_progress[indexed_failure]:
+  rename1 ‘event_parts _ _ _ _ = (INR failure,_,_,_)’ >> PairCases_on ‘failure’ >>
+  mp_tac (Q.INST [‘st’ |-> ‘st’, ‘seen’ |-> ‘trace2’, ‘reach’ |-> ‘trace1’,
+    ‘temps’ |-> ‘trace0’] event_state_typed) >> impl_tac >- simp[] >>
+  strip_tac >> simp[] >> IF_CASES_TAC >> rw[] >> gvs[]
+QED
+
+Finalise event_log_progress

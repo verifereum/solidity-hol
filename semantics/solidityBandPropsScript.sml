@@ -5400,6 +5400,23 @@ Proof
   PairCases_on ‘y’ >> simp[] >> BasicProvers.TOP_CASE_TAC >> simp[]
 QED
 
+Theorem event_log_abi_outcome:
+  event_log env st logger topic0 args = (INR (c,ws),next) ⇒ abi_completion c
+Proof
+  simp[event_log_from_trace] >>
+  Cases_on ‘event_log_trace env st logger topic0 args’ >>
+  rename1 ‘event_log_trace _ _ _ _ _ = (trace,tail)’ >>
+  PairCases_on ‘trace’ >> PairCases_on ‘tail’ >> simp[] >>
+  Cases_on ‘event_state st trace1 tail0 tail1’ >> simp[]
+  >- (Cases_on ‘trace0’ >> simp[] >> PairCases_on ‘y’ >>
+      drule event_log_trace_outcome >> strip_tac >>
+      simp[] >> IF_CASES_TAC >> simp[] >> rw[] >> simp[]) >>
+  rename1 ‘event_state _ _ _ _ = INR failure’ >>
+  qpat_x_assum ‘event_state _ _ _ _ = INR failure’ mp_tac >>
+  simp[event_state_def, encoder_state_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  Cases_on ‘write_at_each trace1 tail1’ >> simp[] >> IF_CASES_TAC >> simp[]
+QED
+
 val event_log_dirty_tac =
   ‘source_band_effect item (write_at_each preimages item) (write_at_each preimages item)’ by simp[] >>
       Cases_on ‘write_at_each preimages item’ >>
