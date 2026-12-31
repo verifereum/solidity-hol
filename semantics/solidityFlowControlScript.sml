@@ -3403,8 +3403,8 @@ Theorem core_flow_result_while_at:
   check_core_flow_stmt env creation ctx flow (WhileStmt prelude c loop_stmts) = SOME exits ∧
   (∀pre_ctx pre_exit types.
      check_core_stmts env (ctx with in_loop := F) prelude = SOME pre_ctx ∧
-     check_core_flow env creation (ctx with in_loop := F) flow prelude = SOME pre_exit ∧
-     core_flow_state_typed env heap (ctx with in_loop := F) (types::outer) flow ghost (push_scope st) ⇒
+     check_core_flow env creation (ctx with in_loop := F) (core_flow_loop_head flow) prelude = SOME pre_exit ∧
+     core_flow_state_typed env heap (ctx with in_loop := F) (types::outer) (core_flow_loop_head flow) ghost (push_scope st) ⇒
      core_flow_result_typed env boundary heap (ctx with in_loop := F) pre_ctx (types::outer) pre_exit
        (eval_block n env prelude (push_scope st) gas) ∧
      core_execution_context_preserved env creation reserve st (eval_block n env prelude (push_scope st) gas)) ∧
@@ -3416,7 +3416,7 @@ Theorem core_flow_result_while_at:
      check_core_stmts env (pre_ctx with in_loop := T) loop_stmts = SOME inner ∧
      check_core_flow env creation (pre_ctx with in_loop := T) (core_flow_true pre c) loop_stmts = SOME body_exit ∧
      check_core_stmts env (ctx with in_loop := F) prelude = SOME pre_ctx ∧
-     (∃pre_exit. check_core_flow env creation (ctx with in_loop := F) flow prelude = SOME pre_exit ∧
+     (∃pre_exit. check_core_flow env creation (ctx with in_loop := F) (core_flow_loop_head flow) prelude = SOME pre_exit ∧
                  pre_exit.flow_normal = SOME pre) ∧
      core_flow_state_typed env more (pre_ctx with in_loop := T) (types::outer) (core_flow_true pre c) witness st' ∧
      core_execution_context_typed env creation reserve st' ⇒
@@ -3426,7 +3426,7 @@ Theorem core_flow_result_while_at:
   (∀more witness st' gas'.
      (∃pre_ctx pre_exit pre inner body_exit more_pre types pre_witness.
         check_core_stmts env (ctx with in_loop := F) prelude = SOME pre_ctx ∧
-        check_core_flow env creation (ctx with in_loop := F) flow prelude = SOME pre_exit ∧
+        check_core_flow env creation (ctx with in_loop := F) (core_flow_loop_head flow) prelude = SOME pre_exit ∧
         pre_exit.flow_normal = SOME pre ∧
         check_core_stmts env (pre_ctx with in_loop := T) loop_stmts = SOME inner ∧
         check_core_flow env creation (pre_ctx with in_loop := T) (core_flow_true pre c) loop_stmts = SOME body_exit ∧
@@ -3443,7 +3443,7 @@ Theorem core_flow_result_while_at:
      gas' = (eval_block n env loop_stmts
        (eval_block n env prelude (push_scope st) gas).state
        (eval_block n env prelude (push_scope st) gas).unused_gas_evidence).unused_gas_evidence ∧
-     n ≠ 0 ∧ core_heap_typing_extends heap more ∧ core_flow_state_typed env more ctx outer flow witness st' ∧
+     n ≠ 0 ∧ core_heap_typing_extends heap more ∧ core_flow_state_typed env more ctx outer (core_flow_loop_head flow) witness st' ∧
      core_execution_context_typed env creation reserve st' ⇒
      core_flow_result_typed env boundary more ctx ctx outer exits
        (eval_loop (n - 1) env prelude c loop_stmts st' gas') ∧
@@ -3454,13 +3454,18 @@ Theorem core_flow_result_while_at:
 Proof
   simp[check_core_stmts_def, Once check_core_flow_def, AllCaseEqs(), optionTheory.IS_SOME_EXISTS] >>
   strip_tac >> gvs[] >>
+  ‘core_flow_shape ctx (core_flow_loop_head flow) ∧
+    core_flow_state_typed env heap ctx outer (core_flow_loop_head flow) ghost st’ by
+    simp[flow_shape_loop_head, core_flow_loop_head_typed] >>
+  qabbrev_tac ‘head = core_flow_loop_head flow’ >>
   rename1 ‘check_core_stmts env (ctx with in_loop := F) prelude = SOME pre_ctx’ >>
-  rename1 ‘check_core_flow env creation (ctx with in_loop := F) flow prelude = SOME pre_exit’ >>
+  rename1 ‘check_core_flow env creation (ctx with in_loop := F) head prelude = SOME pre_exit’ >>
   ‘core_context_extends (ctx with in_loop := F) pre_ctx’ by
     (drule check_core_stmts_extends >> simp[]) >>
   ‘∃pre_added. pre_ctx.bindings = pre_added ++ ctx.bindings ∧ ALL_DISTINCT (MAP FST pre_ctx.bindings)’ by
     (drule (Q.INST [‘ctx’ |-> ‘ctx with in_loop := F’] check_core_stmts_binding_prefix) >> simp[]) >>
-  drule core_flow_state_push_scope >> strip_tac >>
+  qpat_assum ‘core_flow_state_typed env heap ctx outer head ghost st’
+    (strip_assume_tac o MATCH_MP core_flow_state_push_scope) >>
   rename1 ‘ctx.bindings = types ++ FLAT outer’ >>
   qabbrev_tac ‘r = eval_block n env prelude (push_scope st) gas’ >>
   ‘core_flow_result_typed env boundary heap (ctx with in_loop := F) pre_ctx (types::outer) pre_exit r ∧
@@ -3476,12 +3481,12 @@ Proof
   >- (Cases_on ‘r.completion’ >>
       simp[] >> gvs[core_flow_result_typed_def, core_flow_exit_state_def, pop_result_def] >>
       qexists_tac ‘more’ >> fs[core_context_extends_def]) >>
-  rename1 ‘core_flow_close_loop ctx flow pre body_exit = SOME exits’ >>
+  rename1 ‘core_flow_close_loop ctx head pre body_exit = SOME exits’ >>
   ‘∃condition_exit projected.
      core_flow_leave_scope ctx pre = SOME condition_exit ∧
      core_flow_project_exits ctx body_exit = SOME projected ∧
      (∀flow'. core_flow_merge projected.flow_normal projected.flow_continue = SOME flow' ⇒
-        core_flow_covers flow flow') ∧
+        core_flow_covers head flow') ∧
      exits = core_flow_normal (core_flow_merge (SOME condition_exit) projected.flow_break)’ by
     (fs[core_flow_close_loop_def, AllCaseEqs()] >> gvs[] >> rw[] >> fs[]) >>
   Cases_on ‘r.completion = NormalCompletion’ >> simp[]
@@ -3491,11 +3496,11 @@ Proof
       simp[] >> strip_tac >>
       rename1 ‘core_flow_state_typed env more pre_ctx (types::outer) pre witness r.state’ >>
       drule_all core_flow_branch_progress >> strip_tac >> simp[] >>
-      ‘core_flow_exit_shape (ctx with in_loop := F) pre_ctx flow pre_exit’ by
+      ‘core_flow_exit_shape (ctx with in_loop := F) pre_ctx head pre_exit’ by
         (irule (cj 1 check_core_flow_shape) >> simp[] >> qexistsl_tac [‘creation’,‘env’,‘prelude’] >> simp[]) >>
-      ‘core_flow_shape pre_ctx pre ∧ core_flow_retains_shape ctx flow pre’ by
+      ‘core_flow_shape pre_ctx pre ∧ core_flow_retains_shape ctx head pre’ by
         fs[core_flow_exit_shape_def] >>
-      ‘core_flow_shape ctx condition_exit ∧ core_flow_retains_shape ctx flow condition_exit’ by
+      ‘core_flow_shape ctx condition_exit ∧ core_flow_retains_shape ctx head condition_exit’ by
         (irule scope_projection_shape >> simp[] >> qexistsl_tac [‘pre’,‘pre_ctx’] >> simp[] >>
          gen_tac >> strip_tac >> irule flow_live_extends >>
          qexists_tac ‘ctx with in_loop := F’ >> simp[]) >>
@@ -3510,7 +3515,7 @@ Proof
           ‘core_context_extends (ctx with in_loop := T) (pre_ctx with in_loop := T) ∧
              core_context_extends (ctx with in_loop := inner.in_loop) inner’ by
             (drule_all core_context_loop_extends >> simp[]) >>
-          ‘core_flow_exit_shape ctx ctx flow projected’ by
+          ‘core_flow_exit_shape ctx ctx head projected’ by
             (irule core_flow_loop_project_shape >> simp[] >>
              qexistsl_tac [‘body_exit’,‘inner’,‘pre’,‘pre_ctx with in_loop := T’] >> simp[] >>
              ‘core_flow_exit_shape (pre_ctx with in_loop := T) inner (core_flow_true pre c) body_exit’
@@ -3532,7 +3537,7 @@ Proof
           ‘core_execution_context_preserved env creation reserve st (pop_result r2)’ by
             (simp[] >> metis_tac[core_execution_context_follow]) >>
           irule core_flow_result_loop_tail >>
-          qpat_assum ‘core_flow_state_typed env heap ctx outer flow ghost st’ (irule_at Any) >>
+          qpat_assum ‘core_flow_state_typed env heap ctx outer head ghost st’ (irule_at Any) >>
           qexists_tac ‘projected’ >> simp[] >> qexists_tac ‘condition_exit’ >>
           fs[pop_result_def] >> rpt strip_tac >>
           ‘core_execution_context_typed env creation reserve r2.state’ by

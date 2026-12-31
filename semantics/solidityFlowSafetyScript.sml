@@ -366,6 +366,32 @@ Proof
   simp[core_flow_value_typed_def] >> metis_tac[]
 QED
 
+Triviality core_flow_loop_value_typed:
+  core_flow_witness_typed env heap flow ghost ∧
+  core_flow_value_typed env heap self flow ghost fact v ⇒
+  core_flow_value_typed env heap self flow ghost (core_flow_loop_value flow fact) v
+Proof
+  Cases_on ‘fact’ >> simp[core_flow_loop_value_def] >>
+  IF_CASES_TAC >> simp[core_flow_value_typed_def] >> strip_tac >>
+  metis_tac[CONJUNCT1 core_flow_ready_sound, core_flow_value_typed_def]
+QED
+
+Theorem core_flow_loop_head_typed:
+  core_flow_state_typed env heap ctx outer flow ghost st ⇒
+  core_flow_state_typed env heap ctx outer (core_flow_loop_head flow) ghost st
+Proof
+  strip_tac >>
+  ‘∀fact v. core_flow_value_typed env heap st.frame.self_address (core_flow_loop_head flow) ghost fact v ⇔
+             core_flow_value_typed env heap st.frame.self_address flow ghost fact v’ by
+    (rpt gen_tac >> irule (CONJUNCT1 core_flow_value_same_shells) >> simp[core_flow_loop_head_def]) >>
+  ‘(core_flow_loop_head flow).captured = flow.captured ∧
+   core_flow_witness_typed env heap (core_flow_loop_head flow) ghost’ by
+    fs[core_flow_loop_head_def, core_flow_state_typed_def, core_flow_witness_typed_def] >>
+  gvs[core_flow_state_typed_def, optionTheory.IS_SOME_MAP] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
+  metis_tac[core_flow_loop_value_typed]
+QED
+
 Theorem core_flow_true_typed:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ branch_of st atom = SOME T ⇒
   core_flow_state_typed env heap ctx outer (core_flow_true flow atom) ghost st

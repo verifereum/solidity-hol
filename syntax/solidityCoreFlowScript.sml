@@ -588,6 +588,35 @@ Definition core_flow_check_leaf_def:
     | _ => NONE
 End
 
+(* Fully initialized values need no shell or success-flag identity across
+ * iterations. Captured targets and partially initialized values still do. *)
+Definition core_flow_loop_value_def:
+  (core_flow_loop_value flow (CoreShell x) =
+    if core_flow_ready flow (CoreShell x) then CoreReady else CoreShell x) ∧
+  (core_flow_loop_value flow (CoreOnSuccess x) =
+    if core_flow_ready flow (CoreOnSuccess x) then CoreReady else CoreOnSuccess x) ∧
+  (core_flow_loop_value _ value = value)
+End
+
+Definition core_flow_loop_head_def:
+  core_flow_loop_head flow =
+    flow with values := MAP (λ(x,v). (x, core_flow_loop_value flow v)) flow.values
+End
+
+Theorem core_flow_loop_head_idem[simp]:
+  core_flow_loop_head (core_flow_loop_head flow) = core_flow_loop_head flow
+Proof
+  ‘∀v. core_flow_loop_value (core_flow_loop_head flow) (core_flow_loop_value flow v) =
+       core_flow_loop_value flow v’ by
+    (Cases >> simp[core_flow_loop_head_def, core_flow_loop_value_def, core_flow_ready_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> gvs[core_flow_loop_value_def, core_flow_ready_def])) >>
+  ‘MAP (λ(x,v). (x, core_flow_loop_value (core_flow_loop_head flow) v))
+       (MAP (λ(x,v). (x, core_flow_loop_value flow v)) flow.values) =
+   MAP (λ(x,v). (x, core_flow_loop_value flow v)) flow.values’ by
+    (simp[listTheory.MAP_MAP_o, listTheory.MAP_EQ_f, combinTheory.o_DEF] >> Cases >> simp[]) >>
+  fs[core_flow_loop_head_def]
+QED
+
 Definition core_flow_close_loop_def:
   core_flow_close_loop ctx before pre body =
     case (core_flow_leave_scope ctx pre, core_flow_project_exits ctx body) of
@@ -630,8 +659,8 @@ Definition check_core_flow_def:
          | _ => NONE)
     | _ => NONE) ∧
   (check_core_flow_stmt env creation ctx flow (WhileStmt prelude c body) =
-    let pre_ctx = ctx with in_loop := F in
-    case (check_core_flow env creation pre_ctx flow prelude,
+    let pre_ctx = ctx with in_loop := F; head = core_flow_loop_head flow in
+    case (check_core_flow env creation pre_ctx head prelude,
           check_core_stmts env pre_ctx prelude) of
       (SOME pre_exit, SOME body_ctx) =>
         (case pre_exit.flow_normal of
@@ -640,7 +669,7 @@ Definition check_core_flow_def:
              if ¬core_flow_check_atoms env pre [c] then NONE else
              (case check_core_flow env creation (body_ctx with in_loop := T)
                      (core_flow_true pre c) body of
-                SOME body_exit => core_flow_close_loop ctx flow pre body_exit
+                SOME body_exit => core_flow_close_loop ctx head pre body_exit
               | NONE => NONE))
     | _ => NONE) ∧
   (check_core_flow_stmt env creation ctx flow stmt =
@@ -651,6 +680,14 @@ Termination
   | INR (env, creation, ctx, flow, stmt) => core_stmt_size stmt)’ >>
   rw[solidityCoreTheory.core_stmt_size_def, listTheory.list_size_def]
 End
+
+Theorem check_core_flow_loop_head[simp]:
+  check_core_flow_stmt env creation ctx (core_flow_loop_head flow) (WhileStmt prelude c body) =
+    check_core_flow_stmt env creation ctx flow (WhileStmt prelude c body)
+Proof
+  simp[Once check_core_flow_def, SimpLHS] >>
+  simp[Once check_core_flow_def, SimpRHS]
+QED
 
 Definition core_procedure_initial_flow_def:
   core_procedure_initial_flow (p : core_procedure) =
@@ -769,6 +806,8 @@ val () = cv_auto_trans core_flow_project_exits_def;
 val () = cv_auto_trans core_flow_true_def;
 val () = cv_auto_trans core_flow_check_atoms_def;
 val () = cv_auto_trans core_flow_check_leaf_def;
+val () = cv_auto_trans core_flow_loop_value_def;
+val () = cv_auto_trans core_flow_loop_head_def;
 val () = cv_auto_trans core_flow_close_loop_def;
 
 val check_core_flow_pre_def = cv_auto_trans_pre_rec

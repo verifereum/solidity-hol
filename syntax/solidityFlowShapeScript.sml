@@ -710,6 +710,41 @@ QED
 
 (* When a loop reaches its condition, that projected flow supplies the
    layout of the normal exit; a break only contributes facts to the join. *)
+Theorem flow_loop_values_lookup[simp]:
+  ALOOKUP (core_flow_loop_head flow).values x =
+    OPTION_MAP (λv. core_flow_loop_value flow v) (ALOOKUP flow.values x)
+Proof
+  simp[core_flow_loop_head_def, ALOOKUP_MAP_2]
+QED
+
+Theorem flow_shape_loop_head:
+  core_flow_shape ctx flow ⇒ core_flow_shape ctx (core_flow_loop_head flow)
+Proof
+  simp[core_flow_shape_def, core_flow_loop_head_def, ALOOKUP_MAP_2,
+       optionTheory.IS_SOME_MAP, optionTheory.OPTION_MAP_EQ_SOME] >>
+  strip_tac >> rpt conj_tac >> rpt (gen_tac ORELSE disch_then strip_assume_tac) >> gvs[]
+  >- (rename1 `ALOOKUP flow.values x = SOME fact` >> res_tac >>
+      Cases_on `fact` >> gvs[core_flow_loop_value_def, core_flow_anchored_def] >>
+      IF_CASES_TAC >> gvs[core_flow_anchored_def]) >>
+  metis_tac[]
+QED
+
+Theorem flow_retains_loop_head[simp]:
+  (core_flow_retains_shape ctx (core_flow_loop_head flow) out ⇔
+     core_flow_retains_shape ctx flow out) ∧
+  (core_flow_retains_shape ctx old (core_flow_loop_head flow) ⇔
+     core_flow_retains_shape ctx old flow)
+Proof
+  simp[core_flow_loop_head_def, core_flow_retains_shape_def]
+QED
+
+Theorem exit_shape_loop_head[simp]:
+  core_flow_exit_shape ctx next (core_flow_loop_head flow) exits ⇔
+  core_flow_exit_shape ctx next flow exits
+Proof
+  simp[core_flow_exit_shape_def]
+QED
+
 Theorem close_loop_shape:
   core_flow_shape ctx old ∧ core_flow_shape inner pre ∧
   core_flow_retains_shape ctx old pre ∧
@@ -758,9 +793,12 @@ Proof
       simp[check_core_stmts_def, Once check_core_flow_def, AllCaseEqs(),
            optionTheory.IS_SOME_EXISTS] >> strip_tac >> gvs[]
       >- (irule project_exits_shape >>
-          metis_tac[check_core_stmts_extends, flow_live_extends, flow_live_loop]) >>
+          metis_tac[check_core_stmts_extends, flow_live_extends, flow_live_loop, flow_shape_loop_head]) >>
+      `core_flow_exit_shape ctx body_ctx flow pre_exit` by metis_tac[flow_shape_loop_head] >>
       drule_all exit_shape_normal_some >> strip_tac >>
-      irule close_loop_shape >> simp[] >> qexistsl_tac [`body_exit`, `body_ctx`, `pre`] >> simp[] >>
+      `core_flow_exit_shape ctx ctx (core_flow_loop_head flow) exits` suffices_by simp[] >>
+      irule close_loop_shape >> simp[flow_shape_loop_head] >>
+      qexistsl_tac [`body_exit`, `body_ctx`, `pre`] >> simp[] >>
       qpat_x_assum `check_core_stmts _ (_ with in_loop := F) _ = SOME _`
         (assume_tac o MATCH_MP check_core_stmts_extends) >>
       gen_tac >> strip_tac >> irule flow_live_extends >>

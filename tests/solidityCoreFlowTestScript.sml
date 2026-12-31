@@ -1,6 +1,6 @@
 Theory solidityCoreFlowTest
 Ancestors
-  solidityCoreFlow solidityCoreWf solidityDifferential solidityElaborate
+  solidityCore solidityCoreFlow solidityCoreWf solidityDifferential solidityElaborate
   solidityEntry solidityEntrySafety solidityImmutableSafety solidityMemory
 Libs
   solidityPrepareLib cv_transLib wordsLib
@@ -144,4 +144,33 @@ Proof
                               integer_in_range_def])
   >- CONV_TAC cv_eval >>
   CONV_TAC (QUANT_CONV (LAND_CONV cv_eval)) >> simp[] >> EVAL_TAC
+QED
+
+val loop_reference_type = “LocatedT MemoryLoc (ArrayT (UintT 256) (SOME 1))”;
+val ready_loop_context = “
+  <| bindings := [(AstId 1, SingleType ^loop_reference_type);
+                   (AstId 2, SingleType ^loop_reference_type);
+                   (AstId 3, SingleType ^loop_reference_type);
+                   (AstId 4, SingleType BoolT)];
+     targets := []; returns := []; in_loop := F |>”;
+val ready_loop_flow = “
+  <| values := [(AstId 1, CoreShell (AstId 1)); (AstId 2, CoreOnSuccess (AstId 4));
+                 (AstId 3, CoreReady); (AstId 4, CoreSuccessFlag (AstId 4))];
+     captured := []; succeeded := [AstId 4];
+     shells := [(AstId 1, <|shell_slots := CoreArraySlots 1;
+                           initialized := [CoreIndex 0]|>)] |>”;
+val ready_loop_stmt = “
+  WhileStmt [] (BoundAtom (AstId 4))
+    [CaptureBindingStmt (AstId 5) (AstId 1);
+     BindReferenceStmt (AstId 5) ^loop_reference_type (BoundAtom (AstId 3));
+     CaptureBindingStmt (AstId 6) (AstId 2);
+     BindReferenceStmt (AstId 6) ^loop_reference_type (BoundAtom (AstId 3))]”;
+
+Theorem initialized_references_can_be_reassigned_in_loops:
+  IS_SOME (check_core_stmts (core_program_environment ^constructor_program) ^ready_loop_context
+    [^ready_loop_stmt]) ∧
+  IS_SOME (check_core_flow_stmt (core_program_environment ^constructor_program) F
+    ^ready_loop_context ^ready_loop_flow ^ready_loop_stmt)
+Proof
+  conj_tac >> EVAL_TAC
 QED
