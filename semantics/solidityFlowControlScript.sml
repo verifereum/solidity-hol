@@ -2,8 +2,8 @@ Theory solidityFlowControl
 Ancestors
   solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
-  solidityMemory solidityMemoryDefault solidityMemorySafety solidityState solidityStorage solidityStorageSafety
-  solidityTypeSafety integer words
+  solidityImmutableSafety solidityMemory solidityMemoryDefault solidityMemorySafety solidityState
+  solidityStorage solidityStorageSafety solidityTypeSafety integer words
 
 Definition core_flow_exit_state_def:
   core_flow_exit_state env heap ctx outer exit st ⇔
@@ -318,6 +318,31 @@ Proof
   irule core_flow_result_read_storage_at >> simp[] >> metis_tac[]
 QED
 
+Theorem core_flow_result_read_immutable:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue (ImmutableReference id)) ∧
+  ALOOKUP env.immutables id = SOME ty ∧
+  (case st.immutables of NONE => creation_immutables_typed env st
+                        | SOME imm => deployed_immutables_typed env imm) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x (SingleType ty) (ReadOperation ty a)) st gas)
+Proof
+  strip_tac >> simp[Once eval_block_def, simple_stmt_def] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  Cases_on ‘st.immutables’ >> fs[]
+  >- (drule_all eval_read_creation_immutable >> strip_tac >> simp[] >>
+      ‘core_flow_state_typed env heap ctx outer flow ghost next’ by
+        (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def] >>
+      metis_tac[core_immutable_value_ready]) >>
+  drule_all eval_read_deployed_immutable >> strip_tac >> simp[] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def] >>
+  metis_tac[core_immutable_value_ready]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
@@ -415,6 +440,42 @@ Proof
     strip_assume_tac) >>
   qpat_assum ‘∀word. ∃new_word. _’ (qspec_then ‘lookup_storage slot (lookup_transient_storage addr st.world.transient)’
     strip_assume_tac) >> simp[] >> irule core_flow_result_normal_at >> simp[] >> metis_tac[]
+QED
+
+Theorem core_flow_result_write_immutable:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ creation_immutables_typed env st ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [WriteScalarStmt t ty a] = SOME next ∧
+  core_flow_check_leaf env T ctx flow (WriteScalarStmt t ty a) = SOME exits ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (ImmutableReference id)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (WriteScalarStmt t ty a) st gas) ∧
+  creation_immutables_typed env (eval_stmt n env (WriteScalarStmt t ty a) st gas).state
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_heap_typed env heap st ∧ ∃fact. ALOOKUP flow.captured t = SOME (CoreValueTarget fact) ∧
+    ALOOKUP env.immutables id = SOME ty ∧
+    core_flow_value_typed env heap st.frame.self_address flow ghost fact (ReferenceValue (ImmutableReference id))’ by
+    (fs[core_flow_state_typed_def] >> first_x_assum drule >>
+     Cases_on ‘ALOOKUP flow.captured t’ >> gvs[] >>
+     rename1 ‘ALOOKUP _ _ = SOME target’ >> Cases_on ‘target’ >> gvs[core_reference_type_def]) >>
+  rename1 ‘core_flow_write T t (core_flow_atom flow a) flow = SOME out’ >>
+  ‘core_flow_operands_ready flow [a] ∧ out = flow’ by
+    (Cases_on ‘fact’ >> gvs[core_flow_write_def, core_flow_operands_ready_def,
+       core_flow_value_typed_def, core_shell_slot_value_def, AllCaseEqs()] >>
+     rename1 ‘core_flow_access_ok access _’ >> Cases_on ‘access’ >> gvs[core_flow_access_ok_def]) >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  ‘∃s. v = ScalarValue s ∧ scalar_has_type env ty s’ by
+    (Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+     rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> Cases_on ‘ty’ >>
+     gvs[core_scalar_type_def, value_has_type_def, solidityASTTheory.is_value_type_def]) >> gvs[] >>
+  ‘core_immutable_value_typed env ty s’ by metis_tac[core_immutable_value_ready] >>
+  drule_all write_creation_immutable >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, static_storage_write_def] >> conj_tac
+  >- (irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+      irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+  simp[Once eval_block_def, simple_stmt_def, static_storage_write_def, normal_result_def]
 QED
 
 Theorem core_flow_result_reset_storage:
