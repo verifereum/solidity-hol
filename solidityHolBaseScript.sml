@@ -1,15 +1,20 @@
 (* Project build roll-up excluding the independently sharded differential corpus. *)
 Theory solidityHolBase
 Ancestors
-  solidityAST solidityCore solidityCoreWf solidityScalar solidityState
+  solidityAST solidityCore solidityCoreWf solidityCoreSafety solidityCoreFlow solidityScalar solidityState
   solidityEVMCall solidityScalarTest
   solidityEVMBoundaryProps solidityCoreWfTest
   solidityEVMCallTest solidityEVMCreateTest solidityCreateCallTest solidityEVMFrameTest
   solidityExternalCallEval
   solidityEVMReentryTest solidityEVMBookkeepingTest
   externalCall solidityMemory solidityEvaluator solidityABI solidityEntry solidityEntryProps solidityEvaluatorProps solidityEvaluatorTest
-  solidityBandTest solidityBandProps
-  solidityCoreProgramsTest solidityImport solidityImportTest
+  solidityBandTest solidityBandProps solidityTypeSafety solidityScalarControl solidityFlowSafety solidityFlowUpdate
+  solidityFlowControl solidityFlowShape solidityCoreExecutionSafety
+  solidityStorageSafety solidityMemorySafety solidityMemoryUpdate solidityMemoryDefault
+  solidityMemoryReadSafety solidityABISafety solidityABIEncodeSafety
+  solidityMaterializationSafety solidityCalldataSafety solidityEntrySafety solidityEntryOutputSafety solidityEntryTypeSafety
+  solidityImmutableSafety
+  solidityCoreFlowTest solidityCoreProgramsTest solidityImport solidityImportTest
   solidityElaborate solidityElaborateTest solidityPrepareTest solidityPartialTest
   solidityDifferential solidityDifferentialTest solidityDirtyBitsTest solidityOpenLibraryTest
   yulAST yulDialect yulState yulEvaluator yulEvaluatorProps yulEvaluatorTest

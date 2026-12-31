@@ -2092,14 +2092,14 @@ val check_core_stmts_pre_def = cv_auto_trans_pre_rec "check_core_stmts_pre"
   (SPEC_ALL check_core_stmts_def) (
   WF_REL_TAC ‘measure (λ(env, ctx, ss). cv_size ss)’ >> cv_termination_tac
 );
-Theorem core_check_context_in_loop_update[local]:
+Theorem core_check_context_in_loop_update:
   (case ctx of core_check_context bs ts rs old => core_check_context bs ts rs flag) =
   (ctx with in_loop := flag)
 Proof
   Cases_on ‘ctx’ >> simp[fetch "-" "core_check_context_fn_updates"]
 QED
 
-Theorem check_core_stmts_pre[cv_pre,local]:
+Theorem check_core_stmts_pre[cv_pre]:
   ∀env ctx ss. check_core_stmts_pre env ctx ss
 Proof
   ho_match_mp_tac check_core_stmts_ind >> rpt strip_tac >>
