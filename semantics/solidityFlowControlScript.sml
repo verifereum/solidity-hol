@@ -1,6 +1,6 @@
 Theory solidityFlowControl
 Ancestors
-  solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
+  solidityABIEncodeSafety solidityCalldataSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
   solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
   solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
@@ -359,6 +359,16 @@ Proof
   gvs[scalar_of_number_def, stored_value_def, AllCaseEqs()]
 QED
 
+Triviality core_flow_state_memory_touch:
+  core_flow_state_typed env heap ctx outer flow ghost st ⇒
+  core_flow_state_typed env heap ctx outer flow ghost (memory_touch addr len st)
+Proof
+  strip_tac >> irule core_flow_state_heap_extends >>
+  ‘core_heap_typed env heap (memory_touch addr len st)’ by
+    metis_tac[memory_touch_heap_typed, core_flow_state_typed_def] >>
+  simp[memory_touch_def] >> qexistsl_tac [‘heap’,‘st’] >> simp[]
+QED
+
 Theorem core_flow_result_read_memory_word:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
   eval_atom st.scopes a = SOME (ReferenceValue (MemoryWordReference addr item)) ∧
@@ -380,8 +390,7 @@ Proof
     fs[read_memory_word_def, pairTheory.ELIM_UNCURRY] >>
   ‘core_flow_state_typed env heap ctx outer flow ghost next’ by
     (‘next = memory_touch addr 32 st’ by gvs[read_memory_word_def, memory_load_next, pairTheory.ELIM_UNCURRY] >>
-     irule core_flow_state_heap_extends >> simp[memory_touch_def] >> qexistsl_tac [‘heap’,‘st’] >>
-     simp[memory_touch_def]) >>
+     metis_tac[core_flow_state_memory_touch]) >>
   ‘(case ty of LocatedT MemoryLoc obj => obj | obj => obj) = item ∧
    core_runtime_value_type env heap (SingleType ty) v ∧
    core_flow_value_typed env heap next.frame.self_address flow ghost CoreReady v’ by
@@ -405,6 +414,64 @@ Proof
   simp[Once eval_block_def, simple_stmt_def, eval_operation_def, read_result_def] >>
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def]
+QED
+
+Theorem core_flow_result_read_memory_byte:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue (MemoryReference addr (FixedBytesT 1))) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (FixedBytesT 1)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x (SingleType (FixedBytesT 1)) (ReadOperation (FixedBytesT 1) a)) st gas)
+Proof
+  strip_tac >>
+  ‘∃bs. LENGTH bs = 1 ∧
+        read_memory_word env (FixedBytesT 1) addr st =
+          (INL (ScalarValue (BytesValue bs)),memory_touch addr 32 st)’ by
+    (simp[read_memory_word_def, pairTheory.ELIM_UNCURRY, memory_load_next] >>
+     Q.ABBREV_TAC ‘word = FST (memory_load addr st)’ >>
+     qexists_tac ‘num_to_bytes 1 (word DIV 2 ** (8 * (32 - 1)))’ >>
+     simp[word_value_def, memory_object_type_def, word_type_def, stored_value_def,
+          solidityScalarTheory.num_to_bytes_length]) >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, read_result_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+     elementary_scalar_has_type_def, solidityScalarTheory.num_to_bytes_length,
+     core_flow_value_typed_def, core_ready_value_def] >>
+  metis_tac[core_flow_state_memory_touch]
+QED
+
+Theorem core_flow_result_read_calldata:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue (CalldataReference head len item)) ∧
+  abi_object_leaves_ok env (LENGTH env.type_declarations) item ∧
+  (ty = item ∧ is_stored_scalar_type item ∨
+   ty = LocatedT CalldataLoc item ∧ located_type_ok env CalldataLoc item ∧
+   ¬is_stored_scalar_type item) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x (SingleType ty) (ReadOperation ty a)) st gas)
+Proof
+  strip_tac >> gvs[]
+  >- (‘(case item of LocatedT loc obj => obj | obj => obj) = item’ by
+        (Cases_on ‘item’ >> fs[is_stored_scalar_type_def]) >>
+      drule calldata_part_progress >>
+      disch_then (qspecl_then [‘head’,‘head’,‘st.frame.call_data’] mp_tac) >>
+      Cases_on ‘calldata_part env st.frame.call_data item head head’ >> simp[]
+      >- (rw[calldata_part_typed_def] >>
+          simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+          irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+          fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+             core_flow_value_typed_def] >>
+          Cases_on ‘s’ >> gvs[core_ready_value_def, scalar_has_type_def] >>
+          Cases_on ‘item’ >>
+          gvs[is_stored_scalar_type_def, scalar_has_type_def, elementary_scalar_has_type_def,
+              Once abi_object_leaves_ok_def, abi_scalar_type_def, byte_sequence_type_def, AllCaseEqs()]) >>
+      rw[] >> simp[Once eval_block_def, simple_stmt_def, eval_operation_def,
+                   core_flow_result_typed_def, abrupt_result_def]) >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+     core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]
 QED
 
 Theorem core_flow_result_capture_value:
