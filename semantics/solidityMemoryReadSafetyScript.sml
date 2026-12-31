@@ -401,6 +401,80 @@ QED
 
 Finalise memory_value_free_pointer
 
+Overload memory_read_context[local] =
+  ``λ(st : source_state) (next : source_state).
+      next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets ∧
+      next.immutables = st.immutables``
+
+Triviality memory_word_read_context:
+  memory_read_context st (SND (read_memory_word env ty p st))
+Proof
+  simp[read_memory_word_def, LET_THM, pairTheory.ELIM_UNCURRY,
+       memory_load_def, memory_read_def, memory_touch_def]
+QED
+
+Triviality memory_argument_read_context:
+  memory_read_context st (SND (memory_bytes p st)) ∧
+  memory_read_context st (SND (memory_length ty p st))
+Proof
+  conj_tac
+  >- simp[memory_bytes_def, LET_THM, pairTheory.ELIM_UNCURRY,
+          memory_load_def, memory_read_def, memory_touch_def] >>
+  ‘memory_read_context st (SND (memory_load p st))’ by
+    simp[memory_load_def, memory_read_def, memory_touch_def] >>
+  Cases_on ‘ty’ >> PURE_REWRITE_TAC[memory_length_def, solidityASTTheory.sol_type_case_def] >>
+  asm_simp_tac bool_ss [] >>
+  rename1 ‘case len of NONE => memory_load p st | SOME k => (k,st)’ >> Cases_on ‘len’ >> simp[]
+QED
+
+Theorem memory_value_preserves_context:
+  (∀env fuel ty v reach st.
+     memory_read_context st (SND (SND (memory_value env fuel ty v reach st)))) ∧
+  (∀env fuel item p n reach st.
+     memory_read_context st (SND (SND (memory_elements env fuel item p n reach st)))) ∧
+  (∀env fuel tys p reach st.
+     memory_read_context st (SND (SND (memory_fields env fuel tys p reach st))))
+Proof
+  ho_match_mp_tac memory_value_ind >>
+  conj_tac >- suspend "value" >>
+  conj_tac >- suspend "elements" >>
+  conj_tac >- simp[memory_value_def] >>
+  suspend "fields"
+QED
+
+Resume memory_value_preserves_context[value]:
+  rpt gen_tac >> strip_tac >> pure_once_rewrite_tac[memory_value_def] >>
+  Cases_on ‘v’ >> simp[] >> rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> simp[] >>
+  Cases_on ‘ty’ >>
+  PURE_REWRITE_TAC[solidityASTTheory.sol_type_case_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  simp_tac bool_ss [REWRITE_RULE [pairTheory.PAIR_EQ] memory_argument_read_context] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[LET_THM, pairTheory.ELIM_UNCURRY]) >>
+  simp[memory_argument_read_context] >>
+  qpat_x_assum ‘memory_length _ _ _ = _’ (mp_tac o AP_TERM (Term ‘SND : num # source_state -> source_state’)) >>
+  simp[memory_argument_read_context] >>
+  metis_tac[memory_argument_read_context]
+QED
+
+Resume memory_value_preserves_context[elements]:
+  rpt gen_tac >> strip_tac >> pure_once_rewrite_tac[memory_value_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  qpat_x_assum ‘read_memory_word _ _ _ _ = _’ (mp_tac o AP_TERM
+    (Term ‘SND : (runtime_value + source_completion) # source_state -> source_state’)) >>
+  simp[memory_word_read_context] >> metis_tac[memory_word_read_context]
+QED
+
+Resume memory_value_preserves_context[fields]:
+  rpt gen_tac >> strip_tac >> pure_once_rewrite_tac[memory_value_def] >>
+  simp[LET_THM, pairTheory.ELIM_UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  qpat_x_assum ‘read_memory_word _ _ _ _ = _’ (mp_tac o AP_TERM
+    (Term ‘SND : (runtime_value + source_completion) # source_state -> source_state’)) >>
+  simp[memory_word_read_context] >> metis_tac[memory_word_read_context]
+QED
+
+Finalise memory_value_preserves_context
+
 Theorem core_heap_array_read_shape:
   core_heap_typed env heap st ∧ core_heap_reference_ready env heap p (ArrayT elem len) ⇒
   ∃n next. memory_length (ArrayT elem len) p st = (n,next) ∧

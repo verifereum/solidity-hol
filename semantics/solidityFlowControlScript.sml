@@ -5,6 +5,7 @@ Ancestors
   solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
   solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
   solidityStorage solidityStorageSafety solidityTypeSafety integer words
+  solidityBandProps[qualified,ignore_grammar]
 
 Definition core_flow_exit_state_def:
   core_flow_exit_state env heap ctx outer exit st ⇔
@@ -3391,6 +3392,88 @@ Proof
   drule_all core_flow_bind_return >>
   simp[bind_call_result_def, normal_result_def, core_flow_exit_state_def, core_flow_normal_def] >>
   strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
+QED
+
+Triviality core_flow_allocate_encoding:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_heap_typed env heap encoded ∧ encoded.scopes = st.scopes ∧
+  encoded.targets = st.targets ∧ encoded.frame = st.frame ∧
+  fresh_core_id ctx x ∧ byte_sequence_type item ∧
+  (encoded.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc item)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (allocate_encoding x (SingleType (LocatedT MemoryLoc item)) prefix bs spill entry encoded gas)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [‘st’ |-> ‘encoded’, ‘result’ |->
+    ‘allocate_encoding x (SingleType (LocatedT MemoryLoc item)) prefix bs spill entry encoded gas’]
+    allocate_encoding_progress) >>
+  simp[] >> strip_tac
+  >- (simp[] >>
+      qabbrev_tac ‘more = heap with allocations := heap.allocations |+
+        ((FST (memory_load 64 encoded),BytesT),LENGTH prefix + LENGTH bs)’ >>
+      ‘core_heap_typing_extends heap more’ by
+        (simp[Abbr ‘more’] >> irule core_heap_allocate_extends >> simp[] >> metis_tac[]) >>
+      mp_tac (Q.INST [‘more’ |-> ‘more’, ‘p’ |-> ‘FST (memory_load 64 encoded)’]
+        core_flow_define_ready_memory) >>
+      Cases_on ‘item’ >> gvs[byte_sequence_type_def, core_heap_reference_ready_def,
+        memory_allocation_type_def, core_heap_slot_type_def, Abbr ‘more’, finite_mapTheory.FLOOKUP_UPDATE,
+        located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+        declared_type_ok_def, memory_type_ok_def, mapping_reachable_def,
+        solidityASTTheory.valid_type_shape_def]) >>
+  fs[core_flow_result_typed_def, band_fail_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Triviality core_flow_abi_encode_selected:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  fresh_core_id ctx x ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  eval_atoms st.scopes args = SOME vs ∧ LIST_REL (abi_encoder_input_typed env heap) tys vs ∧
+  encoding_selector env selector st = INL (prefix,selected) ∧
+  core_heap_typed env heap selected ∧ selected.band = st.band ∧
+  selected.scopes = st.scopes ∧ selected.targets = st.targets ∧ selected.frame = st.frame ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc BytesT)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (abi_encode env x (SingleType (LocatedT MemoryLoc BytesT)) selector tys args st gas)
+Proof
+  strip_tac >> simp[abi_encode_def] >>
+  Cases_on ‘encoded_runtime_values env selected tys vs’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (encoded, next)’ >>
+  drule_all encoded_runtime_values_progress >> strip_tac >>
+  drule encoded_runtime_values_preserves_context >> strip_tac >>
+  Cases_on ‘encoded’ >> gvs[]
+  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL output,next)’ >> PairCases_on ‘output’ >>
+      simp[] >> irule core_flow_allocate_encoding >>
+      simp[byte_sequence_type_def] >> metis_tac[]) >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure,next)’ >> PairCases_on ‘failure’ >>
+  drule solidityBandPropsTheory.encoded_runtime_values_abi_outcome >> strip_tac >>
+  Cases_on ‘failure0’ >> gvs[core_flow_result_typed_def, abrupt_result_def,
+    solidityBandPropsTheory.abi_completion_def, solidityABITheory.abi_read_failure_def,
+    solidityBandPropsTheory.supported_completion_def] >>
+  metis_tac[]
+QED
+
+Theorem core_flow_result_abi_encode_unprefixed:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [DefineStmt x ty (AbiEncodeOperation NONE tys args)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AbiEncodeOperation NONE tys args)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AbiEncodeOperation NONE tys args)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       wf_core_operation_def, core_operation_atoms_def, option_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow args’ by fs[core_flow_check_atoms_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_abi_atoms_ready >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  irule core_flow_abi_encode_selected >> fs[encoding_selector_def, core_flow_state_typed_def] >>
+  metis_tac[]
 QED
 
 Triviality core_flow_decoded_values_ready:

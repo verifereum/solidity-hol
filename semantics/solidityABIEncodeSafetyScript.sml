@@ -237,6 +237,58 @@ Proof
   Cases_on ‘out’ >> rw[] >> gvs[AllCaseEqs()]
 QED
 
+Overload abi_read_context[local] =
+  ``λ(st : source_state) (next : source_state).
+      next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets ∧
+      next.immutables = st.immutables``
+
+Triviality scratch_write_context:
+  abi_read_context st (scratch_write w st)
+Proof
+  Cases_on ‘w’ >> simp[scratch_write_def, memory_write_def, memory_touch_def]
+QED
+
+Triviality array_copy_value_context:
+  abi_read_context st (SND (SND (array_copy_value env reach st ty ref)))
+Proof
+  Cases_on ‘ref’ >> simp[array_copy_value_def, cj 1 memory_value_preserves_context] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  simp[scratch_write_context]
+QED
+
+Triviality runtime_abi_value_context:
+  runtime_abi_value env reach st ty v = (res,last,next) ⇒ abi_read_context st next
+Proof
+  PURE_REWRITE_TAC[runtime_abi_value_def, LET_THM] >>
+  qabbrev_tac ‘item = case ty of LocatedT _ elem => elem | elem => elem’ >>
+  Cases_on ‘v’ >> simp[] >>
+  TRY (rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’) >> simp[] >>
+  rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> gvs[]) >>
+  rpt strip_tac >> gvs[] >>
+  simp[scratch_write_context] >>
+  qpat_x_assum ‘array_copy_value _ _ _ _ _ = _’ (mp_tac o AP_TERM
+    (Term ‘λ(r : (runtime_value + source_completion # abi_partial) # num # source_state). SND (SND r)’)) >>
+  simp[array_copy_value_context] >> metis_tac[array_copy_value_context]
+QED
+
+Triviality runtime_abi_values_context:
+  ∀tys vs reach st res last next.
+    runtime_abi_values env reach st tys vs = (res,last,next) ⇒ abi_read_context st next
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[Once runtime_abi_values_def, LET_THM] >>
+  rpt gen_tac >> rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> gvs[]) >>
+  strip_tac >> gvs[] >> imp_res_tac runtime_abi_value_context >> gvs[] >>
+  res_tac >> fs[]
+QED
+
+Theorem encoded_runtime_values_preserves_context:
+  encoded_runtime_values env st tys vs = (res,next) ⇒ abi_read_context st next
+Proof
+  simp[encoded_runtime_values_def, encoder_state_def, LET_THM] >>
+  rpt ((pairarg_tac ORELSE BasicProvers.TOP_CASE_TAC) >> gvs[]) >>
+  strip_tac >> gvs[] >> imp_res_tac runtime_abi_values_context >> simp[]
+QED
+
 Theorem core_flow_abi_atom_ready:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   abi_type_ok env ty ∧ wf_abi_atom env ctx ty atom ∧ core_flow_check_atoms env flow [atom] ⇒
