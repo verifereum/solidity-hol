@@ -657,6 +657,176 @@ Proof
   irule core_flow_result_allocate_shell_at >> fs[core_shell_layout_def] >> metis_tac[]
 QED
 
+Triviality core_flow_define_ready_memory:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+  next.scopes = st.scopes ∧ next.targets = st.targets ∧ next.frame = st.frame ∧
+  core_heap_reference_ready env more p item ∧ located_type_ok env MemoryLoc item ∧ item ≠ FixedBytesT 1 ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc item)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (normal_result (define_binding x (SingleType (LocatedT MemoryLoc item))
+      (ReferenceValue (MemoryReference p item)) next) gas)
+Proof
+  strip_tac >> simp[core_flow_result_typed_def, core_flow_exit_state_def, core_flow_normal_def, normal_result_def] >>
+  qexistsl_tac [‘more’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def,
+     core_ready_value_def, core_ready_reference_def] >>
+  irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]
+QED
+
+Theorem core_flow_result_allocate_dynamic_array:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [length]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def, integer_in_range_def] >>
+  rename1 ‘IntegerValue len’ >>
+  ‘¬(len < 0)’ by simp[integerTheory.INT_NOT_LT] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  drule_all new_dynamic_array_typed >> disch_then (qspec_then ‘Num len’ mp_tac) >>
+  Cases_on ‘new_memory_array env (ArrayT item NONE) (Num len) st’ >> simp[]
+  >- (rename1 ‘new_memory_array _ _ _ _ = INL result’ >> PairCases_on ‘result’ >> simp[] >>
+      strip_tac >> simp[Once eval_block_def, simple_stmt_def] >>
+      irule core_flow_define_ready_memory >> simp[] >> metis_tac[]) >>
+  strip_tac >> simp[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Triviality core_flow_result_allocate_bytes_at:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  len ≤ LENGTH bs ∧ byte_sequence_type item ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc item)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (case allocate_byte_array len st of
+       INL (p,headed) => normal_result (define_binding x (SingleType (LocatedT MemoryLoc item))
+         (ReferenceValue (MemoryReference p item)) (memory_write (p + 32) bs headed)) gas
+     | INR c => abrupt_result c st gas)
+Proof
+  strip_tac >> ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  drule_all allocate_written_byte_array_typed >> Cases_on ‘allocate_byte_array len st’ >> simp[]
+  >- (rename1 ‘allocate_byte_array _ _ = INL result’ >> PairCases_on ‘result’ >> simp[] >> strip_tac >>
+      drule allocate_byte_array_preserves_context >> strip_tac >>
+      qabbrev_tac ‘more = heap with allocations := heap.allocations |+ ((result0,BytesT),len)’ >>
+      ‘core_heap_typing_extends heap more’ by
+        (simp[Abbr ‘more’] >> irule core_heap_allocate_extends >> simp[] >> metis_tac[]) >>
+      ‘core_heap_reference_ready env more result0 item’ by
+        (Cases_on ‘item’ >> gvs[byte_sequence_type_def, core_heap_reference_ready_def,
+           memory_allocation_type_def, core_heap_slot_type_def, Abbr ‘more’, finite_mapTheory.FLOOKUP_UPDATE]) >>
+      ‘located_type_ok env MemoryLoc item ∧ item ≠ FixedBytesT 1’ by
+        (Cases_on ‘item’ >> gvs[byte_sequence_type_def, located_type_ok_def, located_layout_ok_def,
+           located_object_shape_def, declared_type_ok_def, memory_type_ok_def, mapping_reachable_def,
+           solidityASTTheory.valid_type_shape_def]) >>
+      qabbrev_tac ‘next = memory_write (result0 + 32) bs result1’ >>
+      ‘next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets’ by
+        simp[Abbr ‘next’, memory_write_def, memory_touch_def] >>
+      irule core_flow_define_ready_memory >> simp[] >> metis_tac[]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Theorem core_flow_result_literal_bytes:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (op = BytesLiteralOperation item bs ∨ op = CodeCopyOperation bs) ∧
+  check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits (eval_stmt n env (DefineStmt x ty op) st gas)
+Proof
+  strip_tac >> gvs[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+    core_flow_define_def, core_operation_atoms_def, core_flow_operands_ready_def] >>
+  simp[Once eval_block_def, simple_stmt_def] >> irule core_flow_result_allocate_bytes_at >>
+  simp[listTheory.LENGTH_APPEND, byte_sequence_type_def] >> metis_tac[]
+QED
+
+Triviality eval_stmt_allocate_dynamic_bytes:
+  byte_sequence_type item ∧ eval_atom st.scopes length = SOME (ScalarValue (IntegerValue len)) ∧ 0 ≤ len ⇒
+  eval_stmt n env (DefineStmt x (SingleType (LocatedT MemoryLoc item)) (AllocateMemoryOperation item length)) st gas =
+    case allocate_byte_array (Num len) st of
+      INL (p,headed) => normal_result (define_binding x (SingleType (LocatedT MemoryLoc item))
+        (ReferenceValue (MemoryReference p item))
+        (memory_write (p + 32) (REPLICATE ((Num len + 31) DIV 32 * 32) 0w) headed)) gas
+    | INR c => abrupt_result c st gas
+Proof
+  Cases_on ‘item’ >> simp[byte_sequence_type_def] >> strip_tac >>
+  ‘¬(len < 0)’ by simp[integerTheory.INT_NOT_LT] >>
+  simp[Once eval_block_def, simple_stmt_def, new_memory_array_def, allocate_byte_array_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on ‘allocate_memory (32 * ((Num len + 31) DIV 32) + 32) st’ >>
+  simp[] >> rename1 ‘allocate_memory _ _ = INL result’ >> PairCases_on ‘result’ >> simp[]
+QED
+
+Theorem core_flow_result_allocate_dynamic_bytes:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ byte_sequence_type item ∧
+  check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation item length)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation item length)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AllocateMemoryOperation item length)) st gas)
+Proof
+  Cases_on ‘item’ >> simp[byte_sequence_type_def, check_core_stmts_def, wf_core_operation_def,
+    core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [length]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def, integer_in_range_def] >>
+  rename1 ‘IntegerValue len’ >>
+  ‘Num len ≤ 32 * ((Num len + 31) DIV 32)’ by
+    (mp_tac (Q.SPEC ‘32’ arithmeticTheory.DIVISION) >> simp[] >>
+     disch_then (qspec_then ‘Num len + 31’ assume_tac) >>
+     ‘(Num len + 31) MOD 32 < 32’ by simp[] >> decide_tac) >>
+  drule_all (SIMP_RULE (srw_ss()) [byte_sequence_type_def] (Q.INST [‘item’ |-> ‘BytesT’]
+    eval_stmt_allocate_dynamic_bytes)) >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [byte_sequence_type_def] (Q.INST [‘item’ |-> ‘StringT’]
+    eval_stmt_allocate_dynamic_bytes)) >> strip_tac >>
+  simp[] >> irule core_flow_result_allocate_bytes_at >> simp[byte_sequence_type_def] >> metis_tac[]
+QED
+
+Theorem core_flow_result_allocate_memory:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ core_flow_shape ctx flow ∧
+  check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation item length)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation item length)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AllocateMemoryOperation item length)) st gas)
+Proof
+  strip_tac >>
+  ‘(∃element k. item = ArrayT element (SOME k)) ∨ (∃id. item = StructT id) ∨
+   (∃element. item = ArrayT element NONE) ∨ byte_sequence_type item’ by
+    (fs[check_core_stmts_def, AllCaseEqs()] >> Cases_on ‘item’ >>
+     gvs[wf_core_operation_def, byte_sequence_type_def] >>
+     rename1 ‘ArrayT _ len’ >> Cases_on ‘len’ >> simp[]) >>
+  metis_tac[core_flow_result_allocate_shell, core_flow_result_allocate_dynamic_array,
+    core_flow_result_allocate_dynamic_bytes]
+QED
+
+Theorem core_flow_result_gasleft:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (EnvironmentOperation GasLeft)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (EnvironmentOperation GasLeft)) = SOME exits ∧
+  boundary "missing gasleft observation" ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (EnvironmentOperation GasLeft)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  Cases_on ‘gas’ >>
+  simp[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def] >>
+  rename1 ‘(observation : gas_observation)::rest’ >> Cases_on ‘observation’ >> simp[] >>
+  IF_CASES_TAC >> simp[Once eval_block_def, simple_stmt_def, abrupt_result_def, normal_result_def,
+    core_flow_normal_def, core_flow_exit_state_def] >>
+  qexistsl_tac [‘heap’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, environment_type_def, core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+     elementary_scalar_has_type_def, integer_in_range_def, core_flow_value_typed_def, core_ready_value_def]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧

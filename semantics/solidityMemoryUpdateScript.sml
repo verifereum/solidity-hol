@@ -572,3 +572,43 @@ Proof
   fs[byte_sequence_type_def, core_heap_extent_def, Abbr `k`] >>
   conj_tac >- metis_tac[] >> qexists_tac `st` >> metis_tac[]
 QED
+
+Theorem allocate_written_byte_array_typed:
+  core_heap_typed env heap st ∧ len ≤ LENGTH bs ⇒
+  case allocate_byte_array len st of
+    INR c => c = PanicCompletion 65
+  | INL (p,headed) =>
+      p = FST (memory_load 64 st) ∧ (memory_write (p + 32) bs headed).band = st.band ∧
+      core_heap_typed env (heap with allocations := heap.allocations |+ ((p,BytesT),len))
+        (memory_write (p + 32) bs headed)
+Proof
+  strip_tac >> simp[allocate_byte_array_def] >> IF_CASES_TAC >> simp[] >>
+  qabbrev_tac `k = (len + 31) DIV 32` >>
+  `32 * k ≤ len + 31` by
+    (simp_tac bool_ss [Abbr `k`] >>
+     qspec_then `len + 31` mp_tac
+       (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >> decide_tac) >>
+  `32 * k + 32 + 31 + 2 ** 64 ≤ 2 ** 256 ∧ len < 2 ** 256` by (fs[] >> decide_tac) >>
+  `core_heap_header st` by fs[core_heap_typed_def] >>
+  drule allocate_memory_heap_header >> disch_then (qspec_then `32 * k + 32` strip_assume_tac) >> simp[] >>
+  drule_all allocate_memory_write_length >> strip_tac >>
+  qabbrev_tac `headed = memory_store p len st'` >>
+  `FST (memory_load 64 st) ≤ p + 32 ∧ p + 32 < 2 ** 256` by
+    (fs[core_heap_header_def] >> decide_tac) >>
+  drule_all memory_write_preserves_heap_prefix >>
+  disch_then (qspec_then `bs` strip_assume_tac) >>
+  qpat_x_assum `p = FST (memory_load 64 st)` (ASSUME_TAC o SYM) >>
+  qpat_assum `Abbrev (headed = _)` (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
+  simp[] >>
+  `FST (memory_load p (memory_write (p + 32) bs headed)) = len` by simp[memory_load_write_before] >>
+  `p + core_heap_extent BytesT len ≤ FST (memory_load 64 (memory_write (p + 32) bs headed))` by
+    (`(32 * k + 32 + 31) DIV 32 = k + 1` by
+       (`32 * k + 32 + 31 = (k + 1) * 32 + 31` by decide_tac >>
+        pop_assum (fn th => PURE_REWRITE_TAC [th]) >> simp[arithmeticTheory.ADD_DIV_ADD_DIV]) >>
+     fs[core_heap_extent_def, byte_sequence_type_def, Abbr `k`] >> decide_tac) >>
+  `(len ≠ 0 ⇒ p + 32 + len ≤ (memory_write (p + 32) bs headed).memory_size)` by
+    (strip_tac >> `bs ≠ []` by (Cases_on `bs` >> fs[]) >>
+     drule_all memory_write_size_covers >> disch_then (qspec_then `headed` mp_tac) >> decide_tac) >>
+  irule core_heap_register_fresh_length_object >>
+  simp[byte_sequence_type_def] >> qexists_tac `st` >> simp[]
+QED

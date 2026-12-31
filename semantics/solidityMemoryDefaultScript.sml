@@ -18,6 +18,14 @@ Proof
   rw[] >> simp[]
 QED
 
+Theorem allocate_byte_array_preserves_context:
+  allocate_byte_array len st = INL (p,next) ⇒ zero_preserves_context st next
+Proof
+  simp[allocate_byte_array_def, AllCaseEqs()] >> rw[] >>
+  drule allocate_memory_preserves_context >>
+  simp[memory_store_def, memory_write_def, memory_touch_def]
+QED
+
 Theorem zero_value_preserves_context:
   (∀env fuel ty st p out. zero_value env fuel ty st = INL (p,out) ⇒
      zero_preserves_context st out) ∧
@@ -457,3 +465,47 @@ Resume zero_value_typed[words]:
 QED
 
 Finalise zero_value_typed
+
+Theorem new_dynamic_array_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_memory_default_ok env (LENGTH env.type_declarations) item ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case new_memory_array env (ArrayT item NONE) len st of
+    INR c => c = PanicCompletion 65
+  | INL (p,next) =>
+      ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+        core_heap_reference_ready env more p (ArrayT item NONE) ∧ next.band = st.band ∧
+        zero_preserves_context st next
+Proof
+  strip_tac >> simp[new_memory_array_def] >> IF_CASES_TAC >> simp[] >>
+  ‘len < 2 ** 64’ by fs[arithmeticTheory.NOT_LESS_EQUAL] >>
+  ‘32 * len + 32 = 32 + 32 * len’ by decide_tac >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
+  drule_all allocate_dynamic_array_shell_typed >>
+  disch_then (qspec_then ‘item’ mp_tac) >>
+  Cases_on ‘allocate_memory (32 + 32 * len) st’ >> simp[]
+  >- (rename1 ‘allocate_memory _ _ = INL allocation’ >> PairCases_on ‘allocation’ >> simp[] >> strip_tac >>
+      qabbrev_tac ‘shell = heap with allocations := heap.allocations |+ ((allocation0,ArrayT item NONE),len)’ >>
+      qabbrev_tac ‘headed = memory_store allocation0 len allocation1’ >>
+      ‘core_heap_typing_extends heap shell’ by
+        (simp[Abbr ‘shell’] >> irule core_heap_allocate_extends >> simp[] >> metis_tac[]) >>
+      ‘FLOOKUP shell.allocations (allocation0, ArrayT item NONE) = SOME len’ by
+        simp[Abbr ‘shell’, FLOOKUP_UPDATE] >>
+      mp_tac (Q.SPECL [‘env’,‘LENGTH env.type_declarations’,‘item’,‘allocation0 + 32’,
+                       ‘len’,‘headed’,‘shell’,‘allocation0’,‘ArrayT item NONE’,‘len’,‘0’]
+        (CONJUNCT1 (CONJUNCT2 zero_value_typed))) >>
+      simp[core_heap_slot_type_def, core_heap_slot_address_def, arithmeticTheory.NOT_LESS_EQUAL] >>
+      Cases_on ‘zero_elements env (LENGTH env.type_declarations) item (allocation0 + 32) len headed’ >>
+      gvs[] >> strip_tac >>
+      rename1 ‘zero_elements _ _ _ _ _ _ = INL next’ >> qexists_tac ‘heap1’ >> simp[] >>
+      conj_tac >- metis_tac[core_heap_typing_extends_trans] >>
+      conj_tac
+      >- (simp[core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def,
+               core_heap_slot_type_def, core_heap_slot_address_def, AllCaseEqs(),
+               arithmeticTheory.NOT_LESS_EQUAL] >>
+          disj2_tac >> qexists_tac ‘len’ >> simp[] >> metis_tac[core_heap_extends_lookup]) >>
+      drule (CONJUNCT1 (CONJUNCT2 zero_value_preserves_context)) >> strip_tac >>
+      drule allocate_memory_preserves_context >> strip_tac >>
+      fs[Abbr ‘headed’, memory_store_def, memory_write_def, memory_touch_def]) >>
+  simp[]
+QED
