@@ -3621,6 +3621,64 @@ Proof
     solidityABITheory.abi_read_failure_def] >> metis_tac[]
 QED
 
+Theorem core_flow_result_self_destruct:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (SelfDestructOperation a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (SelfDestructOperation a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (SelfDestructOperation a)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def] >>
+  simp[Once eval_block_def, simple_stmt_def, self_destruct_stmt_def,
+       core_flow_result_typed_def, abrupt_result_def, pairTheory.UNCURRY] >>
+  Cases_on ‘st.frame.static_context’ >> simp[]
+QED
+
+Triviality core_flow_revert_data:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  wf_core_atom env ctx RevertDataType a ∧ core_flow_check_atoms env flow [a] ⇒
+  ∃data. eval_atom st.scopes a = SOME (ScalarValue (BytesValue data))
+Proof
+  strip_tac >> drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >> gvs[value_has_type_def]
+QED
+
+Theorem core_flow_result_materialize_revert_data:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (MaterializeRevertDataOperation a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (MaterializeRevertDataOperation a)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (MaterializeRevertDataOperation a)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_revert_data >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, materialize_revert_data_def] >>
+  Cases_on ‘data = []’ >> simp[]
+  >- (irule (Q.INST [‘more’ |-> ‘heap’] core_flow_define_ready_memory) >>
+      ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+      simp[core_heap_reference_ready_def, byte_sequence_type_def,
+        located_type_ok_def, located_layout_ok_def, located_object_shape_def, memory_type_ok_def,
+        declared_type_ok_def, mapping_reachable_def, solidityASTTheory.valid_type_shape_def] >>
+      qexistsl_tac [‘ghost’,‘st’] >> simp[]) >>
+  Cases_on ‘allocate_byte_array (LENGTH data) st’ >> gvs[] >>
+  TRY (rename1 ‘allocate_byte_array _ _ = INL out’ >> PairCases_on ‘out’) >>
+  mp_tac (Q.INST [‘len’ |-> ‘LENGTH (data : word8 list)’, ‘bs’ |-> ‘data’, ‘item’ |-> ‘BytesT’]
+    core_flow_result_allocate_bytes_at) >>
+  simp[byte_sequence_type_def]
+QED
+
 Triviality core_flow_decoded_values_ready:
   ∀tys values.
     EVERY (abi_type_ok env) tys ∧
