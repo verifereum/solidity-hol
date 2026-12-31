@@ -473,9 +473,10 @@ Proof
   strip_tac >> drule_all storage_bytes_bounds >> simp[]
 QED
 
-Triviality storage_byte_range_length:
-  ∀n i. LENGTH (storage_byte_range accounts addr slot length i n) = n
+Theorem storage_byte_range_length:
+  ∀accounts addr slot length n i. LENGTH (storage_byte_range accounts addr slot length i n) = n
 Proof
+  ntac 4 gen_tac >>
   Induct >> simp[storage_byte_range_def, pairTheory.ELIM_UNCURRY]
 QED
 

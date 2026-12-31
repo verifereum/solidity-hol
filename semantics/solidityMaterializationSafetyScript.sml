@@ -816,18 +816,12 @@ Proof
   pure_rewrite_tac[markerTheory.stmarker_def] >> simp_tac bool_ss [pairTheory.FST, pairTheory.SND]
 QED
 
-Theorem storage_copy_byte_range_length[local,simp]:
-  ∀n i. LENGTH (storage_byte_range accounts addr slot length i n) = n
-Proof
-  Induct >> simp[Once storage_byte_range_def, LET_THM, pairTheory.ELIM_UNCURRY]
-QED
-
 Theorem storage_copy_bytes_cover[local]:
   length ≤ LENGTH (storage_byte_data accounts addr slot length)
 Proof
   simp[storage_byte_data_def] >> IF_CASES_TAC
-  >- (simp[listTheory.LENGTH_TAKE] >> decide_tac) >>
-  simp[storage_copy_byte_range_length] >>
+  >- (simp[listTheory.LENGTH_TAKE, storage_byte_range_length] >> decide_tac) >>
+  simp[storage_byte_range_length] >>
   `(length + 31) MOD 32 < 32` by simp[] >>
   qspec_then `length + 31` mp_tac
     (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >>

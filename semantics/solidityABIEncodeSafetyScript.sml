@@ -1,6 +1,6 @@
 Theory solidityABIEncodeSafety
 Ancestors
-  solidityABI solidityABISafety solidityAST solidityCalldataSafety solidityCore
+  solidityABI solidityABISafety solidityABISizeSafety solidityAST solidityCalldataSafety solidityCore
   solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety solidityMaterializationSafety
   solidityMemory solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
   solidityStorageSafety yulEvaluator
