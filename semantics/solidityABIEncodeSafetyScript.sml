@@ -491,7 +491,7 @@ Proof
   simp[scratch_write_context]
 QED
 
-Triviality runtime_abi_value_context:
+Theorem runtime_abi_value_context:
   runtime_abi_value env reach st ty v = (res,last,next) ⇒ abi_read_context st next
 Proof
   PURE_REWRITE_TAC[runtime_abi_value_def, LET_THM] >>
@@ -506,7 +506,7 @@ Proof
   simp[array_copy_value_context] >> metis_tac[array_copy_value_context]
 QED
 
-Triviality runtime_abi_values_context:
+Theorem runtime_abi_values_context:
   ∀tys vs reach st res last next.
     runtime_abi_values env reach st tys vs = (res,last,next) ⇒ abi_read_context st next
 Proof
@@ -912,4 +912,87 @@ Proof
     (rpt gen_tac >> irule runtime_abi_values_no_fuel >> simp[] >> qexists_tac ‘heap’ >> simp[]) >>
   simp[encoded_runtime_values_def, encoder_state_def, LET_THM] >>
   rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[AllCaseEqs()])
+QED
+
+Theorem runtime_abi_indexed_data_defined:
+  abi_encoder_input_typed env heap ty v ∧
+  FST (runtime_abi_value env reach st ty v) = INL (a, encoded_body, spill) ⇒
+  IS_SOME (indexed_data (abi_type env (LENGTH env.type_declarations) ty) a bs)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘item = case ty of LocatedT _ t => t | t => t’ >>
+  ‘abi_object_leaves_ok env (LENGTH env.type_declarations) item’ by
+    (Cases_on ‘ty’ >>
+     fs[abi_encoder_input_typed_def, Abbr ‘item’, Once abi_object_leaves_ok_def] >>
+     TRY (drule abi_encoder_target_leaves >> simp[] >> NO_TAC) >>
+     fs[abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def]) >>
+  ‘abi_type env (LENGTH env.type_declarations) ty = abi_type env (LENGTH env.type_declarations) item’ by
+    (Cases_on ‘ty’ >> simp[Abbr ‘item’] >> simp[Once abi_type_def]) >>
+  qpat_x_assum ‘FST (runtime_abi_value _ _ _ _ _) = _’ mp_tac >>
+  simp[runtime_abi_value_def, LET_THM] >>
+  qpat_assum ‘Abbrev (item = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on ‘v’ >> simp[] >>
+  TRY (rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[]) >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[cj 1 storage_abi_indexed_data_defined, cj 1 value_abi_indexed_data_defined, pairTheory.FST]
+QED
+
+Definition indexed_event_boundary_def:
+  indexed_event_boundary reason ⇔
+    storage_abi_boundary reason ∨
+    reason = "unsupported: a partial in-place encoding of an indexed array or struct" ∨
+    reason = "unsupported: an indexed stored array or struct ending in empty bytes"
+End
+
+Triviality event_part_progress:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  abi_encoder_input_typed env heap ty v ∧ reach ≤ FST (memory_load 64 st) ∧
+  event_part env reach st ty v = (res,reached,next) ⇒
+  core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+  FST (memory_load 64 next) = FST (memory_load 64 st) ∧ reached ≤ FST (memory_load 64 st) ∧
+  (∀reason writes. res = INR (InvalidCompletion reason,writes) ⇒ indexed_event_boundary reason)
+Proof
+  strip_tac >> Cases_on ‘runtime_abi_value env reach st ty v’ >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (encoded,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all runtime_abi_value_progress >> strip_tac >>
+  drule runtime_abi_value_context >> strip_tac >>
+  Cases_on ‘encoded’
+  >- (rename1 ‘runtime_abi_value _ _ _ _ _ = (INL parts,_,_)’ >> PairCases_on ‘parts’ >>
+      ‘IS_SOME (indexed_data (abi_type env (LENGTH env.type_declarations) ty) parts0 parts1)’ by
+        (irule runtime_abi_indexed_data_defined >>
+         qexistsl_tac [‘parts1’,‘heap’,‘reach’,‘parts2’,‘st’,‘v’] >> simp[]) >>
+      qpat_x_assum ‘event_part _ _ _ _ _ = _’ mp_tac >> simp[event_part_def, LET_THM] >>
+      Cases_on ‘abi_type env (LENGTH env.type_declarations) ty’ >> gvs[LET_THM] >>
+      rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[indexed_event_boundary_def]) >>
+      rpt strip_tac >> gvs[] >> Cases_on ‘parts0’ >> gvs[]) >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >>
+  qpat_x_assum ‘event_part _ _ _ _ _ = _’ mp_tac >> simp[event_part_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[indexed_event_boundary_def]) >>
+  rw[] >> fs[indexed_event_boundary_def]
+QED
+
+Triviality event_parts_progress:
+  ∀args st reach res temps reached next.
+    wf_core_environment env ∧ core_heap_typed env heap st ∧
+    EVERY (λ(ty,v). abi_encoder_input_typed env heap ty v) args ∧
+    reach ≤ FST (memory_load 64 st) ∧
+    event_parts env reach st args = (res,temps,reached,next) ⇒
+    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+    FST (memory_load 64 next) = FST (memory_load 64 st) ∧ reached ≤ FST (memory_load 64 st) ∧
+    (∀reason writes. res = INR (InvalidCompletion reason,writes) ⇒ indexed_event_boundary reason)
+Proof
+  Induct >> simp[Once event_parts_def] >>
+  gen_tac >> pairarg_tac >> simp[Once event_parts_def] >> rpt gen_tac >> strip_tac >>
+  rename1 ‘abi_encoder_input_typed env heap ty v’ >>
+  Cases_on ‘event_part env reach st ty v’ >>
+  rename1 ‘event_part _ _ _ _ _ = (encoded,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all event_part_progress >> strip_tac >> Cases_on ‘encoded’ >>
+  gvs[pairTheory.ELIM_UNCURRY, LET_THM]
+  >- (rename1 ‘event_part _ _ _ _ _ = (INL part_pair,_,_)’ >> PairCases_on ‘part_pair’ >> gvs[LET_THM] >>
+      Cases_on ‘event_parts env trace0 trace1 args’ >>
+      rename1 ‘event_parts _ _ _ _ = (out,rest)’ >> PairCases_on ‘rest’ >>
+      ‘trace0 ≤ FST (memory_load 64 trace1)’ by simp[] >>
+      first_x_assum drule_all >> strip_tac >> Cases_on ‘out’ >> gvs[]) >>
+  rename1 ‘event_part _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >> gvs[]
 QED

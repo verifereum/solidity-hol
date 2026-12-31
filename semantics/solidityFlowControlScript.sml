@@ -1752,9 +1752,11 @@ Proof
   ‘(key_preimage_write bs slot st).frame = st.frame ∧
    (key_preimage_write bs slot st).scopes = st.scopes ∧
    (key_preimage_write bs slot st).targets = st.targets’ by
-    simp[Abbr ‘written’, Abbr ‘initial’, memory_store_def, memory_write_def, memory_touch_def] >>
-  simp[] >> irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >>
-  simp[Abbr ‘written’, Abbr ‘initial’, memory_store_def, memory_write_def, memory_touch_def]
+    (qpat_assum ‘key_preimage_write _ _ _ = _’ SUBST1_TAC >>
+     simp_tac bool_ss [Abbr ‘written’, Abbr ‘initial’, memory_store_def, memory_write_def,
+                       memory_touch_def, LET_THM, source_state_accfupds]) >>
+  conj_tac >- (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality scratch_write_frame[simp]:
@@ -4769,4 +4771,61 @@ Proof
       ‘self’ |-> ‘next.frame.self_address’] (Q.SPEC ‘rets’ core_flow_default_call_results)) >>
   simp[combinTheory.APPLY_UPDATE_THM] >> strip_tac >> simp[] >>
   irule (SIMP_RULE (srw_ss()) [] core_flow_bind_try_results) >> simp[] >> qexists_tac ‘ghost’ >> simp[]
+QED
+
+Theorem core_flow_result_external_function:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ExternalFunctionOperation a sel)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (ExternalFunctionOperation a sel)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ExternalFunctionOperation a sel)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a] ∧ core_flow_check_atoms env flow [sel]’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  drule_all core_flow_address_atom >> strip_tac >>
+  drule_all core_flow_fixed_bytes_atom >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def, outcome_result_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_flow_value_typed_def, core_ready_value_def, core_runtime_value_type_def,
+     value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  Cases_on ‘ty’ >> gvs[] >> rename1 ‘SingleType sig_ty’ >>
+  Cases_on ‘sig_ty’ >> gvs[] >> rename1 ‘FunctionT fnkind _ _ _’ >>
+  Cases_on ‘fnkind’ >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def]
+QED
+
+Theorem core_flow_result_function_member:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (FunctionMemberOperation member a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (FunctionMemberOperation member a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (FunctionMemberOperation member a)) st gas)
+Proof
+  Cases_on ‘a’ >>
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  rename1 ‘external_function_binding ctx f’ >>
+  ‘∃m ps rs. ALOOKUP ctx.bindings f = SOME (SingleType (FunctionT ExternalFn m ps rs))’ by
+    (Cases_on ‘ALOOKUP ctx.bindings f’ >> fs[external_function_binding_def] >>
+     rename1 ‘ALOOKUP ctx.bindings f = SOME binding’ >>
+     Cases_on ‘binding’ >> gvs[] >> rename1 ‘SingleType sig_ty’ >>
+     Cases_on ‘sig_ty’ >> gvs[] >> rename1 ‘FunctionT fnkind _ _ _’ >>
+     Cases_on ‘fnkind’ >> gvs[]) >>
+  ‘wf_core_atom env ctx (SingleType (FunctionT ExternalFn m ps rs)) (BoundAtom f) ∧
+   core_flow_check_atoms env flow [BoundAtom f]’ by
+    simp[wf_core_atom_def, core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def] >>
+  Cases_on ‘member’ >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+       outcome_result_def, function_member_type_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_flow_value_typed_def, core_ready_value_def, core_runtime_value_type_def,
+     value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def]
 QED

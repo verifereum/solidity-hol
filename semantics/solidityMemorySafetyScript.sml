@@ -595,8 +595,8 @@ Definition memory_allocation_type_def:
 End
 
 Definition core_heap_extent_def:
-  core_heap_extent ty length =
-    if byte_sequence_type ty then 32 + (length + 31) DIV 32 * 32 else
+  core_heap_extent ty (length : num) =
+    if byte_sequence_type ty then 32 + length else
     32 * length + (case ty of ArrayT _ NONE => 32 | _ => 0)
 End
 
@@ -659,7 +659,7 @@ Definition core_heap_typed_def:
     ∀p ty length q other_ty other_length.
       FLOOKUP heap.allocations (p,ty) = SOME length ∧
       FLOOKUP heap.allocations (q,other_ty) = SOME other_length ∧ (p,ty) ≠ (q,other_ty) ⇒
-      core_heap_extent ty length = 0 ∨ core_heap_extent other_ty other_length = 0 ∨
+      core_heap_extent ty (length : num) = 0 ∨ core_heap_extent other_ty other_length = 0 ∨
       p + core_heap_extent ty length ≤ q ∨ q + core_heap_extent other_ty other_length ≤ p
 End
 

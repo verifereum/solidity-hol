@@ -808,6 +808,14 @@ Proof
   simp[memory_store_def, memory_write_def, memory_touch_def]
 QED
 
+Theorem byte_length_le_rounded:
+  n ≤ 32 * ((n + 31) DIV 32)
+Proof
+  qspec_then `n + 31` mp_tac
+    (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >>
+  `(n + 31) MOD 32 < 32` by simp[] >> decide_tac
+QED
+
 Theorem new_byte_array_preserves_prefix:
   core_heap_typed env heap st ⇒
   case new_byte_array bs st of
@@ -843,6 +851,9 @@ Proof
   conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
   irule core_heap_register_fresh_length_object >>
   fs[byte_sequence_type_def, core_heap_extent_def, Abbr `k`] >>
+  conj_tac
+  >- (mp_tac (Q.SPEC `LENGTH (bs : byte list)` (GEN_ALL byte_length_le_rounded)) >>
+      simp[arithmeticTheory.LEFT_ADD_DISTRIB]) >>
   conj_tac >- metis_tac[] >> qexists_tac `st` >> metis_tac[]
 QED
 
@@ -892,7 +903,9 @@ Proof
     (`(32 * k + 32 + 31) DIV 32 = k + 1` by
        (`32 * k + 32 + 31 = (k + 1) * 32 + 31` by decide_tac >>
         pop_assum (fn th => PURE_REWRITE_TAC [th]) >> simp[arithmeticTheory.ADD_DIV_ADD_DIV]) >>
-     fs[core_heap_extent_def, byte_sequence_type_def, Abbr `k`] >> decide_tac) >>
+     `len ≤ 32 * k` by simp[Abbr `k`, byte_length_le_rounded] >>
+     fs[core_heap_extent_def, byte_sequence_type_def, arithmeticTheory.LEFT_ADD_DISTRIB] >>
+     decide_tac) >>
   `(len ≠ 0 ⇒ p + 32 + len ≤ (memory_write (p + 32) bs headed).memory_size)` by
     (strip_tac >> `bs ≠ []` by (Cases_on `bs` >> fs[]) >>
      drule_all memory_write_size_covers >> disch_then (qspec_then `headed` mp_tac) >> decide_tac) >>

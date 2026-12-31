@@ -932,9 +932,8 @@ Proof
         (qpat_x_assum ‘∀a. _ ⇒ FST (memory_load a final) = _’ (qspec_then ‘p’ mp_tac) >>
          ‘p < 2 ** 256’ by decide_tac >> fs[]) >>
       ‘p + core_heap_extent BytesT length ≤ FST (memory_load 64 final)’ by
-        (simp[core_heap_extent_def, byte_sequence_type_def] >>
-         ‘length + 63 = 1 * 32 + (length + 31)’ by decide_tac >>
-         ONCE_ASM_REWRITE_TAC[] >> simp[arithmeticTheory.ADD_DIV_ADD_DIV] >> decide_tac) >>
+        (mp_tac (Q.INST [`n` |-> `length + 32`] byte_length_le_rounded) >>
+         simp[core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
       ‘length ≠ 0 ⇒ p + 32 + length ≤ final.memory_size’ by
         (qpat_assum ‘storage_copy_state_ok prepared final’ mp_tac >>
          simp_tac bool_ss [storage_copy_state_ok_def, memory_preserves_heap_prefix_def] >>
@@ -1035,7 +1034,9 @@ Proof
     (qpat_assum `storage_copy_state_ok st next` mp_tac >> simp_tac bool_ss [storage_copy_state_ok_def]) >>
   `p + core_heap_extent BytesT length ≤ FST (memory_load 64 next)` by
     (qpat_assum `FST (memory_load 64 next) = _` SUBST1_TAC >>
-     simp_tac (srw_ss()) [core_heap_extent_def, byte_sequence_type_def, Abbr `k`] >> decide_tac) >>
+     `length ≤ 32 * k` by simp[Abbr `k`, byte_length_le_rounded] >>
+     simp_tac (srw_ss()) [core_heap_extent_def, byte_sequence_type_def,
+       arithmeticTheory.LEFT_ADD_DISTRIB] >> decide_tac) >>
   pure_rewrite_tac[storage_copy_value_ok_def] >>
   qexists_tac `heap with allocations := heap.allocations |+ ((p,BytesT),length)` >>
   rpt conj_tac

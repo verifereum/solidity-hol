@@ -317,3 +317,138 @@ Resume storage_abi_encoded_size[fields]:
 QED
 
 Finalise storage_abi_encoded_size
+
+Triviality indexed_parts_defined:
+  ∀ts vs. LIST_REL (λt v. ∀bs. IS_SOME (indexed_data t v bs)) ts vs ⇒
+    ∀bs pos. IS_SOME (indexed_parts ts vs bs pos)
+Proof
+  Induct >> Cases_on ‘vs’ >>
+  simp[Once (LIST_CONJ (tl (CONJUNCTS indexed_data_def))), LET_THM] >>
+  rpt strip_tac >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[optionTheory.IS_SOME_EXISTS]) >>
+  metis_tac[optionTheory.NOT_NONE_SOME]
+QED
+
+Triviality indexed_array_defined:
+  EVERY (λv. ∀bs. IS_SOME (indexed_data t v bs)) vs ⇒
+  ∀bs. IS_SOME (indexed_data (Array len t) (ListV vs) bs)
+Proof
+  ‘∀vs. EVERY (λv. ∀bs. IS_SOME (indexed_data t v bs)) vs ⇒
+    LIST_REL (λa v. ∀bs. IS_SOME (indexed_data a v bs)) (REPLICATE (LENGTH vs) t) vs’ by
+    (Induct >> simp[]) >>
+  strip_tac >> simp[Once indexed_data_def] >> metis_tac[indexed_parts_defined]
+QED
+
+Triviality abi_scalar_value_is_leaf:
+  ∀ty v vs. abi_value ty v ≠ SOME (ListV vs)
+Proof
+  Induct >> Cases_on ‘v’ >> gvs[abi_value_def] >>
+  rpt strip_tac >>
+  TRY (rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >> gvs[abi_value_def]) >>
+  rename1 ‘FunctionT fnkind _ _ _’ >> Cases_on ‘fnkind’ >> gvs[abi_value_def]
+QED
+
+Triviality abi_scalar_indexed_data_defined:
+  abi_value ty v = SOME a ⇒ ∀t bs. IS_SOME (indexed_data t a bs)
+Proof
+  Cases_on ‘a’ >> simp[abi_scalar_value_is_leaf, Once indexed_data_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem value_abi_indexed_data_defined:
+  (∀env ty v fuel a.
+     abi_object_leaves_ok env fuel ty ∧ value_abi_value env ty v = SOME a ⇒
+     ∀bs. IS_SOME (indexed_data (abi_type env fuel ty) a bs)) ∧
+  (∀env ty vs fuel values.
+     abi_object_leaves_ok env fuel ty ∧ values_abi_value env ty vs = SOME values ⇒
+     EVERY (λa. ∀bs. IS_SOME (indexed_data (abi_type env fuel ty) a bs)) values) ∧
+  (∀env tys vs fuel values.
+     abi_object_fields_ok env fuel tys ∧ fields_abi_value env tys vs = SOME values ⇒
+     LIST_REL (λt a. ∀bs. IS_SOME (indexed_data t a bs)) (abi_types env fuel tys) values)
+Proof
+  ho_match_mp_tac value_abi_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- simp[cj 2 value_abi_value_def]
+  >- (simp[Once (cj 3 value_abi_value_def), AllCaseEqs()] >> rw[] >> simp[] >> metis_tac[])
+  >- simp[cj 4 value_abi_value_def, cj 2 abi_type_def]
+  >- (simp[Once (cj 5 value_abi_value_def), cj 3 abi_type_def, AllCaseEqs()] >> rw[] >>
+      qpat_x_assum ‘abi_object_fields_ok _ _ (_::_)’
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [Once abi_object_leaves_ok_def]) >>
+      simp[] >> metis_tac[])
+  >- simp[cj 6 value_abi_value_def] >>
+  simp[cj 7 value_abi_value_def]
+QED
+
+Resume value_abi_indexed_data_defined[value]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  Cases_on ‘ty’ >> Cases_on ‘v’ >>
+  simp[Once value_abi_value_def, Once abi_object_leaves_ok_def, byte_sequence_type_def,
+       AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  TRY (drule abi_scalar_indexed_data_defined >> simp[] >> NO_TAC)
+  >- (simp[Once abi_type_def] >> irule indexed_array_defined >> metis_tac[]) >>
+  simp[Once abi_type_def, Once indexed_data_def] >>
+  irule indexed_parts_defined >> metis_tac[]
+QED
+
+Finalise value_abi_indexed_data_defined
+
+Theorem storage_abi_indexed_data_defined:
+  (∀env fuel accounts addr slot ty depth a body sp.
+     abi_object_leaves_ok env depth ty ∧
+     FST (storage_abi_value env fuel accounts addr slot ty) = INL (a, body, sp) ⇒
+     ∀bs. IS_SOME (indexed_data (abi_type env depth ty) a bs)) ∧
+  (∀env fuel accounts addr data ty i n depth parts.
+     abi_object_leaves_ok env depth ty ∧
+     FST (storage_abi_elements env fuel accounts addr data ty i n) = INL parts ⇒
+     EVERY (λa. ∀bs. IS_SOME (indexed_data (abi_type env depth ty) a bs)) (MAP FST parts)) ∧
+  (∀env fuel accounts addr slot layout fields depth parts.
+     abi_object_fields_ok env depth (MAP SND fields) ∧
+     FST (storage_abi_fields env fuel accounts addr slot layout fields) = INL parts ⇒
+     LIST_REL (λt a. ∀bs. IS_SOME (indexed_data t a bs))
+       (abi_types env depth (MAP SND fields)) (MAP FST parts))
+Proof
+  ho_match_mp_tac storage_abi_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- simp[Once storage_abi_value_def, Once abi_type_def]
+  >- suspend "fields"
+QED
+
+Resume storage_abi_indexed_data_defined[value]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[Once storage_abi_value_def] >> Cases_on ‘byte_sequence_type ty’
+  >- (Cases_on ‘storage_byte_length accounts addr slot’ >> gvs[LET_THM] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >> gvs[] >>
+      drule abi_scalar_indexed_data_defined >> simp[]) >>
+  simp[] >> Cases_on ‘ty’ >> gvs[] >>
+  pure_once_rewrite_tac[abi_object_leaves_ok_def] >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> simp[Once abi_type_def] >>
+  FIRST [irule indexed_array_defined, simp[Once indexed_data_def] >> irule indexed_parts_defined] >>
+  metis_tac[pairTheory.FST]
+QED
+
+Resume storage_abi_indexed_data_defined[elements]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[Once storage_abi_value_def] >> Cases_on ‘n = 0’ >> gvs[] >>
+  Cases_on ‘storage_element_location env data ty i’ >> gvs[] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[LET_THM] >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs()] >>
+  TRY (drule abi_scalar_indexed_data_defined >> simp[] >> NO_TAC) >>
+  PairCases_on ‘x’ >> gvs[] >> metis_tac[pairTheory.FST]
+QED
+
+Resume storage_abi_indexed_data_defined[fields]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >>
+  simp[Once storage_abi_value_def] >>
+  Cases_on ‘ALOOKUP (MAP (λv. (v.state_id, v)) layout) f’ >> gvs[] >>
+  rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
+  rw[] >> gvs[AllCaseEqs(), cj 3 abi_type_def] >>
+  qpat_x_assum ‘abi_object_fields_ok _ _ (_::_)’
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once abi_object_leaves_ok_def]) >>
+  TRY (drule abi_scalar_indexed_data_defined >> simp[] >> NO_TAC) >>
+  metis_tac[pairTheory.FST]
+QED
+
+Finalise storage_abi_indexed_data_defined
