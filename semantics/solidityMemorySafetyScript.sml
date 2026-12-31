@@ -698,6 +698,15 @@ Definition memory_preserves_heap_prefix_def:
       FST (memory_read a n next) = FST (memory_read a n old)
 End
 
+Theorem memory_preserves_heap_prefix_trans:
+  memory_preserves_heap_prefix old mid ∧ memory_preserves_heap_prefix mid next ⇒
+  memory_preserves_heap_prefix old next
+Proof
+  rw[memory_preserves_heap_prefix_def] >> fs[] >>
+  TRY decide_tac >>
+  ‘a + n ≤ FST (memory_load 64 mid)’ by decide_tac >> metis_tac[]
+QED
+
 Triviality memory_load_preserves_heap_prefix:
   memory_preserves_heap_prefix old next ∧
   128 ≤ a ∧ a + 32 ≤ FST (memory_load 64 old) ⇒
