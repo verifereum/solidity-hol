@@ -170,7 +170,18 @@ QED
 
 Finalise calldata_value_progress
 
-Triviality abi_fields_lookup:
+Theorem abi_object_leaves_mono:
+  (∀env n ty. abi_object_leaves_ok env n ty ⇒ ∀more. n ≤ more ⇒ abi_object_leaves_ok env more ty) ∧
+  (∀env n tys. abi_object_fields_ok env n tys ⇒ ∀more. n ≤ more ⇒ abi_object_fields_ok env more tys)
+Proof
+  ho_match_mp_tac abi_object_leaves_ok_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[Once abi_object_leaves_ok_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  simp[Once abi_object_leaves_ok_def] >> gvs[] >>
+  Cases_on `lookup_struct env id` >> gvs[] >> first_x_assum irule >> simp[] >> decide_tac
+QED
+
+Theorem abi_fields_lookup:
   ∀fields ty. abi_object_fields_ok env fuel (MAP SND fields) ∧ ALOOKUP fields f = SOME ty ⇒
     abi_object_leaves_ok env fuel ty
 Proof

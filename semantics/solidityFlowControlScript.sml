@@ -1789,6 +1789,53 @@ Proof
   simp[core_flow_result_typed_def, abrupt_result_def]
 QED
 
+Theorem core_flow_result_navigate_calldata_field:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT CalldataLoc (StructT id))) ∧
+  check_core_stmts env ctx [DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, wf_core_operation_def,
+       core_operation_atoms_def, navigation_atoms_def, core_atom_function_word_ok_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  Cases_on ‘lookup_struct env id’ >> gvs[] >>
+  rename1 ‘lookup_struct env id = SOME fields’ >> Cases_on ‘ALOOKUP fields f’ >> gvs[] >>
+  rename1 ‘ALOOKUP fields f = SOME item’ >>
+  rename1 ‘core_flow_navigate ctx flow (BoundAtom root) (FieldNavigation f) = SOME fact’ >>
+  drule_all core_flow_bound_value >> strip_tac >>
+  rename1 ‘eval_atom st.scopes (BoundAtom root) = SOME value’ >> Cases_on ‘value’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[value_has_type_def] >>
+  rename1 ‘CalldataReference pos length (StructT id)’ >>
+  ‘fact = CoreReference CoreReadOnly’ by
+    (Cases_on ‘core_flow_atom flow (BoundAtom root)’ >>
+     gvs[core_flow_navigate_def, core_flow_binding_type_def, core_flow_value_typed_def, AllCaseEqs()]) >>
+  gvs[] >>
+  ‘abi_object_fields_ok env (LENGTH env.type_declarations - 1) (MAP SND fields)’ by
+    gvs[located_type_ok_def, located_layout_ok_def, Once abi_object_leaves_ok_def, AllCaseEqs()] >>
+  drule_all abi_fields_lookup >> strip_tac >>
+  ‘abi_object_leaves_ok env (LENGTH env.type_declarations) item’ by
+    (drule (cj 1 abi_object_leaves_mono) >> simp[]) >>
+  drule_all calldata_struct_field_progress >>
+  disch_then (qspecl_then [‘pos’,‘st.frame.call_data’] mp_tac) >>
+  Cases_on ‘calldata_struct_field env st.frame.call_data id pos f’ >> simp[]
+  >- (Cases_on ‘is_stored_scalar_type item’ >> simp[] >> strip_tac >>
+      gvs[calldata_part_typed_def] >>
+      simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_runtime_value_type_def, core_reference_type_def, core_flow_value_typed_def,
+         core_flow_access_ok_def, core_ready_reference_def] >>
+      Cases_on ‘item’ >> gvs[solidityABITheory.calldata_length_def, byte_sequence_type_def, is_stored_scalar_type_def] >>
+      rename1 ‘ArrayT element len’ >> Cases_on ‘len’ >>
+      gvs[solidityABITheory.calldata_length_def, wf_core_value_type_def, element_type_def, core_binding_type_def,
+          core_scalar_type_def, solidityASTTheory.is_value_type_def, located_type_ok_def, located_layout_ok_def,
+          located_object_shape_def, solidityASTTheory.valid_array_length_def]) >>
+  rw[] >> simp[Once eval_block_def, simple_stmt_def, eval_operation_def, core_flow_result_typed_def, abrupt_result_def]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
