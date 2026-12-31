@@ -16,19 +16,19 @@ Definition leaf_fixed_def:
     (st.band.reserve = 0 ⇒ out.band.violated = st.band.violated)
 End
 
-Theorem leaf_fixed_refl[simp]:
+Theorem leaf_fixed_refl[local,simp]:
   leaf_fixed st st
 Proof
   simp[leaf_fixed_def]
 QED
 
-Theorem leaf_fixed_trans:
+Theorem leaf_fixed_trans[local]:
   leaf_fixed a b ∧ leaf_fixed b c ⇒ leaf_fixed a c
 Proof
   rw[leaf_fixed_def] >> fs[]
 QED
 
-Theorem leaf_fixed_updates[simp]:
+Theorem leaf_fixed_updates[local,simp]:
   (leaf_fixed st (out with scopes := scopes) ⇔ leaf_fixed st out) ∧
   (leaf_fixed st (out with targets := targets) ⇔ leaf_fixed st out) ∧
   (leaf_fixed st (out with world := world) ⇔ leaf_fixed st out) ∧
@@ -40,14 +40,14 @@ Proof
   simp[leaf_fixed_def, define_binding_def]
 QED
 
-Theorem leaf_fixed_touch[simp]:
+Theorem leaf_fixed_touch[local,simp]:
   leaf_fixed st (memory_touch p n out) ⇔ leaf_fixed st out
 Proof
   simp_tac bool_ss [memory_touch_def, LET_THM] >> IF_CASES_TAC >>
   gvs[leaf_fixed_def, band_overlaps_def] >> metis_tac[]
 QED
 
-Theorem leaf_fixed_memory[simp]:
+Theorem leaf_fixed_memory[local,simp]:
   (leaf_fixed st (memory_write p bs out) ⇔ leaf_fixed st out) ∧
   (leaf_fixed st (memory_store p w out) ⇔ leaf_fixed st out) ∧
   (leaf_fixed st (SND (memory_load p out)) ⇔ leaf_fixed st out) ∧
@@ -59,7 +59,7 @@ Proof
   simp[GSYM leaf_fixed_def]
 QED
 
-Theorem leaf_fixed_result[simp]:
+Theorem leaf_fixed_result[local,simp]:
   (leaf_fixed st (normal_result out gas).state ⇔ leaf_fixed st out) ∧
   (leaf_fixed st (abrupt_result c out gas).state ⇔ leaf_fixed st out)
 Proof
@@ -70,13 +70,13 @@ Definition leaf_unchanged_def:
   leaf_unchanged st out ⇔ leaf_fixed st out ∧ memory_preserves_immutable_words st out
 End
 
-Theorem leaf_unchanged_trans:
+Theorem leaf_unchanged_trans[local]:
   leaf_unchanged st mid ∧ leaf_unchanged mid out ⇒ leaf_unchanged st out
 Proof
   simp[leaf_unchanged_def] >> metis_tac[leaf_fixed_trans, memory_preserves_immutable_words_trans]
 QED
 
-Theorem leaf_unchanged_context:
+Theorem leaf_unchanged_context[local]:
   leaf_unchanged st out ∧ core_execution_context_typed env creation reserve st ⇒
   core_execution_context_typed env creation reserve out
 Proof
@@ -85,7 +85,7 @@ Proof
   metis_tac[creation_immutables_preserved_by_words]
 QED
 
-Theorem leaf_finish:
+Theorem leaf_finish[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_fixed st r.state ∧
   (case r.completion of
      NormalCompletion => core_flow_phase_typed env creation r.state
@@ -101,13 +101,13 @@ Proof
   metis_tac[]
 QED
 
-Theorem leaf_unchanged_refl[simp]:
+Theorem leaf_unchanged_refl[local,simp]:
   leaf_unchanged st st
 Proof
   simp[leaf_unchanged_def]
 QED
 
-Theorem leaf_words_updates[simp]:
+Theorem leaf_words_updates[local,simp]:
   (memory_preserves_immutable_words st (out with scopes := scopes) ⇔
    memory_preserves_immutable_words st out) ∧
   (memory_preserves_immutable_words st (out with targets := targets) ⇔
@@ -127,7 +127,7 @@ Proof
        memory_load_def, memory_read_def, pairTheory.ELIM_UNCURRY]
 QED
 
-Theorem leaf_unchanged_updates[simp]:
+Theorem leaf_unchanged_updates[local,simp]:
   (leaf_unchanged st (out with scopes := scopes) ⇔ leaf_unchanged st out) ∧
   (leaf_unchanged st (out with targets := targets) ⇔ leaf_unchanged st out) ∧
   (leaf_unchanged st (out with world := world) ⇔ leaf_unchanged st out) ∧
@@ -139,7 +139,7 @@ Proof
   simp[leaf_unchanged_def]
 QED
 
-Theorem leaf_unchanged_touch[simp]:
+Theorem leaf_unchanged_touch[local,simp]:
   (leaf_unchanged st (memory_touch p n out) ⇔ leaf_unchanged st out) ∧
   (leaf_unchanged st (SND (memory_load p out)) ⇔ leaf_unchanged st out) ∧
   (leaf_unchanged st (SND (memory_read p n out)) ⇔ leaf_unchanged st out)
@@ -153,7 +153,7 @@ Proof
   IF_CASES_TAC >> simp[memory_preserves_immutable_words_def, memory_load_def, memory_read_def]
 QED
 
-Theorem leaf_unchanged_write:
+Theorem leaf_unchanged_write[local]:
   st.band.base < 2 ** 256 ∧
   (p MOD 2 ** 256 + LENGTH bs ≤ 128 ∨ st.band.base ≤ p MOD 2 ** 256) ⇒
   leaf_unchanged st (memory_write p bs st)
@@ -162,7 +162,7 @@ Proof
   irule memory_write_preserves_immutable_words >> simp[]
 QED
 
-Theorem leaf_unchanged_store:
+Theorem leaf_unchanged_store[local]:
   st.band.base < 2 ** 256 ∧
   (p MOD 2 ** 256 + 32 ≤ 128 ∨ st.band.base ≤ p MOD 2 ** 256) ⇒
   leaf_unchanged st (memory_store p w st)
@@ -171,14 +171,14 @@ Proof
   irule memory_store_preserves_immutable_words >> simp[]
 QED
 
-Theorem leaf_unchanged_scratch:
+Theorem leaf_unchanged_scratch[local]:
   st.band.base < 2 ** 256 ⇒ leaf_unchanged st (scratch_write w st)
 Proof
   Cases_on `w` >> simp[scratch_write_def] >> strip_tac >>
   irule leaf_unchanged_write >> simp[solidityScalarTheory.num_to_bytes_length]
 QED
 
-Theorem leaf_finish_normal:
+Theorem leaf_finish_normal[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_unchanged st out ⇒
   core_execution_context_after env creation reserve st (normal_result out gas) ∧
   (normal_result out gas).state.band.reserve = reserve ∧
@@ -188,7 +188,7 @@ Proof
   irule leaf_finish >> fs[leaf_unchanged_def, normal_result_def, core_execution_context_typed_def]
 QED
 
-Theorem leaf_finish_abrupt:
+Theorem leaf_finish_abrupt[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_unchanged st out ⇒
   core_execution_context_after env creation reserve st (abrupt_result c out gas) ∧
   (abrupt_result c out gas).state.band.reserve = reserve ∧
@@ -201,7 +201,7 @@ Proof
   fs[core_execution_context_typed_def]
 QED
 
-Theorem leaf_unchanged_prefix:
+Theorem leaf_unchanged_prefix[local]:
   core_heap_header st ∧ memory_preserves_heap_prefix st out ∧
   out.immutables = st.immutables ∧ out.band = st.band ∧ out.frame = st.frame ⇒
   leaf_unchanged st out
@@ -210,46 +210,46 @@ Proof
   irule memory_prefix_preserves_immutable_words >> simp[]
 QED
 
-Theorem leaf_base_bound:
+Theorem leaf_base_bound[local]:
   core_heap_header st ⇒ st.band.base < 2 ** 256
 Proof
   rw[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_unchanged_read_word:
+Theorem leaf_unchanged_read_word[local]:
   read_result (read_memory_word env ty p st) = INL (v,out) ⇒ leaf_unchanged st out
 Proof
   simp[read_memory_word_def, memory_load_next, pairTheory.ELIM_UNCURRY, read_result_def] >>
   BasicProvers.TOP_CASE_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 
-Theorem leaf_unchanged_memory_length[simp]:
+Theorem leaf_unchanged_memory_length[local,simp]:
   leaf_unchanged st (SND (memory_length ty p st))
 Proof
   Cases_on `ty` >> simp[memory_length_def] >> BasicProvers.TOP_CASE_TAC >> simp[]
 QED
 
-Theorem leaf_unchanged_array_element:
+Theorem leaf_unchanged_array_element[local]:
   memory_array_element ty p i st = INL (q,elt,out) ⇒ leaf_unchanged st out
 Proof
   Cases_on `ty` >> simp[memory_array_element_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 
-Theorem leaf_unchanged_byte_element:
+Theorem leaf_unchanged_byte_element[local]:
   memory_byte_element p i st = INL (q,out) ⇒ leaf_unchanged st out
 Proof
   simp[memory_byte_element_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 
-Theorem leaf_unchanged_outcome:
+Theorem leaf_unchanged_outcome[local]:
   outcome_result st res = INL (v,out) ⇒ leaf_unchanged st out
 Proof
   Cases_on `res` >> simp[outcome_result_def]
 QED
 
-Theorem leaf_unchanged_navigate:
+Theorem leaf_unchanged_navigate[local]:
   st.band.base < 2 ** 256 ∧ navigate_result env ref key st = INL (v,out) ⇒
   leaf_unchanged st out
 Proof
@@ -258,7 +258,7 @@ Proof
   qexists_tac `64` >> simp[navigation_scratch_size]
 QED
 
-Theorem leaf_unchanged_bytes:
+Theorem leaf_unchanged_bytes[local]:
   st.band.base < 2 ** 256 ∧ byte_contents st ref = INL (bs,out) ⇒ leaf_unchanged st out
 Proof
   `∀p. leaf_unchanged st (SND (memory_bytes p st))` by
@@ -269,13 +269,13 @@ Proof
   qpat_x_assum `∀p. leaf_unchanged _ _` (qspec_then `n` mp_tac) >> simp[]
 QED
 
-Theorem leaf_base_eq:
+Theorem leaf_base_eq[local]:
   leaf_unchanged st out ⇒ out.band.base = st.band.base
 Proof
   simp[leaf_unchanged_def, leaf_fixed_def]
 QED
 
-Theorem leaf_keep_write:
+Theorem leaf_keep_write[local]:
   leaf_unchanged st out ∧ st.band.base ≤ p ∧ p < 2 ** 256 ⇒
   leaf_unchanged st (memory_write p bs out)
 Proof
@@ -285,21 +285,21 @@ Proof
   irule leaf_unchanged_write >> fs[arithmeticTheory.LESS_MOD]
 QED
 
-Theorem leaf_keep_store:
+Theorem leaf_keep_store[local]:
   leaf_unchanged st out ∧ st.band.base ≤ p ∧ p < 2 ** 256 ⇒
   leaf_unchanged st (memory_store p w out)
 Proof
   PURE_REWRITE_TAC[memory_store_def] >> MATCH_ACCEPT_TAC leaf_keep_write
 QED
 
-Theorem leaf_free_write:
+Theorem leaf_free_write[local]:
   core_heap_header st ⇒
   leaf_unchanged st (memory_write (FST (memory_load 64 st)) bs (SND (memory_load 64 st)))
 Proof
   strip_tac >> irule leaf_keep_write >> simp[] >> fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_finalize:
+Theorem leaf_finalize[local]:
   finalize_allocation p sz st = INL out ⇒
   leaf_fixed st out ∧ (st.band.base < 2 ** 256 ⇒ leaf_unchanged st out)
 Proof
@@ -307,7 +307,7 @@ Proof
   gvs[] >> strip_tac >> irule leaf_unchanged_store >> fs[]
 QED
 
-Theorem leaf_allocate:
+Theorem leaf_allocate[local]:
   allocate_memory sz st = INL (p,out) ⇒
   p = FST (memory_load 64 st) ∧ leaf_fixed st out ∧
   (st.band.base < 2 ** 256 ⇒ leaf_unchanged st out)
@@ -321,7 +321,7 @@ Proof
   drule leaf_base_eq >> strip_tac >> first_x_assum irule >> fs[]
 QED
 
-Theorem leaf_allocate_byte_array:
+Theorem leaf_allocate_byte_array[local]:
   core_heap_header st ∧ allocate_byte_array n st = INL (p,out) ⇒
   p = FST (memory_load 64 st) ∧ leaf_unchanged st out
 Proof
@@ -330,7 +330,7 @@ Proof
   fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_materialize_revert:
+Theorem leaf_materialize_revert[local]:
   core_heap_header st ∧ materialize_revert_data data st = INL (v,out) ⇒
   leaf_unchanged st out
 Proof
@@ -339,54 +339,48 @@ Proof
   irule leaf_keep_write >> fs[core_heap_header_def] >> decide_tac
 QED
 
-Definition leaf_context_result_def:
-  leaf_context_result env creation reserve st r ⇔
-    core_execution_context_after env creation reserve st r ∧
-    r.state.band.reserve = reserve ∧ (r.state.band.violated ⇒ reserve ≠ 0)
-End
-
-Theorem leaf_result_intro:
+Theorem leaf_result_intro[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_fixed st r.state ∧
   (case r.completion of
      NormalCompletion => core_flow_phase_typed env creation r.state
    | ContinueCompletion => core_flow_phase_typed env creation r.state
    | BreakCompletion => core_flow_phase_typed env creation r.state
    | ReturnCompletion _ => core_flow_phase_typed env creation r.state
-   | _ => T) ⇒ leaf_context_result env creation reserve st r
+   | _ => T) ⇒ core_execution_context_preserved env creation reserve st r
 Proof
-  PURE_REWRITE_TAC[leaf_context_result_def] >> MATCH_ACCEPT_TAC leaf_finish
+  PURE_REWRITE_TAC[core_execution_context_preserved_def] >> MATCH_ACCEPT_TAC leaf_finish
 QED
 
-Theorem leaf_result_constructors[simp]:
+Theorem leaf_result_constructors[local,simp]:
   core_execution_context_typed env creation reserve st ∧ leaf_unchanged st out ⇒
-  leaf_context_result env creation reserve st (normal_result out gas) ∧
-  leaf_context_result env creation reserve st (abrupt_result c out gas)
+  core_execution_context_preserved env creation reserve st (normal_result out gas) ∧
+  core_execution_context_preserved env creation reserve st (abrupt_result c out gas)
 Proof
-  simp[leaf_context_result_def] >> metis_tac[leaf_finish_normal, leaf_finish_abrupt]
+  simp[core_execution_context_preserved_def] >> metis_tac[leaf_finish_normal, leaf_finish_abrupt]
 QED
 
-Theorem leaf_fixed_write_target:
+Theorem leaf_fixed_write_target[local]:
   write_target_value env t v st = SOME out ⇒ leaf_fixed st out
 Proof
   simp[write_target_value_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   fs[write_memory_word_def, AllCaseEqs()] >> gvs[]
 QED
 
-Theorem leaf_terminal_context:
+Theorem leaf_terminal_context[local]:
   core_execution_context_typed env creation reserve st ∧
   ((∃ts. stmt = ReturnStmt ts) ∨ stmt = BreakStmt ∨ stmt = ContinueStmt ∨
    (∃p. stmt = PanicStmt p)) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env stmt st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
 Proof
   strip_tac >> gvs[Once eval_block_def, simple_stmt_def] >>
   BasicProvers.TOP_CASE_TAC >> simp[]
 QED
 
-Theorem leaf_capture_context:
+Theorem leaf_capture_context[local]:
   core_execution_context_typed env creation reserve st ∧
   ((∃t a. stmt = CaptureBindingStmt t a) ∨ (∃t a. stmt = CaptureValueStmt t a) ∨
    (∃t a nav. stmt = CaptureReferenceFieldStmt t a nav)) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env stmt st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
 Proof
   strip_tac >> gvs[Once eval_block_def, simple_stmt_def] >>
   TRY (rename1 `CaptureReferenceFieldStmt t a nav` >> Cases_on `nav` >>
@@ -396,26 +390,19 @@ Proof
   drule leaf_unchanged_byte_element >> simp[]
 QED
 
-Theorem leaf_unchanged_compose:
-  leaf_unchanged st mid ⇒ (leaf_unchanged st out ⇔ leaf_unchanged mid out)
-Proof
-  simp[leaf_unchanged_def, leaf_fixed_def, memory_preserves_immutable_words_def] >>
-  strip_tac >> fs[] >> metis_tac[]
-QED
-
-Theorem leaf_unchanged_memory_bytes[simp]:
+Theorem leaf_unchanged_memory_bytes[local,simp]:
   leaf_unchanged st (SND (memory_bytes p out)) ⇔ leaf_unchanged st out
 Proof
   simp[memory_bytes_def, LET_THM, pairTheory.ELIM_UNCURRY]
 QED
 
-Theorem leaf_unchanged_word_read[simp]:
+Theorem leaf_unchanged_word_read[local,simp]:
   leaf_unchanged st (SND (read_memory_word env ty p out)) ⇔ leaf_unchanged st out
 Proof
   simp[read_memory_word_def, LET_THM, pairTheory.ELIM_UNCURRY]
 QED
 
-Theorem leaf_unchanged_value_reads:
+Theorem leaf_unchanged_value_reads[local]:
   (∀env fuel ty v reach out.
      leaf_unchanged out (SND (SND (memory_value env fuel ty v reach out)))) ∧
   (∀env fuel ty p n reach out.
@@ -435,7 +422,7 @@ Proof
             leaf_unchanged_refl]
 QED
 
-Theorem leaf_unchanged_array_copy[simp]:
+Theorem leaf_unchanged_array_copy[local,simp]:
   st.band.base < 2 ** 256 ⇒
   leaf_unchanged st (SND (SND (array_copy_value env reach st ty ref)))
 Proof
@@ -444,7 +431,7 @@ Proof
   irule leaf_unchanged_scratch >> fs[]
 QED
 
-Theorem leaf_unchanged_array_copy_result:
+Theorem leaf_unchanged_array_copy_result[local]:
   array_copy_value env reach st ty ref = (r,k,out) ∧ st.band.base < 2 ** 256 ⇒
   leaf_unchanged st out
 Proof
@@ -455,7 +442,7 @@ Proof
   qpat_x_assum `array_copy_value _ _ _ _ _ = _` (PURE_REWRITE_TAC o single) >> simp[]
 QED
 
-Theorem leaf_unchanged_runtime_abi[simp]:
+Theorem leaf_unchanged_runtime_abi[local,simp]:
   st.band.base < 2 ** 256 ⇒
   leaf_unchanged st (SND (SND (runtime_abi_value env reach st ty v)))
 Proof
@@ -468,7 +455,7 @@ Proof
   drule leaf_unchanged_array_copy_result >> fs[]
 QED
 
-Theorem leaf_unchanged_runtime_abis[simp]:
+Theorem leaf_unchanged_runtime_abis[local,simp]:
   ∀tys vs st reach. st.band.base < 2 ** 256 ⇒
     leaf_unchanged st (SND (SND (runtime_abi_values env reach st tys vs)))
 Proof
@@ -490,7 +477,7 @@ Proof
   PairCases_on `y` >> simp[]
 QED
 
-Theorem leaf_unchanged_encoding[simp]:
+Theorem leaf_unchanged_encoding[local,simp]:
   st.band.base < 2 ** 256 ⇒ leaf_unchanged st (SND (encoded_runtime_values env st tys vs))
 Proof
   strip_tac >> simp[encoded_runtime_values_def, encoder_state_def, LET_THM] >>
@@ -501,13 +488,13 @@ Proof
   qpat_assum `runtime_abi_values _ _ _ _ _ = _` (PURE_REWRITE_TAC o single) >> simp[]
 QED
 
-Theorem leaf_fixed_scratch[simp]:
+Theorem leaf_fixed_scratch[local,simp]:
   leaf_fixed st (scratch_write w out) ⇔ leaf_fixed st out
 Proof
   Cases_on `w` >> simp[scratch_write_def]
 QED
 
-Theorem leaf_keep_scratch:
+Theorem leaf_keep_scratch[local]:
   leaf_unchanged st out ∧ st.band.base < 2 ** 256 ⇒
   leaf_unchanged st (scratch_write w out)
 Proof
@@ -516,7 +503,7 @@ Proof
   irule leaf_unchanged_scratch >> fs[]
 QED
 
-Theorem leaf_header_free:
+Theorem leaf_header_free[local]:
   core_heap_header st ⇒
   st.band.base ≤ FST (memory_load 64 st) ∧ FST (memory_load 64 st) < 2 ** 64 ∧
   st.band.base < 2 ** 256
@@ -524,14 +511,14 @@ Proof
   strip_tac >> drule leaf_base_bound >> fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_header_touch[simp]:
+Theorem leaf_header_touch[local,simp]:
   core_heap_header (memory_touch p sz st) ⇔ core_heap_header st
 Proof
   simp[core_heap_header_def, memory_load_touch] >>
   simp_tac bool_ss [memory_touch_def, LET_THM] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem leaf_header_store_fields[simp]:
+Theorem leaf_header_store_fields[local,simp]:
   (core_heap_header (st with world := w) ⇔ core_heap_header st) ∧
   (core_heap_header (st with return_data := d) ⇔ core_heap_header st) ∧
   (core_heap_header (st with call_outcomes := tape) ⇔ core_heap_header st) ∧
@@ -540,7 +527,7 @@ Proof
   simp[core_heap_header_def, memory_load_def, memory_read_def]
 QED
 
-Theorem leaf_header_free_write:
+Theorem leaf_header_free_write[local]:
   core_heap_header st ⇒
   core_heap_header (memory_write (FST (memory_load 64 st)) bs (SND (memory_load 64 st)))
 Proof
@@ -551,16 +538,16 @@ Proof
   irule memory_write_heap_header >> simp[memory_load_next, arithmeticTheory.LESS_MOD] >> decide_tac
 QED
 
-Theorem leaf_unchanged_forward_revert:
+Theorem leaf_unchanged_forward_revert[local]:
   core_heap_header st ⇒ leaf_unchanged st (forward_revert bs st)
 Proof
   strip_tac >> simp[forward_revert_def] >> irule leaf_keep_write >> simp[] >>
   fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_transfer_context:
+Theorem leaf_transfer_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (call_transfer reverting x ty target value st gas)
+  core_execution_context_preserved env creation reserve st (call_transfer reverting x ty target value st gas)
 Proof
   strip_tac >> simp[call_transfer_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
@@ -569,24 +556,24 @@ Proof
   fs[core_heap_header_def, memory_load_def, memory_read_def] >> decide_tac
 QED
 
-Theorem leaf_self_destruct_context:
+Theorem leaf_self_destruct_context[local]:
   core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (self_destruct_stmt target st gas)
+  core_execution_context_preserved env creation reserve st (self_destruct_stmt target st gas)
 Proof
   strip_tac >> simp[self_destruct_stmt_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[])
 QED
 
-Theorem leaf_revert_context:
+Theorem leaf_revert_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env (RevertStmt a) st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env (RevertStmt a) st gas)
 Proof
   strip_tac >> simp[Once eval_block_def, simple_stmt_def] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   irule (cj 2 leaf_result_constructors) >> simp[leaf_unchanged_forward_revert]
 QED
 
-Theorem leaf_unchanged_byte_source:
+Theorem leaf_unchanged_byte_source[local]:
   byte_contents st ref = INL (bs,out) ∧ core_heap_header st ⇒
   leaf_unchanged st out ∧ core_heap_header out
 Proof
@@ -602,7 +589,7 @@ Proof
   irule memory_write_heap_header >> simp[solidityScalarTheory.num_to_bytes_length]
 QED
 
-Theorem leaf_unchanged_packed_call:
+Theorem leaf_unchanged_packed_call[local]:
   packed_call_data st d = INL (bs,out) ∧ core_heap_header st ⇒
   leaf_unchanged st out ∧ core_heap_header out
 Proof
@@ -616,7 +603,7 @@ Proof
   irule leaf_unchanged_trans >> qexists_tac `x1` >> simp[leaf_free_write]
 QED
 
-Theorem leaf_unchanged_low_data:
+Theorem leaf_unchanged_low_data[local]:
   low_level_call_data kind amount d st = INL (bs,out) ∧ core_heap_header st ⇒
   leaf_unchanged st out ∧ core_heap_header out
 Proof
@@ -626,9 +613,9 @@ Proof
   drule leaf_unchanged_byte_source >> simp[]
 QED
 
-Theorem leaf_low_level_context:
+Theorem leaf_low_level_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (call_low_level x ty kind target val_arg g data st gas)
+  core_execution_context_preserved env creation reserve st (call_low_level x ty kind target val_arg g data st gas)
 Proof
   strip_tac >> simp[call_low_level_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
@@ -640,7 +627,7 @@ Proof
   strip_tac >> pop_assum (irule_at Any) >> simp[]
 QED
 
-Theorem leaf_scratch_bytes:
+Theorem leaf_scratch_bytes[local]:
   leaf_unchanged st mid ∧ st.band.base < 2 ** 256 ∧ LENGTH bs ≤ 128 ⇒
   leaf_unchanged st (memory_write 0 bs mid)
 Proof
@@ -649,7 +636,7 @@ Proof
   irule leaf_unchanged_write >> fs[]
 QED
 
-Theorem leaf_unchanged_precompile:
+Theorem leaf_unchanged_precompile[local]:
   eval_precompile st name addr allow_empty decode input = INL (v,out) ∧
   st.band.base < 2 ** 256 ⇒ leaf_unchanged st out
 Proof
@@ -657,7 +644,7 @@ Proof
   irule leaf_scratch_bytes >> fs[]
 QED
 
-Theorem leaf_continue_precompile:
+Theorem leaf_continue_precompile[local]:
   core_heap_header st ∧ leaf_unchanged st mid ∧
   eval_precompile mid name addr allow_empty decode input = INL (v,out) ⇒ leaf_unchanged st out
 Proof
@@ -666,7 +653,7 @@ Proof
   drule leaf_base_eq >> drule leaf_base_bound >> simp[]
 QED
 
-Theorem leaf_erc7201_scratch:
+Theorem leaf_erc7201_scratch[local]:
   byte_contents st ref = INL (bs,out) ∧ core_heap_header st ⇒
   leaf_unchanged st (memory_write 0 (erc7201_preimage bs) out)
 Proof
@@ -677,7 +664,7 @@ Proof
   >> (rewrite_tac [fcpTheory.index_bit0] >> gvs [fcpTheory.finite_bit0] >> gvs [fcpTheory.index_one] >> gvs [fcpTheory.finite_one])
 QED
 
-Theorem leaf_unchanged_builtin:
+Theorem leaf_unchanged_builtin[local]:
   eval_builtin st b vs = INL (v,out) ∧ core_heap_header st ⇒ leaf_unchanged st out
 Proof
   strip_tac >> drule leaf_header_free >> strip_tac >>
@@ -696,10 +683,10 @@ Proof
   drule leaf_base_bound >> simp[]
 QED
 
-Theorem leaf_result_sum:
+Theorem leaf_result_sum[local]:
   core_execution_context_typed env creation reserve st ∧
   (∀v out. res = INL (v,out) ⇒ leaf_unchanged st out) ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (case res of INL (v,out) => normal_result (define_binding x ty v out) gas
                | INR c => abrupt_result c st gas)
 Proof
@@ -707,7 +694,7 @@ Proof
   rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> simp[]
 QED
 
-Theorem leaf_read_operation:
+Theorem leaf_read_operation[local]:
   eval_operation env st (ReadOperation ty a) = INL (v,out) ⇒ leaf_unchanged st out
 Proof
   simp[eval_operation_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
@@ -715,7 +702,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[leaf_unchanged_read_word, leaf_unchanged_outcome]
 QED
 
-Theorem leaf_length_operation:
+Theorem leaf_length_operation[local]:
   eval_operation env st (ArrayLengthOperation a) = INL (v,out) ⇒ leaf_unchanged st out
 Proof
   simp[eval_operation_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
@@ -723,7 +710,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[leaf_unchanged_outcome, leaf_unchanged_memory_length]
 QED
 
-Theorem leaf_bytes_to_fixed_operation:
+Theorem leaf_bytes_to_fixed_operation[local]:
   core_heap_header st ∧ eval_operation env st (BytesToFixedOperation k a) = INL (v,out) ⇒
   leaf_unchanged st out
 Proof
@@ -738,7 +725,7 @@ Proof
   drule (ONCE_REWRITE_RULE [CONJ_COMM] leaf_unchanged_bytes) >> fs[]
 QED
 
-Theorem leaf_index_operation:
+Theorem leaf_index_operation[local]:
   core_heap_header st ∧ eval_operation env st (ArrayIndexOperation a index) = INL (v,out) ⇒
   leaf_unchanged st out
 Proof
@@ -755,10 +742,10 @@ Proof
   metis_tac[leaf_unchanged_outcome, leaf_unchanged_read_word, leaf_unchanged_trans]
 QED
 
-Theorem leaf_literal_context:
+Theorem leaf_literal_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ∧
   ((∃elt. op = BytesLiteralOperation elt bs) ∨ op = CodeCopyOperation bs) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env (DefineStmt x ty op) st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env (DefineStmt x ty op) st gas)
 Proof
   strip_tac >> gvs[Once eval_block_def, simple_stmt_def] >>
   Cases_on `allocate_byte_array (LENGTH bs) st` >> simp[] >>
@@ -768,9 +755,9 @@ Proof
   fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_revert_data_context:
+Theorem leaf_revert_data_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (eval_stmt n env (DefineStmt x ty (MaterializeRevertDataOperation a)) st gas)
 Proof
   strip_tac >> simp[Once eval_block_def, simple_stmt_def] >>
@@ -779,31 +766,31 @@ Proof
   irule (cj 1 leaf_result_constructors) >> simp[] >> metis_tac[leaf_materialize_revert]
 QED
 
-Theorem leaf_push_context:
+Theorem leaf_push_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (push_storage_array clear env x ty a st gas)
+  core_execution_context_preserved env creation reserve st (push_storage_array clear env x ty a st gas)
 Proof
   strip_tac >> drule leaf_base_bound >> strip_tac >>
   simp[push_storage_array_def, LET_THM] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[leaf_keep_scratch])
 QED
 
-Theorem leaf_pop_context:
+Theorem leaf_pop_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (pop_storage_array n env x ty a st gas)
+  core_execution_context_preserved env creation reserve st (pop_storage_array n env x ty a st gas)
 Proof
   strip_tac >> drule leaf_base_bound >> strip_tac >>
   simp[pop_storage_array_def, LET_THM] >>
   rpt (BasicProvers.TOP_CASE_TAC >> simp[leaf_keep_scratch])
 QED
 
-Theorem leaf_slice_operation:
+Theorem leaf_slice_operation[local]:
   eval_operation env st (CalldataSliceOperation a lo hi) = INL (v,out) ⇒ leaf_unchanged st out
 Proof
   simp[eval_operation_def, LET_THM] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> rw[]
 QED
 
-Theorem leaf_target_reference:
+Theorem leaf_target_reference[local]:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   ALOOKUP ctx.targets t = SOME ty ∧ FLOOKUP st.targets (ast_key t) = SOME (ValueTarget ref) ⇒
   core_reference_type env heap ty ref
@@ -814,7 +801,7 @@ Proof
   rename1 `ALOOKUP flow.captured t = SOME cap` >> Cases_on `cap` >> simp[]
 QED
 
-Theorem leaf_memory_byte_slot:
+Theorem leaf_memory_byte_slot[local]:
   core_heap_typed env heap st ∧ core_memory_byte_slot heap addr ⇒
   st.band.base ≤ addr ∧ addr < 2 ** 256
 Proof
@@ -823,7 +810,7 @@ Proof
      core_heap_extent_def, byte_sequence_type_def] >> decide_tac
 QED
 
-Theorem leaf_write_target_other:
+Theorem leaf_write_target_other[local]:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ ALOOKUP ctx.targets t = SOME ty ∧
   (∀id. FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (ImmutableReference id)) ⇒
         IS_SOME st.immutables) ∧ write_target_value env t v st = SOME out ⇒
@@ -841,7 +828,7 @@ Proof
   irule memory_slot_write_preserves_immutable_words >> metis_tac[]
 QED
 
-Theorem leaf_immutable_target_type:
+Theorem leaf_immutable_target_type[local]:
   wf_core_environment env ∧ core_reference_type env heap ty (ImmutableReference id) ⇒
   ALOOKUP env.immutables id = SOME ty ∧ ¬located_value_type ty
 Proof
@@ -852,7 +839,7 @@ Proof
                        core_scalar_type_def, solidityASTTheory.is_value_type_def]
 QED
 
-Theorem leaf_write_fixed:
+Theorem leaf_write_fixed[local]:
   (stmt = BindReferenceStmt t ty a ∨ stmt = WriteScalarStmt t ty a ∨
    stmt = ResetTargetStmt t ty) ⇒
   leaf_fixed st (eval_stmt n env stmt st gas).state
@@ -863,14 +850,14 @@ Proof
   metis_tac[leaf_fixed_write_target]
 QED
 
-Theorem leaf_write_other_context:
+Theorem leaf_write_other_context[local]:
   core_execution_context_typed env creation reserve st ∧ core_heap_header st ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ ALOOKUP ctx.targets t = SOME ty ∧
   (∀id. FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (ImmutableReference id)) ⇒
         IS_SOME st.immutables) ∧
   (stmt = BindReferenceStmt t ty a ∨ stmt = WriteScalarStmt t ty a ∨
    stmt = ResetTargetStmt t ty) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env stmt st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
 Proof
   strip_tac >> drule leaf_base_bound >> strip_tac >>
   gvs[Once eval_block_def, simple_stmt_def, write_target_def, reset_target_def] >>
@@ -882,15 +869,15 @@ Proof
   qpat_assum `core_flow_state_typed _ _ _ _ _ _ _` (irule_at Any) >> simp[]
 QED
 
-Theorem leaf_phase_write_context:
+Theorem leaf_phase_write_context[local]:
   core_execution_context_typed env T reserve st ∧ leaf_fixed st r.state ∧
-  creation_immutables_typed env r.state ⇒ leaf_context_result env T reserve st r
+  creation_immutables_typed env r.state ⇒ core_execution_context_preserved env T reserve st r
 Proof
   strip_tac >> irule leaf_result_intro >> Cases_on `r.completion` >>
   simp[core_flow_phase_typed_def]
 QED
 
-Theorem leaf_reset_immutable:
+Theorem leaf_reset_immutable[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧ creation_immutables_typed env st ∧
   core_heap_typed env heap st ∧
   FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (ImmutableReference id)) ∧
@@ -912,7 +899,7 @@ Proof
   simp[Once eval_block_def, simple_stmt_def, reset_target_def, normal_result_def]
 QED
 
-Theorem leaf_write_context:
+Theorem leaf_write_context[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_execution_context_typed env creation reserve st ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
@@ -920,7 +907,7 @@ Theorem leaf_write_context:
   core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
   (stmt = BindReferenceStmt t ty a ∨ stmt = WriteScalarStmt t ty a ∨
    stmt = ResetTargetStmt t ty) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env stmt st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env stmt st gas)
 Proof
   rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
   `ALOOKUP ctx.targets t = SOME ty` by
@@ -944,31 +931,31 @@ Proof
   fs[core_execution_context_typed_def, core_flow_phase_typed_def]
 QED
 
-Theorem leaf_apply_writes_fixed[simp]:
+Theorem leaf_apply_writes_fixed[local,simp]:
   ∀ws st out. leaf_fixed st (apply_writes p ws out) ⇔ leaf_fixed st out
 Proof
   Induct >> simp[apply_writes_def] >> gen_tac >> PairCases_on `h` >> simp[apply_writes_def]
 QED
 
-Theorem leaf_write_call_data_fixed[simp]:
+Theorem leaf_write_call_data_fixed[local,simp]:
   leaf_fixed st (write_call_data p selector bs out) ⇔ leaf_fixed st out
 Proof
   simp[write_call_data_def] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem leaf_abi_abrupt:
+Theorem leaf_abi_abrupt[local]:
   solidityBandProps$abi_completion c ∧ leaf_fixed st out ∧
   core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st (abrupt_result c out gas)
+  core_execution_context_preserved env creation reserve st (abrupt_result c out gas)
 Proof
   strip_tac >> irule leaf_result_intro >> Cases_on `c` >>
   fs[solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
      abi_read_failure_def, abrupt_result_def]
 QED
 
-Theorem leaf_revert_error_context:
+Theorem leaf_revert_error_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (eval_stmt n env (RevertErrorStmt selector tys args) st gas)
 Proof
   strip_tac >> drule leaf_base_bound >> strip_tac >>
@@ -988,7 +975,7 @@ Proof
   simp[solidityBandPropsTheory.abi_completion_def, abi_read_failure_def]
 QED
 
-Theorem leaf_allocated_segment:
+Theorem leaf_allocated_segment[local]:
   allocate_memory sz st = INL (p,mid) ∧ core_heap_header st ∧
   sz + 31 + 2 ** 64 ≤ 2 ** 256 ⇒
   leaf_unchanged st mid ∧ core_heap_header mid ∧ mid.band.base ≤ p ∧ p + sz < 2 ** 256
@@ -1000,7 +987,7 @@ Proof
   fs[leaf_unchanged_def, core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_segment_write:
+Theorem leaf_segment_write[local]:
   core_heap_header st ∧ st.band.base ≤ p ∧ p < 2 ** 256 ⇒
   leaf_unchanged st (memory_write p bs st) ∧ core_heap_header (memory_write p bs st)
 Proof
@@ -1009,14 +996,14 @@ Proof
   irule memory_write_heap_header >> fs[core_heap_header_def, arithmeticTheory.LESS_MOD] >> decide_tac
 QED
 
-Theorem leaf_segment_store:
+Theorem leaf_segment_store[local]:
   core_heap_header st ∧ st.band.base ≤ p ∧ p < 2 ** 256 ⇒
   leaf_unchanged st (memory_store p w st) ∧ core_heap_header (memory_store p w st)
 Proof
   PURE_REWRITE_TAC[memory_store_def] >> MATCH_ACCEPT_TAC leaf_segment_write
 QED
 
-Theorem leaf_zero_value:
+Theorem leaf_zero_value[local]:
   (∀env fuel ty st p out. zero_value env fuel ty st = INL (p,out) ⇒
      core_memory_default_ok env fuel ty ∧ core_heap_header st ⇒
      leaf_unchanged st out ∧ core_heap_header out) ∧
@@ -1098,12 +1085,12 @@ Resume leaf_zero_value[words]:
   irule leaf_unchanged_trans >> qexists_tac `memory_store p pair0 pair1` >> simp[]
 QED
 
-Finalise leaf_zero_value
+Finalise leaf_zero_value[local]
 
-Theorem leaf_default_context:
+Theorem leaf_default_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (DefaultMemoryOperation elt)) = SOME exits ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (eval_stmt n env (DefineStmt x ty (DefaultMemoryOperation elt)) st gas)
 Proof
   strip_tac >>
@@ -1116,7 +1103,7 @@ Proof
   drule (cj 1 leaf_zero_value) >> simp[]
 QED
 
-Theorem leaf_new_memory_array:
+Theorem leaf_new_memory_array[local]:
   new_memory_array env (ArrayT elt NONE) len st = INL (p,out) ∧ core_heap_header st ∧
   core_memory_default_ok env (LENGTH env.type_declarations) elt ⇒ leaf_unchanged st out
 Proof
@@ -1133,7 +1120,7 @@ Proof
   simp[]
 QED
 
-Theorem leaf_new_memory_bytes:
+Theorem leaf_new_memory_bytes[local]:
   byte_sequence_type elt ∧ core_heap_header st ∧
   new_memory_array env elt len st = INL (p,out) ⇒ leaf_unchanged st out
 Proof
@@ -1153,11 +1140,11 @@ Proof
   fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_allocate_context:
+Theorem leaf_allocate_context[local]:
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation elt a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation elt a)) = SOME exits ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (eval_stmt n env (DefineStmt x ty (AllocateMemoryOperation elt a)) st gas)
 Proof
   strip_tac >>
@@ -1177,13 +1164,13 @@ Proof
          fs[core_flow_check_leaf_def, core_flow_define_def, AllCaseEqs()]]
 QED
 
-Theorem leaf_header_scratch_bytes:
+Theorem leaf_header_scratch_bytes[local]:
   core_heap_header st ∧ LENGTH bs ≤ 64 ⇒ core_heap_header (memory_write 0 bs st)
 Proof
   strip_tac >> irule memory_write_heap_header >> simp[]
 QED
 
-Theorem leaf_keep_finalize:
+Theorem leaf_keep_finalize[local]:
   finalize_allocation p sz mid = INL out ∧ leaf_unchanged st mid ∧ core_heap_header st ⇒
   leaf_unchanged st out
 Proof
@@ -1193,7 +1180,7 @@ Proof
   drule leaf_base_bound >> simp[]
 QED
 
-Theorem leaf_try_decode:
+Theorem leaf_try_decode[local]:
   try_decode_error kind write data st = INL (v,out) ∧ core_heap_header st ⇒ leaf_unchanged st out
 Proof
   strip_tac >>
@@ -1216,7 +1203,7 @@ Proof
          drule leaf_keep_finalize >> simp[leaf_free_write]]
 QED
 
-Theorem leaf_navigate_storage_key:
+Theorem leaf_navigate_storage_key[local]:
   wf_core_operation env ctx ty (NavigateOperation item a (IndexNavigation index)) ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   eval_atom st.scopes a = SOME (ReferenceValue (StorageReference backend addr slot offset (MappingT key value) layout)) ⇒
@@ -1234,7 +1221,7 @@ Proof
   gvs[storage_base_def, storage_type_ok_def]
 QED
 
-Theorem leaf_navigate_checked_index:
+Theorem leaf_navigate_checked_index[local]:
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (NavigateOperation item a (IndexNavigation index))) = SOME exits ⇒
   core_flow_check_atoms env flow [index]
 Proof
@@ -1243,7 +1230,7 @@ Proof
   fs[core_flow_navigate_def, navigation_atoms_def, core_flow_check_atoms_def, AllCaseEqs()]
 QED
 
-Theorem leaf_byte_contents_bound:
+Theorem leaf_byte_contents_bound[local]:
   byte_contents st ref = INL (bs,out) ∧ core_heap_typed env heap st ∧
   core_ready_reference env heap st.frame.self_address ref ⇒ LENGTH bs < 2 ** 64
 Proof
@@ -1260,7 +1247,7 @@ Proof
   gvs[byte_sequence_type_def, listTheory.LENGTH_TAKE_EQ]
 QED
 
-Theorem leaf_mapping_key_extent:
+Theorem leaf_mapping_key_extent[local]:
   storage_type_ok env (MappingT key value) ∧ byte_sequence_type key ∧
   wf_abi_atom env ctx (mapping_key_type key) index ∧ core_flow_check_atoms env flow [index] ∧
   core_flow_state_typed env heap ctx outer flow ghost st ⇒
@@ -1285,7 +1272,7 @@ Proof
   simp[mapping_key_type_def, wf_abi_atom_def, core_flow_check_atoms_def, core_atom_literal_ok_def, eval_atom_def]
 QED
 
-Theorem leaf_key_preimage:
+Theorem leaf_key_preimage[local]:
   core_heap_header st ∧ LENGTH bs < 2 ** 64 ⇒
   leaf_unchanged st (key_preimage_write bs slot st)
 Proof
@@ -1293,7 +1280,7 @@ Proof
   irule leaf_keep_store >> simp[leaf_free_write] >> fs[core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_key_preimage_read:
+Theorem leaf_key_preimage_read[local]:
   byte_contents st ref = INL (bs,mid) ∧ LENGTH bs < 2 ** 64 ∧ core_heap_header st ⇒
   leaf_unchanged st (key_preimage_write bs slot mid)
 Proof
@@ -1302,7 +1289,7 @@ Proof
   irule leaf_key_preimage >> simp[]
 QED
 
-Theorem leaf_navigate_after:
+Theorem leaf_navigate_after[local]:
   navigate_result env ref k mid = INL (v,out) ∧ leaf_unchanged st mid ∧ core_heap_header st ⇒
   leaf_unchanged st out
 Proof
@@ -1312,26 +1299,26 @@ Proof
   drule_all (ONCE_REWRITE_RULE [CONJ_COMM] leaf_unchanged_navigate) >> simp[]
 QED
 
-Theorem leaf_fixed_write_word:
+Theorem leaf_fixed_write_word[local]:
   write_memory_word env ty p v st = INL out ⇒ leaf_fixed st out
 Proof
   simp[write_memory_word_def, AllCaseEqs()] >> rw[]
   >> (bossLib.simp [])
 QED
 
-Theorem leaf_fixed_loaded:
+Theorem leaf_fixed_loaded[local]:
   memory_load p st = (w,out) ⇒ leaf_fixed st out
 Proof
   strip_tac >> `out = SND (memory_load p st)` by simp[] >> pop_assum SUBST1_TAC >> simp[]
 QED
 
-Theorem leaf_fixed_sym:
+Theorem leaf_fixed_sym[local]:
   leaf_fixed a b ⇒ leaf_fixed b a
 Proof
   rw[leaf_fixed_def] >> fs[]
 QED
 
-Theorem leaf_fixed_input_scratch_store:
+Theorem leaf_fixed_input_scratch_store[local]:
   leaf_fixed (if b then scratch_write opt (memory_store p w st) else st) out ⇔
   leaf_fixed st out
 Proof
@@ -1339,7 +1326,7 @@ Proof
   metis_tac[leaf_fixed_sym, leaf_fixed_trans]
 QED
 
-Theorem leaf_stored_copy_fixed:
+Theorem leaf_stored_copy_fixed[local]:
   (∀env fuel accounts addr slot ty st.
     leaf_fixed st (case materialize_storage env fuel accounts addr slot ty st of
       INL (_,out) => out | INR (_,out) => out)) ∧
@@ -1367,7 +1354,7 @@ Proof
   metis_tac[leaf_fixed_trans]
 QED
 
-Theorem leaf_materialize_value:
+Theorem leaf_materialize_value[local]:
   materialize_value env ty v st = INL (value,out) ∧
   wf_core_environment env ∧ wf_core_function_ids env ∧
   abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
@@ -1379,7 +1366,7 @@ Proof
   strip_tac >> simp[leaf_unchanged_def, leaf_fixed_def] >> metis_tac[]
 QED
 
-Theorem leaf_copy_calldata:
+Theorem leaf_copy_calldata[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   located_type_ok env CalldataLoc ty ∧ located_type_ok env MemoryLoc ty ∧
   (∀item k. ty = ArrayT item (SOME k) ⇒ length = k) ∧
@@ -1404,7 +1391,7 @@ Proof
   drule_all leaf_materialize_value >> simp[]
 QED
 
-Theorem leaf_copy_storage:
+Theorem leaf_copy_storage[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   located_type_ok env StorageLoc ty ∧ located_type_ok env MemoryLoc ty ∧
   (∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ∧
@@ -1426,7 +1413,7 @@ Proof
     solidityBandPropsTheory.supported_completion_def, abi_read_failure_def]
 QED
 
-Theorem leaf_keep_call_data:
+Theorem leaf_keep_call_data[local]:
   leaf_unchanged st out ∧ st.band.base ≤ p ∧ p + LENGTH prefix < 2 ** 256 ⇒
   leaf_unchanged st (write_call_data p prefix bs out)
 Proof
@@ -1434,10 +1421,10 @@ Proof
   conj_tac >- ((bossLib.simp [])) >> (rw [] >> fs [] >> (simp [leaf_keep_write] >> rw []) >> (simp []))
 QED
 
-Theorem leaf_allocate_encoding:
+Theorem leaf_allocate_encoding[local]:
   core_execution_context_typed env creation reserve st ∧ core_heap_header mid ∧
   leaf_unchanged st mid ⇒
-  leaf_context_result env creation reserve st (allocate_encoding x ty prefix bs spill st mid gas)
+  core_execution_context_preserved env creation reserve st (allocate_encoding x ty prefix bs spill st mid gas)
 Proof
   strip_tac >> drule leaf_base_eq >> strip_tac >> drule leaf_header_free >> strip_tac >>
   simp[allocate_encoding_def, LET_THM, pairTheory.ELIM_UNCURRY] >> IF_CASES_TAC >> simp[] >>
@@ -1455,7 +1442,7 @@ Proof
   fs[] >> decide_tac
 QED
 
-Theorem leaf_runtime_abi_output:
+Theorem leaf_runtime_abi_output[local]:
   runtime_abi_value env reach st ty v = (res,last,out) ∧ st.band.base < 2 ** 256 ⇒
   leaf_unchanged st out
 Proof
@@ -1465,7 +1452,7 @@ Proof
   qpat_assum `runtime_abi_value _ _ _ _ _ = _` (PURE_REWRITE_TAC o single) >> simp[]
 QED
 
-Theorem leaf_packed_value:
+Theorem leaf_packed_value[local]:
   st.band.base < 2 ** 256 ⇒ leaf_unchanged st (SND (SND (packed_value env reach st ty v)))
 Proof
   strip_tac >> PURE_REWRITE_TAC[packed_value_def] >>
@@ -1475,7 +1462,7 @@ Proof
   drule leaf_runtime_abi_output >> simp[]
 QED
 
-Theorem leaf_packed_values:
+Theorem leaf_packed_values[local]:
   ∀tys vs st reach. st.band.base < 2 ** 256 ⇒
   leaf_unchanged st (SND (SND (packed_values env reach st tys vs)))
 Proof
@@ -1491,7 +1478,7 @@ Proof
   qpat_x_assum `∀vs st reach. _` (qspecl_then [`t`, `trace1`, `trace0`] mp_tac) >> simp[]
 QED
 
-Theorem leaf_packed_encoding:
+Theorem leaf_packed_encoding[local]:
   st.band.base < 2 ** 256 ⇒ leaf_unchanged st (SND (packed_encoding env st tys vs))
 Proof
   strip_tac >> simp[packed_encoding_def, encoder_state_def, LET_THM] >>
@@ -1500,7 +1487,7 @@ Proof
     (irule leaf_packed_values >> fs[]) >> gvs[]
 QED
 
-Theorem leaf_signature_copy:
+Theorem leaf_signature_copy[local]:
   core_heap_typed env heap st ∧
   ((∃p. r = MemoryReference p StringT) ∨
    (∃p len. r = CalldataReference p len StringT) ∨
@@ -1530,7 +1517,7 @@ Proof
     mp_tac (cj 1 leaf_stored_copy_fixed) >> simp[]
 QED
 
-Theorem leaf_signature_finish:
+Theorem leaf_signature_finish[local]:
   core_heap_header st ∧
   (case copied of INL (_,out) => leaf_unchanged (SND (memory_load 64 st)) out
      | INR (_,out) => leaf_fixed (SND (memory_load 64 st)) out) ⇒
@@ -1566,9 +1553,9 @@ Resume leaf_signature_finish[failed]:
   irule leaf_fixed_trans >> qexists_tac `SND (memory_load 64 st)` >> simp[]
 QED
 
-Finalise leaf_signature_finish
+Finalise leaf_signature_finish[local]
 
-Theorem leaf_signature_transport:
+Theorem leaf_signature_transport[local]:
   core_heap_typed env heap st ∧
   ((∃p. r = MemoryReference p StringT) ∨
    (∃p len. r = CalldataReference p len StringT) ∨
@@ -1587,7 +1574,7 @@ Proof
   irule leaf_signature_copy >> first_assum (irule_at Any) >> simp[]
 QED
 
-Theorem leaf_string_selector_reference:
+Theorem leaf_string_selector_reference[local]:
   core_ready_value env heap self v ∧
   (value_has_type env (SingleType (LocatedT MemoryLoc StringT)) v ∨
    value_has_type env (SingleType (LocatedT CalldataLoc StringT)) v ∨
@@ -1605,7 +1592,7 @@ Proof
   rw[] >> fs[]
 QED
 
-Theorem leaf_encoding_selector:
+Theorem leaf_encoding_selector[local]:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_check_atoms env flow (option_atoms selector) ∧
   (case selector of
@@ -1646,12 +1633,12 @@ Proof
   Cases_on `res0` >> gvs[]
 QED
 
-Theorem leaf_encode_selected:
+Theorem leaf_encode_selected[local]:
   encoded_runtime_values env selected tys vs = (res,mid) ∧
   wf_core_environment env ∧ core_heap_typed env heap selected ∧
   LIST_REL (abi_encoder_input_typed env heap) tys vs ∧ leaf_unchanged st selected ∧
   core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (case res of (INL (bs,spill)) => allocate_encoding x ty prefix bs spill st mid gas
        | INR (c,ws) => abrupt_result c
            (if abi_read_failure c then apply_writes (FST (memory_load 64 mid) + (LENGTH prefix + 32)) ws
@@ -1669,7 +1656,7 @@ Proof
   irule leaf_abi_abrupt >> fs[leaf_unchanged_def, solidityBandPropsTheory.abi_completion_def]
 QED
 
-Theorem leaf_argument:
+Theorem leaf_argument[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   abi_type_ok env ty ∧ decoded_argument_typed env limit ty v ∧ core_heap_typed env heap st ⇒
   case (case ty of LocatedT MemoryLoc elt => materialize_value env elt v st
@@ -1691,7 +1678,7 @@ Proof
   drule_all leaf_materialize_value >> simp[]
 QED
 
-Theorem leaf_arguments:
+Theorem leaf_arguments[local]:
   ∀tys vs st heap values out.
     materialize_arguments env tys vs st = INL (values,out) ∧
     wf_core_environment env ∧ wf_core_function_ids env ∧
@@ -1709,14 +1696,14 @@ Proof
   asm_rewrite_tac[] >> metis_tac[]
 QED
 
-Theorem leaf_decode_reads[simp]:
+Theorem leaf_decode_reads[local,simp]:
   (leaf_unchanged st (decode_reads r reach out) ⇔ leaf_unchanged st out) ∧
   (core_heap_typed env heap out ⇒ core_heap_typed env heap (decode_reads r reach out))
 Proof
   Cases_on `r` >> simp[decode_reads_def, memory_touch_heap_typed]
 QED
 
-Theorem leaf_decode_source:
+Theorem leaf_decode_source[local]:
   decode_source st r = INL (bs,len,out) ∧ core_heap_typed env heap st ∧ loc ≠ StorageLoc ∧
   value_has_type env (SingleType (LocatedT loc BytesT)) (ReferenceValue r) ∧
   core_ready_reference env heap st.frame.self_address r ⇒
@@ -1733,7 +1720,7 @@ Proof
      (Q.INST [`ty` |-> `BytesT`] core_heap_bytes_span)) >> simp[] >> decide_tac
 QED
 
-Theorem leaf_heap_write:
+Theorem leaf_heap_write[local]:
   core_heap_typed env heap mid ∧ leaf_unchanged st mid ∧
   FST (memory_load 64 mid) ≤ p ∧ p < 2 ** 256 ⇒
   leaf_unchanged st (memory_write p bs mid) ∧ core_heap_typed env heap (memory_write p bs mid) ∧
@@ -1743,7 +1730,7 @@ Proof
   irule leaf_keep_write >> simp[] >> drule leaf_base_eq >> fs[core_heap_typed_def, core_heap_header_def] >> decide_tac
 QED
 
-Theorem leaf_call_encoding:
+Theorem leaf_call_encoding[local]:
   encoded_runtime_values env (SND (memory_load 64 st)) tys vs = (res,mid) ∧
   wf_core_environment env ∧ core_heap_typed env heap st ∧
   LIST_REL (abi_encoder_input_sized env heap st.frame.self_address) tys vs ⇒
@@ -1771,9 +1758,9 @@ Proof
   drule_all encoded_runtime_values_size >> simp[]
 QED
 
-Theorem leaf_create_sent:
+Theorem leaf_create_sent[local]:
   leaf_unchanged st written ∧ core_heap_header written ∧ core_execution_context_typed env creation reserve st ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
    (if st.frame.static_context then abrupt_result AbortCompletion written gas else
     case select_source_create salt initcode value external_call_gas written.frame written.world written.call_outcomes written.call_trace of
       INR reason => abrupt_result (InvalidCompletion reason)
@@ -1797,12 +1784,12 @@ Proof
   fs[memory_load_def, memory_read_def] >> fs[core_heap_header_def, memory_load_def, memory_read_def] >> decide_tac
 QED
 
-Theorem leaf_create_context:
+Theorem leaf_create_context[local]:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   abi_arguments_fit env 0 params ∧ EVERY (abi_type_ok env) params ∧
   LIST_REL (wf_abi_atom env ctx) params args ∧ core_flow_check_atoms env flow args ⇒
-  leaf_context_result env creation reserve st (call_create catching env x ty code params value salt args st gas)
+  core_execution_context_preserved env creation reserve st (call_create catching env x ty code params value salt args st gas)
 Proof
   strip_tac >> drule_all core_flow_abi_atoms_sized >> strip_tac >>
   `core_heap_typed env heap st ∧ core_heap_header st` by fs[core_flow_state_typed_def,core_heap_typed_def] >>
@@ -1838,9 +1825,9 @@ Resume leaf_create_context[created]:
   fs[core_heap_typed_def]
 QED
 
-Finalise leaf_create_context
+Finalise leaf_create_context[local]
 
-Theorem leaf_heap_finalize:
+Theorem leaf_heap_finalize[local]:
   finalize_allocation p sz mid = INL out ∧ core_heap_typed env heap mid ∧ p = FST (memory_load 64 mid) ⇒
   core_heap_typed env heap out
 Proof
@@ -1859,7 +1846,7 @@ Proof
   simp[arithmeticTheory.LESS_MOD]
 QED
 
-Theorem leaf_abi_return_type:
+Theorem leaf_abi_return_type[local]:
   call_return_ok env kind ty ⇒ core_binding_type env ty ∧ abi_type_ok env (external_abi_type ty)
 Proof
   Cases_on `ty` >>
@@ -1872,7 +1859,7 @@ Proof
        solidityASTTheory.valid_type_shape_def, solidityASTTheory.valid_int_width_def]
 QED
 
-Theorem leaf_return_materialize:
+Theorem leaf_return_materialize[local]:
   materialize_arguments env rets vs st = INL (values,out) ∧
   wf_core_environment env ∧ wf_core_function_ids env ∧
   EVERY (core_binding_type env) rets ∧ EVERY (abi_type_ok env o external_abi_type) rets ∧
@@ -1884,12 +1871,12 @@ Proof
   drule materialize_arguments_preserves_context >> strip_tac >> simp[leaf_unchanged_def, leaf_fixed_def]
 QED
 
-Theorem leaf_call_return:
+Theorem leaf_call_return[local]:
   p = FST (memory_load 64 copied) ∧ core_heap_typed env heap copied ∧ leaf_unchanged st copied ∧
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ∧
   wf_core_environment env ∧ wf_core_function_ids env ∧
   EVERY (core_binding_type env) rets ∧ EVERY (abi_type_ok env o external_abi_type) rets ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
    (case finalize_allocation p bytes_needed copied of
       INR c => abrupt_result c copied gas
     | INL alloc =>
@@ -1920,7 +1907,7 @@ Proof
   irule leaf_return_materialize >> qpat_assum `materialize_arguments _ _ _ _ = INL _` (irule_at Any) >> metis_tac[]
 QED
 
-Theorem leaf_heap_updates[simp]:
+Theorem leaf_heap_updates[local,simp]:
   (core_heap_typed env heap (st with world := w) ⇔ core_heap_typed env heap st) ∧
   (core_heap_typed env heap (st with call_trace := h) ⇔ core_heap_typed env heap st) ∧
   (core_heap_typed env heap (st with call_outcomes := t) ⇔ core_heap_typed env heap st) ∧
@@ -1934,7 +1921,7 @@ Proof
        read_memory_word_def, memory_load_def, memory_read_def]
 QED
 
-Theorem leaf_heap_output:
+Theorem leaf_heap_output[local]:
   p = FST (memory_load 64 mid) ∧ core_heap_typed env heap mid ∧ leaf_unchanged st mid ⇒
   core_heap_typed env heap (call_output p n data mid) ∧
   FST (memory_load 64 (call_output p n data mid)) = p ∧
@@ -1945,12 +1932,12 @@ Proof
   simp[call_output_def,memory_touch_heap_typed,leaf_unchanged_touch,memory_load_touch] >> metis_tac[]
 QED
 
-Theorem leaf_call_answer:
+Theorem leaf_call_answer[local]:
   p = FST (memory_load 64 written) ∧ core_heap_typed env heap written ∧ leaf_unchanged st written ∧
   core_heap_header st ∧ core_execution_context_typed env creation reserve st ∧
   wf_core_environment env ∧ wf_core_function_ids env ∧
   EVERY (core_binding_type env) rets ∧ EVERY (abi_type_ok env o external_abi_type) rets ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (let output = call_output p out r.call_return
            (written with <| return_data := SOME r.call_return; call_outcomes := rest; call_trace := sites |>) in
      if ¬r.call_success then
@@ -2004,7 +1991,7 @@ Resume leaf_call_answer[revert]:
   qexists_tac `output` >> simp[] >> irule leaf_unchanged_forward_revert >> fs[core_heap_typed_def]
 QED
 
-Finalise leaf_call_answer
+Finalise leaf_call_answer[local]
 
 Theorem leaf_heap_write_with_pointer[local]:
   core_heap_typed env heap mid ∧ leaf_unchanged st mid ∧
@@ -2015,7 +2002,7 @@ Proof
   strip_tac >> gvs[] >> irule leaf_heap_write >> simp[]
 QED
 
-Theorem leaf_heap_call_data:
+Theorem leaf_heap_call_data[local]:
   core_heap_typed env heap mid ∧ leaf_unchanged st mid ∧ p = FST (memory_load 64 mid) ∧
   p + (LENGTH selector + LENGTH data) < 2 ** 256 ⇒
   let written = memory_write (p + (LENGTH selector + LENGTH data)) spill
@@ -2040,12 +2027,12 @@ Proof
   >> (bossLib.gvs [])
 QED
 
-Theorem leaf_external_context:
+Theorem leaf_external_context[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ core_execution_context_typed env creation reserve st ∧
   abi_arguments_fit env 32 params ∧ wf_external_call env ctx kind sel params rets target value g args ∧
   core_flow_check_atoms env flow args ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (call_external_mode catching env x ty kind sel params rets target value g args st gas)
 Proof
   strip_tac >> fs[wf_external_call_def] >>
@@ -2100,16 +2087,16 @@ Resume leaf_external_context[packet]:
   Cases_on `dynamic` >> simp[LET_THM,Abbr `out`] >> metis_tac[]
 QED
 
-Finalise leaf_external_context
+Finalise leaf_external_context[local]
 
-Theorem leaf_define_context:
+Theorem leaf_define_context[local]:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ∧
   (case op of InternalCallOperation _ _ => F | FunctionValueCallOperation _ _ => F | _ => T) ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env (DefineStmt x ty op) st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env (DefineStmt x ty op) st gas)
 Proof
   strip_tac >>
   `core_heap_header st` by fs[core_flow_state_typed_def, core_heap_typed_def] >>
@@ -2352,7 +2339,7 @@ Resume leaf_define_context[try_external]:
   fs[safe_core_entry_def,core_flow_check_atoms_def, core_flow_operands_ready_def,
      listTheory.EVERY_MEM, combinTheory.o_DEF] >> metis_tac[]
 QED
-Finalise leaf_define_context
+Finalise leaf_define_context[local]
 
 Theorem leaf_event_part_progress[local]:
   event_part env reach st ty v = (res,reached,next) ∧ wf_core_environment env ∧
@@ -2459,7 +2446,7 @@ Resume leaf_event_log_words[indexed_failure]:
   drule_all leaf_event_state >> strip_tac >> IF_CASES_TAC >> rw[] >> simp[]
 QED
 
-Finalise leaf_event_log_words
+Finalise leaf_event_log_words[local]
 
 Theorem leaf_event_args[local]:
   ∀args count.
@@ -2482,12 +2469,12 @@ Proof
   fs[eval_event_args_def,abi_encoder_input_sized_def]
 QED
 
-Theorem leaf_emit_context:
+Theorem leaf_emit_context[local]:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [EmitStmt topic args] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (EmitStmt topic args) = SOME exits ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env (EmitStmt topic args) st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env (EmitStmt topic args) st gas)
 Proof
   simp[check_core_stmts_def,core_flow_check_leaf_def,AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule_all leaf_event_args >> strip_tac >>
@@ -2525,7 +2512,7 @@ Resume leaf_emit_context[failure]:
   metis_tac[solidityBandPropsTheory.event_log_abi_outcome]
 QED
 
-Finalise leaf_emit_context
+Finalise leaf_emit_context[local]
 
 Theorem leaf_unchanged_loaded[local]:
   memory_load p st = (w,out) ⇒ leaf_unchanged st out
@@ -2547,7 +2534,7 @@ Proof
   TRY (drule leaf_unchanged_loaded >> strip_tac) >> simp[leaf_keep_scratch]
 QED
 
-Theorem leaf_copy_bytes_mode:
+Theorem leaf_copy_bytes_mode[local]:
   st.band.base < 2 ** 256 ⇒
   leaf_unchanged st (SND (copy_byte_contents_mode static v dst st))
 Proof
@@ -2632,7 +2619,7 @@ Proof
   simp[memory_touch_def,LET_THM] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem leaf_store_storage_fixed:
+Theorem leaf_store_storage_fixed[local]:
   (∀static env fuel addr slot layout src dst v st. st.band.base < 2 ** 256 ⇒
     leaf_fixed st (SND (store_storage_value static env fuel addr slot layout src dst v st))) ∧
   (∀static env fuel addr data layout src dst v i n st. st.band.base < 2 ** 256 ⇒
@@ -2691,7 +2678,7 @@ Resume leaf_store_storage_fixed[fields]:
   irule leaf_fixed_trans >> qexists_tac `stored` >> fs[]
 QED
 
-Finalise leaf_store_storage_fixed
+Finalise leaf_store_storage_fixed[local]
 
 Theorem leaf_storage_value_fixed_from[local]:
   leaf_fixed st mid ∧ st.band.base < 2 ** 256 ⇒
@@ -2719,7 +2706,7 @@ Proof
   MATCH_ACCEPT_TAC (cj 1 leaf_stored_copy_fixed)
 QED
 
-Theorem leaf_copy_to_storage_fixed:
+Theorem leaf_copy_to_storage_fixed[local]:
   st.band.base < 2 ** 256 ⇒ leaf_fixed st (SND (copy_to_storage env fuel guard src v dst static st))
 Proof
   strip_tac >> simp[copy_to_storage_def,LET_THM,pairTheory.ELIM_UNCURRY] >>
@@ -2740,7 +2727,7 @@ Theorem leaf_copy_aggregate_context[local]:
     [CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b] = SOME next ∧
   core_flow_check_leaf env creation ctx flow
     (CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b) = SOME exits ⇒
-  leaf_context_result env creation reserve st
+  core_execution_context_preserved env creation reserve st
     (eval_stmt n env (CopyContentsStmt guard (LocatedT loc src) (LocatedT StorageLoc dst) a b) st gas)
 Proof
   simp[check_core_stmts_def,core_flow_check_leaf_def,core_flow_check_atoms_def,AllCaseEqs()] >>
@@ -2801,15 +2788,15 @@ Resume leaf_copy_aggregate_context[copy]:
   Cases_on `c` >> simp[] >> TRY strip_tac >> irule leaf_result_intro >> simp[abrupt_result_def]
 QED
 
-Finalise leaf_copy_aggregate_context
+Finalise leaf_copy_aggregate_context[local]
 
-Theorem leaf_copy_contents_context:
+Theorem leaf_copy_contents_context[local]:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [CopyContentsStmt guard src dst a b] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (CopyContentsStmt guard src dst a b) = SOME exits ⇒
-  leaf_context_result env creation reserve st (eval_stmt n env (CopyContentsStmt guard src dst a b) st gas)
+  core_execution_context_preserved env creation reserve st (eval_stmt n env (CopyContentsStmt guard src dst a b) st gas)
 Proof
   strip_tac >>
   `∃loc item dest. src = LocatedT loc item ∧ dst = LocatedT StorageLoc dest` by
@@ -2838,7 +2825,7 @@ Resume leaf_copy_contents_context[bytes]:
   Cases_on `res` >> simp[]
 QED
 
-Finalise leaf_copy_contents_context
+Finalise leaf_copy_contents_context[local]
 
 Theorem core_flow_leaf_context:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧
@@ -2856,7 +2843,7 @@ Proof
   strip_tac >> qpat_x_assum `r = eval_stmt _ _ _ _ _` SUBST_ALL_TAC >>
   `wf_core_function_ids env` by fs[safe_core_entry_def] >>
   `core_heap_header st` by fs[core_flow_state_typed_def,core_heap_typed_def] >>
-  PURE_REWRITE_TAC [GSYM leaf_context_result_def] >>
+  PURE_REWRITE_TAC [GSYM core_execution_context_preserved_def] >>
   Cases_on `stmt` >> fs[]
   >- (irule leaf_define_context >> simp[] >> metis_tac[])
   >- (irule leaf_capture_context >> simp[] >> metis_tac[])
