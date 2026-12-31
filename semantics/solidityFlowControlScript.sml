@@ -1521,6 +1521,35 @@ Proof
        core_flow_normal_def] >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
 QED
 
+Theorem core_flow_result_reset_memory_word:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [ResetTargetStmt t ty] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (ResetTargetStmt t ty) = SOME exits ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (MemoryWordReference addr item)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (ResetTargetStmt t ty) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all core_flow_memory_word_target_type >> strip_tac >>
+  ‘ty = item ∧ core_scalar_type env item’ by
+    (Cases_on ‘is_stored_scalar_type item’ >> gvs[element_type_def, core_scalar_type_def,
+                                                  solidityASTTheory.is_value_type_def] >>
+     Cases_on ‘item’ >> gvs[is_stored_scalar_type_def, is_elementary_type_def, located_type_ok_def,
+                             located_layout_ok_def, located_object_shape_def, byte_sequence_type_def]) >>
+  drule_all default_runtime_scalar_typed >> strip_tac >>
+  ‘default_scalar env item = SOME s’ by
+    (Cases_on ‘item’ >> gvs[default_runtime_value_def, optionTheory.OPTION_MAP_EQ_SOME,
+                             core_scalar_type_def, solidityASTTheory.is_value_type_def]) >>
+  ‘core_heap_slot_value env heap item (ScalarValue s)’ by
+    (simp[core_heap_slot_value_def] >> fs[core_scalar_type_def] >>
+     rpt strip_tac >> gvs[] >> drule default_scalar_ready >> simp[core_ready_value_def]) >>
+  drule_all core_flow_write_memory_word >> strip_tac >> gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def, reset_target_def] >>
+  simp[core_flow_result_typed_def, core_flow_exit_state_def, core_flow_normal_def,
+       normal_result_def] >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
+QED
+
 Theorem core_flow_result_write_storage:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [WriteScalarStmt t ty a] = SOME next ∧

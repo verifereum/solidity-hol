@@ -424,7 +424,7 @@ Proof
   simp[core_ready_value_def]
 QED
 
-Triviality default_scalar_ready:
+Theorem default_scalar_ready:
   default_scalar env ty = SOME s ⇒ core_ready_value env heap self (ScalarValue s)
 Proof
   Cases_on ‘ty’ >>
