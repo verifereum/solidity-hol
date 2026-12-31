@@ -1,6 +1,6 @@
 Theory solidityCalldataSafety
 Ancestors
-  solidityABI solidityABISafety solidityMemory solidityCoreWf solidityAST contractABI
+  solidityABI solidityABISafety solidityMemory solidityMemorySafety solidityCoreWf solidityAST contractABI
 
 Definition calldata_part_typed_def:
   calldata_part_typed env ty v ⇔
@@ -169,15 +169,6 @@ Resume calldata_value_progress[struct_tail]:
 QED
 
 Finalise calldata_value_progress
-
-Triviality field_position_lookup:
-  ∀fields ty. ALOOKUP fields f = SOME ty ⇒ ∃k. field_position f fields = SOME (k,ty)
-Proof
-  Induct >> simp[field_position_def, alistTheory.ALOOKUP_def] >>
-  Cases_on `h` >> simp[field_position_def, alistTheory.ALOOKUP_def] >>
-  IF_CASES_TAC >> simp[] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[]
-QED
 
 Triviality abi_fields_lookup:
   ∀fields ty. abi_object_fields_ok env fuel (MAP SND fields) ∧ ALOOKUP fields f = SOME ty ⇒

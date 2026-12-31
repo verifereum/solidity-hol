@@ -670,6 +670,15 @@ Proof
   simp[core_heap_typed_def, finite_mapTheory.FLOOKUP_EMPTY]
 QED
 
+Theorem field_position_lookup:
+  ∀fields ty. ALOOKUP fields f = SOME ty ⇒
+    ∃i. field_position f fields = SOME (i,ty) ∧ i < LENGTH fields ∧ EL i fields = (f,ty)
+Proof
+  Induct >> simp[field_position_def, ALOOKUP_def] >>
+  Cases_on `h` >> simp[field_position_def, ALOOKUP_def] >> IF_CASES_TAC >> simp[] >>
+  rpt strip_tac >> gvs[GSYM arithmeticTheory.ADD1]
+QED
+
 Theorem core_heap_slot_span:
   core_heap_slot_type env ty length i = SOME item ⇒
   p ≤ core_heap_slot_address p ty i ∧

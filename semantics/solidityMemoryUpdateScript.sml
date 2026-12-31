@@ -323,6 +323,126 @@ Proof
   fs[memory_bytes_def, memory_load_def, memory_read_def, memory_touch_heap_typed]
 QED
 
+Theorem core_heap_struct_field:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,StructT id) = SOME length ∧
+  lookup_struct env id = SOME fields ∧ ALOOKUP fields f = SOME item ⇒
+  ∃i. i < LENGTH fields ∧ EL i fields = (f,item) ∧
+    core_heap_slot_type env (StructT id) length i = SOME item ∧
+    memory_struct_field env id p f = INL (core_heap_slot_address p (StructT id) i,item)
+Proof
+  strip_tac >> drule_all core_heap_lookup_allocation >>
+  simp[core_heap_allocation_typed_def] >> strip_tac >>
+  drule field_position_lookup >> strip_tac >> qexists_tac `i` >>
+  simp[core_heap_slot_type_def, core_heap_slot_address_def, memory_struct_field_def,
+       listTheory.oEL_THM]
+QED
+
+Triviality core_heap_slot_word_address:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ∧
+  core_heap_slot_type env ty length j = SOME item ⇒
+  core_heap_slot_address p ty j < 2 ** 256
+Proof
+  strip_tac >> drule_all core_heap_lookup_allocation >> strip_tac >>
+  drule core_heap_slot_span >> disch_then (qspec_then `p` strip_assume_tac) >>
+  fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >>
+  decide_tac
+QED
+
+Theorem core_heap_allocated_array_element:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ArrayT item len) = SOME length ⇒
+  case memory_array_element (ArrayT item len) p i st of
+    INR c => c = PanicCompletion 50 ∨ c = band_fail st (PanicCompletion 50)
+  | INL (q,ty,next) =>
+      ty = item ∧ q = core_heap_slot_address p (ArrayT item len) (Num i) ∧
+      core_heap_slot_type env (ArrayT item len) length (Num i) = SOME item ∧
+      core_heap_typed env heap next ∧ next.band = st.band ∧
+      next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets
+Proof
+  strip_tac >> drule_all core_heap_lookup_allocation >> strip_tac >>
+  `∃next. memory_length (ArrayT item len) p st = (length,next) ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧
+    next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets` by
+    (Cases_on `len` >>
+     fs[core_heap_allocation_typed_def, memory_length_def, memory_load_def, memory_read_def,
+        memory_touch_heap_typed] >>
+     conj_tac
+     >- (irule memory_touch_outside_band >>
+         fs[core_heap_typed_def, core_heap_header_def, memory_load_def, memory_read_def] >>
+         decide_tac) >>
+     simp[memory_touch_def]) >>
+  simp[memory_array_element_def] >> IF_CASES_TAC
+  >- (Cases_on `len` >> simp[band_fail_def]) >>
+  simp[] >>
+  `Num i < length` by (Cases_on `i` >> fs[]) >>
+  `core_heap_slot_type env (ArrayT item len) length (Num i) = SOME item` by
+    simp[core_heap_slot_type_def] >>
+  drule_all core_heap_slot_word_address >> strip_tac >>
+  Cases_on `len` >> fs[memory_data_def, core_heap_slot_address_def, arithmeticTheory.LESS_MOD]
+QED
+
+Theorem core_heap_ready_array_element:
+  core_heap_typed env heap st ∧ core_heap_reference_ready env heap p (ArrayT item len) ⇒
+  case memory_array_element (ArrayT item len) p i st of
+    INR c => c = PanicCompletion 50 ∨ c = band_fail st (PanicCompletion 50)
+  | INL (q,ty,next) =>
+      ty = item ∧ q ∈ heap.initialized_words ∧ core_heap_typed env heap next ∧
+      next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+      next.targets = st.targets
+Proof
+  rw[core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def]
+  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
+      `(memory_touch 96 32 st).band = st.band` by
+        (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+      fs[core_heap_header_def, memory_array_element_def, memory_length_def, memory_load_def,
+         memory_read_def] >>
+      `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]) >>
+  drule_all core_heap_allocated_array_element >> disch_then (qspec_then `i` mp_tac) >>
+  Cases_on `memory_array_element (ArrayT item len) p i st` >> simp[] >>
+  rename1 `memory_array_element _ _ _ _ = INL result` >> PairCases_on `result` >> simp[]
+QED
+
+Theorem core_heap_byte_element:
+  core_heap_typed env heap st ∧ byte_sequence_type ty ∧
+  core_heap_reference_ready env heap p ty ⇒
+  case memory_byte_element p i st of
+    INR c => c = band_fail st (PanicCompletion 50)
+  | INL (q,next) =>
+      (∃n. FLOOKUP heap.allocations (p,BytesT) = SOME n ∧ p + 32 ≤ q ∧ q < p + 32 + n) ∧
+      core_heap_typed env heap next ∧ next.band = st.band ∧ next.frame = st.frame ∧
+      next.scopes = st.scopes ∧ next.targets = st.targets
+Proof
+  strip_tac >>
+  `p = 96 ∨ ∃n. FLOOKUP heap.allocations (p,BytesT) = SOME n` by
+    (fs[core_heap_reference_ready_def, memory_allocation_type_def] >> metis_tac[]) >>
+  pop_assum strip_assume_tac
+  >- (`core_heap_header st` by fs[core_heap_typed_def] >>
+      `(memory_touch 96 32 st).band = st.band` by
+        (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+      fs[core_heap_header_def, memory_byte_element_def, memory_load_def, memory_read_def] >>
+      `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]) >>
+  drule_all core_heap_lookup_allocation >> strip_tac >>
+  `p + core_heap_extent BytesT n < 2 ** 64 ∧
+    st.band.base + st.band.reserve ≤ p ∧ FST (memory_load p st) = n` by
+    (fs[core_heap_allocation_typed_def, core_heap_typed_def, core_heap_header_def] >>
+     decide_tac) >>
+  `p < 2 ** 64` by metis_tac[core_heap_ready_address] >>
+  `(memory_touch p 32 st).band = st.band` by
+    (irule memory_touch_outside_band >> simp[] >>
+     irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >> simp[]) >>
+  simp[memory_byte_element_def, memory_load_def, memory_read_def] >>
+  fs[memory_load_def, memory_read_def] >> IF_CASES_TAC
+  >- simp[band_fail_def] >>
+  `Num i < n` by (Cases_on `i` >> fs[]) >>
+  `n ≤ (n + 31) DIV 32 * 32` by
+    (mp_tac (Q.SPEC `32` arithmeticTheory.DIVISION) >> simp[] >>
+     disch_then (qspec_then `n + 31` assume_tac) >>
+     `(n + 31) MOD 32 < 32` by simp[] >> decide_tac) >>
+  `p + (Num i + 32) < 2 ** 256` by
+    (fs[core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
+  fs[arithmeticTheory.LESS_MOD, memory_touch_heap_typed] >>
+  simp[memory_touch_def] >> decide_tac
+QED
+
 Theorem core_heap_slot_store_band:
   core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ∧
   core_heap_slot_type env ty length i = SOME item ⇒
