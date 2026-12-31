@@ -1729,6 +1729,20 @@ Proof
   simp[Abbr ‘written’, Abbr ‘initial’, memory_store_def, memory_write_def, memory_touch_def]
 QED
 
+Triviality scratch_write_frame[simp]:
+  (scratch_write word st).frame = st.frame
+Proof
+  Cases_on ‘word’ >> simp[scratch_write_def, memory_write_def, memory_touch_def]
+QED
+
+Triviality core_flow_write_scratch_word:
+  core_flow_state_typed env heap ctx outer flow ghost st ⇒
+  core_flow_state_typed env heap ctx outer flow ghost (scratch_write word st)
+Proof
+  Cases_on ‘word’ >> simp[scratch_write_def] >> strip_tac >>
+  irule core_flow_scratch_write >> simp[solidityScalarTheory.num_to_bytes_length]
+QED
+
 Triviality core_flow_byte_contents:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ byte_sequence_type ty ∧
   value_has_type env (SingleType (LocatedT loc ty)) (ReferenceValue ref) ∧
@@ -1752,14 +1766,8 @@ Proof
       (mp_tac (Q.INST [‘accounts’ |-> ‘st.world.accounts’, ‘addr’ |-> ‘st.frame.self_address’,
                       ‘slot’ |-> ‘slot’, ‘ty’ |-> ‘ty’, ‘layout’ |-> ‘layout’]
                storage_byte_contents_progress) >> simp[Abbr ‘ref’]) >>
-    Cases_on ‘storage_byte_contents st.world.accounts ref’ >> gvs[] >>
-    strip_tac >> simp[] >> rename1 ‘scratch_write scratch st’ >>
-    ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
-    drule_then (qspec_then ‘scratch’ strip_assume_tac) scratch_write_preserves_heap >>
-    ‘(scratch_write scratch st).scopes = st.scopes ∧ (scratch_write scratch st).targets = st.targets ∧
-     (scratch_write scratch st).frame = st.frame’ by
-      (Cases_on ‘scratch’ >> simp[scratch_write_def, memory_write_def, memory_touch_def]) >>
-    simp[] >> irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[])
+    Cases_on ‘storage_byte_contents st.world.accounts ref’ >>
+    gvs[core_flow_write_scratch_word])
   >~ [‘memory_bytes _ st’] >-
    (Cases_on ‘loc’ >> gvs[value_has_type_def] >>
       rename1 ‘byte_sequence_type ty’ >>
@@ -1774,6 +1782,55 @@ Proof
         gvs[memory_bytes_def, memory_load_def, memory_read_def, pairTheory.ELIM_UNCURRY, memory_touch_def] >>
       simp[] >> irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[])
   >> Cases_on ‘loc’ >> gvs[value_has_type_def, byte_sequence_type_def, listTheory.LENGTH_TAKE_EQ]
+QED
+
+Triviality core_flow_bytes_to_fixed_step:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ valid_fixed_bytes_width k ∧
+  eval_atom st.scopes a = SOME (ReferenceValue ref) ∧
+  value_has_type env (SingleType (LocatedT loc BytesT)) (ReferenceValue ref) ⇒
+  case eval_operation env st (BytesToFixedOperation k a) of
+    INL (v,next) => (∃bs. v = ScalarValue (BytesValue (take_pad_0 k bs))) ∧
+                     core_flow_state_typed env heap ctx outer flow ghost next
+  | INR c => c = PanicCompletion 34
+Proof
+  strip_tac >> Cases_on ‘loc’ >> Cases_on ‘ref’ >> gvs[value_has_type_def]
+  >~ [‘StorageReference backend _ _ offset _ _’] >-
+   (Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def] >>
+    simp[eval_operation_def, byte_sequence_type_def] >>
+    rename1 ‘storage_byte_length st.world.accounts addr slot’ >>
+    Cases_on ‘storage_byte_length st.world.accounts addr slot’ >> gvs[core_flow_write_scratch_word]
+    >- metis_tac[] >> gvs[storage_byte_length_def, LET_THM, AllCaseEqs()])
+  >~ [‘MemoryReference p _’] >-
+   (simp[eval_operation_def, byte_sequence_type_def, pairTheory.ELIM_UNCURRY, memory_load_next,
+         core_flow_state_memory_touch] >> metis_tac[]) >>
+  simp[eval_operation_def, byte_contents_def, byte_sequence_type_def] >> metis_tac[]
+QED
+
+Theorem core_flow_result_bytes_to_fixed:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (BytesToFixedOperation k a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BytesToFixedOperation k a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BytesToFixedOperation k a)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘valid_fixed_bytes_width k ∧ ty = SingleType (FixedBytesT k) ∧
+   ∃loc. wf_core_atom env ctx (SingleType (LocatedT loc BytesT)) a’ by
+    (fs[wf_core_operation_def] >> metis_tac[]) >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  drule_all (Q.INST [‘k’ |-> ‘k’] core_flow_bytes_to_fixed_step) >>
+  Cases_on ‘eval_operation env st (BytesToFixedOperation k a)’ >>
+  simp[Once eval_block_def, simple_stmt_def]
+  >- (rename1 ‘eval_operation env st (BytesToFixedOperation k a) = INL data’ >> PairCases_on ‘data’ >>
+      gvs[] >> strip_tac >> gvs[] >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def,
+         scalar_has_type_def, elementary_scalar_has_type_def, core_ready_value_def, vfmTypesTheory.take_pad_0_def,
+         listTheory.LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
 QED
 
 Triviality core_flow_storage_index_step:
