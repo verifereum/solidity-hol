@@ -1,20 +1,13 @@
 Theory solidityFlowUpdate
 Ancestors
-  solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEvaluator solidityFlowSafety
+  solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEvaluator solidityFlowSafety solidityFlowShape
   solidityMemory solidityMemorySafety solidityScalar solidityScalarControl solidityState solidityTypeSafety
-
-Triviality core_flow_forget_lookup:
-  ALOOKUP (core_flow_forget x entries) y = if x = y then NONE else ALOOKUP entries y
-Proof
-  Induct_on ‘entries’ >> simp[core_flow_forget_def] >>
-  Cases_on ‘h’ >> rw[core_flow_forget_def] >> gvs[core_flow_forget_def]
-QED
 
 Triviality core_flow_value_lookup_update:
   ALOOKUP (core_flow_set_value x value flow).values y =
     if x = y then SOME value else ALOOKUP flow.values y
 Proof
-  simp[core_flow_set_value_def, core_flow_forget_lookup]
+  simp[core_flow_set_value_def, flow_forget_lookup]
 QED
 
 Triviality core_scope_binding_define_lookup:
@@ -86,7 +79,7 @@ Proof
      (core_flow_capture t cap flow) ghost fact v ⇔
      core_flow_value_typed env heap st.frame.self_address flow ghost fact v’ by
     (rpt gen_tac >> irule (CONJUNCT1 core_flow_value_same_shells) >> simp[core_flow_capture_def]) >>
-  simp[capture_core_target_def, core_flow_capture_def, core_flow_forget_lookup,
+  simp[capture_core_target_def, core_flow_capture_def, flow_forget_lookup,
        set_target_def, finite_mapTheory.FLOOKUP_UPDATE, ast_key_injective] >>
   rpt gen_tac >> rename1 ‘ALOOKUP ctx.targets u’ >>
   Cases_on ‘t = u’ >> gvs[]

@@ -1,7 +1,7 @@
 Theory solidityFlowControl
 Ancestors
   solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
-  solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowUpdate
+  solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
   solidityMemorySafety solidityState solidityTypeSafety
 
 Definition core_flow_exit_state_def:
@@ -77,6 +77,39 @@ Theorem core_flow_result_merge_left:
 Proof
   Cases_on ‘r.completion’ >>
   simp[core_flow_result_typed_def, core_flow_merge_exits_def, core_flow_exit_state_merge_left]
+QED
+
+Theorem core_flow_exit_state_merge_right:
+  core_flow_exit_state env heap ctx outer right st ∧
+  (∀l. left = SOME l ⇒ core_flow_shape ctx l ∧ core_flow_retains_shape ctx before l) ∧
+  (∀r. right = SOME r ⇒ core_flow_shape ctx r ∧ core_flow_retains_shape ctx before r) ⇒
+  core_flow_exit_state env heap ctx outer (core_flow_merge left right) st
+Proof
+  rw[core_flow_exit_state_def] >> Cases_on ‘left’ >> gvs[core_flow_merge_def] >>
+  qexistsl_tac [‘more’,‘ghost’] >> simp[] >>
+  irule core_flow_state_join_right_same_layout >> simp[] >>
+  fs[core_flow_shape_def, core_flow_retains_shape_def] >>
+  rpt strip_tac
+  >- (rename1 ‘OPTION_MAP _ (ALOOKUP left.shells key) = OPTION_MAP _ (ALOOKUP right.shells key)’ >>
+      Cases_on ‘core_flow_live ctx key’ >> gvs[] >>
+      qpat_assum ‘∀x. IS_SOME (ALOOKUP left.shells x) ⇒ _’ (qspec_then ‘key’ mp_tac) >>
+      qpat_assum ‘∀x. IS_SOME (ALOOKUP right.shells x) ⇒ _’ (qspec_then ‘key’ mp_tac) >>
+      Cases_on ‘ALOOKUP left.shells key’ >> Cases_on ‘ALOOKUP right.shells key’ >> simp[]) >>
+  gvs[optionTheory.IS_SOME_EXISTS]
+QED
+
+Theorem core_flow_result_merge_right:
+  core_flow_exit_shape ctx next before left ∧ core_flow_exit_shape ctx next before right ∧
+  (∀f. left.flow_normal = SOME f ⇒ core_flow_retains_shape next initial f) ∧
+  (∀f. right.flow_normal = SOME f ⇒ core_flow_retains_shape next initial f) ∧
+  core_flow_result_typed env boundary heap ctx next outer right r ⇒
+  core_flow_result_typed env boundary heap ctx next outer (core_flow_merge_exits left right) r
+Proof
+  Cases_on ‘r.completion’ >>
+  rw[core_flow_result_typed_def, core_flow_merge_exits_def, core_flow_exit_shape_def] >>
+  irule core_flow_exit_state_merge_right >>
+  first_assum (irule_at Any) >>
+  metis_tac[]
 QED
 
 Theorem core_flow_exit_state_weaken_heap:
