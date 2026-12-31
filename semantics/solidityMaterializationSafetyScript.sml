@@ -587,11 +587,13 @@ Proof
 QED
 
 Overload storage_copy_completion_ok[local] = Term `marker$stmarker (λc.
-  ∀reason. c = InvalidCompletion reason ⇒ storage_abi_boundary reason)`
+  (∃code. c = PanicCompletion code) ∨ c = FuelExhausted ∨
+  (∃reason. c = InvalidCompletion reason ∧ storage_abi_boundary reason))`
 
 Theorem storage_copy_completion_ok_def[local]:
   storage_copy_completion_ok c ⇔
-    ∀reason. c = InvalidCompletion reason ⇒ storage_abi_boundary reason
+    (∃code. c = PanicCompletion code) ∨ c = FuelExhausted ∨
+    (∃reason. c = InvalidCompletion reason ∧ storage_abi_boundary reason)
 Proof
   pure_rewrite_tac[markerTheory.stmarker_def] >> BETA_TAC >> REFL_TAC
 QED
@@ -1751,7 +1753,7 @@ QED
 
 Finalise storage_copy_typed_rec[local]
 
-Theorem materialize_storage_typed:
+Theorem materialize_storage_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   located_type_ok env StorageLoc ty ∧ located_type_ok env MemoryLoc ty ∧
   (∀id fields. lookup_struct env id = SOME fields ⇒
@@ -1759,7 +1761,9 @@ Theorem materialize_storage_typed:
   core_heap_typed env heap st ∧ ¬st.band.violated ⇒
   case materialize_storage env fuel accounts addr slot ty st of
     INR (InvalidCompletion reason, _) => storage_abi_boundary reason
-  | INR _ => T
+  | INR (PanicCompletion _, _) => T
+  | INR (FuelExhausted, _) => T
+  | INR _ => F
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
         core_heap_typed env heap1 next ∧ next.band = st.band ∧
@@ -1786,4 +1790,31 @@ Proof
   >- (PairCases_on `x` >>
       fs[storage_copy_value_ok_def, storage_copy_state_ok_def] >> metis_tac[]) >>
   PairCases_on `y` >> Cases_on `y0` >> fs[storage_copy_completion_ok_def]
+QED
+
+Theorem materialize_storage_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  located_type_ok env StorageLoc ty ∧ located_type_ok env MemoryLoc ty ∧
+  (∀id fields. lookup_struct env id = SOME fields ⇒
+     32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case materialize_storage env fuel accounts addr slot ty st of
+    INR (InvalidCompletion reason, _) => storage_abi_boundary reason
+  | INR _ => T
+  | INL (value,next) =>
+      ∃heap1. core_heap_typing_extends heap heap1 ∧
+        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_slot_value env heap1 ty value ∧
+        memory_preserves_heap_prefix st next ∧ next.frame = st.frame ∧
+        next.immutables = st.immutables ∧ next.scopes = st.scopes ∧
+        next.targets = st.targets
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`env` |-> `env`, `ty` |-> `ty`, `heap` |-> `heap`, `st` |-> `st`,
+    `fuel` |-> `fuel`, `accounts` |-> `accounts`, `addr` |-> `addr`, `slot` |-> `slot`]
+    materialize_storage_progress) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  Cases_on `materialize_storage env fuel accounts addr slot ty st` >> simp[] >>
+  rename1 `materialize_storage _ _ _ _ _ _ _ = INR result` >> PairCases_on `result` >>
+  Cases_on `result0` >> simp[]
 QED
