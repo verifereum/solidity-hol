@@ -1076,6 +1076,103 @@ Proof
   rename1 ‘ArrayT _ declared’ >> Cases_on ‘declared’ >> gvs[]
 QED
 
+Triviality core_flow_memory_navigation_operand:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings x = SOME (SingleType (LocatedT MemoryLoc ty)) ∧
+  ty ≠ FixedBytesT 1 ∧ core_flow_navigate ctx flow (BoundAtom x) nav = SOME fact ⇒
+  ∃p. eval_atom st.scopes (BoundAtom x) = SOME (ReferenceValue (MemoryReference p ty)) ∧
+    ((fact = CoreReference CoreWritable ∧ core_heap_reference_ready env heap p ty) ∨
+     ∃owner shell. fact = CoreShellSlot owner (core_navigation_slot nav) ∧
+       ALOOKUP flow.shells owner = SOME shell ∧ ghost.shell_locations owner = (p,ty) ∧
+       core_shell_state_typed env heap p ty shell)
+Proof
+  strip_tac >> drule_all core_flow_bound_value >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+                      elementary_scalar_has_type_def] >>
+  rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[value_has_type_def] >>
+  ‘core_flow_witness_typed env heap flow ghost’ by fs[core_flow_state_typed_def] >>
+  ‘(fact = CoreReference CoreWritable ∧ core_flow_ready flow (core_flow_atom flow (BoundAtom x))) ∨
+    ∃owner. fact = CoreShellSlot owner (core_navigation_slot nav) ∧
+      core_flow_atom flow (BoundAtom x) = CoreShell owner’ by
+    (Cases_on ‘core_flow_atom flow (BoundAtom x)’ >>
+     gvs[core_flow_navigate_def, core_flow_binding_type_def, AllCaseEqs()]) >>
+  pop_assum strip_assume_tac
+  >- (drule_all (CONJUNCT1 core_flow_ready_sound) >>
+      simp[core_ready_value_def, core_ready_reference_def]) >>
+  fs[core_flow_value_typed_def, core_flow_witness_typed_def] >>
+  metis_tac[pairTheory.FST, pairTheory.SND]
+QED
+
+Triviality core_flow_memory_struct_field:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings x = SOME (SingleType (LocatedT MemoryLoc (StructT id))) ∧
+  core_flow_navigate ctx flow (BoundAtom x) (FieldNavigation f) = SOME fact ∧
+  lookup_struct env id = SOME fields ∧ ALOOKUP fields f = SOME item ⇒
+  ∃p q. eval_atom st.scopes (BoundAtom x) =
+          SOME (ReferenceValue (MemoryReference p (StructT id))) ∧
+    memory_struct_field env id p f = INL (q,item) ∧
+    core_reference_type env heap (element_type MemoryLoc item) (MemoryWordReference q item) ∧
+    core_flow_value_typed env heap st.frame.self_address flow ghost fact
+      (ReferenceValue (MemoryWordReference q item))
+Proof
+  strip_tac >>
+  ‘StructT id ≠ FixedBytesT 1’ by simp[] >> drule_all core_flow_memory_navigation_operand >>
+  disch_then (qx_choose_then ‘p’ (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘∃n. FLOOKUP heap.allocations (p,StructT id) = SOME n’ by
+    (qpat_x_assum ‘_ ∨ ∃owner shell. _’ strip_assume_tac >>
+     gvs[core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def,
+         core_shell_state_typed_def] >> metis_tac[]) >>
+  drule_all core_heap_struct_field >> strip_tac >>
+  qexistsl_tac [‘p’,‘core_heap_slot_address p (StructT id) i’] >>
+  simp[core_reference_type_def] >> conj_tac
+  >- (simp[core_memory_word_slot_def] >> metis_tac[]) >>
+  qpat_x_assum ‘_ ∨ ∃owner shell. _’ strip_assume_tac >>
+  gvs[core_flow_value_typed_def, core_flow_access_ok_def, core_ready_reference_def,
+      core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def,
+      core_navigation_slot_def] >>
+  simp[core_shell_slot_value_def] >>
+  qexists_tac ‘i’ >> simp[] >>
+  gvs[core_shell_state_typed_def, core_shell_layout_def, core_shell_slot_at_def,
+     listTheory.oEL_THM, listTheory.EL_MAP]
+QED
+
+Theorem core_flow_result_capture_memory_field:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [CaptureReferenceFieldStmt t a (FieldNavigation f)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CaptureReferenceFieldStmt t a (FieldNavigation f)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CaptureReferenceFieldStmt t a (FieldNavigation f)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all core_flow_memory_struct_field >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+  irule core_flow_state_capture >> simp[] >> metis_tac[]
+QED
+
+Theorem core_flow_result_navigate_memory_field:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (StructT id))) ∧
+  check_core_stmts env ctx [DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))] =
+    SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (FieldNavigation f))) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, wf_core_operation_def,
+       core_operation_atoms_def, navigation_atoms_def, core_atom_function_word_ok_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  Cases_on ‘lookup_struct env id’ >> gvs[] >>
+  rename1 ‘lookup_struct env id = SOME fields’ >> Cases_on ‘ALOOKUP fields f’ >> gvs[] >>
+  drule_all core_flow_memory_struct_field >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[core_runtime_value_type_def, fresh_core_id_def] >> metis_tac[]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
