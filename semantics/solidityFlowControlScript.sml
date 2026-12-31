@@ -440,13 +440,14 @@ Proof
   metis_tac[core_flow_state_memory_touch]
 QED
 
-Theorem core_flow_result_read_calldata:
+Triviality core_flow_result_read_calldata:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
   eval_atom st.scopes a = SOME (ReferenceValue (CalldataReference head len item)) ∧
   abi_object_leaves_ok env (LENGTH env.type_declarations) item ∧
   (ty = item ∧ is_stored_scalar_type item ∨
    ty = LocatedT CalldataLoc item ∧ located_type_ok env CalldataLoc item ∧
-   ¬is_stored_scalar_type item) ⇒
+   ¬is_stored_scalar_type item ∧
+   core_ready_reference env heap st.frame.self_address (CalldataReference head len item)) ⇒
   core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
     (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
     (eval_stmt n env (DefineStmt x (SingleType ty) (ReadOperation ty a)) st gas)
@@ -471,7 +472,7 @@ Proof
   simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
-     core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]
+     core_flow_value_typed_def, core_ready_value_def]
 QED
 
 Triviality reference_scalar_shape:

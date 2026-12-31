@@ -133,6 +133,8 @@ Definition core_ready_reference_def:
         else core_heap_reference_ready env heap p ty
     | MemoryWordReference a _ => a ∈ heap.initialized_words
     | StorageReference _ owner _ _ _ _ => owner = self
+    | CalldataReference _ length ty => length < 2 ** 256 ∧
+        (case ty of ArrayT _ (SOME declared) => length = declared | _ => T)
     | _ => T
 End
 

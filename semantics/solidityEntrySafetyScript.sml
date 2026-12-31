@@ -111,7 +111,12 @@ Proof
      >- (gvs[value_has_type_def, core_ready_value_def, core_ready_reference_def] >>
          Cases_on ‘item’ >> gvs[located_type_ok_def, located_layout_ok_def,
            located_object_shape_def, byte_sequence_type_def]) >>
-     gvs[decoded_argument_typed_def, core_ready_value_def, core_ready_reference_def]) >>
+     gvs[decoded_argument_typed_def, core_ready_value_def, core_ready_reference_def,
+         abi_type_ok_def, located_type_ok_def, located_layout_ok_def] >>
+     Cases_on ‘item’ >>
+     gvs[located_object_shape_def, byte_sequence_type_def, calldata_length_def, AllCaseEqs()] >>
+     rename1 ‘calldata_extent env (ArrayT element declared) length’ >> Cases_on ‘declared’ >>
+     gvs[valid_array_length_def] >> decide_tac) >>
   strip_tac >> Cases_on ‘v’ >> gvs[value_has_type_def, scalar_has_type_def, core_ready_value_def] >>
   rename1 ‘core_ready_value _ _ _ (ScalarValue scalar)’ >>
   Cases_on ‘scalar’ >> gvs[elementary_scalar_has_type_def, core_ready_value_def]
