@@ -5292,3 +5292,190 @@ Proof
   irule core_flow_state_memory_touch >> irule core_flow_scratch_write >>
   simp[core_flow_write_at_free, solidityScalarTheory.num_to_bytes_length]
 QED
+
+Triviality scalar_conversion_identity:
+  core_scalar_type env ty ∧ scalar_has_type env ty s ⇒
+  eval_conversion env ty ty s = ScalarOk s
+Proof
+  Cases_on ‘ty’ >> strip_tac
+  >~ [‘eval_conversion env (UintT _) _ _’] >-
+    (irule solidityScalarTheory.implicit_integer_conversion_id >>
+     fs[implicitly_convertible_def, is_integer_type_def, core_scalar_type_def])
+  >~ [‘eval_conversion env (IntT _) _ _’] >-
+    (irule solidityScalarTheory.implicit_integer_conversion_id >>
+     fs[implicitly_convertible_def, is_integer_type_def, core_scalar_type_def])
+  >~ [‘eval_conversion env (FixedBytesT _) _ _’] >-
+    (rename1 ‘FixedBytesT width’ >> Cases_on ‘s’ >>
+     gvs[scalar_has_type_def, elementary_scalar_has_type_def] >>
+     rename1 ‘BytesValue bs’ >>
+     mp_tac (Q.INST [‘m’ |-> ‘LENGTH (bs : word8 list)’, ‘n’ |-> ‘LENGTH (bs : word8 list)’, ‘bs’ |-> ‘bs’]
+       solidityScalarTheory.implicit_bytes_conversion_pads) >> simp[]) >>
+  gvs[solidityScalarTheory.eval_conversion_def, core_convertible_def, elementary_convertible_def] >>
+  Cases_on ‘s’ >>
+  gvs[core_scalar_type_def, solidityASTTheory.is_value_type_def, scalar_has_type_def,
+      elementary_scalar_has_type_def, solidityScalarTheory.convert_scalar_def, AllCaseEqs()] >>
+  gvs[AllCasePreds()]
+QED
+
+Triviality core_scalar_type_binding:
+  core_binding_type env ty ∧ scalar_has_type env ty s ⇒ core_scalar_type env ty
+Proof
+  Cases_on ‘ty’ >> gvs[core_binding_type_def, scalar_has_type_def, elementary_scalar_has_type_def]
+QED
+
+Triviality core_flow_convert_source:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_atom_literal_ok env a ∧
+  wf_core_operation env ctx (SingleType dst) (ConvertOperation dst a) ⇒
+  ∃src v. wf_core_atom env ctx (SingleType src) a ∧
+    conversion_source_type st.scopes dst a = SOME src ∧
+    eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap (SingleType src) v ∧
+    core_flow_value_typed env heap st.frame.self_address flow ghost (core_flow_atom flow a) v ∧
+    (core_convertible env src dst ∨ reference_convertible src dst) ∧
+    (core_flow_binding_type ctx a = SOME (SingleType dst) ⇒ src = dst)
+Proof
+  Cases_on ‘a’
+  >- (simp[wf_core_operation_def, AllCaseEqs()] >> strip_tac >> gvs[AllCasePreds()] >>
+      rename1 ‘ALOOKUP ctx.bindings y = SOME (SingleType src)’ >>
+      ‘core_bindings_typed (core_runtime_value_type env heap) ctx st.scopes’ by
+        metis_tac[core_flow_state_typed_def, core_scope_frame_bindings_typed] >>
+      fs[core_bindings_typed_def, core_flow_state_typed_def] >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒ ∃fact b. _’ drule >>
+      qpat_x_assum ‘∀x ty. ALOOKUP ctx.bindings x = SOME ty ⇒ ∃b. _’ drule >>
+      simp[eval_atom_def, core_flow_binding_type_def, core_flow_atom_def, conversion_source_type_def,
+           wf_core_atom_def] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  simp[wf_core_operation_def, wf_core_atom_def,
+       eval_atom_def, conversion_source_type_def, core_flow_binding_type_def,
+       core_convertible_def, elementary_convertible_def] >>
+  strip_tac >> rename1 ‘ConstantAtom scalar’ >>
+  Cases_on ‘scalar’ >> gvs[core_flow_atom_def, core_flow_value_typed_def, core_ready_value_def,
+        core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘InternalFunctionValue id’ >> Cases_on ‘id’ >>
+  gvs[core_flow_atom_def, core_flow_value_typed_def, core_ready_value_def, core_atom_literal_ok_def]
+QED
+
+Triviality core_convertible_located:
+  wf_core_environment env ∧ core_convertible env (LocatedT loc item) dst ⇒
+  dst = LocatedT loc item
+Proof
+  strip_tac >> Cases_on ‘dst’ >> gvs[core_convertible_def, elementary_convertible_def] >>
+  drule_all wf_core_environment_user_value >> simp[is_elementary_type_def]
+QED
+
+Triviality core_convertible_to_located:
+  wf_core_environment env ∧ core_convertible env src (LocatedT loc item) ⇒
+  src = LocatedT loc item
+Proof
+  strip_tac >> Cases_on ‘src’ >> gvs[core_convertible_def, elementary_convertible_def] >>
+  drule_all wf_core_environment_user_value >> simp[is_elementary_type_def]
+QED
+
+Triviality core_flow_convert_ready_reference:
+  wf_core_environment env ∧ core_binding_type env dst ∧ src ≠ dst ∧
+  (core_convertible env src dst ∨ reference_convertible src dst) ∧
+  value_has_type env (SingleType src) (ReferenceValue ref) ∧
+  core_ready_reference env heap self ref ⇒
+  ∃out. convert_byte_reference src dst ref = ValueOk (ReferenceValue out) ∧
+    value_has_type env (SingleType dst) (ReferenceValue out) ∧
+    core_ready_reference env heap self out
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> strip_tac >>
+  ‘∃loc item. src = LocatedT loc item’ by
+    (Cases_on ‘src’ >> Cases_on ‘ref’ >> gvs[value_has_type_def]) >>
+  ‘reference_convertible src dst’ by metis_tac[core_convertible_located] >>
+  ‘∃other. dst = LocatedT loc other ∧ byte_sequence_type item ∧ byte_sequence_type other’ by
+    (Cases_on ‘dst’ >> gvs[reference_convertible_def]) >>
+  ‘located_type_ok env loc other’ by
+    gvs[core_binding_type_def, core_scalar_type_def, solidityASTTheory.is_value_type_def] >>
+  Cases_on ‘loc’ >> Cases_on ‘ref’ >> gvs[value_has_type_def]
+  >~ [‘StorageReference backend _ _ offset _ _’] >-
+    (Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def, convert_byte_reference_def,
+                                                  core_ready_reference_def]) >>
+  gvs[convert_byte_reference_def, value_has_type_def, core_ready_reference_def,
+      byte_sequence_type_def, core_heap_reference_ready_def, memory_allocation_type_def,
+      core_heap_slot_type_def]
+
+QED
+
+Triviality core_flow_convert_ready_scalar:
+  wf_core_environment env ∧ core_binding_type env dst ∧
+  (core_convertible env src dst ∨ reference_convertible src dst) ∧
+  scalar_has_type env src s ∧ core_ready_value env heap self (ScalarValue s) ⇒
+  case eval_conversion env src dst s of
+    ScalarOk v => scalar_has_type env dst v ∧ core_ready_value env heap self (ScalarValue v)
+  | ScalarPanic _ => T
+  | ScalarInvalid => F
+Proof
+  strip_tac >>
+  ‘core_convertible env src dst’ by
+    (Cases_on ‘src’ >> Cases_on ‘dst’ >>
+     gvs[reference_convertible_def, core_convertible_def, elementary_convertible_def,
+         located_value_type_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  ‘core_scalar_type env dst’ by
+    (Cases_on ‘dst’ >> fs[core_binding_type_def] >>
+     drule_all core_convertible_to_located >> disch_then SUBST_ALL_TAC >> Cases_on ‘s’ >>
+     gvs[scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  drule_all solidityScalarTheory.eval_conversion_progress >>
+  Cases_on ‘eval_conversion env src dst s’ >> simp[] >> strip_tac >>
+  drule_all solidityScalarTheory.eval_conversion_canonical >> strip_tac >> simp[] >>
+  rename1 ‘ScalarOk v’ >> Cases_on ‘v’ >> simp[core_ready_value_def] >>
+  rename1 ‘InternalFunctionValue ref’ >> Cases_on ‘ref’ >> simp[] >>
+  rename1 ‘InternalFunctionValue (INL id)’ >>
+  drule conversion_keeps_function_id >> disch_then SUBST_ALL_TAC >>
+  gvs[core_ready_value_def]
+QED
+
+Theorem core_flow_result_conversion:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ConvertOperation dst a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ConvertOperation dst a)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ConvertOperation dst a)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘ty = SingleType dst’ by fs[wf_core_operation_def] >> gvs[] >>
+  ‘core_binding_type env dst’ by fs[wf_core_value_type_def] >>
+  drule_all core_flow_convert_source >>
+  disch_then (qx_choose_then ‘src’ (qx_choose_then ‘v’ (CONJUNCTS_THEN ASSUME_TAC))) >>
+  Cases_on ‘core_flow_binding_type ctx a = SOME (SingleType dst)’
+  >- (gvs[] >>
+      ‘eval_pure_operation env st.scopes (ConvertOperation dst a) = ValueOk v’ by
+        (Cases_on ‘v’ >>
+         gvs[eval_pure_operation_def, core_runtime_value_type_def, value_has_type_def,
+             scalar_outcome_value_def] >>
+         drule_all core_scalar_type_binding >> strip_tac >>
+         drule_all scalar_conversion_identity >> simp[scalar_outcome_value_def]) >>
+      simp[Once eval_block_def, simple_stmt_def, eval_operation_def, outcome_result_def] >>
+      irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+      irule core_flow_state_define >> fs[fresh_core_id_def]) >>
+  fs[AllCaseEqs(), core_flow_operands_ready_def] >>
+  ‘core_ready_value env heap st.frame.self_address v’ by
+    (irule (CONJUNCT1 core_flow_ready_sound) >>
+     qexistsl_tac [‘core_flow_atom flow a’,‘flow’,‘ghost’] >> fs[core_flow_state_typed_def]) >>
+  (Cases_on ‘v’
+   >- (fs[core_runtime_value_type_def, value_has_type_def] >>
+       mp_tac (Q.INST [‘self’ |-> ‘st.frame.self_address’] core_flow_convert_ready_scalar) >>
+       simp[] >>
+       Cases_on ‘eval_conversion env src dst s’ >> simp[] >> rpt strip_tac >>
+       simp[Once eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+            outcome_result_def, scalar_outcome_value_def]
+       >- (irule core_flow_define_ready >> simp[core_runtime_value_type_def, value_has_type_def] >>
+           qexists_tac ‘ghost’ >> simp[]) >>
+       simp[core_flow_result_typed_def, abrupt_result_def])
+   >- (fs[core_runtime_value_type_def, core_ready_value_def] >>
+       Cases_on ‘src = dst’
+       >- (fs[] >>
+           simp[Once eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+                outcome_result_def] >>
+           irule core_flow_define_ready >> simp[core_runtime_value_type_def, core_ready_value_def] >>
+           qexists_tac ‘ghost’ >> simp[]) >>
+       rename1 ‘eval_atom st.scopes a = SOME (ReferenceValue ref)’ >>
+       mp_tac (Q.INST [‘self’ |-> ‘st.frame.self_address’] core_flow_convert_ready_reference) >>
+       simp[] >> strip_tac >>
+       simp[Once eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+            outcome_result_def] >>
+       irule core_flow_define_ready >> simp[core_runtime_value_type_def, core_ready_value_def] >>
+       qexists_tac ‘ghost’ >> simp[]) >>
+   fs[core_runtime_value_type_def, value_has_type_def])
+QED

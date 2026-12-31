@@ -669,7 +669,7 @@ Proof
   Cases_on ‘ty’ >> simp[storage_bytes_def] >> Cases_on ‘f’ >> simp[]
 QED
 
-Triviality conversion_keeps_function_id:
+Theorem conversion_keeps_function_id:
   eval_conversion env src dst scalar = ScalarOk (InternalFunctionValue (INL id)) ⇒
   scalar = InternalFunctionValue (INL id)
 Proof
