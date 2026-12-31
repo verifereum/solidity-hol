@@ -461,3 +461,151 @@ Proof
   rpt (FIRST [pairarg_tac, BasicProvers.TOP_CASE_TAC] >> gvs[LET_THM]) >>
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
+
+Definition storage_clear_result_ok_def:
+  storage_clear_result_ok result ⇔
+    case result of
+      INL _ => T
+    | INR (c, _) => c = AbortCompletion ∨ c = FuelExhausted ∨ ∃code. c = PanicCompletion code
+End
+
+Triviality storage_clear_field_layout:
+  wf_core_environment env ∧ lookup_struct_layout env id = SOME layout ⇒
+  ∃fields. lookup_struct env id = SOME fields ∧
+    EVERY (λ(f,ty). ∃v.
+      ALOOKUP (MAP (λv. (v.state_id,v)) layout.struct_fields) f = SOME v ∧
+      storage_type_ok env ty ∧ (v.state_offset = 0 ∨ is_stored_scalar_type ty)) fields
+Proof
+  rw[wf_core_environment_def, lookup_struct_layout_def] >>
+  drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+  qpat_x_assum ‘EVERY _ env.struct_layouts’ (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  disch_then drule >> simp[wf_core_struct_layout_def] >> strip_tac >>
+  ‘EVERY (λv. storage_type_ok env v.state_type) layout.struct_fields’ by
+    (fs[listTheory.EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >> simp[wf_core_state_variable_def]) >>
+  drule_all storage_abi_field_lookups >> gvs[listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
+  Cases_on ‘ALOOKUP (MAP (λv. (v.state_id,v)) layout.struct_fields) p_1’ >> gvs[] >>
+  rename1 ‘ALOOKUP _ f = SOME v’ >>
+  ‘MEM v layout.struct_fields’ by
+    (drule alistTheory.ALOOKUP_MEM >> simp[listTheory.MEM_MAP] >> metis_tac[]) >>
+  qpat_x_assum ‘∀x. MEM x layout.struct_fields ⇒ x.state_backend = _ ∧ _’ drule >>
+  simp[wf_core_state_variable_def] >>
+  Cases_on ‘v.state_type’ >> simp[storage_bytes_def] >> metis_tac[]
+QED
+
+Triviality storage_clear_array_location:
+  storage_type_ok env ty ⇒
+  ∃slot offset. storage_element_location env data ty i = SOME (slot,offset) ∧
+    (offset = 0 ∨ is_stored_scalar_type ty)
+Proof
+  strip_tac >> Cases_on ‘storage_bytes ty’
+  >- (drule storage_type_ok_element_location >>
+      disch_then (qspecl_then [‘i’,‘data’] mp_tac) >>
+      simp[storage_element_location_def] >> Cases_on ‘fixed_storage_slots env ty’ >> simp[]) >>
+  drule_all storage_bytes_bounds >> strip_tac >>
+  ‘is_stored_scalar_type ty’ by (Cases_on ‘ty’ >> fs[storage_bytes_def]) >>
+  simp[storage_element_location_def] >> decide_tac
+QED
+
+Triviality storage_scalar_bytes:
+  is_stored_scalar_type ty ⇔ IS_SOME (storage_bytes ty)
+Proof
+  Cases_on ‘ty’ >> simp[storage_bytes_def] >> Cases_on ‘f’ >> simp[]
+QED
+
+Triviality storage_clear_next:
+  ∀(first : ((160 word -> account_state) # 256 word option) +
+             (source_completion # 256 word option))
+    (next : (160 word -> account_state) -> ((160 word -> account_state) # 256 word option) +
+             (source_completion # 256 word option)).
+  storage_clear_result_ok first ∧
+  (∀accounts scratch. first = INL (accounts,scratch) ⇒ storage_clear_result_ok (next accounts)) ⇒
+  storage_clear_result_ok (case first of
+    INL (accounts,scratch) =>
+      (case next accounts of
+         INL (out,last) => INL (out,later_scratch scratch last)
+       | INR failure => INR failure)
+  | INR failure => INR failure)
+Proof
+  rpt gen_tac >>
+  Cases_on ‘first’
+  >- (qmatch_goalsub_rename_tac ‘storage_clear_result_ok (INL prior)’ >>
+      Cases_on ‘prior’ >> simp[storage_clear_result_ok_def] >> strip_tac >>
+      qmatch_goalsub_rename_tac ‘next accounts’ >>
+      Cases_on ‘next accounts’ >> gvs[] >>
+      rename1 ‘next accounts = INL result’ >>
+      Q.ISPEC_THEN ‘result’ FULL_STRUCT_CASES_TAC pairTheory.pair_CASES >> simp[]) >>
+  simp[storage_clear_result_ok_def]
+QED
+
+Theorem storage_clear_progress:
+  (∀static env fuel accounts addr slot offset ty.
+    wf_core_environment env ∧ storage_type_ok env ty ∧ (offset = 0 ∨ is_stored_scalar_type ty) ⇒
+    storage_clear_result_ok (clear_storage_value_checked static env fuel accounts addr slot offset ty)) ∧
+  (∀static env fuel accounts addr data element i n.
+    wf_core_environment env ∧ storage_type_ok env element ⇒
+    storage_clear_result_ok (clear_storage_elements_checked static env fuel accounts addr data element i n)) ∧
+  (∀static env fuel accounts addr slot layout fields.
+    wf_core_environment env ∧
+    EVERY (λ(f,ty). ∃v. ALOOKUP (MAP (λv. (v.state_id,v)) layout) f = SOME v ∧
+      storage_type_ok env ty ∧ (v.state_offset = 0 ∨ is_stored_scalar_type ty)) fields ⇒
+    storage_clear_result_ok (clear_storage_fields_checked static env fuel accounts addr slot layout fields)) ∧
+  (∀static env fuel accounts addr data element old new.
+    wf_core_environment env ∧ storage_type_ok env element ⇒
+    storage_clear_result_ok (shrink_storage_array_checked static env fuel accounts addr data element old new))
+Proof
+  ho_match_mp_tac clear_storage_value_checked_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+      simp[Once clear_storage_value_checked_def] >>
+      Cases_on ‘is_stored_scalar_type ty’ >> simp[]
+      >- (Cases_on ‘storage_bytes ty’ >> gvs[storage_scalar_bytes, write_storage_def,
+            write_storage_word_def, scalar_number_def, stored_number_def] >>
+          Cases_on ‘static’ >> simp[storage_clear_result_ok_def]) >>
+      ‘offset = 0’ by fs[] >> simp[] >> Cases_on ‘byte_sequence_type ty’ >> simp[]
+      >- (simp[storage_byte_length_def] >> rpt (COND_CASES_TAC >> simp[storage_clear_result_ok_def])) >>
+      Cases_on ‘ty’ >> gvs[storage_type_ok_def, elementary_storage_type_ok_def, byte_sequence_type_def, storage_clear_result_ok_def]
+      >- (rename1 ‘storage_type_ok env (ArrayT element len)’ >>
+          ‘storage_type_ok env element’ by (Cases_on ‘len’ >> fs[storage_type_ok_def]) >>
+          Cases_on ‘static ∧ len = NONE’ >> simp[] >>
+          Cases_on ‘mapping_base_type element’ >> simp[] >>
+          Cases_on ‘storage_array_data accounts addr slot (ArrayT element len)’ >> gvs[] >>
+          rename1 ‘storage_array_data _ _ _ _ = (length,data)’ >>
+          Cases_on ‘shrink_storage_array_checked static env fuel
+             (if len = NONE then set_storage_word accounts addr slot 0w else accounts)
+             addr data element length 0’ >> gvs[] >>
+          rename1 ‘shrink_storage_array_checked _ _ _ _ _ _ _ _ _ = INL pair’ >>
+          Cases_on ‘pair’ >> simp[]) >>
+      rename1 ‘lookup_struct_layout env id’ >>
+      Cases_on ‘lookup_struct_layout env id’ >> gvs[] >>
+      drule_all storage_clear_field_layout >> strip_tac >>
+      simp[storage_clear_result_ok_def] >>
+      Cases_on ‘fuel = 0’ >> simp[] >>
+      first_x_assum irule >> simp[])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      Cases_on ‘n = 0’ >- simp[Once clear_storage_value_checked_def, storage_clear_result_ok_def] >>
+      ‘∃slot offset. storage_element_location env data element i = SOME (slot,offset) ∧
+        (offset = 0 ∨ is_stored_scalar_type element)’ suffices_by
+        (disch_then (Q.X_CHOOSE_THEN ‘slot’ (Q.X_CHOOSE_THEN ‘offset’ (CONJUNCTS_THEN assume_tac))) >>
+         simp[Once clear_storage_value_checked_def] >>
+         irule (BETA_RULE (Q.SPECL [‘first’,
+           ‘λa. clear_storage_elements_checked static env fuel a addr data element (i + 1) (n − 1)’]
+           storage_clear_next)) >> metis_tac[]) >>
+      metis_tac[storage_clear_array_location])
+  >- simp[Once clear_storage_value_checked_def, storage_clear_result_ok_def]
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      simp[Once clear_storage_value_checked_def] >> gvs[] >>
+      irule (BETA_RULE (Q.SPECL [‘first’,
+        ‘λa. clear_storage_fields_checked static env fuel a addr slot layout fields’]
+        storage_clear_next)) >>
+      Cases_on ‘is_stored_scalar_type ty’ >> Cases_on ‘static’ >>
+      gvs[storage_clear_result_ok_def] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on ‘old ≤ new’ >> simp[Once clear_storage_value_checked_def, storage_clear_result_ok_def] >>
+  Cases_on ‘storage_bytes element’ >> simp[]
+  >- (drule storage_type_ok_element_location >> simp[storage_element_location_def] >>
+      Cases_on ‘fixed_storage_slots env element’ >> simp[] >>
+      rpt (COND_CASES_TAC >> simp[storage_clear_result_ok_def]) >>
+      gvs[arithmeticTheory.MULT_COMM, storage_clear_result_ok_def]) >>
+  drule_all storage_bytes_bounds >> strip_tac >> simp[] >>
+  rpt (COND_CASES_TAC >> simp[storage_clear_result_ok_def])
+QED
