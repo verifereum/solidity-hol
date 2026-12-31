@@ -9,7 +9,7 @@ Overload zero_preserves_context[local] =
     next.frame = old.frame ∧ next.immutables = old.immutables ∧
     next.scopes = old.scopes ∧ next.targets = old.targets``
 
-Triviality allocate_memory_preserves_context:
+Theorem allocate_memory_preserves_context:
   allocate_memory bytes_needed st = INL (p,next) ⇒ zero_preserves_context st next
 Proof
   simp[allocate_memory_def, memory_load_def, memory_read_def, memory_touch_def,

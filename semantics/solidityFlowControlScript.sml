@@ -591,6 +591,72 @@ Proof
   rpt (qpat_x_assum ‘if _ then _ else _’ mp_tac >> IF_CASES_TAC >> gvs[])
 QED
 
+Triviality core_flow_result_allocate_shell_at:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  ALOOKUP flow.shells x = NONE ∧ located_type_ok env MemoryLoc item ∧
+  core_shell_layout env item len slots ∧ 32 * len + 31 + 2 ** 64 ≤ 2 ** 256 ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc item)) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x (CoreShell x)
+      (flow with shells := (x,<|shell_slots := slots; initialized := []|>)::core_flow_forget x flow.shells))))
+    (eval_stmt n env (DefineStmt x (SingleType (LocatedT MemoryLoc item))
+      (AllocateMemoryOperation item (ConstantAtom (IntegerValue (&len))))) st gas)
+Proof
+  strip_tac >>
+  ‘(case item of
+       ArrayT _ (SOME k) => if len ≠ k then INR (InvalidCompletion "bad array allocation")
+                            else allocate_memory (32 * k) st
+     | StructT s => (case lookup_struct env s of
+           SOME fields => if len ≠ LENGTH fields then INR (InvalidCompletion "bad struct allocation")
+                          else allocate_memory (32 * LENGTH fields) st
+         | NONE => INR (InvalidCompletion "unknown struct"))
+     | _ => new_memory_array env item len st) = allocate_memory (32 * len) st’ by
+    (Cases_on ‘item’ >> gvs[core_shell_layout_def] >>
+     rename1 ‘ArrayT _ lengths’ >> Cases_on ‘lengths’ >> gvs[core_shell_layout_def]) >>
+  ‘(∃element. item = ArrayT element (SOME len)) ∨
+   (∃id fields. item = StructT id ∧ lookup_struct env id = SOME fields ∧ len = LENGTH fields)’
+    suffices_by
+    (disch_tac >> ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+     drule_all allocate_memory_shell_typed >>
+     Cases_on ‘allocate_memory (32 * len) st’ >> simp[]
+     >- (rename1 ‘allocate_memory _ _ = INL pair’ >> PairCases_on ‘pair’ >> simp[] >> strip_tac >>
+         simp[Once eval_block_def, simple_stmt_def, eval_atom_def, core_flow_result_typed_def,
+              normal_result_def, core_flow_normal_def, core_flow_exit_state_def] >>
+         qabbrev_tac ‘more = heap with allocations := heap.allocations |+ ((pair0,item),len)’ >>
+         qabbrev_tac ‘shell = <|shell_slots := slots; initialized := []|>’ >>
+         ‘core_heap_typing_extends heap more’ by
+           (simp[Abbr ‘more’] >> irule core_heap_allocate_extends >> simp[] >> metis_tac[]) >>
+         qexistsl_tac [‘more’,‘ghost with shell_locations := (x =+ (pair0,item)) ghost.shell_locations’] >>
+         simp[Once eval_block_def, simple_stmt_def, eval_atom_def, normal_result_def] >>
+         irule core_flow_state_define >>
+         ‘core_flow_state_typed env more ctx outer flow ghost pair1’ by
+           (drule allocate_memory_preserves_context >> strip_tac >>
+            irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+         fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+            core_flow_value_typed_def, combinTheory.APPLY_UPDATE_THM] >>
+         irule core_flow_state_add_shell >>
+         simp[Abbr ‘shell’, Abbr ‘more’, core_shell_state_typed_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+         metis_tac[]) >>
+     strip_tac >> simp[Once eval_block_def, simple_stmt_def, eval_atom_def,
+                       core_flow_result_typed_def, abrupt_result_def]) >>
+  Cases_on ‘item’ >> gvs[core_shell_layout_def] >>
+  rename1 ‘ArrayT _ lengths’ >> Cases_on ‘lengths’ >> gvs[core_shell_layout_def] >> metis_tac[]
+QED
+
+Theorem core_flow_result_allocate_shell:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ core_flow_shape ctx flow ∧
+  check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation item length)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation item length)) = SOME exits ∧
+  ((∃elem k. item = ArrayT elem (SOME k)) ∨ ∃id. item = StructT id) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AllocateMemoryOperation item length)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       AllCaseEqs()] >> strip_tac >> gvs[wf_core_operation_def, AllCaseEqs()] >>
+  ‘ALOOKUP flow.shells x = NONE’ by
+    (fs[core_flow_shape_def, core_flow_live_def, fresh_core_id_def] >> metis_tac[optionTheory.NOT_IS_SOME_EQ_NONE]) >>
+  irule core_flow_result_allocate_shell_at >> fs[core_shell_layout_def] >> metis_tac[]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧

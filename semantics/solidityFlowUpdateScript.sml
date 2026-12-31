@@ -59,6 +59,46 @@ Proof
        solidityMemoryTheory.memory_load_def, solidityMemoryTheory.memory_read_def]
 QED
 
+Triviality core_flow_value_add_shell:
+  (∀env heap self flow ghost fact v x shell p ty.
+     ALOOKUP flow.shells x = NONE ∧ core_flow_value_typed env heap self flow ghost fact v ⇒
+     core_flow_value_typed env heap self
+       (flow with shells := (x,shell)::core_flow_forget x flow.shells)
+       (ghost with shell_locations := (x =+ (p,ty)) ghost.shell_locations) fact v) ∧
+  (∀env heap self flow ghost facts vs x shell p ty.
+     ALOOKUP flow.shells x = NONE ∧ core_flow_values_typed env heap self flow ghost facts vs ⇒
+     core_flow_values_typed env heap self
+       (flow with shells := (x,shell)::core_flow_forget x flow.shells)
+       (ghost with shell_locations := (x =+ (p,ty)) ghost.shell_locations) facts vs)
+Proof
+  ho_match_mp_tac core_flow_value_typed_ind >>
+  simp[core_flow_value_typed_def, combinTheory.APPLY_UPDATE_THM] >>
+  rw[] >> gvs[] >> metis_tac[]
+QED
+
+Theorem core_flow_state_add_shell:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP flow.shells x = NONE ∧ core_shell_state_typed env heap p ty shell ⇒
+  core_flow_state_typed env heap ctx outer
+    (flow with shells := (x,shell)::core_flow_forget x flow.shells)
+    (ghost with shell_locations := (x =+ (p,ty)) ghost.shell_locations) st
+Proof
+  strip_tac >>
+  ‘core_flow_witness_typed env heap
+     (flow with shells := (x,shell)::core_flow_forget x flow.shells)
+     (ghost with shell_locations := (x =+ (p,ty)) ghost.shell_locations)’ by
+    (fs[core_flow_state_typed_def, core_flow_witness_typed_def] >>
+     rw[combinTheory.APPLY_UPDATE_THM] >> metis_tac[]) >>
+  fs[core_flow_state_typed_def] >>
+  conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >> simp[] >>
+      metis_tac[CONJUNCT1 core_flow_value_add_shell]) >>
+  rpt strip_tac >> last_x_assum drule >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >> simp[] >>
+  metis_tac[CONJUNCT1 core_flow_value_add_shell]
+QED
+
 Theorem core_flow_state_capture:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   (case cap of
