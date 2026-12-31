@@ -5690,3 +5690,134 @@ Proof
    simp[check_core_stmts_def] >> metis_tac[])
 
 QED
+
+Theorem core_flow_result_index:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧ boundary "bad storage read" ∧
+  check_core_stmts env ctx [DefineStmt x ty (ArrayIndexOperation a index)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayIndexOperation a index)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ArrayIndexOperation a index)) st gas)
+Proof
+  strip_tac >> Cases_on ‘a’
+  >- (rename1 ‘BoundAtom root’ >>
+      ‘∃item. ALOOKUP ctx.bindings root = SOME (SingleType item) ∧
+         IS_SOME (indexed_element_type item)’ by
+        (fs[check_core_stmts_def, AllCaseEqs(), wf_core_operation_def] >>
+         Cases_on ‘ALOOKUP ctx.bindings root’ >> gvs[] >>
+         rename1 ‘ALOOKUP ctx.bindings root = SOME aty’ >> Cases_on ‘aty’ >> gvs[] >>
+         rename1 ‘indexed_element_type item’ >> Cases_on ‘indexed_element_type item’ >> fs[]) >>
+      ‘(∃k. item = FixedBytesT k ∧ valid_fixed_bytes_width k) ∨
+       (∃loc. item = LocatedT loc BytesT) ∨
+       (∃loc elem len. item = LocatedT loc (ArrayT elem len))’ by
+        (Cases_on ‘item’ >> fs[indexed_element_type_def, AllCaseEqs()]
+         >- (Cases_on ‘valid_fixed_bytes_width n’ >> fs[]) >>
+         rename1 ‘LocatedT loc obj’ >> Cases_on ‘obj’ >>
+         gvs[indexed_element_type_def, AllCaseEqs()]) >>
+      gvs[]
+      >- (‘ty = SingleType (FixedBytesT 1)’ by
+            fs[check_core_stmts_def, AllCaseEqs(), wf_core_operation_def, indexed_element_type_def] >>
+          gvs[] >> irule core_flow_result_index_fixed_bytes >>
+          fs[wf_core_atom_def] >> metis_tac[]) >>
+      Cases_on ‘loc’ >>
+      metis_tac[core_flow_result_index_storage, core_flow_result_index_memory_bytes,
+        core_flow_result_index_memory_array, core_flow_result_index_calldata_bytes,
+        core_flow_result_index_calldata_array]) >>
+  rename1 ‘ConstantAtom scalar’ >> Cases_on ‘scalar’ >>
+  fs[check_core_stmts_def, AllCaseEqs(), wf_core_operation_def] >> gvs[] >>
+  irule core_flow_result_index_fixed_bytes >>
+  simp[check_core_stmts_def, wf_core_operation_def, wf_core_atom_def,
+       scalar_has_type_def, elementary_scalar_has_type_def] >> metis_tac[]
+QED
+
+Theorem core_flow_result_capture_field:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  check_core_stmts env ctx [CaptureReferenceFieldStmt t a nav] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CaptureReferenceFieldStmt t a nav) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CaptureReferenceFieldStmt t a nav) st gas)
+Proof
+  strip_tac >> Cases_on ‘nav’
+  >- (irule core_flow_result_capture_memory_field >> metis_tac[]) >>
+  ‘∃root. a = BoundAtom root ∧
+     (ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc BytesT)) ∨
+      ∃item len. ALOOKUP ctx.bindings root =
+        SOME (SingleType (LocatedT MemoryLoc (ArrayT item len))))’ by
+    (Cases_on ‘a’ >> fs[check_core_stmts_def, AllCaseEqs()] >> gvs[]) >>
+  gvs[]
+  >- (irule core_flow_result_capture_memory_byte >> metis_tac[]) >>
+  irule core_flow_result_capture_memory_array >> metis_tac[]
+QED
+
+Theorem core_flow_result_navigate:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: a stored sequence of 2^64 or more elements encoded to memory" ∧
+  check_core_stmts env ctx [DefineStmt x ty (NavigateOperation item a nav)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (NavigateOperation item a nav)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (NavigateOperation item a nav)) st gas)
+Proof
+  strip_tac >> Cases_on ‘a’
+  >- (rename1 ‘BoundAtom id’ >> Cases_on ‘nav’
+      >- (‘(∃s. ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT MemoryLoc (StructT s)))) ∨
+          (∃s. ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT CalldataLoc (StructT s)))) ∨
+          (∃s. storage_base (ALOOKUP ctx.bindings id) = SOME (StructT s))’ by
+            (fs[check_core_stmts_def, wf_core_operation_def, AllCaseEqs()] >>
+             Cases_on ‘ALOOKUP ctx.bindings id’ >> gvs[storage_base_def, AllCaseEqs()] >>
+             rename1 ‘ALOOKUP ctx.bindings id = SOME bty’ >> Cases_on ‘bty’ >>
+             gvs[storage_base_def, AllCaseEqs()]
+             >- (rename1 ‘ALOOKUP ctx.bindings id = SOME (SingleType sty)’ >>
+                 Cases_on ‘sty’ >> gvs[storage_base_def, AllCaseEqs()] >>
+                 rename1 ‘ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT loc obj))’ >>
+                 Cases_on ‘loc’ >> Cases_on ‘obj’ >> gvs[storage_base_def, AllCaseEqs()]) >>
+             rename1 ‘ALOOKUP ctx.bindings id = SOME (ReferenceType rty)’ >>
+             Cases_on ‘rty’ >> gvs[storage_base_def, AllCaseEqs()]) >>
+          rpt strip_tac
+          >- metis_tac[core_flow_result_navigate_memory_field]
+          >- metis_tac[core_flow_result_navigate_calldata_field] >>
+          metis_tac[core_flow_result_navigate_storage_field]) >>
+      ‘ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT MemoryLoc BytesT)) ∨
+       (∃k v. storage_base (ALOOKUP ctx.bindings id) = SOME (MappingT k v)) ∨
+       (∃e len. storage_base (ALOOKUP ctx.bindings id) = SOME (ArrayT e len)) ∨
+       storage_base (ALOOKUP ctx.bindings id) = SOME BytesT’ by
+        (fs[check_core_stmts_def, wf_core_operation_def, AllCaseEqs()] >>
+             Cases_on ‘ALOOKUP ctx.bindings id’ >> gvs[storage_base_def, AllCaseEqs()] >>
+             rename1 ‘ALOOKUP ctx.bindings id = SOME bty’ >> Cases_on ‘bty’ >>
+             gvs[storage_base_def, AllCaseEqs()]
+             >- (rename1 ‘ALOOKUP ctx.bindings id = SOME (SingleType sty)’ >>
+                 Cases_on ‘sty’ >> gvs[storage_base_def, AllCaseEqs()] >>
+                 rename1 ‘ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT loc obj))’ >>
+                 Cases_on ‘loc’ >> Cases_on ‘obj’ >> gvs[storage_base_def, AllCaseEqs()]) >>
+             rename1 ‘ALOOKUP ctx.bindings id = SOME (ReferenceType rty)’ >>
+             Cases_on ‘rty’ >> gvs[storage_base_def, AllCaseEqs()]) >>
+      rpt strip_tac
+      >- metis_tac[core_flow_result_navigate_memory_byte]
+      >- metis_tac[core_flow_result_navigate_mapping] >>
+      irule core_flow_result_navigate_storage_index >> simp[] >> metis_tac[]) >>
+  Cases_on ‘nav’ >> fs[check_core_stmts_def, wf_core_operation_def, AllCaseEqs()]
+QED
+
+Theorem core_flow_result_copy_contents:
+  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [CopyContentsStmt guard src dst a b] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CopyContentsStmt guard src dst a b) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CopyContentsStmt guard src dst a b) st gas)
+Proof
+  strip_tac >>
+  ‘∃loc item dest. src = LocatedT loc item ∧ dst = LocatedT StorageLoc dest’ by
+    (qpat_x_assum ‘check_core_stmts _ _ _ = _’ mp_tac >>
+     simp[check_core_stmts_def] >>
+     Cases_on ‘src’ >> simp[] >> Cases_on ‘dst’ >> simp[] >>
+     rename1 ‘wf_core_atom env ctx (SingleType (LocatedT loc _)) b’ >>
+     Cases_on ‘loc’ >> simp[]) >>
+  gvs[] >>
+  Cases_on ‘byte_sequence_type item’
+  >- metis_tac[core_flow_result_copy_storage_bytes] >>
+  irule core_flow_result_copy_storage_objects >> simp[] >> metis_tac[]
+QED
