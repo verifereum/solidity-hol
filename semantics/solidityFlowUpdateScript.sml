@@ -51,7 +51,7 @@ Proof
   simp[] >> rpt strip_tac >> gvs[] >> Cases_on ‘x = a’ >> gvs[]
 QED
 
-Triviality core_heap_typed_targets_update[simp]:
+Theorem core_heap_typed_targets_update[simp]:
   core_heap_typed env heap (st with targets := targets) ⇔ core_heap_typed env heap st
 Proof
   simp[core_heap_typed_def, core_heap_header_def, core_heap_allocation_typed_def,

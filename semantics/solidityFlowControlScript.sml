@@ -688,3 +688,104 @@ Proof
   gvs[core_flow_result_typed_def, pop_result_def] >>
   qexists_tac ‘more’ >> fs[core_context_extends_def]
 QED
+
+Definition core_flow_invocation_typed_def:
+  core_flow_invocation_typed env boundary heap tys (st : source_state) (r : source_result) ⇔
+    case r.completion of
+      ReturnCompletion vs =>
+        ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more r.state ∧
+          LIST_REL (value_has_type env) (MAP SingleType tys) vs ∧
+          core_ready_values env more r.state.frame.self_address vs ∧
+          r.state.frame.self_address = st.frame.self_address ∧
+          r.state.scopes = st.scopes ∧ r.state.targets = st.targets
+    | NormalCompletion => F
+    | BreakCompletion => F
+    | ContinueCompletion => F
+    | InvalidCompletion reason => boundary reason
+    | _ => T
+End
+
+Theorem core_flow_bind_invocation:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  core_flow_invocation_typed env boundary heap tys st r ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (call_result_type tys) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (bind_call_result x (call_result_type tys) r)
+Proof
+  Cases_on ‘r.completion’ >>
+  simp[core_flow_invocation_typed_def, core_flow_result_typed_def, bind_call_result_def] >>
+  strip_tac >>
+  drule_all core_flow_bind_return >>
+  simp[bind_call_result_def, normal_result_def, core_flow_exit_state_def, core_flow_normal_def] >>
+  strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
+QED
+
+Triviality core_flow_invocation_return:
+  core_heap_typing_extends heap more ∧ core_heap_typed env more r.state ∧
+  r.state.frame.self_address = st.frame.self_address ∧
+  LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.return_bindings)) vs ∧
+  core_ready_values env more r.state.frame.self_address vs ∧ procedure_completion p r = ReturnCompletion vs ⇒
+  core_flow_invocation_typed env boundary heap (MAP SND p.return_bindings) st (call_finish p st r)
+Proof
+  simp[core_flow_invocation_typed_def, call_finish_def, abrupt_result_def, completion_memory_def,
+       restore_caller_def] >> strip_tac >> qexists_tac ‘more’ >>
+  qpat_assum ‘r.state.frame.self_address = st.frame.self_address’ (SUBST1_TAC o GSYM) >> simp[]
+QED
+
+Theorem core_flow_invocation_finish:
+  wf_core_procedure env p ∧ core_procedure_flow env creation p ∧
+  check_core_stmts env (procedure_check_context p) p.body = SOME next ∧
+  check_core_flow env creation (procedure_check_context p)
+    (core_procedure_initial_flow p) p.body = SOME exits ∧
+  core_flow_result_typed env boundary heap (procedure_check_context p) next [] exits r ∧
+  r.state.frame.self_address = st.frame.self_address ⇒
+  core_flow_invocation_typed env boundary heap (MAP SND p.return_bindings) st (call_finish p st r)
+Proof
+  strip_tac >> Cases_on ‘r.completion’ >>
+  gvs[core_flow_result_typed_def, procedure_check_context_def]
+  >- (qpat_x_assum ‘core_flow_exit_state _ _ _ _ _ _’
+        (strip_assume_tac o PURE_REWRITE_RULE [core_flow_exit_state_def]) >>
+      drule_all (SIMP_RULE (srw_ss()) [procedure_check_context_def] core_flow_procedure_fallthrough) >> strip_tac >>
+      irule core_flow_invocation_return >> fs[core_flow_state_typed_def] >>
+      qexists_tac ‘more’ >>
+      qpat_assum ‘r.state.frame.self_address = st.frame.self_address’ (SUBST1_TAC o GSYM) >> simp[])
+  >- (irule core_flow_invocation_return >> simp[procedure_completion_def] >>
+      qexists_tac ‘more’ >>
+      qpat_assum ‘r.state.frame.self_address = st.frame.self_address’ (SUBST1_TAC o GSYM) >> simp[]) >>
+  simp[core_flow_invocation_typed_def, call_finish_def, procedure_completion_def, abrupt_result_def]
+QED
+
+Theorem core_flow_invoke:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  wf_core_procedure env p ∧ core_procedure_flow env creation p ∧ lookup_procedure env f = SOME p ∧
+  core_heap_typed env heap st ∧
+  LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
+  core_ready_values env heap st.frame.self_address args ∧
+  (∀scope next exits.
+     n ≠ 0 ∧ entry_scope env p args = SOME scope ∧
+     check_core_stmts env (procedure_check_context p) p.body = SOME next ∧
+     check_core_flow env creation (procedure_check_context p)
+       (core_procedure_initial_flow p) p.body = SOME exits ∧
+     core_flow_state_typed env heap (procedure_check_context p) []
+       (core_procedure_initial_flow p) ghost (enter_procedure st scope) ⇒
+     core_flow_result_typed env boundary heap (procedure_check_context p) next [] exits
+       (eval_block (n - 1) env p.body (enter_procedure st scope) gas) ∧
+     (eval_block (n - 1) env p.body (enter_procedure st scope) gas).state.frame.self_address =
+       st.frame.self_address) ⇒
+  core_flow_invocation_typed env boundary heap (MAP SND p.return_bindings) st
+    (invoke_source n env f args st gas)
+Proof
+  strip_tac >> simp[Once invoke_source_unfold] >> Cases_on ‘n = 0’
+  >- simp[core_flow_invocation_typed_def, abrupt_result_def] >>
+  simp[] >>
+  drule_all core_flow_procedure_entry >> disch_then (qspec_then ‘ghost’ strip_assume_tac) >>
+  ‘∃next. check_core_stmts env (procedure_check_context p) p.body = SOME next’ by
+    fs[wf_core_procedure_def, wf_core_stmts_def, optionTheory.IS_SOME_EXISTS] >>
+  ‘∃exits. check_core_flow env creation (procedure_check_context p)
+     (core_procedure_initial_flow p) p.body = SOME exits’ by
+    (Cases_on ‘check_core_flow env creation (procedure_check_context p)
+       (core_procedure_initial_flow p) p.body’ >> fs[core_procedure_flow_def]) >>
+  qpat_x_assum ‘∀scope next exits. _’ (qspecl_then [‘scope’,‘next’,‘exits’] mp_tac) >>
+  simp[] >> strip_tac >>
+  irule core_flow_invocation_finish >> simp[] >> qexistsl_tac [‘creation’,‘exits’] >> simp[]
+QED
