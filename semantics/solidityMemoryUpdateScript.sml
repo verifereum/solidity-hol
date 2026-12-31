@@ -450,6 +450,75 @@ Proof
   simp[memory_touch_def] >> decide_tac
 QED
 
+Theorem core_heap_write_byte:
+  core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,BytesT) = SOME length ∧
+  p + 32 ≤ a ∧ a < p + 32 + length ⇒
+  core_heap_typed env heap (memory_write a [b] st) ∧
+  (memory_write a [b] st).band = st.band
+Proof
+  strip_tac >> drule_all core_heap_lookup_allocation >> strip_tac >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘p + 32 + length ≤ p + core_heap_extent BytesT length’ by
+    (simp[core_heap_extent_def, byte_sequence_type_def] >>
+     mp_tac (Q.SPEC ‘32’ arithmeticTheory.DIVISION) >> simp[] >>
+     disch_then (qspec_then ‘length + 31’ assume_tac) >>
+     ‘(length + 31) MOD 32 < 32’ by simp[] >> decide_tac) >>
+  ‘st.band.base + st.band.reserve ≤ p ∧ p + core_heap_extent BytesT length < 2 ** 64’ by
+    (fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘128 ≤ a ∧ a < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
+  ‘(memory_write a [b] st).band = st.band’ by
+    (simp[memory_write_def] >> irule memory_touch_outside_band >> simp[] >> decide_tac) >>
+  simp[] >>
+  ‘∀q. q < 2 ** 256 ∧ (q + 32 ≤ a ∨ a < q) ⇒
+    FST (memory_load q (memory_write a [b] st)) = FST (memory_load q st)’ by
+    (rpt strip_tac >> simp[memory_load_def, pairTheory.ELIM_UNCURRY] >>
+     AP_TERM_TAC >> irule memory_read_write_disjoint >> simp[arithmeticTheory.LESS_MOD] >>
+     decide_tac) >>
+  ‘FST (memory_load 64 (memory_write a [b] st)) = FST (memory_load 64 st)’ by
+    (first_x_assum irule >> simp[] >> decide_tac) >>
+  simp[core_heap_typed_def, memory_write_heap_header, arithmeticTheory.LESS_MOD] >>
+  reverse conj_tac
+  >- fs[core_heap_typed_def] >>
+  map_every Q.X_GEN_TAC [`q`,`ty`,`nslots`] >> strip_tac >>
+  ‘core_heap_allocation_typed env heap st q ty nslots’ by
+    metis_tac[core_heap_lookup_allocation] >>
+  ‘q + core_heap_extent ty nslots < 2 ** 64’ by
+    (fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘(q,ty) = (p,BytesT) ∨ q + core_heap_extent ty nslots ≤ a ∨
+     a < q ∨ core_heap_extent ty nslots = 0’ by
+    (Cases_on ‘q = p ∧ ty = BytesT’ >> gvs[] >>
+     qpat_x_assum ‘core_heap_typed env heap st’ (strip_assume_tac o REWRITE_RULE[core_heap_typed_def]) >>
+     qpat_x_assum ‘∀p ty length q other_ty other_length. _’
+       (qspecl_then [`q`,`ty`,`nslots`,`p`,`BytesT`,`length`] mp_tac) >>
+     gvs[DISJ_IMP_THM] >> decide_tac) >>
+  ‘byte_sequence_type ty ∨ (∃e. ty = ArrayT e NONE) ⇒
+    FST (memory_load q (memory_write a [b] st)) = FST (memory_load q st)’ by
+    (strip_tac >> first_x_assum irule >> fs[core_heap_extent_def, byte_sequence_type_def] >>
+     rpt strip_tac >> gvs[] >> decide_tac) >>
+  ‘∀i item. core_heap_slot_type env ty nslots i = SOME item ⇒
+    FST (memory_load (core_heap_slot_address q ty i) (memory_write a [b] st)) =
+    FST (memory_load (core_heap_slot_address q ty i) st)’ by
+    (rpt strip_tac >> drule core_heap_slot_span >> disch_then (qspec_then ‘q’ strip_assume_tac) >>
+     drule core_heap_slot_object_type >> strip_tac >>
+     first_x_assum irule >> gvs[] >> decide_tac) >>
+  ‘st.memory_size ≤ (memory_write a [b] st).memory_size’ by
+    simp[memory_write_def, memory_touch_def, touched_size_def] >>
+  ‘∀i item. core_heap_slot_type env ty nslots i = SOME item ∧
+    core_heap_slot_address q ty i ∈ heap.initialized_words ⇒
+    core_heap_word_typed env heap item (core_heap_slot_address q ty i) (memory_write a [b] st)’ by
+    (rpt strip_tac >>
+     ‘FST (memory_load (core_heap_slot_address q ty i) (memory_write a [b] st)) =
+      FST (memory_load (core_heap_slot_address q ty i) st)’ by metis_tac[] >>
+     drule_all core_heap_read_initialized >>
+     simp[core_heap_word_typed_def, read_memory_word_def, pairTheory.ELIM_UNCURRY]) >>
+  ‘ty = BytesT ∨ (∃item len. ty = ArrayT item len) ∨ (∃id. ty = StructT id)’ by
+    (qpat_x_assum ‘core_heap_allocation_typed env heap st q ty nslots’ mp_tac >>
+     Cases_on ‘ty’ >> simp[core_heap_allocation_typed_def] >>
+     rename1 ‘ArrayT _ len’ >> Cases_on ‘len’ >> simp[]) >>
+  pop_assum strip_assume_tac >> gvs[core_heap_allocation_typed_def, byte_sequence_type_def] >>
+  rename1 ‘ArrayT _ len’ >> Cases_on ‘len’ >> gvs[core_heap_allocation_typed_def, byte_sequence_type_def]
+QED
+
 Theorem core_heap_slot_store_band:
   core_heap_typed env heap st ∧ FLOOKUP heap.allocations (p,ty) = SOME length ∧
   core_heap_slot_type env ty length i = SOME item ⇒
