@@ -1,7 +1,8 @@
 Theory solidityEntrySafety
 Ancestors
   solidityEntry solidityMemory solidityMemorySafety solidityABISafety solidityMaterializationSafety
-  solidityABI solidityCoreWf solidityEvaluator yulEvaluator
+  solidityABI solidityAST solidityCoreWf solidityEvaluator solidityEvaluatorProps solidityFlowSafety
+  solidityState yulEvaluator
 
 Theorem entry_memory_heap_header:
   st.memory = FEMPTY ∧ 128 ≤ st.band.base ∧
@@ -96,6 +97,91 @@ Proof
   Cases_on `decode_input env tys bs input_size bound input_base free st.band` >> simp[] >>
   rename1 `decode_input _ _ _ _ _ _ _ _ = INL decoded` >> PairCases_on `decoded` >>
   simp[] >> strip_tac >> irule entry_abi_arguments_typed >> simp[]
+QED
+
+Triviality materialized_abi_argument_ready:
+  abi_type_ok env ty ∧ materialized_abi_argument env limit heap ty v ⇒
+  core_ready_value env heap self v
+Proof
+  Cases_on ‘ty’ >>
+  simp[abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def,
+       materialized_abi_argument_def]
+  >~ [‘LocatedT loc item’] >-
+    (Cases_on ‘loc’ >> simp[] >> strip_tac
+     >- (gvs[value_has_type_def, core_ready_value_def, core_ready_reference_def] >>
+         Cases_on ‘item’ >> gvs[located_type_ok_def, located_layout_ok_def,
+           located_object_shape_def, byte_sequence_type_def]) >>
+     gvs[decoded_argument_typed_def, core_ready_value_def, core_ready_reference_def]) >>
+  strip_tac >> Cases_on ‘v’ >> gvs[value_has_type_def, scalar_has_type_def, core_ready_value_def] >>
+  rename1 ‘core_ready_value _ _ _ (ScalarValue scalar)’ >>
+  Cases_on ‘scalar’ >> gvs[elementary_scalar_has_type_def, core_ready_value_def]
+QED
+
+Triviality materialize_entry_argument:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_binding_type env ty ∧
+  abi_type_ok env (external_abi_type ty) ∧
+  decoded_argument_typed env limit (external_abi_type ty) v ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case (case ty of
+          LocatedT MemoryLoc item => materialize_value env item v st
+        | _ => INL (call_result_value st.frame.self_address ty v,st)) of
+    INR c => c = PanicCompletion 65
+  | INL (value,next) =>
+      ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+        next.band = st.band ∧ value_has_type env (SingleType ty) value ∧
+        core_ready_value env more st.frame.self_address value
+Proof
+  strip_tac >> Cases_on ‘∃item. ty = LocatedT StorageLoc item’
+  >- (gvs[external_abi_type_def, decoded_argument_typed_def, Once decoded_memory_typed_def,
+       core_binding_type_def, core_scalar_type_def, is_value_type_def, abi_scalar_type_def] >>
+      Cases_on ‘s’ >> gvs[value_has_type_def, call_result_value_def, scalar_has_type_def,
+         byte_sequence_type_def, elementary_scalar_has_type_def] >>
+      qexists_tac ‘heap’ >> simp[value_has_type_def, core_ready_value_def, core_ready_reference_def]) >>
+  ‘external_abi_type ty = ty’ by
+    (Cases_on ‘ty’ >> gvs[external_abi_type_def] >> rename1 ‘LocatedT loc _’ >>
+     Cases_on ‘loc’ >> gvs[external_abi_type_def]) >>
+  ‘abi_type_ok env ty ∧ decoded_argument_typed env limit ty v’ by metis_tac[] >>
+  drule_all materialize_abi_argument >>
+  qabbrev_tac ‘prepared = case ty of LocatedT MemoryLoc item => materialize_value env item v st
+                                  | _ => INL (call_result_value st.frame.self_address ty v,st)’ >>
+  Cases_on ‘prepared’ >> simp[] >>
+  rename1 ‘INL result’ >> PairCases_on ‘result’ >> simp[] >> strip_tac >>
+  drule_all materialized_abi_argument_ready >>
+  fs[materialized_abi_argument_def] >> metis_tac[]
+QED
+
+Theorem materialize_entry_arguments_typed:
+  ∀tys vs st heap.
+    wf_core_environment env ∧ wf_core_function_ids env ∧
+    EVERY (core_binding_type env) tys ∧ EVERY (abi_type_ok env o external_abi_type) tys ∧
+    LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) vs ∧
+    core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+    case materialize_arguments env tys vs st of
+      INR c => c = PanicCompletion 65
+    | INL (values,next) =>
+        ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+          next.band = st.band ∧
+          LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
+          core_ready_values env more next.frame.self_address values
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[materialize_arguments_def, core_ready_value_def] >>
+  rpt strip_tac
+  >- (qexists_tac ‘heap’ >> simp[]) >>
+  drule_all materialize_entry_argument >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
+  rename1 ‘_ = INL head_value’ >> PairCases_on ‘head_value’ >> gvs[] >> strip_tac >>
+  last_x_assum (qspecl_then [‘t’,‘head_value1’,‘more’] mp_tac) >> simp[] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
+  rename1 ‘materialize_arguments _ _ _ _ = INL tail’ >> PairCases_on ‘tail’ >>
+  simp[] >> strip_tac >>
+  drule materialize_arguments_frame_world >> strip_tac >>
+  ‘head_value1.frame = st.frame’ by
+    (‘materialize_arguments env [h'] [h] st = INL ([head_value0],head_value1)’ by
+       simp[materialize_arguments_def] >>
+     drule materialize_arguments_frame_world >> simp[]) >>
+  rename1 ‘core_heap_typing_extends more final_heap’ >> qexists_tac ‘final_heap’ >>
+  simp[core_ready_value_def] >>
+  metis_tac[core_heap_typing_extends_trans, CONJUNCT1 core_ready_value_extends]
 QED
 
 Definition call_entry_id_def:

@@ -335,7 +335,7 @@ Proof
   gvs[is_stored_scalar_type_def, outer_location_free_def]
 QED
 
-Triviality materialize_abi_argument:
+Theorem materialize_abi_argument:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   abi_type_ok env ty ∧ decoded_argument_typed env limit ty v ∧
   core_heap_typed env heap st ∧ ¬st.band.violated ⇒
