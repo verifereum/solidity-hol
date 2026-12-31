@@ -418,6 +418,259 @@ Proof
   strip_tac >> simp[]
 QED
 
+Triviality packed_scalar_progress:
+  abi_scalar_type ty ∧ value_has_type env (SingleType ty) v ⇒
+  ∃bs. packed_value env reach st ty v = (INL bs,reach,st)
+Proof
+  Cases_on ‘ty’ >> Cases_on ‘v’ >>
+  simp[abi_scalar_type_def, value_has_type_def] >> strip_tac >>
+  rename1 ‘scalar_has_type env _ scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def, packed_value_def, storage_bytes_def,
+      abi_value_def, LET_THM, AllCaseEqs()]
+QED
+
+Triviality packed_element_abi_leaves:
+  ∀item. packed_element_type item ⇒
+    abi_object_leaves_ok env fuel item ∧ ¬mapping_reachable env fuel item
+Proof
+  Induct >> simp[Once packed_element_type_def, Once abi_object_leaves_ok_def,
+                mapping_reachable_def, abi_scalar_type_def] >>
+  gen_tac >> rename1 ‘packed_element_type (ArrayT item len)’ >>
+  Cases_on ‘len’ >> simp[packed_element_type_def, abi_scalar_type_def]
+QED
+
+Triviality packed_storage_element_memory:
+  ∀item seen. packed_element_type item ∧ storage_type_ok env item ⇒
+    memory_type_ok env fuel seen item ∧
+    ((is_stored_scalar_type item ∧ valid_type_shape item) ∨ located_object_shape MemoryLoc item)
+Proof
+  Induct >> simp[Once packed_element_type_def, Once memory_type_ok_def, storage_type_ok_def,
+                 abi_scalar_type_def, elementary_storage_type_ok_def, valid_type_shape_def,
+                 located_object_shape_def] >>
+  rpt gen_tac >> rename1 ‘packed_element_type (ArrayT item len)’ >>
+  Cases_on ‘len’ >> simp[packed_element_type_def, abi_scalar_type_def, storage_type_ok_def,
+     Once memory_type_ok_def, located_object_shape_def]
+QED
+
+Triviality packed_bytes_abi_type:
+  byte_sequence_type item ⇒ abi_type_ok env (LocatedT MemoryLoc item)
+Proof
+  Cases_on ‘item’ >> simp[byte_sequence_type_def, abi_type_ok_def, abi_scalar_type_def,
+    located_type_ok_def, located_layout_ok_def, located_object_shape_def, declared_type_ok_def,
+    memory_type_ok_def, mapping_reachable_def] >>
+  simp[Once abi_object_leaves_ok_def, byte_sequence_type_def]
+QED
+
+Triviality calldata_memory_object_shape:
+  ∀ty. located_object_shape CalldataLoc ty ⇔ located_object_shape MemoryLoc ty
+Proof
+  Induct >> simp[located_object_shape_def]
+QED
+
+Triviality packed_array_abi_type:
+  packed_element_type item ∧ valid_array_length len ∧ located_type_ok env actual (ArrayT item len) ⇒
+  abi_type_ok env (LocatedT MemoryLoc (ArrayT item len))
+Proof
+  strip_tac >>
+  ‘abi_object_leaves_ok env (LENGTH env.type_declarations) item ∧
+   ¬mapping_reachable env (LENGTH env.type_declarations) item’ by
+    metis_tac[packed_element_abi_leaves] >>
+  Cases_on ‘actual’ >>
+  gvs[abi_type_ok_def, abi_scalar_type_def, located_type_ok_def, located_layout_ok_def,
+      declared_type_ok_def, located_object_shape_def, mapping_reachable_def,
+      Once abi_object_leaves_ok_def] >>
+  Cases_on ‘len’ >> fs[storage_type_ok_def, Once memory_type_ok_def] >>
+  simp[Once abi_object_leaves_ok_def] >>
+  metis_tac[packed_storage_element_memory, calldata_memory_object_shape]
+QED
+
+Overload packed_input_typed[local] =
+  ``λenv heap ty v.
+    packed_type ty ∧ (if abi_scalar_type ty then value_has_type env (SingleType ty) v
+                      else abi_encoder_input_typed env heap ty v)``
+
+Triviality packed_abi_atom_ready:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ packed_type ty ∧
+  wf_abi_atom env ctx ty atom ∧ core_flow_check_atoms env flow [atom] ⇒
+  ∃v. eval_atom st.scopes atom = SOME v ∧ packed_input_typed env heap ty v
+Proof
+  strip_tac >> Cases_on ‘abi_scalar_type ty’
+  >- (‘wf_core_atom env ctx (SingleType ty) atom’ by
+        (Cases_on ‘ty’ >> fs[wf_abi_atom_def, abi_scalar_type_def]) >>
+      drule_all core_flow_atom_ready >> strip_tac >>
+      qexists_tac ‘v’ >> Cases_on ‘v’ >> Cases_on ‘ty’ >>
+      fs[core_runtime_value_type_def, value_has_type_def, abi_scalar_type_def]) >>
+  Cases_on ‘ty’ >> gvs[packed_type_def, abi_scalar_type_def] >>
+  rename1 ‘wf_abi_atom env ctx (LocatedT loc item) atom’ >> Cases_on ‘loc’ >> gvs[] >>
+  ‘abi_type_ok env (LocatedT MemoryLoc item)’ by
+    (Cases_on ‘byte_sequence_type item’ >- simp[packed_bytes_abi_type] >>
+     Cases_on ‘item’ >> gvs[] >>
+     rename1 ‘abi_type_ok env (LocatedT MemoryLoc (ArrayT item len))’ >>
+     ‘∃actual. located_type_ok env actual (ArrayT item len)’ by
+       (Cases_on ‘atom’ >> gvs[wf_abi_atom_def, byte_sequence_type_def] >>
+        rename1 ‘ALOOKUP ctx.bindings id’ >> Cases_on ‘ALOOKUP ctx.bindings id’ >> gvs[] >>
+        rename1 ‘ALOOKUP _ _ = SOME ty’ >> Cases_on ‘ty’ >> gvs[] >>
+        rename1 ‘ALOOKUP _ _ = SOME (SingleType object)’ >> Cases_on ‘object’ >> gvs[] >> metis_tac[]) >>
+     metis_tac[packed_array_abi_type]) >>
+  drule_all core_flow_abi_atom_ready >> strip_tac >>
+  qexists_tac ‘v’ >> simp[packed_type_def, abi_scalar_type_def]
+QED
+
+Triviality packed_memory_bytes_progress:
+  core_heap_typed env heap st ∧ byte_sequence_type item ∧
+  core_heap_reference_ready env heap p item ∧ reach ≤ FST (memory_load 64 st) ∧
+  memory_bytes p st = (bs,next) ⇒
+  core_heap_typed env heap next ∧ next.band = st.band ∧
+  FST (memory_load 64 next) = FST (memory_load 64 st) ∧ abi_read_context st next ∧
+  touched_reach (touched_reach reach p 32) (p + 32) (LENGTH bs) ≤ FST (memory_load 64 st)
+Proof
+  strip_tac >> drule_all core_heap_memory_bytes >> strip_tac >> gvs[] >>
+  ‘FST (memory_load 64 next) = FST (memory_load 64 st)’ by
+    (sg ‘FST (memory_load 64 (SND (memory_bytes p st))) = FST (memory_load 64 st)’
+     >- simp_tac (srw_ss()) [memory_bytes_def, memory_read_def, memory_load_next, LET_THM,
+                           memory_load_touch, pairTheory.ELIM_UNCURRY] >>
+     pop_assum mp_tac >> simp[]) >>
+  drule_all core_heap_bytes_reach >>
+  mp_tac (Q.INST [‘p’ |-> ‘p’, ‘st’ |-> ‘st’] memory_argument_read_context) >> fs[]
+QED
+
+Triviality packed_storage_bytes:
+  byte_sequence_type item ⇒
+  packed_value env reach st (LocatedT loc item)
+    (ReferenceValue (StorageReference PersistentStorage a slot 0 item layout)) =
+    case storage_byte_contents st.world.accounts (StorageReference PersistentStorage a slot 0 item layout) of
+      INL bs => (INL bs, scratch_reach reach (long_bytes_scratch st.world.accounts a slot),
+                 scratch_write (long_bytes_scratch st.world.accounts a slot) st)
+    | INR c => (INR (c,[]),reach,st)
+Proof
+  Cases_on ‘item’ >> simp[byte_sequence_type_def, packed_value_def, byte_contents_def] >>
+  qmatch_goalsub_abbrev_tac ‘storage_byte_contents accounts ref’ >>
+  Cases_on ‘storage_byte_contents accounts ref’ >> simp[]
+QED
+
+Triviality packed_bytes_progress:
+  core_heap_typed env heap st ∧ byte_sequence_type item ∧
+  abi_encoder_input_typed env heap (LocatedT loc item) v ∧ reach ≤ FST (memory_load 64 st) ∧
+  packed_value env reach st (LocatedT loc item) v = (res,reached,next) ⇒
+  core_heap_typed env heap next ∧ next.band = st.band ∧
+  FST (memory_load 64 next) = FST (memory_load 64 st) ∧ reached ≤ FST (memory_load 64 st) ∧
+  abi_read_context st next ∧
+  (∀reason ws. res = INR (InvalidCompletion reason,ws) ⇒ storage_abi_boundary reason)
+Proof
+  strip_tac >> fs[abi_encoder_input_typed_def] >> rpt (first_x_assum DISJ_CASES_TAC) >> gvs[]
+  >- (Cases_on ‘item’ >> gvs[byte_sequence_type_def, packed_value_def])
+  >- (Cases_on ‘item’ >> gvs[byte_sequence_type_def, packed_value_def, byte_contents_def] >>
+      Cases_on ‘memory_bytes p st’ >> gvs[] >>
+      metis_tac[packed_memory_bytes_progress, byte_sequence_type_def])
+  >- (Cases_on ‘item’ >> gvs[byte_sequence_type_def, packed_value_def, byte_contents_def]) >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  qpat_x_assum ‘packed_value _ _ _ _ _ = _’ mp_tac >>
+  simp[packed_storage_bytes] >>
+  Cases_on ‘storage_byte_contents st.world.accounts (StorageReference PersistentStorage a slot 0 item layout)’ >>
+  simp[] >> strip_tac >> gvs[]
+  >- (drule scratch_write_preserves_heap >>
+      disch_then (qspec_then ‘long_bytes_scratch st.world.accounts a slot’ strip_assume_tac) >>
+      simp[scratch_reach_bounded, scratch_write_context]) >>
+  mp_tac (Q.INST [‘accounts’ |-> ‘(next : source_state).world.accounts’, ‘addr’ |-> ‘a’,
+    ‘slot’ |-> ‘slot’, ‘ty’ |-> ‘item’, ‘layout’ |-> ‘layout’] storage_byte_contents_progress) >>
+  simp[storage_abi_boundary_def] >> strip_tac >> gvs[]
+QED
+
+Triviality packed_value_progress:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  packed_input_typed env heap ty v ∧ reach ≤ FST (memory_load 64 st) ∧
+  packed_value env reach st ty v = (res,reached,next) ⇒
+  core_heap_typed env heap next ∧ next.band = st.band ∧
+  FST (memory_load 64 next) = FST (memory_load 64 st) ∧ reached ≤ FST (memory_load 64 st) ∧
+  abi_read_context st next ∧
+  (∀reason ws. res = INR (InvalidCompletion reason,ws) ⇒
+    storage_abi_boundary reason ∨ reason = "unsupported: a partial in-place encoding of a packed array")
+Proof
+  strip_tac >> Cases_on ‘abi_scalar_type ty’
+  >- (fs[] >> drule_all packed_scalar_progress >>
+      disch_then (qspecl_then [‘st’,‘reach’] strip_assume_tac) >> gvs[]) >>
+  Cases_on ‘ty’ >> gvs[packed_type_def, abi_scalar_type_def] >>
+  rename1 ‘packed_value env reach st (LocatedT loc item) v’ >> Cases_on ‘loc’ >> gvs[] >>
+  Cases_on ‘byte_sequence_type item’
+  >- (drule_all packed_bytes_progress >> metis_tac[]) >>
+  Cases_on ‘item’ >> gvs[byte_sequence_type_def] >>
+  rename1 ‘packed_element_type item’ >>
+  rename1 ‘packed_value env reach st (LocatedT MemoryLoc (ArrayT item len)) v’ >>
+  Cases_on ‘runtime_abi_value env reach st (LocatedT MemoryLoc (ArrayT item len)) v’ >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (out,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all runtime_abi_value_progress >> strip_tac >>
+  drule runtime_abi_value_context >> strip_tac >>
+  Cases_on ‘out’ >> gvs[packed_value_def]
+  >- (PairCases_on ‘x’ >> gvs[]) >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >>
+  Cases_on ‘inplace_partial_writes (encoding_source v)
+    (abi_type env (LENGTH env.type_declarations) (LocatedT MemoryLoc (ArrayT item len))) failure1’ >>
+  gvs[] >> metis_tac[]
+QED
+
+Triviality packed_values_progress:
+  ∀tys vs st reach res reached next.
+    wf_core_environment env ∧ core_heap_typed env heap st ∧
+    LIST_REL (packed_input_typed env heap) tys vs ∧ reach ≤ FST (memory_load 64 st) ∧
+    packed_values env reach st tys vs = (res,reached,next) ⇒
+    core_heap_typed env heap next ∧ next.band = st.band ∧
+    FST (memory_load 64 next) = FST (memory_load 64 st) ∧ reached ≤ FST (memory_load 64 st) ∧
+    abi_read_context st next ∧
+    (∀reason ws. res = INR (InvalidCompletion reason,ws) ⇒
+      storage_abi_boundary reason ∨ reason = "unsupported: a partial in-place encoding of a packed array")
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[Once packed_values_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 ‘packed_value env reach st ty v’ >>
+  Cases_on ‘packed_value env reach st ty v’ >>
+  rename1 ‘packed_value _ _ _ _ _ = (head,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all packed_value_progress >> strip_tac >> Cases_on ‘head’ >> gvs[] >>
+  rename1 ‘packed_values env trace0 trace1 tys tail’ >>
+  Cases_on ‘packed_values env trace0 trace1 tys tail’ >>
+  rename1 ‘packed_values _ _ _ _ _ = (out,trace2)’ >> PairCases_on ‘trace2’ >>
+  ‘trace0 ≤ FST (memory_load 64 trace1)’ by simp[] >>
+  first_x_assum drule_all >> strip_tac >> Cases_on ‘out’ >>
+  gvs[pairTheory.ELIM_UNCURRY, LET_THM]
+  >- (rename1 ‘packed_values _ _ _ _ _ = (INL parts,_,_)’ >> PairCases_on ‘parts’ >> gvs[]) >>
+  rename1 ‘packed_values _ _ _ _ _ = (INR failure,_,_)’ >> PairCases_on ‘failure’ >> gvs[]
+QED
+
+Triviality packed_atoms_ready:
+  ∀tys args. core_flow_state_typed env heap ctx outer flow ghost st ∧
+    EVERY packed_type tys ∧ LIST_REL (wf_abi_atom env ctx) tys args ∧
+    core_flow_check_atoms env flow args ⇒
+    ∃vs. eval_atoms st.scopes args = SOME vs ∧ LIST_REL (packed_input_typed env heap) tys vs
+Proof
+  Induct >> Cases_on ‘args’ >>
+  simp[eval_atoms_def, core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  rpt strip_tac >>
+  rename1 ‘core_atom_literal_ok env first’ >>
+  rename1 ‘EVERY (core_atom_literal_ok env) rest’ >>
+  ‘core_flow_check_atoms env flow [first] ∧ core_flow_check_atoms env flow rest’ by
+    simp[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  first_x_assum drule_all >> strip_tac >> drule_all packed_abi_atom_ready >>
+  strip_tac >> simp[]
+QED
+
+Theorem checked_packed_encoding_progress:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  EVERY packed_type tys ∧ LIST_REL (wf_abi_atom env ctx) tys args ∧
+  core_flow_check_atoms env flow args ⇒
+  ∃vs res next. eval_atoms st.scopes args = SOME vs ∧ packed_encoding env st tys vs = (res,next) ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+    (∀reason ws. res = INR (InvalidCompletion reason,ws) ⇒
+      storage_abi_boundary reason ∨ reason = "unsupported: a partial in-place encoding of a packed array")
+Proof
+  strip_tac >> drule_all packed_atoms_ready >> strip_tac >> qexists_tac ‘vs’ >> simp[] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  Cases_on ‘packed_values env 0 st tys vs’ >>
+  rename1 ‘packed_values _ _ _ _ _ = (encoded,trace)’ >> PairCases_on ‘trace’ >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.SPEC ‘0’
+    (Q.SPECL [‘tys’,‘vs’,‘st’] packed_values_progress))) >> strip_tac >>
+  simp[packed_encoding_def, encoder_state_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  Cases_on ‘encoded’ >> gvs[] >> PairCases_on ‘y’ >> simp[] >> IF_CASES_TAC >> gvs[]
+QED
+
 Triviality runtime_abi_value_no_fuel:
   wf_core_environment env ∧ core_heap_typed env heap st ∧
   abi_encoder_input_typed env heap ty v ∧ reach ≤ FST (memory_load 64 st) ⇒

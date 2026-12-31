@@ -4341,6 +4341,17 @@ Proof
   gvs[] >> drule runtime_abi_values_outcome >> simp[abi_completion_def]
 QED
 
+Theorem packed_encoding_abi_outcome:
+  packed_encoding env st tys vs = (INR (c, ws), out) ⇒ abi_completion c
+Proof
+  simp[packed_encoding_def, LET_THM, pairTheory.UNCURRY, encoder_state_def] >>
+  rpt (BasicProvers.CASE_TAC >> gvs[abi_completion_def, supported_completion_def]) >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on ‘packed_values env 0 out tys vs’ >>
+  rename1 ‘packed_values env 0 out tys vs = (_, rest)’ >> PairCases_on ‘rest’ >>
+  gvs[] >> drule packed_values_outcome >> simp[abi_completion_def]
+QED
+
 Theorem apply_writes_at_free_pointer_band_results[local]:
   source_band_inputs st1 st2 ⇒
   source_band_results st1

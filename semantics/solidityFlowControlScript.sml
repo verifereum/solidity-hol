@@ -3561,6 +3561,33 @@ Proof
   metis_tac[core_flow_result_abi_encode]
 QED
 
+Theorem core_flow_result_abi_encode_packed:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
+  boundary "unsupported: a partial in-place encoding of a packed array" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [DefineStmt x ty (AbiEncodePackedOperation tys args)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AbiEncodePackedOperation tys args)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AbiEncodePackedOperation tys args)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       wf_core_operation_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow args’ by fs[core_flow_check_atoms_def, listTheory.EVERY_MEM] >>
+  drule_all checked_packed_encoding_progress >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, abi_encode_packed_def] >>
+  (Cases_on ‘res’ >> gvs[]
+   >- (rename1 ‘packed_encoding _ _ _ _ = (INL parts,encoded)’ >> PairCases_on ‘parts’ >> simp[] >>
+       irule core_flow_allocate_encoding >> simp[byte_sequence_type_def] >> metis_tac[]) >>
+   rename1 ‘packed_encoding _ _ _ _ = (INR failure,encoded)’ >> PairCases_on ‘failure’ >> simp[] >>
+   drule solidityBandPropsTheory.packed_encoding_abi_outcome >>
+   Cases_on ‘failure0’ >> gvs[core_flow_result_typed_def, abrupt_result_def,
+     solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
+     solidityABITheory.abi_read_failure_def] >> metis_tac[])
+QED
+
 Triviality core_flow_decoded_values_ready:
   ∀tys values.
     EVERY (abi_type_ok env) tys ∧

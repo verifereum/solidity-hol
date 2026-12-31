@@ -513,7 +513,7 @@ Proof
   metis_tac[core_heap_dynamic_header_span, core_heap_free_lt]
 QED
 
-Triviality core_heap_bytes_reach:
+Theorem core_heap_bytes_reach:
   core_heap_typed env heap st ∧ byte_sequence_type ty ∧
   core_heap_reference_ready env heap p ty ∧ reach ≤ FST (memory_load 64 st) ⇒
   touched_reach (touched_reach reach p 32) (p + 32) (LENGTH (FST (memory_bytes p st))) ≤
