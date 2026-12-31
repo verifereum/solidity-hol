@@ -625,6 +625,9 @@ Definition safe_core_entry_def:
   safe_core_entry env prog creation root ⇔
     wf_core_function_ids env ∧
     EVERY (λf. IS_SOME (ALOOKUP env.function_ids f)) env.creation_function_ids ∧
+    EVERY (λ(_, decl). case decl of
+             StructDeclaration fields => 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256
+           | _ => T) env.type_declarations ∧
     core_entry_assembly_free env prog creation root ∧
     case root of
       NONE => T
@@ -635,6 +638,16 @@ Definition safe_core_entry_def:
                      | NONE => F)
             (core_reachable_ids (LENGTH env.procedures) env creation [f])
 End
+
+Theorem safe_core_entry_struct_bound:
+  safe_core_entry env prog creation root ∧ lookup_struct env id = SOME fields ⇒
+  32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256
+Proof
+  strip_tac >> fs[solidityCoreWfTheory.lookup_struct_def, AllCaseEqs()] >>
+  drule alistTheory.ALOOKUP_MEM >>
+  fs[safe_core_entry_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+  disch_then (fn th => first_x_assum (fn all => mp_tac (MATCH_MP all th))) >> simp[]
+QED
 
 Theorem safe_core_entry_lookup:
   wf_core_program env prog ∧ safe_core_entry env prog creation (SOME f) ∧
