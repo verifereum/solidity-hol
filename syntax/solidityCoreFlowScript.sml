@@ -228,9 +228,61 @@ Termination
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
 
+(* A bound on a successful ABI body's size. Include a word per component
+ * for the tuple offsets, and bound every dynamic length by the codec limit. *)
+Definition abi_encoded_size_bound_def:
+  (abi_encoded_size_bound env (fuel : num) ty =
+    case ty of
+      BytesT => 2 ** 64 + 64
+    | StringT => 2 ** 64 + 64
+    | LocatedT _ item => abi_encoded_size_bound env fuel item
+    | ArrayT item (SOME n) => n * (32 + abi_encoded_size_bound env fuel item)
+    | ArrayT item NONE => 32 + 2 ** 64 * (32 + abi_encoded_size_bound env fuel item)
+    | StructT id =>
+        if fuel = 0 then 2 ** 256 else
+          (case lookup_struct env id of
+             NONE => 2 ** 256
+           | SOME fields => abi_encoded_tuple_bound env (fuel - 1) (MAP SND fields))
+    | _ => 32) ∧
+  (abi_encoded_tuple_bound env fuel [] = 0) ∧
+  (abi_encoded_tuple_bound env fuel (ty :: tys) =
+    32 + abi_encoded_size_bound env fuel ty + abi_encoded_tuple_bound env fuel tys)
+Termination
+  WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
+    INL (env, fuel, ty) => (fuel, sol_type_size ty)
+  | INR (env, fuel, tys) => (fuel, list_size sol_type_size tys))’ >>
+  rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+Definition abi_arguments_fit_def:
+  abi_arguments_fit env prefix params ⇔
+    2 ** 64 + prefix + abi_encoded_tuple_bound env (LENGTH env.type_declarations) params + 32 <
+      2 ** 256
+End
+
+Definition core_call_arguments_fit_def[simp]:
+  (core_call_arguments_fit env (ExternalCallOperation _ _ params _ _ _ _ _) ⇔
+     abi_arguments_fit env 32 params) ∧
+  (core_call_arguments_fit env (TryExternalCallOperation _ _ params _ _ _ _ _) ⇔
+     abi_arguments_fit env 32 params) ∧
+  (core_call_arguments_fit env (CreateContractOperation _ params _ _ _) ⇔
+     abi_arguments_fit env 0 params) ∧
+  (core_call_arguments_fit env (TryCreateContractOperation _ params _ _ _) ⇔
+     abi_arguments_fit env 0 params) ∧
+  (core_call_arguments_fit env _ ⇔ T)
+End
+
+Definition core_event_arguments_fit_def:
+  core_event_arguments_fit env args ⇔
+    abi_arguments_fit env 0 (MAP FST (FILTER (λ(_, indexed, _). ¬indexed) args)) ∧
+    EVERY (λ(ty, indexed, _). indexed ⇒
+      2 ** 64 + abi_encoded_size_bound env (LENGTH env.type_declarations) ty + 32 < 2 ** 256) args
+End
+
 Definition core_flow_define_def:
   core_flow_define env ctx x annotation op flow =
-    if ¬EVERY (core_atom_literal_ok env) (core_operation_atoms op) then NONE
+    if ¬core_call_arguments_fit env op ∨
+       ¬EVERY (core_atom_literal_ok env) (core_operation_atoms op) then NONE
     else
       case op of
         DefaultReferenceOperation loc ty =>
@@ -532,7 +584,8 @@ Definition core_flow_check_leaf_def:
     | RevertErrorStmt _ _ atoms =>
         if core_flow_check_atoms env flow atoms then SOME (core_flow_normal NONE) else NONE
     | EmitStmt _ values =>
-        if core_flow_check_atoms env flow (MAP (λ(_,_,a). a) values)
+        if core_event_arguments_fit env values ∧
+           core_flow_check_atoms env flow (MAP (λ(_,_,a). a) values)
         then SOME (core_flow_normal (SOME flow)) else NONE
     | _ => NONE
 End
@@ -688,6 +741,15 @@ val () = cv_auto_trans_rec core_memory_default_ok_def (
     INL (_, fuel, ty) => (cv$c2n fuel, cv_size ty)
   | INR (_, fuel, tys) => (cv$c2n fuel, cv_size tys))` >>
   cv_termination_tac);
+val () = cv_auto_trans_rec abi_encoded_size_bound_def (
+  WF_REL_TAC ‘inv_image ($< LEX $<) (λx. case x of
+    INL (env, fuel, ty) => (cv$c2n fuel, cv_size ty)
+  | INR (env, fuel, tys) => (cv$c2n fuel, cv_size tys))’ >>
+  cv_termination_tac
+);
+val () = cv_auto_trans abi_arguments_fit_def;
+val () = cv_auto_trans core_call_arguments_fit_def;
+val () = cv_auto_trans core_event_arguments_fit_def;
 val () = cv_auto_trans core_flow_define_def;
 val () = cv_auto_trans core_flow_set_value_def;
 val () = cv_auto_trans core_flow_capture_def;
