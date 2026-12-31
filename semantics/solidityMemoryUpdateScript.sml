@@ -716,7 +716,7 @@ Proof
   qexists_tac `st` >> simp[]
 QED
 
-Triviality memory_write_size_covers:
+Theorem memory_write_size_covers:
   a < 2 ** 256 ∧ bs ≠ [] ⇒ a + LENGTH bs ≤ (memory_write a bs st).memory_size
 Proof
   rw[memory_write_def, memory_touch_def, touched_size_def, arithmeticTheory.LESS_MOD] >>

@@ -4912,3 +4912,124 @@ Resume core_flow_result_emit[failed]:
 QED
 
 Finalise core_flow_result_emit
+
+Triviality abi_word_uint256:
+  abi_word data pos < 2 ** 256
+Proof
+  qabbrev_tac ‘bs = TAKE 32 (DROP pos data)’ >>
+  ‘LENGTH bs ≤ 32’ by simp[Abbr ‘bs’, listTheory.LENGTH_TAKE_EQ] >>
+  simp_tac bool_ss [abi_word_def] >>
+  qpat_assum ‘Abbrev (bs = _)’ (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  irule arithmeticTheory.LESS_LESS_EQ_TRANS >>
+  irule_at Any solidityScalarTheory.num_of_be_bytes_bound >>
+  ‘(256 : num) ** LENGTH bs ≤ 256 ** 32’ by simp[arithmeticTheory.EXP_BASE_LE_MONO] >> fs[]
+QED
+
+Triviality catch_string_value_typed:
+  core_heap_reference_ready env heap p StringT ⇒
+  core_runtime_value_type env heap (ProductType [SingleType BoolT; SingleType (LocatedT MemoryLoc StringT)])
+    (TupleValue [ScalarValue (BoolValue success); ReferenceValue (MemoryReference p StringT)]) ∧
+  core_ready_value env heap self
+    (TupleValue [ScalarValue (BoolValue success); ReferenceValue (MemoryReference p StringT)])
+Proof
+  simp[call_result_type_def, core_runtime_value_type_def, value_has_type_def,
+       scalar_has_type_def, elementary_scalar_has_type_def, core_ready_value_def,
+       core_ready_reference_def, located_type_ok_def, located_layout_ok_def,
+       located_object_shape_def, memory_type_ok_def, byte_sequence_type_def,
+       declared_type_ok_def, mapping_reachable_def, solidityASTTheory.valid_type_shape_def]
+QED
+
+Triviality core_flow_try_decode_error:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ kind ≠ GenericCatch ⇒
+  case try_decode_error kind write_selector data st of
+    INL (v,next) => ∃more.
+      core_heap_typing_extends heap more ∧ core_flow_state_typed env more ctx outer flow ghost next ∧
+      core_runtime_value_type env more (call_result_type [BoolT; catch_parameter_type kind]) v ∧
+      core_ready_value env more next.frame.self_address v
+  | INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+Proof
+  strip_tac >> simp_tac bool_ss [try_decode_error_def, LET_THM] >>
+  qabbrev_tac ‘initial = if write_selector ∧ 3 < LENGTH data then memory_write 0 (TAKE 4 data) st else st’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost initial ∧ initial.band = st.band’ by
+    (simp[Abbr ‘initial’] >> IF_CASES_TAC >> simp[] >>
+     ‘LENGTH (TAKE 4 data) ≤ 64’ by simp[listTheory.LENGTH_TAKE_EQ] >>
+     ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+     simp[core_flow_scratch_write] >> metis_tac[core_heap_write_scratch]) >>
+  Cases_on ‘kind’ >> asm_simp_tac bool_ss [catch_kind_distinct, catch_kind_case_def,
+    catch_parameter_type_def, call_result_type_def, listTheory.MAP, LET_THM]
+  >- suspend "error"
+  >- suspend "panic"
+  >- fs[]
+QED
+
+Resume core_flow_try_decode_error[panic]:
+  IF_CASES_TAC >> simp[] >> qexists_tac ‘heap’ >>
+  simp[core_runtime_value_type_def, call_result_type_def, value_has_type_def, scalar_has_type_def,
+       elementary_scalar_has_type_def, integer_in_range_def, core_ready_value_def,
+       abi_word_uint256] >>
+  irule core_flow_scratch_write >> simp[listTheory.LENGTH_TAKE_EQ] >>
+  Cases_on ‘write_selector’ >> simp[core_flow_scratch_write]
+QED
+
+Resume core_flow_try_decode_error[error]:
+  ‘core_heap_reference_ready env heap 96 StringT’ by
+    simp[core_heap_reference_ready_def, byte_sequence_type_def] >>
+  IF_CASES_TAC >> simp_tac bool_ss [pairTheory.ELIM_UNCURRY, pairTheory.pair_case_thm, sumTheory.sum_case_def]
+  >- (qexists_tac ‘heap’ >> simp[catch_string_value_typed]) >>
+  qmatch_goalsub_abbrev_tac ‘memory_load 64 selected’ >>
+  ‘selected = initial’ by (simp[Abbr ‘selected’, Abbr ‘initial’] >> fs[]) >>
+  qpat_x_assum ‘Abbrev (selected = _)’ kall_tac >>
+  pop_assum SUBST_ALL_TAC >>
+  qabbrev_tac ‘written = memory_write (FST (memory_load 64 initial)) (DROP 4 data)
+    (SND (memory_load 64 initial))’ >>
+  qabbrev_tac ‘offset = abi_word data 4’ >>
+  qabbrev_tac ‘length = abi_word data (offset + 4)’ >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost written’ by
+    simp[Abbr ‘written’, core_flow_write_at_free] >>
+  IF_CASES_TAC >> simp_tac bool_ss [pairTheory.pair_case_thm, sumTheory.sum_case_def]
+  >- (qexists_tac ‘heap’ >> asm_simp_tac bool_ss [catch_string_value_typed, core_heap_typing_extends_refl]) >>
+  IF_CASES_TAC >> simp_tac bool_ss [pairTheory.pair_case_thm, sumTheory.sum_case_def]
+  >- (qexists_tac ‘heap’ >> asm_simp_tac bool_ss [catch_string_value_typed, core_heap_typing_extends_refl]) >>
+  qabbrev_tac ‘p = FST (memory_load 64 initial)’ >>
+  qabbrev_tac ‘touched = SND (memory_load 64 initial)’ >>
+  ‘(memory_touch 64 32 initial).band = initial.band’ by
+    (irule memory_touch_outside_band >> fs[core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def]) >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost touched ∧
+   touched.band = st.band ∧ FST (memory_load 64 touched) = p’ by
+    simp[Abbr ‘touched’, Abbr ‘p’, memory_load_next, memory_load_touch, core_flow_state_memory_touch] >>
+  ‘core_heap_typed env heap touched ∧ p ≠ 0’ by
+    (fs[core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘p + offset ≠ 0’ by decide_tac >>
+  mp_tac (Q.INST [‘st’ |-> ‘touched’] finalize_copied_string) >>
+  impl_tac >- (simp[arithmeticTheory.NOT_LESS, Abbr ‘written’, Abbr ‘length’] >> fs[] >> decide_tac) >>
+  Cases_on ‘finalize_allocation p (offset + 32 + length) written’ >>
+  simp[band_fail_def] >> strip_tac >> gvs[] >> qexists_tac ‘more’ >>
+  simp[catch_string_value_typed] >> irule core_flow_state_heap_extends >>
+  simp[] >> qexistsl_tac [‘heap’,‘touched’] >> simp[]
+QED
+
+Finalise core_flow_try_decode_error
+
+Theorem core_flow_result_try_decode_error:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  check_core_stmts env ctx [DefineStmt x ty (TryDecodeErrorOperation kind write_selector a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (TryDecodeErrorOperation kind write_selector a)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (TryDecodeErrorOperation kind write_selector a)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def, core_flow_define_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  drule_all core_flow_revert_data >> strip_tac >>
+  mp_tac (Q.INST [‘write_selector’ |-> ‘write_selector’, ‘data’ |-> ‘data’] core_flow_try_decode_error) >>
+  impl_tac >- simp[] >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  Cases_on ‘try_decode_error kind write_selector data st’ >> simp[]
+  >- (rename1 ‘try_decode_error _ _ _ _ = INL decoded’ >> PairCases_on ‘decoded’ >>
+      simp[core_flow_result_typed_def, normal_result_def, core_flow_exit_state_def, core_flow_normal_def] >>
+      strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_flow_value_typed_def]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def, band_fail_def] >> IF_CASES_TAC >> strip_tac >> gvs[]
+QED

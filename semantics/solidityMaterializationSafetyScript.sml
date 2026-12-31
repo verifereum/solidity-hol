@@ -353,8 +353,9 @@ Triviality new_byte_array_preserves_context:
   new_byte_array bs st = INL (p,next) ⇒ materialize_keeps_context st next
 Proof
   simp[new_byte_array_def, AllCaseEqs()] >> rw[] >>
-  drule allocate_byte_array_preserves_context >>
-  simp[copy_with_cleanup_def, memory_write_def, memory_touch_def]
+  drule allocate_byte_array_preserves_context >> strip_tac >>
+  asm_simp_tac bool_ss [copy_with_cleanup_def, memory_write_def, memory_touch_def,
+    LET_THM, combinTheory.K_THM, solidityStateTheory.source_state_accfupds]
 QED
 
 Theorem materialize_value_preserves_context:
@@ -763,6 +764,83 @@ Proof
   `q < 2 ** 256` by (fs[] >> decide_tac) >>
   simp[storage_copy_state_ok_def, memory_preserves_heap_prefix_def, memory_store_load] >>
   simp[memory_load_def, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem finalize_copied_string:
+  core_heap_typed env heap st ∧ p = FST (memory_load 64 st) ∧
+  offset < 2 ** 64 ∧ length < 2 ** 64 ∧ offset + 36 + length ≤ LENGTH data ∧
+  length = abi_word data (offset + 4) ∧ written = memory_write p (DROP 4 data) st ⇒
+  case finalize_allocation p (offset + 32 + length) written of
+    INR c => c = PanicCompletion 65 ∧ written.band = st.band
+  | INL next =>
+      ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+        core_heap_reference_ready env more (p + offset) StringT ∧
+        next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+        next.targets = st.targets ∧ next.immutables = st.immutables
+Proof
+  strip_tac >> ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘128 ≤ p ∧ p < 2 ** 64’ by (fs[core_heap_header_def] >> decide_tac) >>
+  ‘p < 2 ** 256 ∧ p + offset < 2 ** 256 ∧ offset + 32 + length + 31 + 2 ** 64 ≤ 2 ** 256’ by
+    (fs[] >> decide_tac) >>
+  ‘core_heap_header written ∧ FST (memory_load 64 written) = p ∧ storage_copy_state_ok st written’ by
+    (qpat_assum ‘written = _’ SUBST1_TAC >>
+     mp_tac (Q.INST [‘old’ |-> ‘st’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘DROP 4 data’] storage_copy_write_after) >>
+     simp[]) >>
+  ‘written.band = st.band’ by fs[storage_copy_state_ok_def] >>
+  ‘FST (memory_load (p + offset) written) = length’ by
+    (‘FST (memory_read (p + offset) 32 written) = TAKE 32 (DROP (offset + 4) data)’ by
+       (‘DROP (offset + 4) data = DROP offset (DROP 4 data)’ by simp_tac bool_ss [DROP_DROP_T] >>
+        pop_assum SUBST1_TAC >> qpat_assum ‘written = _’ SUBST1_TAC >>
+        irule memory_read_written_slice >>
+        simp[listTheory.LENGTH_DROP] >> decide_tac) >>
+     qpat_x_assum ‘length = abi_word _ _’ SUBST1_TAC >>
+     simp_tac bool_ss [memory_load_def, abi_word_def, LET_THM, pairTheory.ELIM_UNCURRY, pairTheory.FST] >>
+     pop_assum SUBST1_TAC >> REFL_TAC) >>
+  mp_tac (Q.INST [‘st’ |-> ‘written’, ‘p’ |-> ‘p’,
+    ‘bytes_needed’ |-> ‘offset + 32 + length’] storage_copy_finalize) >>
+  impl_tac >- simp[] >> reverse (Cases_on ‘finalize_allocation p (offset + 32 + length) written’) >>
+  simp_tac bool_ss [sumTheory.sum_case_def]
+  >- simp[] >> strip_tac >> rename1 ‘storage_copy_state_ok written next’ >>
+  ‘storage_copy_state_ok st next’ by metis_tac[storage_copy_state_trans] >>
+  ‘core_heap_typed env heap next’ by
+    (irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac ‘st’ >> fs[storage_copy_state_ok_def]) >>
+  ‘p + offset + 32 + length ≤ FST (memory_load 64 next)’ by
+    (mp_tac (Q.INST [‘n’ |-> ‘offset + 32 + length’] byte_length_le_rounded) >> simp[] >> decide_tac) >>
+  ‘FST (memory_load (p + offset) next) = length’ by
+    (qpat_x_assum ‘∀a. _ ⇒ FST (memory_load a next) = _’ (qspec_then ‘p + offset’ mp_tac) >>
+     simp[] >> fs[] >> decide_tac) >>
+  ‘p + offset + 32 + length ≤ next.memory_size’ by
+    (‘offset + 32 + length ≤ LENGTH (DROP 4 data)’ by (simp[listTheory.LENGTH_DROP] >> decide_tac) >>
+     ‘DROP 4 data ≠ []’ by (strip_tac >> fs[] >> decide_tac) >>
+     ‘p + LENGTH (DROP 4 data) ≤ written.memory_size’ by
+       (qpat_assum ‘written = _’ SUBST1_TAC >> irule memory_write_size_covers >> simp[]) >>
+     qpat_assum ‘storage_copy_state_ok written next’ mp_tac >>
+     simp_tac bool_ss [storage_copy_state_ok_def, memory_preserves_heap_prefix_def] >>
+     strip_tac >> decide_tac) >>
+  ‘∀q qty len. FLOOKUP heap.allocations (q,qty) = SOME len ⇒ q + core_heap_extent qty len ≤ p’ by
+    (rpt strip_tac >>
+     ‘core_heap_allocation_typed env heap st q qty len’ by (irule core_heap_lookup_allocation >> simp[]) >>
+     fs[core_heap_allocation_typed_def]) >>
+  ‘∀n. FLOOKUP heap.allocations (p + offset,BytesT) ≠ SOME n’ by
+    (rpt strip_tac >> first_x_assum drule >> simp[core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
+  ‘next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+   next.targets = st.targets ∧ next.immutables = st.immutables’ by
+    (qpat_assum ‘storage_copy_state_ok st next’ mp_tac >> simp_tac bool_ss [storage_copy_state_ok_def]) >>
+  ‘core_heap_allocation_typed env heap next (p + offset) BytesT length’ by
+    (simp_tac bool_ss [core_heap_allocation_typed_def, core_heap_extent_def, byte_sequence_type_def,
+        memory_allocation_type_def, core_heap_slot_type_def, sol_type_distinct, sol_type_case_def,
+        optionTheory.NOT_NONE_SOME] >>
+     qpat_assum ‘core_heap_header st’ (strip_assume_tac o REWRITE_RULE [core_heap_header_def]) >>
+     qpat_assum ‘next.band = st.band’ SUBST1_TAC >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE (rpt strip_tac >> decide_tac))) >>
+  ‘core_heap_typed env (heap with allocations := heap.allocations |+ ((p + offset,BytesT),length)) next’ by
+    (irule core_heap_register_allocation >> asm_simp_tac bool_ss [] >>
+     rpt strip_tac >> qpat_assum ‘∀q qty len. _ ⇒ _ ≤ p’ drule >> decide_tac) >>
+  qexists_tac ‘heap with allocations := heap.allocations |+ ((p + offset,BytesT),length)’ >>
+  simp[core_heap_reference_ready_def, memory_allocation_type_def, core_heap_slot_type_def,
+       byte_sequence_type_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  simp[core_heap_typing_extends_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt strip_tac >> PairCases_on ‘key’ >> gvs[] >> metis_tac[]
 QED
 
 Overload storage_copy_completion_ok[local] = Term `marker$stmarker (λc.

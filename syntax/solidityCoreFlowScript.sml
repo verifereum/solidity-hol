@@ -274,9 +274,7 @@ End
 
 Definition core_event_arguments_fit_def:
   core_event_arguments_fit env args ⇔
-    abi_arguments_fit env 0 (MAP FST (FILTER (λ(_, indexed, _). ¬indexed) args)) ∧
-    EVERY (λ(ty, indexed, _). indexed ⇒
-      2 ** 64 + abi_encoded_size_bound env (LENGTH env.type_declarations) ty + 32 < 2 ** 256) args
+    abi_arguments_fit env 0 (MAP FST (FILTER (λ(_, indexed, _). ¬indexed) args))
 End
 
 Definition core_flow_define_def:

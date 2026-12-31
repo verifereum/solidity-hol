@@ -416,6 +416,36 @@ Proof
   simp[finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
+Triviality mem_read_prefix:
+  ∀n mem p m. n ≤ m ⇒ yul_mem_read mem p n = TAKE n (yul_mem_read mem p m)
+Proof
+  Induct >> Cases_on ‘m’ >> simp[yulEvaluatorTheory.yul_mem_read_def]
+QED
+
+Triviality mem_read_written_slice:
+  ∀offset bs mem p n. offset + n ≤ LENGTH bs ⇒
+    yul_mem_read (yul_mem_write mem p bs) (p + offset) n = TAKE n (DROP offset bs)
+Proof
+  Induct
+  >- (simp[] >> rpt strip_tac >>
+      mp_tac (Q.SPECL [‘n’,‘yul_mem_write mem p bs’,‘p’,‘LENGTH (bs : byte list)’] mem_read_prefix) >>
+      simp[mem_read_write_same]) >>
+  Cases_on ‘bs’ >> simp[yulEvaluatorTheory.yul_mem_write_def, arithmeticTheory.ADD_CLAUSES] >>
+  rpt strip_tac >> simp[arithmeticTheory.ADD1] >>
+  qpat_x_assum ‘∀bs mem p n. _’ (qspecl_then [‘t’,‘mem |+ (p,h)’,‘p + 1’,‘n’] mp_tac) >>
+  impl_tac >- decide_tac >>
+  ‘p + 1 + offset = offset + (p + 1)’ by decide_tac >> gvs[]
+QED
+
+Theorem memory_read_written_slice:
+  p + offset < 2 ** 256 ∧ offset + n ≤ LENGTH bs ⇒
+  FST (memory_read (p + offset) n (memory_write p bs st)) = TAKE n (DROP offset bs)
+Proof
+  strip_tac >> ‘p < 2 ** 256’ by decide_tac >>
+  asm_simp_tac bool_ss [memory_read_def, memory_write_def, LET_THM, LESS_MOD,
+    pairTheory.FST, combinTheory.K_THM, solidityStateTheory.source_state_accfupds, mem_read_written_slice]
+QED
+
 Theorem memory_store_load:
   w < 2 ** 256 ⇒ FST (memory_load a (memory_store a w st)) = w
 Proof
