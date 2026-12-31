@@ -2090,7 +2090,7 @@ QED
 Finalise leaf_external_context[local]
 
 Theorem leaf_define_context[local]:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
@@ -2188,7 +2188,7 @@ Resume leaf_define_context[memory_copy]:
      gvs[wf_core_atom_def]) >> gvs[] >>
   `core_flow_check_atoms env flow [BoundAtom id]` by simp[core_flow_check_atoms_def] >>
   `core_heap_typed env heap st` by fs[core_flow_state_typed_def] >>
-  `wf_core_function_ids env` by fs[safe_core_entry_def] >>
+  `wf_core_function_ids env` by fs[core_safety_environment_def] >>
   `memory_object_type obj ∧ ¬solidityAST$is_value_type obj ∧ obj ≠ FixedBytesT 1` by
     (Cases_on `obj` >> gvs[located_type_ok_def, located_layout_ok_def, located_object_shape_def,
         memory_object_type_def, byte_sequence_type_def, solidityASTTheory.is_value_type_def]) >>
@@ -2207,7 +2207,7 @@ Resume leaf_define_context[storage]:
     (ReferenceValue (StorageReference backend addr slot offset item layout))` >>
   Cases_on `backend` >> Cases_on `offset` >> gvs[value_has_type_def] >>
   `∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256` by
-    metis_tac[safe_core_entry_struct_bound] >>
+    metis_tac[core_safety_environment_struct_bound] >>
   mp_tac (Q.INST [`fuel` |-> `n + LENGTH env.type_declarations`, `accounts` |-> `st.world.accounts`,
     `ty` |-> `item`] leaf_copy_storage) >> (impl_tac >- asm_rewrite_tac[]) >>
   simp[Once eval_block_def, simple_stmt_def, copy_to_memory_def] >>
@@ -2283,7 +2283,7 @@ Resume leaf_define_context[decode]:
      gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
   pop_assum strip_assume_tac >> gvs[core_runtime_value_type_def, core_ready_value_def] >>
   `core_heap_typed env heap st` by fs[core_flow_state_typed_def] >>
-  `wf_core_function_ids env` by fs[safe_core_entry_def] >>
+  `wf_core_function_ids env` by fs[core_safety_environment_def] >>
   simp[Once eval_block_def, simple_stmt_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   Cases_on `decode_source st ref` >> simp[] >>
   rename1 `decode_source _ _ = INL src` >> PairCases_on `src` >> simp[] >>
@@ -2315,7 +2315,7 @@ Resume leaf_define_context[external]:
   fs[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
      wf_core_operation_def, core_operation_atoms_def, AllCaseEqs()] >> gvs[] >>
   simp[Once eval_block_def, simple_stmt_def] >> irule leaf_external_context >>
-  fs[safe_core_entry_def,core_flow_check_atoms_def, core_flow_operands_ready_def,
+  fs[core_safety_environment_def,core_flow_check_atoms_def, core_flow_operands_ready_def,
      listTheory.EVERY_MEM, combinTheory.o_DEF] >> metis_tac[]
 QED
 Resume leaf_define_context[create]:
@@ -2336,7 +2336,7 @@ Resume leaf_define_context[try_external]:
   fs[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
      wf_core_operation_def, core_operation_atoms_def, AllCaseEqs()] >> gvs[] >>
   simp[Once eval_block_def, simple_stmt_def] >> irule leaf_external_context >>
-  fs[safe_core_entry_def,core_flow_check_atoms_def, core_flow_operands_ready_def,
+  fs[core_safety_environment_def,core_flow_check_atoms_def, core_flow_operands_ready_def,
      listTheory.EVERY_MEM, combinTheory.o_DEF] >> metis_tac[]
 QED
 Finalise leaf_define_context[local]
@@ -2720,7 +2720,7 @@ Proof
 QED
 
 Theorem leaf_copy_aggregate_context[local]:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ ¬byte_sequence_type src ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx
@@ -2765,9 +2765,9 @@ QED
 
 Resume leaf_copy_aggregate_context[copy]:
   `core_heap_typed env heap st ∧ core_heap_header st` by fs[core_flow_state_typed_def,core_heap_typed_def] >>
-  `wf_core_function_ids env` by fs[safe_core_entry_def] >>
+  `wf_core_function_ids env` by fs[core_safety_environment_def] >>
   `∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256` by
-    metis_tac[safe_core_entry_struct_bound] >>
+    metis_tac[core_safety_environment_struct_bound] >>
   simp[Once eval_block_def,simple_stmt_def] >>
   mp_tac (Q.INST [`fuel` |-> `n + LENGTH env.type_declarations`,
      `static` |-> `st.frame.static_context`, `guarded` |-> `guard`] copy_to_storage_progress) >>
@@ -2791,7 +2791,7 @@ QED
 Finalise leaf_copy_aggregate_context[local]
 
 Theorem leaf_copy_contents_context[local]:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [CopyContentsStmt guard src dst a b] = SOME next ∧
@@ -2828,7 +2828,7 @@ QED
 Finalise leaf_copy_contents_context[local]
 
 Theorem core_flow_leaf_context:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [stmt] = SOME next ∧
@@ -2841,7 +2841,7 @@ Theorem core_flow_leaf_context:
   r.state.band.reserve = reserve ∧ (r.state.band.violated ⇒ reserve ≠ 0)
 Proof
   strip_tac >> qpat_x_assum `r = eval_stmt _ _ _ _ _` SUBST_ALL_TAC >>
-  `wf_core_function_ids env` by fs[safe_core_entry_def] >>
+  `wf_core_function_ids env` by fs[core_safety_environment_def] >>
   `core_heap_header st` by fs[core_flow_state_typed_def,core_heap_typed_def] >>
   PURE_REWRITE_TAC [GSYM core_execution_context_preserved_def] >>
   Cases_on `stmt` >> fs[]

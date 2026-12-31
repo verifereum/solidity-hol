@@ -920,7 +920,7 @@ Proof
 QED
 
 Theorem core_flow_result_copy_to_memory:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (CopyToMemoryOperation a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (CopyToMemoryOperation a)) = SOME exits ∧
@@ -945,7 +945,7 @@ Proof
      gvs[wf_core_atom_def]) >> gvs[] >>
   ‘core_flow_check_atoms env flow [BoundAtom id]’ by simp[core_flow_check_atoms_def] >>
   ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
-  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘wf_core_function_ids env’ by fs[core_safety_environment_def] >>
   ‘memory_object_type obj ∧ ¬solidityAST$is_value_type obj ∧ obj ≠ FixedBytesT 1’ by
     (Cases_on ‘obj’ >> gvs[located_type_ok_def, located_layout_ok_def, located_object_shape_def,
         memory_object_type_def, byte_sequence_type_def, solidityASTTheory.is_value_type_def]) >>
@@ -964,7 +964,7 @@ Resume core_flow_result_copy_to_memory[storage]:
     (ReferenceValue (StorageReference backend addr slot offset item layout))’ >>
   Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def] >>
   ‘∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256’ by
-    metis_tac[safe_core_entry_struct_bound] >>
+    metis_tac[core_safety_environment_struct_bound] >>
   drule_all (Q.INST [‘fuel’ |-> ‘n + LENGTH env.type_declarations’,‘slot’ |-> ‘slot’,
     ‘accounts’ |-> ‘st.world.accounts’,‘addr’ |-> ‘addr’] materialize_storage_progress) >>
   disch_then (qspecl_then [‘slot’,‘n’,‘addr’] mp_tac) >>
@@ -2325,7 +2325,7 @@ Proof
 QED
 
 Theorem core_flow_result_copy_storage_objects:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ ¬byte_sequence_type src ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx
@@ -2369,9 +2369,9 @@ Proof
      Cases_on ‘backend’ >> Cases_on ‘offset’ >>
      gvs[value_has_type_def, located_type_ok_def, located_layout_ok_def]) >>
   ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
-  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘wf_core_function_ids env’ by fs[core_safety_environment_def] >>
   ‘∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256’ by
-    metis_tac[safe_core_entry_struct_bound] >>
+    metis_tac[core_safety_environment_struct_bound] >>
   simp[Once eval_block_def, simple_stmt_def] >>
   mp_tac (Q.INST [‘fuel’ |-> ‘n + LENGTH env.type_declarations’,
      ‘static’ |-> ‘st.frame.static_context’, ‘guarded’ |-> ‘guard’] copy_to_storage_progress) >>
@@ -5906,7 +5906,7 @@ Proof
 QED
 
 Theorem core_flow_result_copy_contents:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [CopyContentsStmt guard src dst a b] = SOME next ∧
@@ -5980,7 +5980,7 @@ Definition core_evaluation_boundary_def:
 End
 
 Triviality core_flow_result_operation:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
   (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
@@ -5991,7 +5991,7 @@ Triviality core_flow_result_operation:
     (eval_stmt n env (DefineStmt x ty op) st gas)
 Proof
   strip_tac >>
-  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘wf_core_function_ids env’ by fs[core_safety_environment_def] >>
   ‘case st.immutables of NONE => creation_immutables_typed env st
                         | SOME imm => deployed_immutables_typed env imm’ by
     (Cases_on ‘creation’ >> fs[core_flow_phase_typed_def, creation_immutables_typed_def]) >>
@@ -6054,7 +6054,7 @@ Proof
 QED
 
 Theorem core_flow_result_leaf:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
   (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
@@ -6067,7 +6067,7 @@ Theorem core_flow_result_leaf:
     (eval_stmt n env stmt st gas)
 Proof
   strip_tac >>
-  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘wf_core_function_ids env’ by fs[core_safety_environment_def] >>
   ‘creation ⇒ creation_immutables_typed env st’ by (strip_tac >> fs[core_flow_phase_typed_def]) >>
   Cases_on ‘stmt’ >> fs[]
   >- (irule core_flow_result_operation >> simp[] >> metis_tac[])

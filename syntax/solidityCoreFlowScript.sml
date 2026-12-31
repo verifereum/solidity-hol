@@ -549,7 +549,10 @@ Definition core_flow_check_leaf_def:
     case stmt of
       DefineStmt x ty op =>
         (case core_flow_define env ctx x ty op flow of
-           SOME (v, next) => SOME (core_flow_normal (SOME (core_flow_set_value x v next)))
+           SOME (v, next) =>
+             SOME (core_flow_normal
+               (case op of SelfDestructOperation _ => NONE
+                | _ => SOME (core_flow_set_value x v next)))
          | NONE => NONE)
     | CaptureBindingStmt t x =>
         SOME (core_flow_normal (SOME (core_flow_capture t (CoreBindingTarget x) flow)))
@@ -720,31 +723,36 @@ Definition core_procedure_flow_def:
              core_flow_operands_ready out (MAP (λ(x,_). BoundAtom x) p.return_bindings))
 End
 
-Definition safe_core_entry_def:
-  safe_core_entry env prog creation root ⇔
+Definition core_safety_environment_def:
+  core_safety_environment env ⇔
     wf_core_function_ids env ∧
     EVERY (λf. IS_SOME (ALOOKUP env.function_ids f)) env.creation_function_ids ∧
     EVERY (λ(_, decl). case decl of
              StructDeclaration fields => 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256
-           | _ => T) env.type_declarations ∧
-    core_entry_assembly_free env prog creation root ∧
+           | _ => T) env.type_declarations
+End
+
+Definition safe_core_entry_def:
+  safe_core_entry env prog creation root ⇔
     case root of
       NONE => T
     | SOME f =>
         if MEM f prog.unsupported_procedures then T else
+          core_safety_environment env ∧
+          core_entry_assembly_free env prog creation (SOME f) ∧
           EVERY (λg. case lookup_procedure env g of
                        SOME p => core_procedure_flow env creation p
                      | NONE => F)
             (core_reachable_ids (LENGTH env.procedures) env creation [f])
 End
 
-Theorem safe_core_entry_struct_bound:
-  safe_core_entry env prog creation root ∧ lookup_struct env id = SOME fields ⇒
+Theorem core_safety_environment_struct_bound:
+  core_safety_environment env ∧ lookup_struct env id = SOME fields ⇒
   32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256
 Proof
   strip_tac >> fs[solidityCoreWfTheory.lookup_struct_def, AllCaseEqs()] >>
   drule alistTheory.ALOOKUP_MEM >>
-  fs[safe_core_entry_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+  fs[core_safety_environment_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
   disch_then (fn th => first_x_assum (fn all => mp_tac (MATCH_MP all th))) >> simp[]
 QED
 
@@ -841,4 +849,5 @@ QED
 
 val () = cv_auto_trans core_procedure_initial_flow_def;
 val () = cv_auto_trans core_procedure_flow_def;
+val () = cv_auto_trans core_safety_environment_def;
 val () = cv_auto_trans safe_core_entry_def;

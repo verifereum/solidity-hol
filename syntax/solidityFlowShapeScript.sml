@@ -629,7 +629,9 @@ Proof
   simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs(), optionTheory.OPTION_MAP_EQ_SOME] >>
   strip_tac >> gvs[core_flow_exit_shape_def, core_flow_normal_def]
 
-  >- (drule_all define_shape >> simp[])
+  >- (drule_all define_shape >> strip_tac >>
+      qmatch_asmsub_rename_tac `core_flow_define _ _ _ _ oper _` >>
+      Cases_on `oper` >> simp[])
   >- (irule capture_shape >> simp[core_flow_live_def])
   >- (irule capture_shape >> simp[] >> metis_tac[flow_shape_atom, core_flow_anchored_def])
   >- (irule capture_shape >> simp[])

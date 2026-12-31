@@ -69,7 +69,7 @@ Proof
 QED
 
 Triviality core_flow_result_checked_leaf:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_execution_context_typed env creation reserve st ∧
   check_core_stmts env ctx [stmt] = SOME next ∧
@@ -86,15 +86,14 @@ Triviality core_flow_result_checked_leaf:
 Proof
   strip_tac >> reverse conj_tac
   >- (rewrite_tac[core_execution_context_preserved_def] >>
-      irule core_flow_leaf_context >> simp[] >> conj_tac
-      >- (qexistsl_tac [‘prog’,‘root’] >> simp[]) >>
+      irule core_flow_leaf_context >> simp[] >>
       qexistsl_tac [‘ctx’,‘exits’,‘flow’,‘gas’,‘ghost’,‘heap’,‘n’,‘next’,‘outer’,‘stmt’] >>
       simp[] >> Cases_on ‘stmt’ >> fs[Once check_core_flow_def]) >>
   fs[core_execution_context_typed_def] >>
   qpat_x_assum ‘st.band.reserve = reserve’ (SUBST_ALL_TAC o SYM) >>
   irule core_flow_result_leaf >> simp[] >> reverse conj_tac
   >- (Cases_on ‘stmt’ >> fs[]) >>
-  qexistsl_tac [‘creation’,‘flow’,‘ghost’,‘prog’,‘root’] >> simp[] >>
+  qexistsl_tac [‘creation’,‘flow’,‘ghost’] >> simp[] >>
   Cases_on ‘stmt’ >> fs[Once check_core_flow_def]
 QED
 
@@ -163,6 +162,7 @@ Proof
   >- fs[core_stmts_within_def, core_stmts_assembly_free_def]
   >>~- ([‘eval_loop _ _ _ _ _ _ _’], suspend "loop")
   >>~- ([‘invoke_source _ _ _ _ _ _’], suspend "invoke") >>
+  ‘core_safety_environment env’ by fs[safe_core_entry_def] >>
   irule core_flow_result_checked_leaf >> simp[wf_core_program_def] >>
   metis_tac[wf_core_program_def]
 QED
@@ -274,7 +274,7 @@ Resume eval_core_type_safe[invoke]:
   rename1 ‘invoke_source n env f args st gas’ >>
   drule_all core_stmts_within_procedure >> strip_tac >>
   ‘wf_core_environment env ∧ wf_core_function_ids env’ by
-    fs[wf_core_program_def, safe_core_entry_def] >>
+    fs[wf_core_program_def, safe_core_entry_def, core_safety_environment_def] >>
   drule core_execution_procedure_bindings >> strip_tac >>
   irule core_flow_invoke >>
   qpat_assum ‘lookup_procedure env f = SOME p’ (irule_at Any) >>

@@ -376,13 +376,13 @@ Theorem run_checked_core_entry_boundary:
   core_entry_boundary prog (kind = CreationEntry) (SOME p.procedure_id) reserved.reserve reason
 Proof
   strip_tac >>
-  ‘wf_core_environment env ∧ wf_core_function_ids env’ by
-    fs[wf_core_program_def, safe_core_entry_def] >>
   ‘wf_core_procedure env p’ by metis_tac[wf_core_program_lookup] >>
   ‘¬MEM p.procedure_id prog.unsupported_procedures’ by
     (fs[wf_core_program_def, listTheory.EVERY_MEM] >>
      qpat_x_assum ‘∀f. MEM f prog.unsupported_procedures ⇒ _’ (qspec_then ‘p.procedure_id’ mp_tac) >>
      simp[]) >>
+  ‘wf_core_environment env ∧ wf_core_function_ids env’ by
+    fs[wf_core_program_def, safe_core_entry_def, core_safety_environment_def] >>
   ‘MEM p.procedure_id (core_reachable_ids (LENGTH env.procedures) env
       (kind = CreationEntry) [p.procedure_id])’ by
     simp[core_reachable_ids_mono] >>
