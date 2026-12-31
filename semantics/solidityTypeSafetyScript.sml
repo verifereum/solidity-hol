@@ -79,7 +79,7 @@ Proof
   rw[scalar_operator_signature_def, AllCaseEqs()] >> gvs[]
 QED
 
-Triviality scalar_value_has_type:
+Theorem scalar_value_has_type:
   core_scalar_type env ty ∧ value_has_type env (SingleType ty) v ⇒
   ∃s. v = ScalarValue s ∧ scalar_has_type env ty s
 Proof

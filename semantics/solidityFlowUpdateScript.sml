@@ -190,6 +190,79 @@ Proof
   Induct >> Cases_on ‘vs’ >> simp[core_runtime_value_type_def]
 QED
 
+Theorem core_flow_branch_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  wf_core_atom env ctx (SingleType BoolT) atom ∧ core_flow_check_atoms env flow [atom] ⇒
+  ∃b. branch_of st atom = SOME b ∧
+    (b ⇒ core_flow_state_typed env heap ctx outer (core_flow_true flow atom) ghost st)
+Proof
+  strip_tac >> drule_all core_flow_atom_ready >> strip_tac >>
+  ‘core_scalar_type env BoolT’ by
+    simp[core_scalar_type_def, solidityASTTheory.is_value_type_def,
+         solidityASTTheory.valid_type_shape_def, function_type_ok_def,
+         declared_type_ok_def] >>
+  ‘∃b. v = ScalarValue (BoolValue b)’ by
+    (fs[core_runtime_value_type_def] >>
+     drule_all scalar_value_has_type >> simp[scalar_has_type_cases] >> metis_tac[]) >>
+  qexists_tac ‘b’ >>
+  ‘branch_of st atom = SOME b’ by simp[branch_of_def] >>
+  simp[] >> strip_tac >> irule core_flow_true_typed >> simp[]
+QED
+
+Theorem core_flow_return_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [ReturnStmt atoms] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (ReturnStmt atoms) = SOME exits ⇒
+  ∃vs. simple_stmt n env (ReturnStmt atoms) st gas =
+         abrupt_result (ReturnCompletion vs) st gas ∧
+    LIST_REL (value_has_type env) (MAP SingleType ctx.returns) vs ∧
+    core_ready_values env heap st.frame.self_address vs ∧
+    exits = core_flow_normal NONE
+Proof
+  rw[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >>
+  drule_all core_flow_values_ready_eval >> strip_tac >>
+  fs[core_runtime_single_types] >>
+  qexists_tac ‘vs’ >> simp[simple_stmt_def]
+QED
+
+Triviality return_atoms_eval:
+  ∀rs. eval_atoms scopes (MAP (λ(x,_). BoundAtom x) rs) = read_returns scopes rs
+Proof
+  Induct >> simp[eval_atoms_def, read_returns_def, pairTheory.FORALL_PROD]
+QED
+
+Triviality return_atoms_wf:
+  ∀rs.
+    EVERY (λ(x,ty). ALOOKUP ctx.bindings x = SOME (SingleType ty)) rs ⇒
+    wf_core_atoms env ctx (MAP SingleType (MAP SND rs))
+      (MAP (λ(x,_). BoundAtom x) rs)
+Proof
+  Induct >> simp[pairTheory.FORALL_PROD, wf_core_atoms_def, wf_core_atom_def]
+QED
+
+Triviality return_atoms_function_word_ok:
+  ∀rs. EVERY (core_atom_function_word_ok env) (MAP (λ(x,_). BoundAtom x) rs)
+Proof
+  Induct >> simp[pairTheory.FORALL_PROD, core_atom_function_word_ok_def]
+QED
+
+Theorem core_flow_read_returns_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  EVERY (λ(x,ty). ALOOKUP ctx.bindings x = SOME (SingleType ty)) rs ∧
+  core_flow_operands_ready flow (MAP (λ(x,_). BoundAtom x) rs) ⇒
+  ∃vs. read_returns st.scopes rs = SOME vs ∧
+    LIST_REL (value_has_type env) (MAP SingleType (MAP SND rs)) vs ∧
+    core_ready_values env heap st.frame.self_address vs
+Proof
+  strip_tac >>
+  ‘wf_core_atoms env ctx (MAP SingleType (MAP SND rs))
+    (MAP (λ(x,_). BoundAtom x) rs)’ by simp[return_atoms_wf] >>
+  ‘core_flow_check_atoms env flow (MAP (λ(x,_). BoundAtom x) rs)’ by
+    simp[core_flow_check_atoms_def, return_atoms_function_word_ok] >>
+  drule_all core_flow_values_ready_eval >> strip_tac >>
+  qexists_tac ‘vs’ >> fs[return_atoms_eval, core_runtime_single_types]
+QED
+
 Triviality scalar_operation_result_ready:
   scalar_operator_signature oper ty = SOME (params,result) ∧
   scalar_has_type env result s ⇒ core_ready_value env heap self (ScalarValue s)
