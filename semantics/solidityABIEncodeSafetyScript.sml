@@ -1,8 +1,9 @@
 Theory solidityABIEncodeSafety
 Ancestors
   solidityABI solidityABISafety solidityAST solidityCalldataSafety solidityCore
-  solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety solidityMemory solidityMemoryReadSafety
-  solidityMemorySafety solidityState solidityStorageSafety yulEvaluator
+  solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety solidityMaterializationSafety
+  solidityMemory solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
+  solidityStorageSafety yulEvaluator
 
 Theorem scratch_write_preserves_heap:
   core_heap_typed env heap st ⇒
@@ -246,6 +247,89 @@ Triviality scratch_write_context:
   abi_read_context st (scratch_write w st)
 Proof
   Cases_on ‘w’ >> simp[scratch_write_def, memory_write_def, memory_touch_def]
+QED
+
+Triviality signature_selector_finish:
+  core_heap_typed env heap st ∧ core_heap_typed env more copied ∧
+  core_heap_reference_ready env more q StringT ∧ memory_preserves_heap_prefix st copied ∧
+  copied.band = st.band ∧ abi_read_context st copied ⇒
+  ∃bs touched next. memory_bytes q copied = (bs,touched) ∧
+    finalize_allocation (FST (memory_load 64 st)) 0 touched = INL next ∧
+    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next
+Proof
+  strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [byte_sequence_type_def]
+    (Q.INST [‘ty’ |-> ‘StringT’] core_heap_memory_bytes)) >> strip_tac >>
+  ‘memory_preserves_heap_prefix copied next’ by
+    (mp_tac (Q.INST [‘p’ |-> ‘q’, ‘st’ |-> ‘copied’] memory_bytes_preserves_heap_prefix) >> simp[]) >>
+  ‘memory_preserves_heap_prefix st next’ by metis_tac[memory_preserves_heap_prefix_trans] >>
+  ‘core_heap_header st ∧ core_heap_header next’ by fs[core_heap_typed_def] >>
+  drule_all finalize_scratch_allocation >> strip_tac >>
+  rename1 ‘finalize_allocation _ _ _ = INL restored’ >>
+  ‘abi_read_context copied next’ by
+    (mp_tac (Q.INST [‘p’ |-> ‘q’, ‘st’ |-> ‘copied’] memory_argument_read_context) >> simp[]) >>
+  qexistsl_tac [‘bs’, ‘next’, ‘restored’] >> simp[] >>
+  irule core_heap_preserved_by_prefix >> simp[] >> metis_tac[]
+QED
+
+Theorem signature_selector_progress:
+  core_heap_typed env heap st ∧
+  ((∃p. r = MemoryReference p StringT ∧ core_heap_reference_ready env heap p StringT) ∨
+   (∃p n. r = CalldataReference p n StringT) ∨
+   (∃owner slot span. r = StorageReference PersistentStorage owner slot 0 StringT span)) ⇒
+  case signature_selector env r st of
+    INL (prefix,next) =>
+      core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next
+  | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
+      (st.band.violated ∧ reason = "unsupported: reserved memory")
+  | INR (PanicCompletion _, _) => T
+  | INR (RevertCompletion _, _) => T
+  | INR (FuelExhausted, _) => T
+  | INR _ => F
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qabbrev_tac ‘initial = SND (memory_load 64 st)’ >>
+  ‘initial.band = st.band ∧ core_heap_typed env heap initial ∧
+   memory_preserves_heap_prefix st initial ∧ abi_read_context st initial’ by
+    (simp[Abbr ‘initial’, memory_load_next, memory_touch_heap_typed, memory_touch_preserves_heap_prefix] >>
+     ‘128 ≤ st.band.base’ by fs[core_heap_typed_def, core_heap_header_def] >>
+     conj_tac >- (irule memory_touch_outside_band >> simp[]) >> simp[memory_touch_def]) >>
+  qabbrev_tac ‘object = case r of MemoryReference _ _ => INL (ReferenceValue r,initial)
+    | _ => copy_to_memory env (LENGTH env.type_declarations) (ReferenceValue r) initial’ >>
+  ‘case object of
+      INL (value,next) => ∃more. core_heap_typed env more next ∧
+        core_heap_slot_value env more StringT value ∧ next.band = initial.band ∧
+        memory_preserves_heap_prefix initial next ∧ abi_read_context initial next
+    | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
+        (initial.band.violated ∧ reason = "unsupported: reserved memory")
+    | INR (PanicCompletion _, _) => T
+    | INR (RevertCompletion _, _) => T
+    | INR (FuelExhausted, _) => T
+    | INR _ => F’ by
+    (qpat_x_assum ‘(_ ∨ _ ∨ _)’ strip_assume_tac >> gvs[]
+     >- (simp[Abbr ‘object’, memory_preserves_heap_prefix_def, core_heap_slot_value_def,
+          memory_object_type_def, byte_sequence_type_def] >> metis_tac[])
+     >- (rename1 ‘CalldataReference p n StringT’ >>
+         drule (SIMP_RULE (srw_ss()) [byte_sequence_type_def]
+           (Q.INST [‘ty’ |-> ‘StringT’] copy_calldata_bytes_preserves_prefix)) >>
+         disch_then (qspecl_then [‘n’,‘LENGTH env.type_declarations’,‘p’] mp_tac) >>
+         simp[Abbr ‘object’] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+         simp[band_fail_def] >> rpt (IF_CASES_TAC >> gvs[]) >> metis_tac[]) >>
+     rename1 ‘StorageReference PersistentStorage owner slot 0 StringT span’ >>
+     drule (SIMP_RULE (srw_ss()) [byte_sequence_type_def]
+       (Q.INST [‘ty’ |-> ‘StringT’] materialize_storage_bytes_preserves_prefix)) >>
+     disch_then (qspecl_then [‘slot’,‘LENGTH env.type_declarations’,‘owner’,
+       ‘initial.world.accounts’] mp_tac) >>
+     simp[Abbr ‘object’, copy_to_memory_def] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> metis_tac[]) >>
+  qpat_x_assum ‘(∃p. r = MemoryReference p StringT ∧ _) ∨ _’ kall_tac >>
+  PURE_REWRITE_TAC[signature_selector_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  qpat_assum ‘Abbrev (initial = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  qpat_assum ‘Abbrev (object = _)’ (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  Cases_on ‘object’ >> gvs[]
+  >- (PairCases_on ‘x’ >> fs[core_heap_slot_value_def, is_value_type_def] >>
+      ‘memory_preserves_heap_prefix st x1’ by metis_tac[memory_preserves_heap_prefix_trans] >>
+      drule_all signature_selector_finish >> strip_tac >> simp[]) >>
+  PairCases_on ‘y’ >> Cases_on ‘y0’ >> fs[]
 QED
 
 Triviality array_copy_value_context:

@@ -172,10 +172,11 @@ Triviality materialize_bytes_typed:
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
         core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        memory_preserves_heap_prefix st next ∧
         core_heap_slot_value env heap1 ty value
 Proof
   strip_tac >>
-  drule new_byte_array_typed >> disch_then (qspec_then `bs` assume_tac) >>
+  drule new_byte_array_preserves_prefix >> disch_then (qspec_then `bs` assume_tac) >>
   qpat_x_assum `byte_sequence_type ty` strip_assume_tac >>
   fs[byte_sequence_type_def] >>
   pure_once_rewrite_tac[materialize_value_def] >> simp[byte_sequence_type_def] >>
@@ -197,9 +198,13 @@ Resume materialize_value_progress[value]:
       disch_then (qspecl_then [`st`, `heap`] strip_assume_tac) >>
       simp[] >> qexists_tac `heap` >> simp[]) >>
   Cases_on `byte_sequence_type ty`
-  >- (gvs[byte_sequence_type_def] >>
-      fs[Once decoded_memory_typed_def, byte_sequence_type_def] >>
-      irule materialize_bytes_typed >> simp[byte_sequence_type_def]) >>
+  >- (`∃bs. v = ScalarValue (BytesValue bs)` by
+        (Cases_on `ty` >> fs[byte_sequence_type_def, Once decoded_memory_typed_def]) >>
+      qpat_x_assum `v = ScalarValue (BytesValue _)` SUBST_ALL_TAC >>
+      drule_all materialize_bytes_typed >> disch_then (qspec_then `bs` mp_tac) >>
+      Cases_on `materialize_value env ty (ScalarValue (BytesValue bs)) st` >> simp[] >>
+      rename1 `materialize_value _ _ _ _ = INL result` >> PairCases_on `result` >>
+      simp[] >> metis_tac[]) >>
   Cases_on `ty` >>
   gvs[Once abi_object_leaves_ok_def, byte_sequence_type_def, Once decoded_memory_typed_def] >>
   pure_once_rewrite_tac[materialize_value_def] >> gvs[LET_THM]
@@ -431,6 +436,40 @@ Proof
   drule_all (CONJUNCT1 materialize_value_progress) >>
   Cases_on ‘materialize_value env ty decoded st’ >> simp[DISJ_IMP_THM] >>
   rename1 ‘materialize_value _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
+  simp[] >> strip_tac >> drule (CONJUNCT1 materialize_value_preserves_context) >>
+  metis_tac[]
+QED
+
+Theorem copy_calldata_bytes_preserves_prefix:
+  byte_sequence_type ty ∧ core_heap_typed env heap st ⇒
+  case copy_to_memory env fuel (ReferenceValue (CalldataReference data length ty)) st of
+    INR (c,_) => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+                 c = band_fail st (PanicCompletion 65)
+  | INL (value,next) =>
+      ∃more. core_heap_typed env more next ∧ core_heap_slot_value env more ty value ∧
+        next.band = st.band ∧ memory_preserves_heap_prefix st next ∧
+        materialize_keeps_context st next
+Proof
+  strip_tac >>
+  `located_type_ok env CalldataLoc ty ∧ (∀item n. ty ≠ ArrayT item (SOME n))` by
+    (Cases_on `ty` >> fs[byte_sequence_type_def, located_type_ok_def,
+     located_layout_ok_def, located_object_shape_def, declared_type_ok_def,
+     valid_type_shape_def, Once abi_object_leaves_ok_def, abi_scalar_type_def,
+     memory_type_ok_def, mapping_reachable_def]) >>
+  `96 ≤ FST (memory_load 64 st) ∧ st.band.base + st.band.reserve ≤ FST (memory_load 64 st)` by
+    (fs[core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  mp_tac (Q.INST [`cd` |-> `(st : source_state).frame.call_data`, `data` |-> `data`,
+    `free` |-> `FST (memory_load 64 st)`, `reserved` |-> `(st : source_state).band`,
+    `env` |-> `env`, `ty` |-> `ty`, `length` |-> `length`] copy_calldata_array_typed) >>
+  impl_tac >- metis_tac[] >> simp[copy_to_memory_def] >>
+  Cases_on `copy_calldata_array env st.frame.call_data ty data length (FST (memory_load 64 st)) st.band` >>
+  simp[DISJ_IMP_THM] >> strip_tac >>
+  `∃bs. x = ScalarValue (BytesValue bs)` by
+    (Cases_on `ty` >> fs[byte_sequence_type_def, Once decoded_memory_typed_def]) >>
+  qpat_x_assum `x = ScalarValue (BytesValue _)` SUBST_ALL_TAC >>
+  drule_all materialize_bytes_typed >> disch_then (qspec_then `bs` mp_tac) >>
+  Cases_on `materialize_value env ty (ScalarValue (BytesValue bs)) st` >> simp[DISJ_IMP_THM] >>
+  rename1 `materialize_value _ _ _ _ = INL result` >> PairCases_on `result` >>
   simp[] >> strip_tac >> drule (CONJUNCT1 materialize_value_preserves_context) >>
   metis_tac[]
 QED
@@ -2006,6 +2045,28 @@ Resume storage_copy_typed_rec[fields]:
 QED
 
 Finalise storage_copy_typed_rec[local]
+
+Theorem materialize_storage_bytes_preserves_prefix:
+  byte_sequence_type ty ∧ core_heap_typed env heap st ⇒
+  case materialize_storage env fuel accounts addr slot ty st of
+    INR (InvalidCompletion reason, _) => storage_abi_boundary reason
+  | INR (PanicCompletion _, _) => T
+  | INR (FuelExhausted, _) => T
+  | INR _ => F
+  | INL (value,next) =>
+      ∃more. core_heap_typed env more next ∧ core_heap_slot_value env more ty value ∧
+        next.band = st.band ∧ memory_preserves_heap_prefix st next ∧
+        materialize_keeps_context st next
+Proof
+  strip_tac >>
+  `storage_copy_result_ok (storage_copy_value_ok env heap st ty)
+    (materialize_storage env fuel accounts addr slot ty st)` by
+    (irule storage_copy_bytes >> simp[]) >>
+  Cases_on `materialize_storage env fuel accounts addr slot ty st` >> simp[]
+  >- (PairCases_on `x` >> fs[storage_copy_value_ok_def, storage_copy_state_ok_def] >>
+      metis_tac[]) >>
+  PairCases_on `y` >> Cases_on `y0` >> fs[storage_copy_completion_ok_def]
+QED
 
 Theorem materialize_storage_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧

@@ -336,6 +336,21 @@ Proof
   simp[memory_load_def, memory_read_def]
 QED
 
+Theorem memory_touch_preserves_heap_prefix:
+  memory_preserves_heap_prefix st (memory_touch a n st)
+Proof
+  simp[memory_preserves_heap_prefix_def, memory_load_touch, memory_read_def,
+       memory_touch_def, touched_size_def] >> rw[] >> simp[]
+QED
+
+Theorem memory_bytes_preserves_heap_prefix:
+  memory_preserves_heap_prefix st (SND (memory_bytes p st))
+Proof
+  simp[memory_bytes_def, memory_read_def, memory_load_next, pairTheory.ELIM_UNCURRY] >>
+  irule memory_preserves_heap_prefix_trans >> qexists_tac `memory_touch p 32 st` >>
+  simp[memory_touch_preserves_heap_prefix]
+QED
+
 Triviality memory_read_free_pointer:
   FST (memory_load 64 (SND (read_memory_word env ty p st))) = FST (memory_load 64 st) ∧
   FST (memory_load 64 (SND (memory_length (ArrayT elem len) p st))) = FST (memory_load 64 st) ∧
@@ -413,7 +428,7 @@ Proof
        memory_load_def, memory_read_def, memory_touch_def]
 QED
 
-Triviality memory_argument_read_context:
+Theorem memory_argument_read_context:
   memory_read_context st (SND (memory_bytes p st)) ∧
   memory_read_context st (SND (memory_length ty p st))
 Proof

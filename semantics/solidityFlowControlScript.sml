@@ -3456,6 +3456,98 @@ Proof
   metis_tac[]
 QED
 
+Triviality string_selector_reference:
+  core_ready_value env heap self v ∧
+  (value_has_type env (SingleType (LocatedT MemoryLoc StringT)) v ∨
+   value_has_type env (SingleType (LocatedT CalldataLoc StringT)) v ∨
+   value_has_type env (SingleType (LocatedT StorageLoc StringT)) v) ⇒
+  ∃r. v = ReferenceValue r ∧
+    ((∃p. r = MemoryReference p StringT ∧ core_heap_reference_ready env heap p StringT) ∨
+     (∃p n. r = CalldataReference p n StringT) ∨
+     (∃owner slot span. r = StorageReference PersistentStorage owner slot 0 StringT span))
+Proof
+  Cases_on ‘v’ >> simp[value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >>
+  simp[value_has_type_def, core_ready_value_def, core_ready_reference_def]
+  >- (rename1 ‘StorageReference backend owner slot offset ty span’ >>
+     Cases_on ‘backend’ >> Cases_on ‘offset’ >> simp[value_has_type_def]) >>
+  rw[] >> fs[]
+QED
+
+Triviality core_flow_encoding_selector:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_check_atoms env flow (option_atoms selector) ∧
+  (case selector of
+     NONE => T
+   | SOME atom => wf_core_atom env ctx (SingleType (FixedBytesT 4)) atom ∨
+       wf_core_atom env ctx (SingleType (LocatedT MemoryLoc StringT)) atom ∨
+       wf_core_atom env ctx (SingleType (LocatedT CalldataLoc StringT)) atom ∨
+       wf_core_atom env ctx (SingleType (LocatedT StorageLoc StringT)) atom) ⇒
+  case encoding_selector env selector st of
+    INL (prefix,next) => core_heap_typed env heap next ∧ next.band = st.band ∧
+      next.scopes = st.scopes ∧ next.targets = st.targets ∧ next.frame = st.frame
+  | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
+      (st.band.violated ∧ reason = "unsupported: reserved memory")
+  | INR (PanicCompletion _, _) => T
+  | INR (RevertCompletion _, _) => T
+  | INR (FuelExhausted, _) => T
+  | INR _ => F
+Proof
+  Cases_on ‘selector’ >> simp[option_atoms_def]
+  >- simp[encoding_selector_def, core_flow_state_typed_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  Cases_on ‘wf_core_atom env ctx (SingleType (FixedBytesT 4)) x’
+  >- (drule_all core_flow_atom_ready >> strip_tac >>
+      Cases_on ‘v’ >> fs[core_runtime_value_type_def, value_has_type_def] >>
+      rename1 ‘scalar_has_type env (FixedBytesT 4) scalar’ >> Cases_on ‘scalar’ >>
+      gvs[scalar_has_type_def, elementary_scalar_has_type_def, encoding_selector_def]) >>
+  ‘∃v. eval_atom st.scopes x = SOME v ∧ core_ready_value env heap st.frame.self_address v ∧
+    (value_has_type env (SingleType (LocatedT MemoryLoc StringT)) v ∨
+     value_has_type env (SingleType (LocatedT CalldataLoc StringT)) v ∨
+     value_has_type env (SingleType (LocatedT StorageLoc StringT)) v)’ by
+    (qpat_x_assum ‘wf_core_atom env ctx _ x ∨ _’ strip_assume_tac >> gvs[] >>
+     drule_all core_flow_atom_ready >> strip_tac >> qexists_tac ‘v’ >>
+     Cases_on ‘v’ >> fs[core_runtime_value_type_def]) >>
+  mp_tac (Q.INST [‘env’ |-> ‘env’, ‘heap’ |-> ‘heap’, ‘v’ |-> ‘v’,
+    ‘self’ |-> ‘(st : source_state).frame.self_address’] string_selector_reference) >>
+  (impl_tac >- metis_tac[]) >>
+  disch_then (qx_choose_then ‘r’ (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+  ‘eval_atom st.scopes x = SOME (ReferenceValue r)’ by metis_tac[] >>
+  simp[encoding_selector_def] >>
+  mp_tac (Q.INST [‘r’ |-> ‘r’, ‘env’ |-> ‘env’, ‘heap’ |-> ‘heap’, ‘st’ |-> ‘st’]
+    signature_selector_progress) >> (impl_tac >- metis_tac[]) >>
+  Cases_on ‘signature_selector env r st’ >> simp[] >>
+  rename1 ‘signature_selector _ _ _ = _ result’ >> PairCases_on ‘result’ >> simp[] >>
+  Cases_on ‘result0’ >> simp[]
+QED
+
+Theorem core_flow_result_abi_encode:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [DefineStmt x ty (AbiEncodeOperation selector tys args)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AbiEncodeOperation selector tys args)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (AbiEncodeOperation selector tys args)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       wf_core_operation_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow args ∧ core_flow_check_atoms env flow (option_atoms selector)’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_abi_atoms_ready >> strip_tac >>
+  drule_all core_flow_encoding_selector >>
+  Cases_on ‘encoding_selector env selector st’ >> simp[]
+  >- (rename1 ‘encoding_selector _ _ _ = INL selected’ >> PairCases_on ‘selected’ >> simp[] >> strip_tac >>
+      simp[Once eval_block_def, simple_stmt_def] >>
+      irule core_flow_abi_encode_selected >> metis_tac[]) >>
+  rename1 ‘encoding_selector _ _ _ = INR failure’ >> PairCases_on ‘failure’ >> Cases_on ‘failure0’ >>
+  simp[Once eval_block_def, simple_stmt_def, abi_encode_def,
+       core_flow_result_typed_def, abrupt_result_def] >> metis_tac[]
+QED
+
 Theorem core_flow_result_abi_encode_unprefixed:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
@@ -3466,14 +3558,7 @@ Theorem core_flow_result_abi_encode_unprefixed:
   core_flow_result_typed env boundary heap ctx next outer exits
     (eval_stmt n env (DefineStmt x ty (AbiEncodeOperation NONE tys args)) st gas)
 Proof
-  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
-       wf_core_operation_def, core_operation_atoms_def, option_atoms_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
-  ‘core_flow_check_atoms env flow args’ by fs[core_flow_check_atoms_def, listTheory.EVERY_MEM] >>
-  drule_all core_flow_abi_atoms_ready >> strip_tac >>
-  simp[Once eval_block_def, simple_stmt_def] >>
-  irule core_flow_abi_encode_selected >> fs[encoding_selector_def, core_flow_state_typed_def] >>
-  metis_tac[]
+  metis_tac[core_flow_result_abi_encode]
 QED
 
 Triviality core_flow_decoded_values_ready:
