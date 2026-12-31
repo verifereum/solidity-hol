@@ -473,6 +473,38 @@ Proof
   strip_tac >> drule_all storage_bytes_bounds >> simp[]
 QED
 
+Theorem navigate_storage_index_owner:
+  navigate_storage env accounts (StorageReference PersistentStorage owner slot 0 ty layout) s =
+    ValueOk (ReferenceValue ref) ⇒
+  ∃a offset item. ref = StorageReference PersistentStorage owner a offset item layout
+Proof
+  Cases_on ‘ty’ >> simp[navigate_storage_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >>
+       gvs[fixed_array_element_def, navigate_storage_byte_def, pairTheory.ELIM_UNCURRY, AllCaseEqs()]) >>
+  rw[] >> metis_tac[]
+QED
+
+Theorem navigate_storage_field_owner:
+  navigate_storage_field env (StorageReference PersistentStorage owner slot 0 (StructT id) layout) f =
+    ValueOk (ReferenceValue ref) ⇒
+  ∃a offset item. ref = StorageReference PersistentStorage owner a offset item layout
+Proof
+  simp[navigate_storage_field_def, AllCaseEqs()] >> rw[] >> metis_tac[]
+QED
+
+Theorem navigation_scratch_size:
+  LENGTH (navigation_scratch env accounts r s) ≤ 64
+Proof
+  Cases_on ‘r’ >> simp[navigation_scratch_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[solidityScalarTheory.num_to_bytes_length]) >>
+  gvs[mapping_key_bytes_def, AllCaseEqs(), solidityScalarTheory.num_to_bytes_length] >>
+  rename1 ‘scalar_has_type env key (BytesValue bs)’ >>
+  Cases_on ‘key’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def, storage_type_ok_def, elementary_storage_type_ok_def,
+      solidityASTTheory.valid_fixed_bytes_width_def] >>
+  decide_tac
+QED
+
 Theorem storage_abi_value_no_fuel:
   (∀env fuel accounts addr slot ty r w.
      storage_abi_value env fuel accounts addr slot ty = (r,w) ⇒

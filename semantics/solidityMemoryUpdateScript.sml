@@ -584,6 +584,30 @@ Proof
   simp[core_heap_slot_value_def] >> fs[core_scalar_type_def] >> metis_tac[]
 QED
 
+Theorem core_heap_write_scratch:
+  core_heap_typed env heap st ∧ LENGTH bs ≤ 64 ⇒
+  core_heap_typed env heap (memory_write 0 bs st) ∧ (memory_write 0 bs st).band = st.band
+Proof
+  strip_tac >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘128 ≤ st.band.base’ by fs[core_heap_header_def] >>
+  ‘(memory_write 0 bs st).band = st.band ∧ st.memory_size ≤ (memory_write 0 bs st).memory_size’ by
+    (simp[memory_write_def, memory_touch_def, band_overlaps_def, touched_size_def] >> decide_tac) >>
+  ‘core_heap_header (memory_write 0 bs st)’ by (irule memory_write_heap_header >> simp[]) >>
+  ‘∀a n. 64 ≤ a ∧ a < 2 ** 256 ⇒ FST (memory_read a n (memory_write 0 bs st)) = FST (memory_read a n st)’ by
+    (rpt strip_tac >> irule memory_read_write_disjoint >> simp[arithmeticTheory.LESS_MOD] >> decide_tac) >>
+  ‘FST (memory_load 64 (memory_write 0 bs st)) = FST (memory_load 64 st)’ by
+    simp[memory_load_def, pairTheory.ELIM_UNCURRY] >>
+  ‘FST (memory_load 64 st) < 2 ** 64’ by fs[core_heap_header_def] >>
+  ‘∀a n. 128 ≤ a ∧ a + n ≤ FST (memory_load 64 st) ⇒
+         FST (memory_read a n (memory_write 0 bs st)) = FST (memory_read a n st)’ by
+    (rpt strip_tac >> first_assum irule >> conj_tac
+     >- (irule arithmeticTheory.LESS_TRANS >> qexists_tac ‘2 ** 64’ >> fs[] >> decide_tac) >>
+     decide_tac) >>
+  simp[] >> irule core_heap_preserved_by_prefix >> simp[] >>
+  qexists_tac ‘st’ >> simp[memory_preserves_heap_prefix_def]
+QED
+
 Theorem memory_write_preserves_heap_prefix:
   core_heap_header old ∧ core_heap_header st ∧ memory_preserves_heap_prefix old st ∧
   FST (memory_load 64 old) ≤ a ∧ a < 2 ** 256 ⇒
