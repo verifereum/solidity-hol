@@ -277,19 +277,27 @@ Proof
   simp[read_storage_word_def, AllCaseEqs()] >> metis_tac[]
 QED
 
+Theorem read_storage_word_encodable:
+  read_storage_word env word offset ty = SOME scalar ⇒
+  scalar_has_type env ty scalar ∧
+  (∀f. scalar = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)) ∧
+  ∀w. scalar = InternalFunctionValue (INR w) ⇒ w < 2 ** 64
+Proof
+  strip_tac >> conj_tac >- metis_tac[read_storage_word_typed] >> conj_tac >> rpt strip_tac >>
+  fs[read_storage_word_def, scalar_of_number_def, stored_value_def, AllCaseEqs()]
+  >- (rename1 ‘FILTER pred env.function_ids = head :: rest’ >>
+      ‘MEM head env.function_ids’ by
+        (‘MEM head (FILTER pred env.function_ids)’ by simp[] >> metis_tac[listTheory.MEM_FILTER]) >>
+      Cases_on ‘head’ >> gvs[optionTheory.IS_SOME_EQ_NOT_NONE, alistTheory.ALOOKUP_FAILS] >> metis_tac[]) >>
+  gvs[storage_bytes_def, arithmeticTheory.MOD_LESS]
+QED
+
 Theorem read_storage_scalar_typed:
   read_storage env accounts addr slot offset ty = SOME scalar ⇒
   scalar_has_type env ty scalar ∧
   ∀f. scalar = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)
 Proof
-  simp[read_storage_def] >> strip_tac >> conj_tac >- metis_tac[read_storage_word_typed] >>
-  rpt strip_tac >>
-  fs[read_storage_word_def, scalar_of_number_def, stored_value_def, AllCaseEqs()] >>
-  rename1 ‘FILTER pred env.function_ids = head :: rest’ >>
-  ‘MEM head env.function_ids’ by
-    (‘MEM head (FILTER pred env.function_ids)’ by simp[] >> metis_tac[listTheory.MEM_FILTER]) >>
-  Cases_on ‘head’ >> gvs[optionTheory.IS_SOME_EQ_NOT_NONE, alistTheory.ALOOKUP_FAILS] >>
-  metis_tac[]
+  simp[read_storage_def] >> metis_tac[read_storage_word_encodable]
 QED
 
 Theorem read_storage_reference_scalar_typed:
