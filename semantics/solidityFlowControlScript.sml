@@ -5871,3 +5871,136 @@ Proof
   >- (irule core_flow_result_packed_precompile >> simp[] >> metis_tac[]) >>
   irule core_flow_result_hash_builtin >> simp[] >> metis_tac[]
 QED
+
+Definition core_evaluation_boundary_def:
+  core_evaluation_boundary reserve reason ⇔
+    indexed_event_boundary reason ∨
+    (reserve ≠ 0 ∧ reason = "unsupported: reserved memory") ∨
+    MEM reason
+      ["unsupported: ABI encoding of 2^64 or more bytes";
+       "unsupported: a partial in-place encoding of a packed array";
+       "call outside the model"; "creation outside the model"; "missing call outcome";
+       "inconsistent static call outcome"; "missing gasleft observation";
+       "sha256 precompile call outside the model"; "sha256 precompile call failed";
+       "ripemd160 precompile call outside the model"; "ripemd160 precompile call failed";
+       "ecrecover precompile call outside the model"; "ecrecover precompile call failed"]
+End
+
+Definition core_flow_phase_typed_def:
+  core_flow_phase_typed env creation st ⇔
+    if creation then creation_immutables_typed env st
+    else ∃imm. st.immutables = SOME imm ∧ deployed_immutables_typed env imm
+End
+
+Triviality core_flow_result_operation:
+  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
+  (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
+  check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ∧
+  (case op of InternalCallOperation _ _ => F | FunctionValueCallOperation _ _ => F | _ => T) ⇒
+  core_flow_result_typed env (core_evaluation_boundary st.band.reserve) heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty op) st gas)
+Proof
+  strip_tac >>
+  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘case st.immutables of NONE => creation_immutables_typed env st
+                        | SOME imm => deployed_immutables_typed env imm’ by
+    (Cases_on ‘creation’ >> fs[core_flow_phase_typed_def, creation_immutables_typed_def]) >>
+  Cases_on ‘op’ >> fs[]
+  >- (irule core_flow_result_pure_definitions >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_conversion >> metis_tac[])
+  >- (irule core_flow_result_pure_definitions >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_pure_definitions >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_read >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def, storage_abi_boundary_def] >>
+      metis_tac[])
+  >- (irule core_flow_result_storage_slot >> metis_tac[])
+  >- (irule core_flow_result_declared_reference >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_declared_reference >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_navigate >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def, storage_abi_boundary_def] >>
+      metis_tac[])
+  >- (irule core_flow_result_default_memory >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_default_reference >> metis_tac[])
+  >- (irule core_flow_result_literal_bytes >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_literal_bytes >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_allocate_memory >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_bytes_to_fixed >> metis_tac[])
+  >- (irule core_flow_result_index >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def, storage_abi_boundary_def] >>
+      metis_tac[])
+  >- (irule core_flow_result_calldata_slice >> metis_tac[])
+  >- (irule core_flow_result_copy_to_memory >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_array_length >> metis_tac[])
+  >- (irule core_flow_result_builtin >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def, storage_abi_boundary_def] >>
+      metis_tac[])
+  >- (irule core_flow_result_abi_encode >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_abi_encode_packed >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_abi_decode >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_try_decode_error >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_materialize_revert_data >> metis_tac[])
+  >- (irule core_flow_result_array_push >> metis_tac[])
+  >- (irule core_flow_result_array_pop >> metis_tac[])
+  >- (irule core_flow_result_external_function >> metis_tac[])
+  >- (irule core_flow_result_function_member >> metis_tac[])
+  >- (irule core_flow_result_external_call_band >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_low_level_call >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def, storage_abi_boundary_def] >>
+      metis_tac[])
+  >- (irule (Q.INST [‘catching’ |-> ‘F’] core_flow_result_create) >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule (Q.INST [‘catching’ |-> ‘T’] core_flow_result_create) >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_transfer >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_self_destruct >> metis_tac[])
+  >- (irule core_flow_result_try_external_call_band >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_environment >> simp[core_evaluation_boundary_def] >> metis_tac[]) >>
+  fs[check_core_stmts_def, wf_core_operation_def, AllCaseEqs()]
+QED
+
+Theorem core_flow_result_leaf:
+  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
+  core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
+  (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
+  check_core_stmts env ctx [stmt] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
+  (case stmt of DefineStmt _ _ op =>
+     (case op of InternalCallOperation _ _ => F | FunctionValueCallOperation _ _ => F | _ => T)
+   | _ => T) ⇒
+  core_flow_result_typed env (core_evaluation_boundary st.band.reserve) heap ctx next outer exits
+    (eval_stmt n env stmt st gas)
+Proof
+  strip_tac >>
+  ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘creation ⇒ creation_immutables_typed env st’ by (strip_tac >> fs[core_flow_phase_typed_def]) >>
+  Cases_on ‘stmt’ >> fs[]
+  >- (irule core_flow_result_operation >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_capture_binding >> metis_tac[])
+  >- (irule core_flow_result_capture_value >> metis_tac[])
+  >- (irule core_flow_result_capture_field >> simp[core_evaluation_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_reset >> metis_tac[])
+  >- (irule core_flow_result_write >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_write >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_copy_contents >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- fs[core_flow_check_leaf_def]
+  >- fs[core_flow_check_leaf_def]
+  >- (irule core_flow_result_return >> metis_tac[])
+  >- (irule core_flow_result_terminal >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_terminal >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_terminal >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_revert_error >>
+      simp[core_evaluation_boundary_def, indexed_event_boundary_def] >> metis_tac[])
+  >- (irule core_flow_result_terminal >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_emit >> simp[core_evaluation_boundary_def] >> metis_tac[]) >>
+  fs[core_flow_check_leaf_def]
+QED
