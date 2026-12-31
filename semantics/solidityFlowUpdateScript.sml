@@ -1,7 +1,7 @@
 Theory solidityFlowUpdate
 Ancestors
   solidityCore solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety
-  solidityMemorySafety solidityState solidityTypeSafety
+  solidityMemorySafety solidityScalar solidityState solidityTypeSafety
 
 Triviality core_flow_forget_lookup:
   ALOOKUP (core_flow_forget x entries) y = if x = y then NONE else ALOOKUP entries y
@@ -181,4 +181,186 @@ Proof
   fs[core_flow_check_leaf_def, simple_stmt_def] >>
   gvs[normal_result_def, core_flow_normal_def] >>
   irule core_flow_state_capture >> simp[]
+QED
+
+Theorem core_runtime_single_types:
+  ∀tys vs. LIST_REL (core_runtime_value_type env heap) (MAP SingleType tys) vs ⇔
+    LIST_REL (value_has_type env) (MAP SingleType tys) vs
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[core_runtime_value_type_def]
+QED
+
+Triviality scalar_operation_result_ready:
+  scalar_operator_signature oper ty = SOME (params,result) ∧
+  scalar_has_type env result s ⇒ core_ready_value env heap self (ScalarValue s)
+Proof
+  Cases_on ‘s’ >> simp[core_ready_value_def] >>
+  Cases_on ‘oper’ >>
+  rw[scalar_operator_signature_def, AllCaseEqs()] >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘sol_type_CASE item _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _’ >>
+  Cases_on ‘item’ >> gvs[scalar_has_type_def, elementary_scalar_has_type_def,
+      is_integer_type_def, is_bitwise_type_def]
+QED
+
+Theorem core_flow_scalar_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ScalarOperation t mode oper atoms)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ScalarOperation t mode oper atoms)) =
+    SOME exits ⇒
+  (∃res out.
+     eval_stmt n env (DefineStmt x ty (ScalarOperation t mode oper atoms)) st gas =
+       normal_result res gas ∧ exits = core_flow_normal (SOME out) ∧
+     core_flow_state_typed env heap next outer out ghost res) ∨
+  ∃code. eval_stmt n env (DefineStmt x ty (ScalarOperation t mode oper atoms)) st gas =
+           abrupt_result (PanicCompletion code) st gas
+Proof
+  Cases_on ‘scalar_operator_signature oper t’ >>
+  simp[check_core_stmts_def, wf_core_operation_def] >>
+  rename1 ‘scalar_operator_signature oper t = SOME sig_types’ >> PairCases_on ‘sig_types’ >>
+  rw[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+     core_operation_atoms_def, wf_core_operation_def, AllCaseEqs()] >>
+  ‘core_flow_check_atoms env flow atoms’ by
+    fs[core_flow_check_atoms_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_values_ready_eval >> strip_tac >>
+  fs[core_runtime_single_types] >>
+  drule_all scalar_operator_signature_operand_types >> strip_tac >>
+  drule_all scalar_values_typed >> strip_tac >>
+  ‘eval_scalar_operation env t mode oper ss ≠ ScalarInvalid’ by
+    (drule_all eval_scalar_operation_progress >> simp[]) >>
+  Cases_on ‘eval_scalar_operation env t mode oper ss’ >>
+  gvs[eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+      scalar_outcome_value_def, outcome_result_def, normal_result_def, abrupt_result_def,
+      core_flow_normal_def] >>
+  drule_all eval_scalar_operation_canonical >> strip_tac >>
+  drule_all scalar_operation_result_ready >> strip_tac >>
+  irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+    core_flow_value_typed_def]
+QED
+
+Theorem core_flow_atom_value:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atom env ctx ty a ∧
+  core_atom_function_word_ok env a ⇒
+  ∃v. eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap ty v ∧
+    core_flow_value_typed env heap st.frame.self_address flow ghost (core_flow_atom flow a) v
+Proof
+  Cases_on ‘a’
+  >- (strip_tac >> fs[wf_core_atom_def] >> drule_all core_flow_bound_value >> simp[]) >>
+  simp[core_flow_atom_def, core_flow_value_typed_def] >>
+  strip_tac >> irule core_flow_atom_ready >>
+  first_assum (irule_at Any) >> simp[core_flow_check_atoms_def, core_flow_operands_ready_def,
+    core_flow_atom_def, core_flow_ready_def] >>
+  metis_tac[]
+QED
+
+Theorem core_flow_atoms_values:
+  ∀tys atoms.
+    core_flow_state_typed env heap ctx outer flow ghost st ∧ wf_core_atoms env ctx tys atoms ∧
+    EVERY (core_atom_function_word_ok env) atoms ⇒
+    ∃vs. eval_atoms st.scopes atoms = SOME vs ∧
+      core_runtime_values_type env heap tys vs ∧
+      core_flow_values_typed env heap st.frame.self_address flow ghost
+        (MAP (core_flow_atom flow) atoms) vs
+Proof
+  Induct >> Cases_on ‘atoms’ >>
+  simp[wf_core_atoms_def, eval_atoms_def, core_runtime_value_type_def, core_flow_value_typed_def] >>
+  rpt strip_tac >> drule_all core_flow_atom_value >> strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  simp[core_runtime_value_type_def, core_flow_value_typed_def]
+QED
+
+Theorem core_flow_tuple_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (TupleOperation atoms)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (TupleOperation atoms)) = SOME exits ⇒
+  ∃res out.
+    eval_stmt n env (DefineStmt x ty (TupleOperation atoms)) st gas = normal_result res gas ∧
+    exits = core_flow_normal (SOME out) ∧
+    core_flow_state_typed env heap next outer out ghost res
+Proof
+  Cases_on ‘ty’ >>
+  simp[check_core_stmts_def, wf_core_operation_def] >>
+  rw[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  ‘EVERY (core_atom_function_word_ok env) atoms’ by fs[listTheory.EVERY_MEM] >>
+  drule_all core_flow_atoms_values >> strip_tac >>
+  simp[eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+    normal_result_def, core_flow_normal_def, outcome_result_def] >>
+  irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, core_flow_value_typed_def]
+QED
+
+Theorem core_runtime_values_type_list_rel:
+  ∀tys vs. core_runtime_values_type env heap tys vs ⇔
+    LIST_REL (core_runtime_value_type env heap) tys vs
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[core_runtime_value_type_def]
+QED
+
+Triviality core_flow_values_type_list_rel:
+  ∀facts vs. core_flow_values_typed env heap self flow ghost facts vs ⇔
+    LIST_REL (core_flow_value_typed env heap self flow ghost) facts vs
+Proof
+  Induct >> Cases_on ‘vs’ >> simp[core_flow_value_typed_def]
+QED
+
+Theorem core_ready_values_every:
+  ∀vs. core_ready_values env heap self vs ⇔ EVERY (core_ready_value env heap self) vs
+Proof
+  Induct >> simp[core_ready_value_def]
+QED
+
+Triviality tuple_component_flow_typed:
+  core_flow_witness_typed env heap flow ghost ∧
+  core_flow_value_typed env heap self flow ghost fact (TupleValue vs) ∧ i < LENGTH vs ∧
+  (case fact of CoreProduct facts => oEL i facts
+              | _ => if core_flow_ready flow fact then SOME CoreReady else NONE) = SOME component ⇒
+  core_flow_value_typed env heap self flow ghost component (EL i vs)
+Proof
+  strip_tac >> Cases_on ‘fact’
+  >~ [‘CoreProduct _’] >-
+    gvs[core_flow_value_typed_def, core_flow_values_type_list_rel,
+      listTheory.LIST_REL_EL_EQN, listTheory.oEL_THM] >>
+  rfs[] >>
+  ‘core_ready_value env heap self (TupleValue vs)’ by
+    (irule (cj 1 core_flow_ready_sound) >> first_assum (irule_at Any) >> simp[] >> qexists_tac ‘ghost’ >> simp[]) >>
+  fs[core_ready_value_def, core_ready_values_every, listTheory.EVERY_EL,
+     core_flow_value_typed_def]
+QED
+
+Theorem core_flow_tuple_component_progress:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (TupleComponentOperation i a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (TupleComponentOperation i a)) =
+    SOME exits ⇒
+  ∃res out.
+    eval_stmt n env (DefineStmt x ty (TupleComponentOperation i a)) st gas = normal_result res gas ∧
+    exits = core_flow_normal (SOME out) ∧
+    core_flow_state_typed env heap next outer out ghost res
+Proof
+  Cases_on ‘a’ >> simp[check_core_stmts_def, wf_core_operation_def] >>
+  rename1 ‘ALOOKUP ctx.bindings source’ >> Cases_on ‘ALOOKUP ctx.bindings source’ >> simp[] >>
+  rename1 ‘ALOOKUP ctx.bindings source = SOME source_type’ >>
+  Cases_on ‘source_type’ >> simp[] >> rpt strip_tac >>
+  gvs[AllCaseEqs()] >>
+  drule_all core_flow_bound_value >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, core_runtime_values_type_list_rel] >>
+  drule listTheory.LIST_REL_LENGTH >> strip_tac >>
+  fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+    core_atom_function_word_ok_def, listTheory.oEL_THM] >>
+  ‘∃component.
+      (case core_flow_atom flow (BoundAtom source) of CoreProduct facts => oEL i facts
+        | fact => if core_flow_ready flow fact then SOME CoreReady else NONE) = SOME component ∧
+      exits = core_flow_normal (SOME (core_flow_set_value x component flow))’ by
+    (qpat_x_assum ‘_ = SOME exits’ mp_tac >>
+     Cases_on ‘core_flow_atom flow (BoundAtom source)’ >>
+     simp[listTheory.oEL_THM] >> rpt (BasicProvers.TOP_CASE_TAC >> gvs[])) >>
+  simp[eval_block_def, simple_stmt_def, eval_operation_def, eval_pure_operation_def,
+    listTheory.oEL_THM, normal_result_def, core_flow_normal_def, outcome_result_def] >>
+  irule core_flow_state_define >>
+  fs[fresh_core_id_def, listTheory.LIST_REL_EL_EQN] >>
+  irule tuple_component_flow_typed >>
+  first_assum (irule_at Any) >> first_assum (irule_at Any) >>
+  fs[core_flow_state_typed_def] >>
+  Cases_on ‘core_flow_atom flow (BoundAtom source)’ >> fs[]
 QED

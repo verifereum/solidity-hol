@@ -65,7 +65,7 @@ Proof
   strip_tac >> simp[]
 QED
 
-Triviality scalar_operator_signature_operand_types:
+Theorem scalar_operator_signature_operand_types:
   core_scalar_type env ty ∧
   scalar_operator_signature oper ty = SOME (tys, result) ⇒
   EVERY (core_scalar_type env) tys
@@ -89,7 +89,7 @@ Proof
        solidityASTTheory.is_value_type_def]
 QED
 
-Triviality scalar_values_typed:
+Theorem scalar_values_typed:
   EVERY (core_scalar_type env) tys ∧
   LIST_REL (value_has_type env) (MAP SingleType tys) vs ⇒
   ∃ss. scalar_values vs = SOME ss ∧ scalars_have_types env tys ss
