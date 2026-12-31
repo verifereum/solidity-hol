@@ -324,7 +324,7 @@ Proof
   metis_tac[core_heap_ready_extends]
 QED
 
-Triviality located_memory_has_shape:
+Theorem located_memory_has_shape:
   located_object_shape MemoryLoc ty ⇒
   valid_type_shape ty ∧ outer_location_free ty ∧ memory_object_type ty ∧ ¬is_value_type ty
 Proof

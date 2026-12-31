@@ -2,7 +2,8 @@ Theory solidityFlowControl
 Ancestors
   solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
-  solidityImmutableSafety solidityMemory solidityMemoryDefault solidityMemorySafety solidityState
+  solidityImmutableSafety solidityMaterializationSafety solidityMemory solidityMemoryDefault
+  solidityMemoryReadSafety solidityMemorySafety solidityMemoryUpdate solidityState
   solidityStorage solidityStorageSafety solidityTypeSafety integer words
 
 Definition core_flow_exit_state_def:
@@ -341,6 +342,69 @@ Proof
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def] >>
   metis_tac[core_immutable_value_ready]
+QED
+
+Triviality word_value_function_id:
+  word_value env ty w = INL (ScalarValue (InternalFunctionValue (INL id))) ⇒
+  IS_SOME (ALOOKUP env.function_ids id)
+Proof
+  Cases_on ‘ty’ >> simp[word_value_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[stored_value_def, AllCaseEqs()] >> metis_tac[scalar_of_number_function_id]
+QED
+
+Triviality non_object_word_value:
+  ¬memory_object_type item ∧ word_value env item word = INL v ⇒ ∃s. v = ScalarValue s
+Proof
+  simp[word_value_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[scalar_of_number_def, stored_value_def, AllCaseEqs()]
+QED
+
+Theorem core_flow_result_read_memory_word:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue (MemoryWordReference addr item)) ∧
+  core_memory_word_slot env heap addr item ∧ addr ∈ heap.initialized_words ∧
+  (ty = item ∧ reference_scalar_type env item ∨
+   ty = LocatedT MemoryLoc item ∧ located_type_ok env MemoryLoc item) ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x (SingleType ty) (ReadOperation ty a)) st gas)
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  qpat_x_assum ‘core_memory_word_slot _ _ _ _’
+    (strip_assume_tac o REWRITE_RULE[core_memory_word_slot_def]) >>
+  ‘core_heap_slot_address p object i ∈ heap.initialized_words’ by metis_tac[] >>
+  drule_all core_heap_slot_read >> strip_tac >>
+  ‘read_memory_word env item addr st = (INL v,next)’ by metis_tac[] >>
+  ‘word_value env item (FST (memory_load addr st)) = INL v’ by
+    fs[read_memory_word_def, pairTheory.ELIM_UNCURRY] >>
+  ‘core_flow_state_typed env heap ctx outer flow ghost next’ by
+    (‘next = memory_touch addr 32 st’ by gvs[read_memory_word_def, memory_load_next, pairTheory.ELIM_UNCURRY] >>
+     irule core_flow_state_heap_extends >> simp[memory_touch_def] >> qexistsl_tac [‘heap’,‘st’] >>
+     simp[memory_touch_def]) >>
+  ‘(case ty of LocatedT MemoryLoc obj => obj | obj => obj) = item ∧
+   core_runtime_value_type env heap (SingleType ty) v ∧
+   core_flow_value_typed env heap next.frame.self_address flow ghost CoreReady v’ by
+    (qpat_x_assum ‘ty = item ∧ _ ∨ _’ strip_assume_tac >> gvs[]
+     >- (‘¬memory_object_type item ∧ ∀loc obj. item ≠ LocatedT loc obj’ by
+           (Cases_on ‘item’ >> gvs[reference_scalar_type_def, storage_bytes_def, memory_object_type_def]) >>
+         ‘(case item of LocatedT MemoryLoc obj => obj | obj => obj) = item’ by
+           (Cases_on ‘item’ >> gvs[]) >>
+         drule_all non_object_word_value >> strip_tac >>
+         gvs[core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def] >>
+         Cases_on ‘s’ >> gvs[core_ready_value_def] >>
+         rename1 ‘InternalFunctionValue choice’ >> Cases_on ‘choice’ >> gvs[] >>
+         metis_tac[word_value_function_id]) >>
+     ‘memory_object_type item ∧ item ≠ FixedBytesT 1’ by
+       (fs[located_type_ok_def, located_layout_ok_def] >> drule located_memory_has_shape >>
+        Cases_on ‘item’ >> simp[memory_object_type_def]) >>
+     ‘∃q. v = ReferenceValue (MemoryReference q item)’ by
+       (fs[word_value_def] >> metis_tac[]) >> gvs[] >>
+     fs[core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def,
+        core_ready_value_def, core_ready_reference_def]) >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, read_result_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def]
 QED
 
 Theorem core_flow_result_capture_value:
