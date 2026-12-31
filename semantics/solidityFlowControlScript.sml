@@ -505,14 +505,9 @@ Triviality core_flow_result_loop_tail:
      n ≠ 0 ∧ core_heap_typing_extends heap more ∧ core_flow_state_typed env more ctx outer before witness r.state ⇒
      core_flow_result_typed env boundary more ctx ctx outer exits
        (eval_loop (n - 1) env prelude c loop_stmts r.state r.unused_gas_evidence)) ⇒
-  core_flow_result_typed env boundary heap ctx ctx outer exits
-    (case loop_after_body r.completion of
-       LoopExit => r with completion := NormalCompletion
-     | LoopStop => r
-     | LoopNext => if n = 0 then r with completion := FuelExhausted
-       else eval_loop (n - 1) env prelude c loop_stmts r.state r.unused_gas_evidence)
+  core_flow_result_typed env boundary heap ctx ctx outer exits (loop_body n env prelude c loop_stmts r)
 Proof
-  strip_tac >> Cases_on ‘r.completion’ >> gvs[loop_after_body_def]
+  strip_tac >> Cases_on ‘r.completion’ >> gvs[loop_body_def, loop_after_body_def]
   >- (irule core_flow_loop_back_edge >>
       qpat_assum ‘core_flow_state_typed env heap ctx outer before ghost st’ (irule_at Any) >>
       qexists_tac ‘core_flow_merge projected.flow_normal projected.flow_continue’ >>
@@ -602,7 +597,7 @@ Proof
   qabbrev_tac ‘r = eval_block n env prelude (push_scope st) gas’ >>
   ‘core_flow_result_typed env boundary heap (ctx with in_loop := F) pre_ctx (types::outer) pre_exit r’ by
     (qpat_x_assum ‘∀types. _ ⇒ core_flow_result_typed _ _ _ _ _ _ _ _’ (qspec_then ‘types’ mp_tac) >> simp[]) >>
-  simp[Once eval_block_def] >>
+  simp[Once eval_loop_unfold, loop_prelude_def] >>
   ‘∀out. r.completion = NormalCompletion ∧ pre_exit.flow_normal = SOME out ⇒
      ∃more witness. core_heap_typing_extends heap more ∧
        core_flow_state_typed env more pre_ctx (types::outer) out witness r.state’ by
@@ -663,15 +658,6 @@ Proof
              qpat_assum ‘core_flow_result_typed env boundary heap (pre_ctx with in_loop := T) inner _ _ _’
                (irule_at Any) >>
              qexistsl_tac [‘pre_added’,‘added ++ pre_added’] >> simp[listTheory.APPEND_ASSOC]) >>
-          ‘core_flow_result_typed env boundary heap ctx ctx outer
-            (core_flow_normal (core_flow_merge (SOME condition_exit) projected.flow_break))
-            (case loop_after_body (pop_result r2).completion of
-               LoopExit => pop_result r2 with completion := NormalCompletion
-             | LoopStop => pop_result r2
-             | LoopNext => if n = 0 then pop_result r2 with completion := FuelExhausted
-                 else eval_loop (n - 1) env prelude c loop_stmts
-                   (pop_result r2).state (pop_result r2).unused_gas_evidence)’
-            suffices_by simp[Abbr ‘r2’] >>
           irule core_flow_result_loop_tail >>
           qpat_assum ‘core_flow_state_typed env heap ctx outer flow ghost st’ (irule_at Any) >>
           qexists_tac ‘projected’ >> simp[] >> qexists_tac ‘condition_exit’ >>
@@ -788,4 +774,51 @@ Proof
   qpat_x_assum ‘∀scope next exits. _’ (qspecl_then [‘scope’,‘next’,‘exits’] mp_tac) >>
   simp[] >> strip_tac >>
   irule core_flow_invocation_finish >> simp[] >> qexistsl_tac [‘creation’,‘exits’] >> simp[]
+QED
+
+Theorem core_flow_result_direct_call:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (InternalCallOperation f atoms)] = SOME next ∧
+  check_core_flow_stmt env creation ctx flow (DefineStmt x ty (InternalCallOperation f atoms)) = SOME exits ∧
+  (∀p args.
+    lookup_procedure env f = SOME p ∧ eval_atoms st.scopes atoms = SOME args ∧
+    LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
+    core_ready_values env heap st.frame.self_address args ⇒
+    core_flow_invocation_typed env boundary heap (MAP SND p.return_bindings) st
+      (invoke_source n env f args st gas)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (InternalCallOperation f atoms)) st gas)
+Proof
+  simp[Once check_core_flow_def] >> strip_tac >>
+  drule_all core_flow_internal_call_args >> strip_tac >>
+  simp[Once eval_block_def] >> irule core_flow_bind_invocation >> simp[] >> metis_tac[]
+QED
+
+Theorem core_flow_result_indirect_call:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ creation = IS_NONE st.immutables ∧
+  check_core_stmts env ctx [DefineStmt x ty (FunctionValueCallOperation a atoms)] = SOME next ∧
+  check_core_flow_stmt env creation ctx flow (DefineStmt x ty (FunctionValueCallOperation a atoms)) = SOME exits ∧
+  (∀f p args.
+    MEM f (core_operation_callees env creation ctx (FunctionValueCallOperation a atoms)) ∧
+    eval_atom st.scopes a = SOME (ScalarValue (InternalFunctionValue (INL f))) ∧
+    eval_atoms st.scopes atoms = SOME args ∧ (creation ⇒ MEM f env.creation_function_ids) ∧
+    lookup_procedure env f = SOME p ∧
+    LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
+    core_ready_values env heap st.frame.self_address args ⇒
+    core_flow_invocation_typed env boundary heap (MAP SND p.return_bindings) st
+      (invoke_source n env f args st gas)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (FunctionValueCallOperation a atoms)) st gas)
+Proof
+  simp[Once check_core_flow_def] >> strip_tac >>
+  drule_all core_flow_function_call_args >> strip_tac >>
+  Cases_on ‘choice’ >> simp[Once eval_block_def]
+  >- (rename1 ‘eval_atom _ _ = SOME (ScalarValue (InternalFunctionValue (INL f)))’ >>
+      Cases_on ‘st.immutables = NONE ∧ ¬MEM f env.creation_function_ids’ >> simp[]
+      >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+      qpat_x_assum ‘∀id. INL f = INL id ⇒ _’ (qspec_then ‘f’ mp_tac) >> simp[] >> strip_tac >>
+      ‘MEM f (core_operation_callees env creation ctx (FunctionValueCallOperation a atoms))’ by
+        (gvs[] >> irule core_operation_callees_indirect >> simp[] >> metis_tac[]) >>
+      irule core_flow_bind_invocation >> gvs[] >> metis_tac[]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
 QED
