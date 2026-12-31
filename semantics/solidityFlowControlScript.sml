@@ -3621,6 +3621,73 @@ Proof
     solidityABITheory.abi_read_failure_def] >> metis_tac[]
 QED
 
+Triviality core_flow_address_atom:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  wf_core_atom env ctx (SingleType (AddressT payable)) a ∧ core_flow_check_atoms env flow [a] ⇒
+  ∃callee. eval_atom st.scopes a = SOME (ScalarValue (AddressValue callee))
+Proof
+  strip_tac >> drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def]
+QED
+
+Triviality select_source_call_invalid:
+  select_source_call kind target data value limit fr world tape sites = INR reason ⇒
+  reason = "call outside the model" ∨ reason = "missing call outcome" ∨
+  reason = "inconsistent static call outcome"
+Proof
+  Cases_on ‘tape’ >> simp[select_source_call_def, AllCaseEqs()] >>
+  Cases_on ‘x’ >> simp[select_source_call_def, AllCaseEqs()]
+QED
+
+Triviality core_flow_state_call_fields[simp]:
+  (core_flow_state_typed env heap ctx outer flow ghost (st with call_outcomes := tape) ⇔
+   core_flow_state_typed env heap ctx outer flow ghost st) ∧
+  (core_flow_state_typed env heap ctx outer flow ghost (st with call_trace := sites) ⇔
+   core_flow_state_typed env heap ctx outer flow ghost st) ∧
+  (core_flow_state_typed env heap ctx outer flow ghost (st with return_data := data) ⇔
+   core_flow_state_typed env heap ctx outer flow ghost st)
+Proof
+  simp[core_flow_state_typed_def, core_scope_frame_typed_def, core_heap_typed_def,
+       core_heap_allocation_typed_def, core_heap_word_typed_def, read_memory_word_def, core_heap_header_def, memory_load_def, memory_read_def]
+QED
+
+Theorem core_flow_result_transfer:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "call outside the model" ∧ boundary "missing call outcome" ∧
+  boundary "inconsistent static call outcome" ∧
+  check_core_stmts env ctx [DefineStmt x ty (TransferOperation revert_on_failure target value)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (TransferOperation revert_on_failure target value)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (TransferOperation revert_on_failure target value)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [value] ∧ core_flow_check_atoms env flow [target]’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  drule_all core_flow_uint256_atom >> strip_tac >>
+  drule_all core_flow_address_atom >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, call_transfer_def] >>
+  qmatch_goalsub_abbrev_tac ‘if barred then _ else _’ >>
+  Cases_on ‘barred’ >> simp[core_flow_result_typed_def, abrupt_result_def] >>
+  (qmatch_goalsub_rename_tac ‘select_source_call _ _ _ _ stipend _ _ _ _’ >>
+   qmatch_goalsub_abbrev_tac ‘select_source_call _ _ _ payment _ _ _ _ _’ >>
+   Cases_on ‘select_source_call ExternalCall callee [] payment stipend st.frame st.world
+               st.call_outcomes st.call_trace’
+   >- (rename1 ‘select_source_call _ _ _ _ _ _ _ _ _ = INL received’ >>
+       PairCases_on ‘received’ >> Cases_on ‘received0.call_success’ >>
+       simp[LET_THM, core_flow_result_typed_def, abrupt_result_def, core_flow_exit_state_def,
+         core_flow_normal_def, normal_result_def] >>
+       qexistsl_tac [‘heap’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
+       fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+          elementary_scalar_has_type_def, core_flow_value_typed_def, core_ready_value_def]) >>
+   simp[core_flow_result_typed_def, abrupt_result_def] >>
+   drule select_source_call_invalid >> metis_tac[])
+QED
+
 Theorem core_flow_result_self_destruct:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (SelfDestructOperation a)] = SOME next ∧
@@ -3632,10 +3699,7 @@ Proof
        core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
-  drule_all core_flow_atom_ready >> strip_tac >>
-  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
-  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
-  gvs[scalar_has_type_def, elementary_scalar_has_type_def] >>
+  drule_all core_flow_address_atom >> strip_tac >>
   simp[Once eval_block_def, simple_stmt_def, self_destruct_stmt_def,
        core_flow_result_typed_def, abrupt_result_def, pairTheory.UNCURRY] >>
   Cases_on ‘st.frame.static_context’ >> simp[]
