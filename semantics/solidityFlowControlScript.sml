@@ -1011,6 +1011,63 @@ Proof
      core_flow_value_typed_def, core_ready_value_def] >> metis_tac[core_flow_state_memory_touch]
 QED
 
+Triviality core_flow_uint256_atom:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  wf_core_atom env ctx (SingleType (UintT 256)) a ∧ core_flow_check_atoms env flow [a] ⇒
+  ∃i. eval_atom st.scopes a = SOME (ScalarValue (IntegerValue i)) ∧ 0 ≤ i
+Proof
+  strip_tac >> drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+  rename1 ‘ScalarValue scalar’ >> Cases_on ‘scalar’ >>
+  gvs[scalar_has_type_def, elementary_scalar_has_type_def, integer_in_range_def]
+QED
+
+Theorem core_flow_result_calldata_slice:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (CalldataSliceOperation a start stop)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (CalldataSliceOperation a start stop)) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (CalldataSliceOperation a start stop)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def,
+       wf_core_operation_def, core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  Cases_on ‘ty’ >> gvs[] >>
+  rename1 ‘wf_core_value_type env (SingleType source)’ >> Cases_on ‘source’ >> gvs[] >>
+  rename1 ‘wf_core_value_type env (SingleType (LocatedT loc _))’ >> Cases_on ‘loc’ >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a] ∧ core_flow_check_atoms env flow [start]’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  rename1 ‘wf_core_value_type env (SingleType (LocatedT CalldataLoc item))’ >>
+  ‘∃v. eval_atom st.scopes a = SOME v ∧
+    core_runtime_value_type env heap (SingleType (LocatedT CalldataLoc item)) v ∧
+    core_ready_value env heap st.frame.self_address v’ by metis_tac[core_flow_atom_ready] >>
+  ‘∃lo. eval_atom st.scopes start = SOME (ScalarValue (IntegerValue lo)) ∧ 0 ≤ lo’ by
+    metis_tac[core_flow_uint256_atom] >>
+  Cases_on ‘v’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘eval_atom st.scopes a = SOME (ReferenceValue ref)’ >> Cases_on ‘ref’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, core_ready_value_def, core_ready_reference_def] >>
+  rename1 ‘eval_atom st.scopes a = SOME (ReferenceValue (CalldataReference data length item))’ >>
+  rename1 ‘eval_atom st.scopes start = SOME (ScalarValue (IntegerValue lo))’ >>
+  ‘∃hi. (case stop of NONE => SOME (ScalarValue (IntegerValue (&length)))
+                       | SOME b => eval_atom st.scopes b) = SOME (ScalarValue (IntegerValue hi))’ by
+     (Cases_on ‘stop’ >> simp[] >>
+      qmatch_goalsub_rename_tac ‘eval_atom st.scopes last’ >>
+      ‘core_flow_check_atoms env flow [last]’ by
+        fs[option_atoms_def, core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+      fs[option_atoms_def] >> metis_tac[core_flow_uint256_atom]) >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def, LET_THM] >>
+  (IF_CASES_TAC >- simp[core_flow_result_typed_def, abrupt_result_def]) >> simp[] >>
+  ‘&(Num (hi - lo)) = hi - lo’ by (simp[INT_OF_NUM] >> intLib.ARITH_TAC) >>
+  ‘Num (hi - lo) < 2 ** 256’ by
+    (‘hi - lo ≤ &length’ by intLib.ARITH_TAC >>
+     ‘Num (hi - lo) ≤ length’ by metis_tac[INT_LE] >> simp[] >> decide_tac) >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+     core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def] >>
+  Cases_on ‘item’ >> gvs[byte_sequence_type_def] >>
+  rename1 ‘ArrayT _ declared’ >> Cases_on ‘declared’ >> gvs[]
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
