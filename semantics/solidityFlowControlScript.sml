@@ -474,6 +474,123 @@ Proof
      core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]
 QED
 
+Triviality reference_scalar_shape:
+  reference_scalar_type env ty ⇒
+  is_stored_scalar_type ty ∧ ∀loc item. ty ≠ LocatedT loc item
+Proof
+  Cases_on ‘ty’ >> simp[reference_scalar_type_def, storage_bytes_def]
+QED
+
+Triviality read_element_type:
+  ty = element_type loc item ∧ loc ≠ StorageLoc ∧
+  (reference_scalar_type env ty ∨ ∃other obj. ty = LocatedT other obj ∧
+     other ≠ StorageLoc ∧ located_type_ok env other obj) ⇒
+  ty = item ∧ reference_scalar_type env item ∧ is_stored_scalar_type item ∨
+  ty = LocatedT loc item ∧ located_type_ok env loc item ∧ ¬is_stored_scalar_type item
+Proof
+  strip_tac >> Cases_on ‘is_stored_scalar_type item’ >> gvs[element_type_def] >>
+  metis_tac[reference_scalar_shape, is_stored_scalar_type_def, is_elementary_type_def]
+QED
+
+Triviality core_flow_result_read_reference:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue ref) ∧ core_reference_type env heap ty ref ∧
+  core_ready_reference env heap st.frame.self_address ref ∧
+  (reference_scalar_type env ty ∨ ∃loc item. ty = LocatedT loc item ∧
+     loc ≠ StorageLoc ∧ located_type_ok env loc item) ∧
+  (case st.immutables of NONE => creation_immutables_typed env st
+                        | SOME imm => deployed_immutables_typed env imm) ∧
+  boundary "bad storage read" ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x (SingleType ty) (ReadOperation ty a)) st gas)
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
+  Cases_on ‘ref’
+  >- (gvs[core_reference_type_def, value_has_type_def, core_ready_reference_def,
+          storage_type_ok_def, elementary_storage_type_ok_def] >>
+      irule core_flow_result_read_storage_at >>
+      fs[reference_scalar_type_def] >> metis_tac[])
+  >- (gvs[core_reference_type_def] >> irule core_flow_result_read_memory_byte >> metis_tac[])
+  >- (fs[core_reference_type_def, core_ready_reference_def] >>
+      irule core_flow_result_read_memory_word >> metis_tac[read_element_type, solidityASTTheory.data_location_distinct])
+  >- (fs[core_reference_type_def] >> irule core_flow_result_read_calldata >>
+      metis_tac[read_element_type, solidityASTTheory.data_location_distinct]) >>
+  fs[core_reference_type_def] >> irule core_flow_result_read_immutable >> metis_tac[]
+QED
+
+Triviality storage_object_read_shape:
+  located_type_ok env StorageLoc item ⇒
+  ¬is_stored_scalar_type item ∧ ¬IS_SOME (storage_bytes item) ∧
+  (∀loc obj. item ≠ LocatedT loc obj) ∧ item ≠ FixedBytesT 1
+Proof
+  Cases_on ‘item’ >>
+  simp[located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+       byte_sequence_type_def, storage_bytes_def]
+QED
+
+Triviality core_flow_storage_base_ready:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_flow_check_atoms env flow [BoundAtom id] ∧ located_type_ok env StorageLoc item ∧
+  storage_base (ALOOKUP ctx.bindings id) = SOME item ⇒
+  ∃slot layout. eval_atom st.scopes (BoundAtom id) = SOME
+    (ReferenceValue (StorageReference PersistentStorage st.frame.self_address slot 0 item layout))
+Proof
+  strip_tac >> drule storage_object_read_shape >> strip_tac >>
+  ‘ALOOKUP ctx.bindings id = SOME (ReferenceType item) ∨
+   ALOOKUP ctx.bindings id = SOME (SingleType (LocatedT StorageLoc item))’ by
+    fs[storage_base_def, AllCaseEqs()]
+  >- (‘wf_core_atom env ctx (ReferenceType item) (BoundAtom id)’ by simp[wf_core_atom_def] >>
+      drule_all core_flow_atom_ready >> strip_tac >>
+      Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+      rename1 ‘core_reference_type _ _ _ ref’ >> Cases_on ‘ref’ >>
+      gvs[core_reference_type_def, core_ready_value_def, core_ready_reference_def,
+          value_has_type_def, element_type_def, AllCaseEqs()]
+      >- (rename1 ‘StorageReference backend _ _ _ _ _’ >> Cases_on ‘backend’ >> gvs[]) >>
+      fs[wf_core_environment_def, listTheory.EVERY_MEM] >>
+      imp_res_tac alistTheory.ALOOKUP_MEM >>
+      qpat_x_assum ‘∀e. MEM e env.immutables ⇒ _’ (drule_then mp_tac) >>
+      simp[reference_scalar_type_def]) >>
+  ‘wf_core_atom env ctx (SingleType (LocatedT StorageLoc item)) (BoundAtom id)’ by simp[wf_core_atom_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+      elementary_scalar_has_type_def] >>
+  rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, core_ready_value_def,
+      core_ready_reference_def] >>
+  rename1 ‘StorageReference backend _ _ offset _ _’ >>
+  Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def]
+QED
+
+Theorem core_flow_result_read:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (ReadOperation item a)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ReadOperation item a)) = SOME exits ∧
+  (case st.immutables of NONE => creation_immutables_typed env st
+                        | SOME imm => deployed_immutables_typed env imm) ∧
+  boundary "bad storage read" ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ReadOperation item a)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [a]’ by simp[core_flow_check_atoms_def] >>
+  ‘(ty = SingleType item ∧ wf_core_atom env ctx (ReferenceType item) a ∧
+    (reference_scalar_type env item ∨ ∃loc obj. item = LocatedT loc obj ∧
+       loc ≠ StorageLoc ∧ located_type_ok env loc obj)) ∨
+   (ty = SingleType (LocatedT StorageLoc item) ∧ located_type_ok env StorageLoc item ∧
+    ∃id. a = BoundAtom id ∧ storage_base (ALOOKUP ctx.bindings id) = SOME item)’ suffices_by
+    (disch_then (DISJ_CASES_THEN (CONJUNCTS_THEN2 SUBST_ALL_TAC (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)))
+     >- (drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+         gs[core_runtime_value_type_def, value_has_type_def, core_ready_value_def] >>
+         irule core_flow_result_read_reference >> metis_tac[]) >>
+     qpat_x_assum ‘∃id. a = BoundAtom id ∧ _’ strip_assume_tac >> gvs[] >>
+     drule_all core_flow_storage_base_ready >> strip_tac >>
+     irule core_flow_result_read_storage_at >> simp[] >> metis_tac[]) >>
+  Cases_on ‘item’ >> gvs[wf_core_operation_def] >> Cases_on ‘a’ >> gvs[] >>
+  rpt (qpat_x_assum ‘if _ then _ else _’ mp_tac >> IF_CASES_TAC >> gvs[])
+QED
+
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
