@@ -5479,3 +5479,214 @@ Proof
        qexists_tac ‘ghost’ >> simp[]) >>
    fs[core_runtime_value_type_def, value_has_type_def])
 QED
+
+Triviality core_flow_writable_target:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ ALOOKUP ctx.targets t = SOME ty ∧
+  core_flow_write creation t input flow = SOME out ⇒
+  (∃x. ALOOKUP flow.captured t = SOME (CoreBindingTarget x) ∧
+       FLOOKUP st.targets (ast_key t) = SOME (BindTarget x) ∧
+       ALOOKUP ctx.bindings x = SOME (SingleType ty) ∧ out = core_flow_set_value x input flow) ∨
+  ∃ref. FLOOKUP st.targets (ast_key t) = SOME (ValueTarget ref) ∧
+        core_reference_type env heap ty ref ∧
+        (case ref of CalldataReference _ _ _ => F | ImmutableReference _ => creation ∧ out = flow | _ => T)
+Proof
+  strip_tac >> fs[core_flow_state_typed_def] >>
+  qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _’ drule >>
+  Cases_on ‘ALOOKUP flow.captured t’
+  >- gvs[core_flow_write_def] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME dest’ >> Cases_on ‘dest’ >> fs[]
+  >- (Cases_on ‘input’ >> gvs[core_flow_write_def, AllCaseEqs()]) >>
+  rename1 ‘CoreValueTarget fact’ >> Cases_on ‘fact’ >>
+  gvs[core_flow_write_def, core_flow_value_typed_def, core_shell_slot_value_def, AllCaseEqs()]
+  >- (strip_tac >> gvs[])
+  >- (strip_tac >> gvs[]) >>
+  rpt strip_tac >> gvs[core_flow_access_ok_def, AllCaseEqs()] >>
+  Cases_on ‘ref’ >> gvs[core_flow_access_ok_def]
+QED
+
+Triviality core_flow_scalar_default:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_scalar_type env ty ⇒
+  ∃s. default_scalar env ty = SOME s ∧ scalar_has_type env ty s ∧
+      core_ready_value env heap self (ScalarValue s)
+Proof
+  strip_tac >> drule_all default_runtime_scalar_typed >> strip_tac >>
+  ‘default_scalar env ty = SOME s’ by
+    (Cases_on ‘ty’ >> gvs[default_runtime_value_def, optionTheory.OPTION_MAP_EQ_SOME,
+                           core_scalar_type_def, solidityASTTheory.is_value_type_def]) >>
+  qexists_tac ‘s’ >> simp[] >> drule default_scalar_ready >> simp[]
+QED
+
+Triviality core_flow_reset_binding:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_scalar_type env ty ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  FLOOKUP st.targets (ast_key t) = SOME (BindTarget x) ∧
+  ALOOKUP ctx.bindings x = SOME (SingleType ty) ⇒
+  core_flow_result_typed env boundary heap ctx ctx outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (ResetTargetStmt t ty) st gas)
+Proof
+  strip_tac >> drule_all core_flow_scalar_default >>
+  disch_then (qspecl_then [‘st.frame.self_address’,‘heap’] strip_assume_tac) >>
+  ‘core_runtime_value_type env heap (SingleType ty) (ScalarValue s) ∧
+   core_flow_value_typed env heap st.frame.self_address flow ghost CoreReady (ScalarValue s)’ by
+    simp[core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def] >>
+  drule_all core_flow_state_update_binding >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, reset_target_def, write_target_value_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> simp[]
+QED
+
+Triviality core_flow_reset_immutable:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ creation_immutables_typed env st ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (ImmutableReference id)) ∧
+  ALOOKUP env.immutables id = SOME ty ⇒
+  core_flow_result_typed env boundary heap ctx ctx outer (core_flow_normal (SOME flow))
+    (eval_stmt n env (ResetTargetStmt t ty) st gas) ∧
+  creation_immutables_typed env (eval_stmt n env (ResetTargetStmt t ty) st gas).state
+Proof
+  strip_tac >>
+  ‘core_scalar_type env ty’ by
+    (fs[wf_core_environment_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+     drule alistTheory.ALOOKUP_MEM >>
+     disch_then (fn th => qpat_x_assum ‘∀x ty. MEM (x,ty) env.immutables ⇒ _’
+       (mp_tac o C MATCH_MP th o Q.SPECL [‘id’,‘ty’])) >>
+     simp[reference_scalar_type_def]) >>
+  drule_all core_flow_scalar_default >>
+  disch_then (qspecl_then [‘st.frame.self_address’,‘heap’] strip_assume_tac) >>
+  ‘core_immutable_value_typed env ty s’ by metis_tac[core_immutable_value_ready] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  drule_all write_creation_immutable >> strip_tac >>
+  ‘eval_stmt n env (ResetTargetStmt t ty) st gas = normal_result next gas’ by
+    simp[Once eval_block_def, simple_stmt_def, reset_target_def] >>
+  ‘(normal_result next gas).state = next’ by simp[normal_result_def] >>
+  simp[] >>
+  irule core_flow_result_normal_at >>
+  qexists_tac ‘ghost’ >> irule core_flow_state_heap_extends >> simp[] >>
+  qexistsl_tac [‘heap’,‘st’] >> simp[]
+QED
+
+Triviality transient_reset_type:
+  IS_SOME (storage_bytes ty) ⇒ ¬located_type_ok env StorageLoc ty
+Proof
+  Cases_on ‘ty’ >>
+  simp[storage_bytes_def, located_type_ok_def, located_layout_ok_def,
+       located_object_shape_def, byte_sequence_type_def] >>
+  rename1 ‘FunctionT kind _ _ _’ >> Cases_on ‘kind’ >> simp[]
+QED
+
+Triviality core_flow_reset_transient:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ core_scalar_type env ty ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  FLOOKUP st.targets (ast_key t) = SOME
+    (ValueTarget (StorageReference TransientStorage addr slot offset ty layout)) ∧
+  IS_SOME (storage_bytes ty) ⇒
+  core_flow_result_typed env boundary heap ctx ctx outer (core_flow_normal (SOME flow))
+    (eval_stmt n env (ResetTargetStmt t ty) st gas)
+Proof
+  strip_tac >> drule_all core_flow_scalar_default >>
+  disch_then (qspecl_then [‘st.frame.self_address’,‘heap’] strip_assume_tac) >>
+  ‘∀f. s = InternalFunctionValue (INL f) ⇒ IS_SOME (ALOOKUP env.function_ids f)’ by
+    (rpt strip_tac >> gvs[core_ready_value_def]) >>
+  ‘∀word. ∃next. write_storage_word env word offset ty s = SOME next’ by
+    (gen_tac >> irule write_storage_word_scalar >> fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  simp[Once eval_block_def, simple_stmt_def, reset_target_def, write_target_value_def] >>
+  Cases_on ‘st.frame.static_context’
+  >- (first_x_assum (qspec_then ‘0w’ strip_assume_tac) >>
+      simp[static_storage_write_def, core_flow_result_typed_def, abrupt_result_def]) >>
+  simp[] >>
+  first_x_assum (qspec_then ‘lookup_storage slot (lookup_transient_storage addr st.world.transient)’ strip_assume_tac) >>
+  simp[] >> irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> simp[]
+QED
+
+Theorem core_flow_result_reset:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  (creation ⇒ creation_immutables_typed env st) ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [ResetTargetStmt t ty] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (ResetTargetStmt t ty) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (ResetTargetStmt t ty) st gas)
+Proof
+  strip_tac >>
+  ‘ALOOKUP ctx.targets t = SOME ty ∧ next = ctx’ by
+    fs[check_core_stmts_def, AllCaseEqs()] >>
+  ‘∃out. core_flow_write creation t CoreReady flow = SOME out ∧ exits = core_flow_normal (SOME out)’ by
+    (Cases_on ‘core_flow_write creation t CoreReady flow’ >>
+     fs[core_flow_check_leaf_def]) >>
+  drule_all core_flow_writable_target >> strip_tac
+  >- (‘core_scalar_type env ty’ by
+        (‘core_bindings_typed (core_runtime_value_type env heap) ctx st.scopes’ by
+           metis_tac[core_flow_state_typed_def, core_scope_frame_bindings_typed] >>
+         fs[core_bindings_typed_def] >> first_x_assum drule >>
+         rpt strip_tac >>
+         Cases_on ‘ty’ >> Cases_on ‘b.binding_value’ >>
+         gvs[check_core_stmts_def, AllCaseEqs(), core_scalar_type_def,
+             solidityASTTheory.is_value_type_def,
+             located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+             byte_sequence_type_def, core_runtime_value_type_def, value_has_type_def,
+             scalar_has_type_def, elementary_scalar_has_type_def]) >>
+      gvs[] >> irule core_flow_reset_binding >> simp[] >> metis_tac[]) >>
+  Cases_on ‘ref’ >> gvs[]
+  >- (rename1 ‘StorageReference backend _ _ _ _ _’ >> Cases_on ‘backend’
+      >- (irule core_flow_result_reset_storage >> simp[] >> metis_tac[]) >>
+      fs[core_reference_type_def, value_has_type_def] >>
+      ‘core_scalar_type env ty’ by
+        (drule_then (qspec_then ‘env’ assume_tac) transient_reset_type >>
+         fs[check_core_stmts_def, AllCaseEqs()] >> Cases_on ‘ty’ >> gvs[]) >>
+      ‘out = flow’ by
+        (fs[core_flow_state_typed_def] >>
+         qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _’ drule >>
+         Cases_on ‘ALOOKUP flow.captured t’ >> gvs[] >>
+         rename1 ‘ALOOKUP flow.captured t = SOME target’ >> Cases_on ‘target’ >>
+         rpt strip_tac >> gvs[] >>
+         rename1 ‘CoreValueTarget fact’ >> Cases_on ‘fact’ >>
+         gvs[core_flow_write_def, core_flow_value_typed_def, core_shell_slot_value_def, AllCaseEqs()] >>
+         rename1 ‘core_flow_access_ok access _’ >> Cases_on ‘access’ >>
+         gvs[core_flow_access_ok_def]) >>
+      gvs[] >> irule core_flow_reset_transient >> simp[] >> metis_tac[])
+  >- (irule core_flow_result_write_memory_byte >> simp[] >>
+      metis_tac[])
+  >- (irule core_flow_result_reset_memory_word >> simp[] >> metis_tac[]) >>
+  fs[core_reference_type_def] >> gvs[] >>
+  irule (CONJUNCT1 (UNDISCH core_flow_reset_immutable) |> DISCH_ALL) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem core_flow_result_write:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  (creation ⇒ creation_immutables_typed env st) ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [stmt] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
+  (stmt = BindReferenceStmt t ty a ∨ stmt = WriteScalarStmt t ty a) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits (eval_stmt n env stmt st gas)
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> strip_tac >>
+  ‘ALOOKUP ctx.targets t = SOME ty’ by gvs[check_core_stmts_def, AllCaseEqs()] >>
+  ‘∃out. core_flow_write creation t (core_flow_atom flow a) flow = SOME out’ by
+    (Cases_on ‘core_flow_write creation t (core_flow_atom flow a) flow’ >>
+     gvs[core_flow_check_leaf_def]) >>
+  (drule_all core_flow_writable_target >> strip_tac
+   >- (irule core_flow_result_write_binding >> simp[] >> metis_tac[]) >>
+   Cases_on ‘ref’ >> gvs[]
+   >- (‘¬located_value_type ty’ by
+         (fs[core_reference_type_def, value_has_type_def] >>
+          Cases_on ‘ty’ >> gvs[located_value_type_def, storage_type_ok_def, elementary_storage_type_ok_def]) >>
+       gvs[check_core_stmts_def, AllCaseEqs()] >>
+       irule core_flow_result_write_storage >> simp[check_core_stmts_def] >> metis_tac[])
+   >- (‘¬located_value_type ty’ by
+         fs[core_reference_type_def, located_value_type_def] >>
+       gvs[check_core_stmts_def, AllCaseEqs()] >>
+       irule core_flow_result_write_memory_byte >> simp[check_core_stmts_def] >> metis_tac[])
+   >- (irule core_flow_result_write_memory_word >> simp[] >> metis_tac[]) >>
+   ‘¬located_value_type ty’ by
+     (fs[core_reference_type_def, wf_core_environment_def, listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >>
+      drule alistTheory.ALOOKUP_MEM >> strip_tac >>
+      ‘reference_scalar_type env ty’ by res_tac >>
+      Cases_on ‘ty’ >> gvs[located_value_type_def, reference_scalar_type_def,
+                            core_scalar_type_def, solidityASTTheory.is_value_type_def]) >>
+   gvs[check_core_stmts_def, AllCaseEqs()] >>
+   irule (CONJUNCT1 (UNDISCH core_flow_result_write_immutable) |> DISCH_ALL) >>
+   simp[check_core_stmts_def] >> metis_tac[])
+
+QED
