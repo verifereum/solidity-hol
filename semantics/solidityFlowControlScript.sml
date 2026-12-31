@@ -2128,6 +2128,94 @@ Proof
   simp[core_flow_state_typed_def, core_scope_frame_typed_def]
 QED
 
+Triviality core_flow_copy_bytes_into_storage:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ((∃bs. v = ScalarValue (BytesValue bs)) ∨
+   ∃p ty. v = ReferenceValue (MemoryReference p ty) ∧ byte_sequence_type ty) ⇒
+  case copy_bytes_to_storage addr slot v from_calldata static st of
+    (INL _,next) => core_flow_state_typed env heap ctx outer flow ghost next
+  | (INR c,_) => c = PanicCompletion 34 ∨ c = PanicCompletion 65 ∨ c = AbortCompletion
+Proof
+  strip_tac >> gvs[copy_bytes_to_storage_def, LET_THM, pairTheory.ELIM_UNCURRY, memory_load_def,
+                   memory_read_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[AllCaseEqs(), core_flow_state_memory_touch, core_flow_write_scratch_word]) >>
+  FIRST [drule storage_byte_length_panic, drule replace_storage_bytes_progress] >> simp[]
+QED
+
+Triviality core_flow_copy_byte_contents:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ byte_sequence_type dst ∧
+  ((∃bs. v = ScalarValue (BytesValue bs)) ∨
+   ∃loc src ref. byte_sequence_type src ∧ v = ReferenceValue ref ∧
+     value_has_type env (SingleType (LocatedT loc src)) (ReferenceValue ref)) ⇒
+  case copy_byte_contents_mode static v (StorageReference PersistentStorage addr slot 0 dst layout) st of
+    (INL _,next) => core_flow_state_typed env heap ctx outer flow ghost next
+  | (INR c,_) => c = PanicCompletion 34 ∨ c = PanicCompletion 65 ∨ c = AbortCompletion
+Proof
+  strip_tac >> gvs[]
+  >- (simp[copy_byte_contents_mode_def] >> irule core_flow_copy_bytes_into_storage >> simp[]) >>
+  Cases_on ‘loc’ >> Cases_on ‘ref’ >> gvs[value_has_type_def]
+  >~ [‘StorageReference backend _ _ offset _ _’] >-
+   (rename1 ‘StorageReference backend _ _ offset _ _’ >>
+    Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def] >>
+    simp[copy_byte_contents_mode_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+    qmatch_goalsub_abbrev_tac ‘copy_storage_bytes st.world.accounts src_ref dst_ref static’ >>
+    Cases_on ‘copy_storage_bytes st.world.accounts src_ref dst_ref static’ >>
+    gvs[Abbr ‘src_ref’, Abbr ‘dst_ref’, core_flow_write_scratch_word] >>
+    drule_all copy_storage_bytes_progress >> simp[])
+  >~ [‘MemoryReference _ _’] >-
+   (simp[copy_byte_contents_mode_def] >> irule core_flow_copy_bytes_into_storage >> simp[] >> metis_tac[]) >>
+  simp[copy_byte_contents_mode_def, byte_contents_def] >> irule core_flow_copy_bytes_into_storage >> simp[]
+QED
+
+Theorem core_flow_result_copy_storage_bytes:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ byte_sequence_type src ∧
+  check_core_stmts env ctx [CopyContentsStmt guard (LocatedT loc src) dst a b] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CopyContentsStmt guard (LocatedT loc src) dst a b) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CopyContentsStmt guard (LocatedT loc src) dst a b) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_check_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘dst = LocatedT StorageLoc src’ by
+    (Cases_on ‘dst’ >> gvs[] >> rename1 ‘LocatedT dest item’ >> Cases_on ‘dest’ >> gvs[] >>
+     Cases_on ‘src’ >> gvs[byte_sequence_type_def, Once copy_convertible_def] >> Cases_on ‘item’ >> gvs[]) >>
+  gvs[] >>
+  ‘core_flow_check_atoms env flow [b]’ by fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+  gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  rename1 ‘eval_atom st.scopes b = SOME (ReferenceValue dst)’ >> Cases_on ‘dst’ >> gvs[value_has_type_def] >>
+  rename1 ‘StorageReference backend addr slot offset item layout’ >>
+  Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def] >>
+  rename1 ‘byte_sequence_type src’ >>
+  ‘∃value. eval_atom st.scopes a = SOME value ∧
+      ((∃bs. value = ScalarValue (BytesValue bs)) ∨
+       ∃ref. value = ReferenceValue ref ∧ value_has_type env (SingleType (LocatedT loc src)) (ReferenceValue ref))’ by
+    (Cases_on ‘a’ >> gvs[]
+     >- (rename1 ‘wf_core_atom env ctx (SingleType (LocatedT loc src)) (BoundAtom id)’ >>
+         ‘core_flow_check_atoms env flow [BoundAtom id]’ by
+           fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+         qpat_x_assum ‘wf_core_atom env ctx _ b’ kall_tac >>
+         drule_all core_flow_atom_ready >> strip_tac >> Cases_on ‘v’ >>
+         gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
+     rename1 ‘ConstantAtom scalar’ >> Cases_on ‘scalar’ >>
+     gvs[eval_atom_def, wf_core_atom_def, scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  simp[Once eval_block_def, simple_stmt_def, copy_byte_contents_def] >>
+  ‘(case src of ArrayT e len => SOME (ArrayT e len) | StructT s => SOME (StructT s) | _ => NONE) = NONE’ by
+    (Cases_on ‘src’ >> gvs[byte_sequence_type_def]) >>
+  gvs[] >>
+  qmatch_goalsub_abbrev_tac ‘copy_byte_contents_mode st.frame.static_context input _ st’ >>
+  qabbrev_tac ‘copied = copy_byte_contents_mode st.frame.static_context input
+    (StorageReference PersistentStorage addr slot 0 src layout) st’ >>
+  ‘case copied of
+     (INL _,next) => core_flow_state_typed env heap ctx outer flow ghost next
+   | (INR c,_) => c = PanicCompletion 34 ∨ c = PanicCompletion 65 ∨ c = AbortCompletion’ by
+    (mp_tac (Q.INST [‘v’ |-> ‘input’, ‘dst’ |-> ‘src’, ‘static’ |-> ‘st.frame.static_context’]
+       core_flow_copy_byte_contents) >> simp[Abbr ‘copied’, Abbr ‘input’] >> metis_tac[]) >>
+  PairCases_on ‘copied’ >>
+  Cases_on ‘copied0’ >> gvs[core_flow_result_typed_def, abrupt_result_def, normal_result_def, core_flow_normal_def] >>
+  rw[core_flow_exit_state_def] >> qexistsl_tac [‘heap’,‘ghost’] >> simp[]
+QED
+
 Triviality core_flow_dynamic_storage_base:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_check_atoms env flow [BoundAtom root] ∧

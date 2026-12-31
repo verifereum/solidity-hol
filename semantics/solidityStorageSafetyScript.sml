@@ -537,6 +537,32 @@ Proof
   gvs[storage_byte_length_def, LET_THM, AllCaseEqs()]
 QED
 
+Theorem storage_byte_length_panic:
+  storage_byte_length accounts addr slot = INR c ⇒ c = PanicCompletion 34
+Proof
+  simp[storage_byte_length_def, LET_THM, AllCaseEqs()]
+QED
+
+Theorem replace_storage_bytes_progress:
+  replace_storage_bytes accounts addr slot bs static = INR c ⇒
+  c = PanicCompletion 34 ∨ c = PanicCompletion 65 ∨ c = AbortCompletion
+Proof
+  simp[replace_storage_bytes_def, LET_THM] >> IF_CASES_TAC >> simp[] >>
+  Cases_on ‘storage_byte_length accounts addr slot’ >> gvs[]
+  >- (IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[]) >>
+  metis_tac[storage_byte_length_panic]
+QED
+
+Theorem copy_storage_bytes_progress:
+  byte_sequence_type src ∧ byte_sequence_type dst ∧
+  copy_storage_bytes accounts (StorageReference PersistentStorage addr a 0 src from_layout)
+    (StorageReference PersistentStorage owner b 0 dst to_layout) static = INR c ⇒
+  c = PanicCompletion 34 ∨ c = PanicCompletion 65 ∨ c = AbortCompletion
+Proof
+  strip_tac >> gvs[copy_storage_bytes_def, LET_THM, AllCaseEqs()] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> metis_tac[storage_byte_length_panic]
+QED
+
 Theorem navigate_storage_index_owner:
   navigate_storage env accounts (StorageReference PersistentStorage owner slot 0 ty layout) s =
     ValueOk (ReferenceValue ref) ⇒
