@@ -222,6 +222,57 @@ QED
 
 Finalise decode_memory_typed
 
+Theorem copy_calldata_array_typed:
+  located_type_ok env CalldataLoc ty ∧
+  (∀item n. ty = ArrayT item (SOME n) ⇒ length = n) ∧
+  96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
+  case copy_calldata_array env cd ty data length free reserved of
+    INL v => decoded_memory_typed env (LENGTH env.type_declarations) ty v
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+Proof
+  strip_tac >>
+  ‘∀width. ¬band_overlaps reserved.base reserved.reserve free width’ by
+    simp[no_overlap_after_band] >>
+  Cases_on ‘byte_sequence_type ty’
+  >- (‘¬band_overlaps reserved.base reserved.reserve (free + 32 + length) 32’ by
+        (irule no_overlap_after_band >> decide_tac) >>
+      simp[copy_calldata_array_def, LET_THM] >>
+      rpt (IF_CASES_TAC >> simp[]) >>
+      ‘LENGTH (TAKE length (DROP data cd ++ REPLICATE length 0w)) = length’ by
+        (simp[listTheory.LENGTH_TAKE_EQ] >> decide_tac) >>
+      Cases_on ‘ty’ >> gvs[byte_sequence_type_def, Once decoded_memory_typed_def]) >>
+  ‘abi_object_leaves_ok env (LENGTH env.type_declarations) ty ∧ located_object_shape CalldataLoc ty’ by
+    fs[located_type_ok_def, located_layout_ok_def] >>
+  ‘memory_object_type ty’ by
+    (Cases_on ‘ty’ >> fs[located_object_shape_def, byte_sequence_type_def, memory_object_type_def]) >>
+  Cases_on ‘ty’ >> fs[memory_object_type_def, byte_sequence_type_def, copy_calldata_array_def, LET_THM]
+  >- (rename1 ‘abi_object_leaves_ok env _ (ArrayT item declared)’ >>
+      qabbrev_tac ‘extent = (if declared = NONE then 32 else 0) + 32 * length’ >>
+      ‘32 * length ≤ extent’ by (Cases_on ‘declared’ >> fs[markerTheory.Abbrev_def]) >>
+      rpt (IF_CASES_TAC >> simp[]) >>
+      ‘decode_memory_result_typed (free + extent)
+        (λvs. LENGTH vs = length ∧ decoded_memory_elements_typed env (LENGTH env.type_declarations) item vs)
+        (decode_memory_elements env (LENGTH env.type_declarations) item cd
+          (LENGTH cd) (LENGTH cd) data 0 length (free + extent) reserved 0)’ by
+        (irule (CONJUNCT1 (CONJUNCT2 decode_memory_typed)) >>
+         fs[Once abi_object_leaves_ok_def] >> decide_tac) >>
+      Cases_on ‘decode_memory_elements env (LENGTH env.type_declarations) item cd
+        (LENGTH cd) (LENGTH cd) data 0 length (free + extent) reserved 0’ >>
+      gvs[decode_memory_result_typed_def] >>
+      rename1 ‘decode_memory_elements _ _ _ _ _ _ _ _ _ _ _ _ = INL result’ >>
+      PairCases_on ‘result’ >> gvs[Once decoded_memory_typed_def] >>
+      fs[markerTheory.Abbrev_def] >> decide_tac) >>
+  rename1 ‘abi_object_leaves_ok env _ (StructT id)’ >>
+  ‘decode_memory_result_typed free (decoded_memory_typed env (LENGTH env.type_declarations) (StructT id))
+    (decode_memory_value env (LENGTH env.type_declarations) (StructT id) cd
+      (LENGTH cd) (LENGTH cd) data free reserved 0)’ by (irule (CONJUNCT1 decode_memory_typed) >> simp[]) >>
+  Cases_on ‘decode_memory_value env (LENGTH env.type_declarations) (StructT id) cd
+    (LENGTH cd) (LENGTH cd) data free reserved 0’ >>
+  gvs[decode_memory_result_typed_def] >>
+  rename1 ‘decode_memory_value _ _ _ _ _ _ _ _ _ _ = INL result’ >>
+  PairCases_on ‘result’ >> gvs[]
+QED
+
 Definition calldata_extent_def:
   calldata_extent env ty length =
     if byte_sequence_type ty then length else

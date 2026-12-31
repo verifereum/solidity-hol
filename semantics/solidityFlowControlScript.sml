@@ -828,12 +828,11 @@ Proof
      elementary_scalar_has_type_def, integer_in_range_def, core_flow_value_typed_def, core_ready_value_def]
 QED
 
-Theorem core_flow_result_copy_storage_to_memory:
+Theorem core_flow_result_copy_to_memory:
   wf_core_environment env ∧ safe_core_entry env prog creation root ∧ ¬st.band.violated ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (CopyToMemoryOperation a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (CopyToMemoryOperation a)) = SOME exits ∧
-  eval_atom st.scopes a = SOME (ReferenceValue (StorageReference backend addr slot offset item layout)) ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
     (eval_stmt n env (DefineStmt x ty (CopyToMemoryOperation a)) st gas)
@@ -847,23 +846,33 @@ Proof
      rename1 ‘wf_core_value_type env (SingleType sol)’ >> Cases_on ‘sol’ >> gvs[] >>
      rename1 ‘wf_core_value_type env (SingleType (LocatedT location _))’ >>
      Cases_on ‘location’ >> gvs[] >>
-     rename1 ‘eval_atom st.scopes (BoundAtom key) = SOME _’ >>
+     rename1 ‘ALOOKUP ctx.bindings key’ >>
      Cases_on ‘ALOOKUP ctx.bindings key’ >> gvs[] >>
      rename1 ‘ALOOKUP ctx.bindings key = SOME source_type’ >> Cases_on ‘source_type’ >> gvs[] >>
      rename1 ‘ALOOKUP ctx.bindings key = SOME (SingleType source)’ >> Cases_on ‘source’ >>
      gvs[wf_core_atom_def]) >> gvs[] >>
   ‘core_flow_check_atoms env flow [BoundAtom id]’ by simp[core_flow_check_atoms_def] >>
-  drule_all core_flow_atom_ready >> strip_tac >>
-  Cases_on ‘loc’ >> Cases_on ‘backend’ >> Cases_on ‘offset’ >>
-  gvs[core_runtime_value_type_def, value_has_type_def, Once copy_convertible_def] >>
-  rename1 ‘eval_atom st.scopes (BoundAtom id) = SOME (ReferenceValue (StorageReference _ _ _ _ item _))’ >>
   ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
   ‘wf_core_function_ids env’ by fs[safe_core_entry_def] >>
+  ‘memory_object_type obj ∧ ¬solidityAST$is_value_type obj ∧ obj ≠ FixedBytesT 1’ by
+    (Cases_on ‘obj’ >> gvs[located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+        memory_object_type_def, byte_sequence_type_def, solidityASTTheory.is_value_type_def]) >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+                       elementary_scalar_has_type_def, Once copy_convertible_def] >>
+  rename1 ‘eval_atom st.scopes (BoundAtom id) = SOME (ReferenceValue ref)’ >>
+  Cases_on ‘loc’ >> Cases_on ‘ref’ >>
+  gvs[value_has_type_def, core_ready_value_def, core_ready_reference_def]
+  >- suspend "storage"
+  >- suspend "calldata"
+QED
+
+Resume core_flow_result_copy_to_memory[storage]:
+  rename1 ‘eval_atom st.scopes (BoundAtom id) = SOME
+    (ReferenceValue (StorageReference backend addr slot offset item layout))’ >>
+  Cases_on ‘backend’ >> Cases_on ‘offset’ >> gvs[value_has_type_def] >>
   ‘∀id fields. lookup_struct env id = SOME fields ⇒ 32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256’ by
     metis_tac[safe_core_entry_struct_bound] >>
-  ‘memory_object_type item ∧ ¬solidityAST$is_value_type item ∧ item ≠ FixedBytesT 1’ by
-    (Cases_on ‘item’ >> gvs[located_type_ok_def, located_layout_ok_def, located_object_shape_def,
-        memory_object_type_def, byte_sequence_type_def, solidityASTTheory.is_value_type_def]) >>
   drule_all (Q.INST [‘fuel’ |-> ‘n + LENGTH env.type_declarations’,‘slot’ |-> ‘slot’,
     ‘accounts’ |-> ‘st.world.accounts’,‘addr’ |-> ‘addr’] materialize_storage_progress) >>
   disch_then (qspecl_then [‘slot’,‘n’,‘addr’] mp_tac) >>
@@ -876,6 +885,24 @@ Proof
     core_flow_result_typed_def, core_flow_normal_def, abrupt_result_def, core_flow_exit_state_def] >>
   metis_tac[]
 QED
+
+Resume core_flow_result_copy_to_memory[calldata]:
+  rename1 ‘eval_atom st.scopes (BoundAtom id) = SOME
+    (ReferenceValue (CalldataReference data length item))’ >>
+  ‘∀elem k. item = ArrayT elem (SOME k) ⇒ length = k’ by
+    (rpt strip_tac >> gvs[]) >>
+  drule_all (Q.INST [‘fuel’ |-> ‘n + LENGTH env.type_declarations’] copy_calldata_to_memory_progress) >>
+  disch_then (qspecl_then [‘n’,‘data’] mp_tac) >>
+  Cases_on ‘copy_to_memory env (n + LENGTH env.type_declarations)
+    (ReferenceValue (CalldataReference data length item)) st’ >> simp[]
+  >- (rename1 ‘copy_to_memory _ _ _ _ = INL result’ >> PairCases_on ‘result’ >> strip_tac >>
+      gvs[core_heap_slot_value_def] >> simp[Once eval_block_def, simple_stmt_def] >>
+      irule core_flow_define_ready_memory >> simp[] >> metis_tac[]) >>
+  rename1 ‘copy_to_memory _ _ _ _ = INR result’ >> PairCases_on ‘result’ >> rw[] >>
+  simp[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Finalise core_flow_result_copy_to_memory
 
 Theorem core_flow_result_capture_value:
   core_flow_state_typed env heap ctx outer flow ghost st ∧

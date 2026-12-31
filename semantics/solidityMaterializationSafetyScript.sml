@@ -1,7 +1,7 @@
 Theory solidityMaterializationSafety
 Ancestors
-  solidityABISafety solidityMemorySafety solidityMemoryUpdate solidityABI solidityMemory
-  solidityCoreWf solidityAST solidityStorage solidityStorageSafety finite_map alist rich_list
+  solidityABISafety solidityMemoryDefault solidityMemorySafety solidityMemoryUpdate solidityABI solidityMemory
+  solidityCoreWf solidityAST solidityEvaluator solidityStorage solidityStorageSafety finite_map alist rich_list
 
 Triviality abi_scalar_slot_value:
   abi_scalar_type ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
@@ -302,6 +302,35 @@ QED
 
 Finalise materialize_value_typed
 
+Overload materialize_keeps_context[local] =
+  ``λ(old : source_state) (next : source_state).
+    next.frame = old.frame ∧ next.immutables = old.immutables ∧
+    next.scopes = old.scopes ∧ next.targets = old.targets``
+
+Triviality new_byte_array_preserves_context:
+  new_byte_array bs st = INL (p,next) ⇒ materialize_keeps_context st next
+Proof
+  simp[new_byte_array_def, AllCaseEqs()] >> rw[] >>
+  drule allocate_byte_array_preserves_context >>
+  simp[copy_with_cleanup_def, memory_write_def, memory_touch_def]
+QED
+
+Theorem materialize_value_preserves_context:
+  (∀env ty v st value next. materialize_value env ty v st = INL (value,next) ⇒
+     materialize_keeps_context st next) ∧
+  (∀env tys vs p st next. materialize_words env tys vs p st = INL next ⇒
+     materialize_keeps_context st next)
+Proof
+  ho_match_mp_tac materialize_value_ind >>
+  rpt strip_tac >> qpat_x_assum ‘_ = INL _’ mp_tac >>
+  simp[Once materialize_value_def, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> imp_res_tac allocate_memory_preserves_context >>
+  imp_res_tac new_byte_array_preserves_context >>
+  gvs[write_memory_word_def, AllCaseEqs(), memory_store_def, memory_write_def, memory_touch_def] >>
+  rpt IF_CASES_TAC >> gvs[]
+QED
+
 Definition materialized_abi_argument_def:
   materialized_abi_argument env limit heap ty v ⇔
     value_has_type env (SingleType ty) v ∧
@@ -333,6 +362,38 @@ Proof
       memory_object_type_def, byte_sequence_type_def, is_value_type_def] >>
   rpt strip_tac >> gvs[] >> Cases_on `ty` >>
   gvs[is_stored_scalar_type_def, outer_location_free_def]
+QED
+
+Theorem copy_calldata_to_memory_progress:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  located_type_ok env CalldataLoc ty ∧ located_type_ok env MemoryLoc ty ∧
+  (∀item n. ty = ArrayT item (SOME n) ⇒ length = n) ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case copy_to_memory env fuel (ReferenceValue (CalldataReference data length ty)) st of
+    INR (c,next) => next = st ∧ (c = RevertCompletion [] ∨ c = PanicCompletion 65)
+  | INL (value,next) =>
+      ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+        core_heap_slot_value env more ty value ∧ next.band = st.band ∧
+        materialize_keeps_context st next
+Proof
+  strip_tac >>
+  ‘96 ≤ FST (memory_load 64 st) ∧ st.band.base + st.band.reserve ≤ FST (memory_load 64 st)’ by
+    (fs[core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  drule_all (Q.INST [‘cd’ |-> ‘(st : source_state).frame.call_data’, ‘data’ |-> ‘data’]
+    copy_calldata_array_typed) >>
+  disch_then (qspecl_then [‘st’,‘data’] mp_tac) >>
+  simp[copy_to_memory_def] >>
+  Cases_on ‘copy_calldata_array env st.frame.call_data ty data length (FST (memory_load 64 st)) st.band’ >> simp[] >>
+  rename1 ‘copy_calldata_array _ _ _ _ _ _ _ = INL decoded’ >> strip_tac >>
+  ‘abi_object_leaves_ok env (LENGTH env.type_declarations) ty ∧
+   located_object_shape MemoryLoc ty ∧ declared_type_ok env ty’ by
+    fs[located_type_ok_def, located_layout_ok_def, declared_type_ok_def] >>
+  drule located_memory_has_shape >> strip_tac >>
+  drule_all (CONJUNCT1 materialize_value_typed) >>
+  Cases_on ‘materialize_value env ty decoded st’ >> simp[] >>
+  rename1 ‘materialize_value _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
+  simp[] >> strip_tac >> drule (CONJUNCT1 materialize_value_preserves_context) >>
+  metis_tac[]
 QED
 
 Theorem materialize_abi_argument:
