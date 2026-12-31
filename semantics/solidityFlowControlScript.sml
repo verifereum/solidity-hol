@@ -26,13 +26,21 @@ Definition core_flow_result_typed_def:
     | _ => T
 End
 
+Triviality core_flow_result_normal_at:
+  core_flow_state_typed env heap next outer flow ghost st ⇒
+  core_flow_result_typed env boundary heap ctx next outer (core_flow_normal (SOME flow))
+    (normal_result st gas)
+Proof
+  rw[core_flow_result_typed_def, core_flow_exit_state_def, normal_result_def, core_flow_normal_def] >>
+  qexistsl_tac [‘heap’,‘ghost’] >> simp[]
+QED
+
 Theorem core_flow_result_normal:
   core_flow_state_typed env heap ctx outer flow ghost st ⇒
   core_flow_result_typed env boundary heap ctx ctx outer (core_flow_normal (SOME flow))
     (normal_result st gas)
 Proof
-  rw[core_flow_result_typed_def, core_flow_exit_state_def, normal_result_def, core_flow_normal_def] >>
-  qexistsl_tac [‘heap’,‘ghost’] >> simp[]
+  metis_tac[core_flow_result_normal_at]
 QED
 
 Theorem core_flow_result_loop_control:
@@ -60,6 +68,56 @@ Proof
   disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
   simp[eval_block_def, core_flow_result_typed_def, abrupt_result_def, completion_memory_def] >>
   qexists_tac ‘heap’ >> fs[core_flow_state_typed_def]
+QED
+
+Theorem core_flow_result_pure_definitions:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty oper] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty oper) = SOME exits ∧
+  (case oper of
+     ScalarOperation _ _ _ _ => T
+   | TupleOperation _ => T
+   | TupleComponentOperation _ _ => T
+   | _ => F) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty oper) st gas)
+Proof
+  Cases_on ‘oper’ >> simp[] >> strip_tac
+  >- (drule_all core_flow_scalar_progress >>
+      disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
+      gvs[]
+      >- metis_tac[core_flow_result_normal_at] >>
+      simp[core_flow_result_typed_def, abrupt_result_def])
+  >- (drule_all core_flow_tuple_progress >>
+      disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
+      simp[] >> metis_tac[core_flow_result_normal_at]) >>
+  drule_all core_flow_tuple_component_progress >>
+  disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
+  simp[] >> metis_tac[core_flow_result_normal_at]
+QED
+
+Theorem core_flow_result_capture_binding:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [CaptureBindingStmt t x] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CaptureBindingStmt t x) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CaptureBindingStmt t x) st gas)
+Proof
+  strip_tac >> drule_all core_capture_binding_progress >>
+  disch_then (qspecl_then [‘n’,‘gas’,‘creation’] strip_assume_tac) >>
+  simp[Once eval_block_def] >> fs[] >> metis_tac[core_flow_result_normal_at]
+QED
+
+Theorem core_flow_result_capture_value:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [CaptureValueStmt t a] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (CaptureValueStmt t a) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (CaptureValueStmt t a) st gas)
+Proof
+  strip_tac >> drule_all core_capture_value_progress >>
+  disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
+  simp[Once eval_block_def] >> metis_tac[core_flow_result_normal_at]
 QED
 
 Theorem core_flow_exit_state_merge_left:
