@@ -378,8 +378,10 @@ QED
 Triviality non_object_word_value:
   ¬memory_object_type item ∧ word_value env item word = INL v ⇒ ∃s. v = ScalarValue s
 Proof
-  simp[word_value_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[scalar_of_number_def, stored_value_def, AllCaseEqs()]
+  Cases_on ‘item’ >>
+  simp[word_value_def, memory_object_type_def, word_type_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >>
+  metis_tac[]
 QED
 
 Triviality core_flow_state_memory_touch:
@@ -5032,4 +5034,261 @@ Proof
       strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
       fs[fresh_core_id_def, core_flow_value_typed_def]) >>
   simp[core_flow_result_typed_def, abrupt_result_def, band_fail_def] >> IF_CASES_TAC >> strip_tac >> gvs[]
+QED
+
+Triviality core_flow_define_ready:
+  fresh_core_id ctx x ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  core_runtime_value_type env heap ty v ∧ core_ready_value env heap st.frame.self_address v ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (normal_result (define_binding x ty v st) gas)
+Proof
+  strip_tac >> irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >>
+  irule core_flow_state_define >> fs[core_flow_value_typed_def, fresh_core_id_def]
+QED
+
+Theorem core_flow_result_address_builtin:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (b = CodeLengthBuiltin ∨ b = BalanceBuiltin ∨ b = CodeHashBuiltin ∨ b = CodeBuiltin) ∧
+  check_core_stmts env ctx [DefineStmt x ty (BuiltinOperation b [a])] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BuiltinOperation b [a])) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BuiltinOperation b [a])) st gas)
+Proof
+  strip_tac >>
+  ‘wf_core_atom env ctx (SingleType (AddressT NonpayableAddress)) a’ by
+    gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def] >>
+  ‘core_flow_check_atoms env flow [a]’ by
+    fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       core_flow_check_atoms_def, AllCaseEqs()] >>
+  drule_all core_flow_address_atom >> strip_tac >>
+  gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def,
+      core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_atoms_def, eval_builtin_def]
+  >~ [‘allocate_byte_array _ _’] >-
+    (qmatch_goalsub_abbrev_tac ‘allocate_byte_array (LENGTH code) st’ >>
+     mp_tac (Q.INST [‘bs’ |-> ‘code’, ‘item’ |-> ‘BytesT’,
+                     ‘len’ |-> ‘LENGTH (code : word8 list)’] core_flow_result_allocate_bytes_at) >>
+     simp[byte_sequence_type_def] >>
+     Cases_on ‘allocate_byte_array (LENGTH (code : word8 list)) st’ >> simp[] >>
+     rename1 ‘allocate_byte_array _ _ = INL allocated’ >> PairCases_on ‘allocated’ >> simp[]) >>
+  irule core_flow_define_ready >>
+  simp[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def,
+       core_ready_value_def, solidityScalarTheory.wrap_integer_in_range,
+       solidityScalarTheory.num_to_bytes_length] >>
+  qexists_tac ‘ghost’ >> simp[]
+QED
+
+Theorem core_flow_result_number_builtin:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (b = BlobhashBuiltin ∨ b = BlockhashBuiltin) ∧
+  check_core_stmts env ctx [DefineStmt x ty (BuiltinOperation b [a])] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BuiltinOperation b [a])) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BuiltinOperation b [a])) st gas)
+Proof
+  strip_tac >>
+  ‘wf_core_atom env ctx (SingleType (UintT 256)) a’ by
+    gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def] >>
+  ‘core_flow_check_atoms env flow [a]’ by
+    fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       core_flow_check_atoms_def, AllCaseEqs()] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  ‘∃i. v = ScalarValue (IntegerValue i)’ by
+    (Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+     rename1 ‘scalar_has_type _ _ sc’ >> Cases_on ‘sc’ >>
+     gvs[scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def,
+      core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_atoms_def, eval_builtin_def] >>
+  irule core_flow_define_ready >>
+  asm_simp_tac (srw_ss() ++ wordsLib.SIZES_ss)
+    [core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def,
+     core_ready_value_def, solidityScalarTheory.num_to_bytes_length, byteTheory.LENGTH_word_to_bytes] >>
+  qexists_tac ‘ghost’ >> simp[]
+QED
+
+Triviality erc7201_slot_word_bound:
+  erc7201_slot bs < 2 ** 256
+Proof
+  simp_tac bool_ss [erc7201_slot_def] >>
+  qmatch_goalsub_rename_tac ‘w2n w’ >>
+  qspec_then ‘w’ mp_tac w2n_lt >>
+  simp_tac (srw_ss() ++ wordsLib.SIZES_ss) [dimword_def]
+QED
+
+Theorem core_flow_result_hash_builtin:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (b = Keccak256Builtin ∨ b = Erc7201Builtin) ∧
+  check_core_stmts env ctx [DefineStmt x ty (BuiltinOperation b [a])] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BuiltinOperation b [a])) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BuiltinOperation b [a])) st gas)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘item = if b = Keccak256Builtin then BytesT else StringT’ >>
+  ‘wf_core_atom env ctx (SingleType (LocatedT MemoryLoc item)) a’ by
+    gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def, Abbr ‘item’] >>
+  ‘core_flow_check_atoms env flow [a]’ by
+    fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       core_flow_check_atoms_def, AllCaseEqs()] >>
+  drule_all core_flow_atom_ready >> strip_tac >>
+  ‘∃ref. v = ReferenceValue ref’ by
+    (Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def,
+                         scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  ‘byte_sequence_type item’ by simp[Abbr ‘item’, byte_sequence_type_def] >>
+  ‘value_has_type env (SingleType (LocatedT MemoryLoc item)) (ReferenceValue ref) ∧
+   core_ready_reference env heap st.frame.self_address ref’ by
+    fs[core_runtime_value_type_def, core_ready_value_def] >>
+  ‘∃p. ref = MemoryReference p item’ by (Cases_on ‘ref’ >> gvs[value_has_type_def]) >>
+  drule_all core_flow_byte_contents >>
+  Cases_on ‘memory_bytes p st’ >> simp[byte_contents_def] >> strip_tac >>
+  gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def,
+      core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs(), Abbr ‘item’] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_atoms_def, eval_builtin_def,
+       byte_contents_def, byte_sequence_type_def] >>
+  irule core_flow_define_ready >>
+  asm_simp_tac (srw_ss() ++ wordsLib.SIZES_ss)
+    [core_runtime_value_type_def, value_has_type_def, scalar_has_type_def, elementary_scalar_has_type_def,
+     core_ready_value_def, solidityScalarTheory.num_to_bytes_length, integer_in_range_def,
+     erc7201_slot_word_bound] >>
+  qexists_tac ‘ghost’ >> asm_simp_tac (srw_ss() ++ wordsLib.SIZES_ss)
+    [core_flow_scratch_write, erc7201_preimage_def, byteTheory.LENGTH_word_to_bytes]
+QED
+
+Triviality core_flow_packed_reference:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  value_has_type env (SingleType (LocatedT loc BytesT)) (ReferenceValue ref) ∧
+  core_ready_reference env heap st.frame.self_address ref ⇒
+  case packed_call_data st (ReferenceValue ref) of
+    INL (_,next) => core_flow_state_typed env heap ctx outer flow ghost next
+  | INR c => c = PanicCompletion 34 ∨
+      c = InvalidCompletion "unsupported: a stored sequence of 2^64 or more elements encoded to memory"
+Proof
+  strip_tac >> ‘byte_sequence_type BytesT’ by simp[byte_sequence_type_def] >>
+  drule_all core_flow_byte_contents >>
+  Cases_on ‘byte_contents st ref’ >> simp[packed_call_data_def] >>
+  rename1 ‘byte_contents _ _ = INL data’ >> PairCases_on ‘data’ >>
+  simp[pairTheory.ELIM_UNCURRY, core_flow_write_at_free]
+QED
+
+Triviality core_flow_packed_byte_arg:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  abi_encoder_input_sized env heap st.frame.self_address (LocatedT MemoryLoc BytesT) v ⇒
+  case packed_call_data st v of
+    INL (_,next) => core_flow_state_typed env heap ctx outer flow ghost next
+  | INR c => c = PanicCompletion 34 ∨
+      c = InvalidCompletion "unsupported: a stored sequence of 2^64 or more elements encoded to memory"
+Proof
+  simp[abi_encoder_input_sized_def, abi_encoder_input_typed_def] >> strip_tac >>
+  gvs[core_ready_value_def]
+  >- simp[packed_call_data_def, pairTheory.ELIM_UNCURRY, core_flow_write_at_free] >>
+  irule core_flow_packed_reference >> simp[]
+  >- (qexists_tac ‘MemoryLoc’ >> simp[value_has_type_def])
+  >- (qexists_tac ‘CalldataLoc’ >> simp[value_has_type_def])
+  >- (qexists_tac ‘StorageLoc’ >> simp[value_has_type_def])
+QED
+
+Triviality core_flow_precompile_result:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  (∀bs. LENGTH bs = 32 ∨ allow_empty ∧ bs = [] ⇒
+    scalar_has_type env ty (decode bs) ∧
+    core_ready_value env heap st.frame.self_address (ScalarValue (decode bs))) ∧
+  boundary (name ++ " precompile call outside the model") ∧
+  boundary (name ++ " precompile call failed") ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType ty) ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (case eval_precompile st name address allow_empty decode data of
+       INL (v,next) => normal_result (define_binding x (SingleType ty) v next) gas
+     | INR c => abrupt_result c initial gas)
+Proof
+  strip_tac >> simp_tac bool_ss [eval_precompile_def] >>
+  Cases_on ‘run_external_call st.frame.self_address address data 0 T external_call_gas
+              st.world.accounts st.world.original st.world.transient st.frame.tx_params’ >>
+  simp[]
+  >- simp[core_flow_result_typed_def, abrupt_result_def] >>
+  IF_CASES_TAC >> simp[]
+  >- (irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_flow_value_typed_def, core_runtime_value_type_def, value_has_type_def] >>
+      rename1 ‘received.call_success’ >>
+      ‘(memory_write 0 received.call_return (st with return_data := SOME received.call_return)).frame =
+       st.frame’ by simp[memory_write_def, memory_touch_def] >>
+      gvs[listTheory.LENGTH_NIL] >>
+      irule core_flow_scratch_write >> simp[]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Theorem core_flow_result_packed_precompile:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (b = Sha256Builtin ∨ b = Ripemd160Builtin) ∧
+  check_core_stmts env ctx [DefineStmt x ty (BuiltinOperation b [a])] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BuiltinOperation b [a])) =
+    SOME exits ∧
+  boundary "unsupported: a stored sequence of 2^64 or more elements encoded to memory" ∧
+  boundary "sha256 precompile call outside the model" ∧ boundary "sha256 precompile call failed" ∧
+  boundary "ripemd160 precompile call outside the model" ∧ boundary "ripemd160 precompile call failed" ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BuiltinOperation b [a])) st gas)
+Proof
+  strip_tac >>
+  ‘wf_abi_atom env ctx (LocatedT MemoryLoc BytesT) a’ by
+    gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def] >>
+  ‘core_flow_check_atoms env flow [a]’ by
+    fs[core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       core_flow_check_atoms_def, AllCaseEqs()] >>
+  ‘abi_type_ok env (LocatedT MemoryLoc BytesT)’ by
+    simp[abi_type_ok_def, located_type_ok_def, located_layout_ok_def, located_object_shape_def,
+         byte_sequence_type_def, memory_type_ok_def, declared_type_ok_def, abi_object_leaves_ok_def,
+         mapping_reachable_def, solidityASTTheory.valid_type_shape_def] >>
+  drule_all core_flow_abi_atom_sized >> strip_tac >>
+  drule_all core_flow_packed_byte_arg >>
+  simp[Once eval_block_def, simple_stmt_def, eval_atoms_def, eval_builtin_def] >>
+  Cases_on ‘packed_call_data st v’ >> simp[]
+  >~ [‘packed_call_data st v = INR _’] >-
+    (strip_tac >> gvs[core_flow_result_typed_def, abrupt_result_def])
+  >~ [‘packed_call_data st v = INR _’] >-
+    (strip_tac >> gvs[core_flow_result_typed_def, abrupt_result_def]) >>
+  rename1 ‘packed_call_data _ _ = INL packed’ >> PairCases_on ‘packed’ >> simp[] >> strip_tac >>
+  gvs[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def,
+      core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  irule core_flow_precompile_result >>
+  simp[scalar_has_type_def, elementary_scalar_has_type_def, core_ready_value_def, listTheory.LENGTH_DROP] >>
+  qexists_tac ‘ghost’ >> simp[]
+QED
+
+Theorem core_flow_result_ecrecover:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (BuiltinOperation EcrecoverBuiltin [h;v;r;s])] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (BuiltinOperation EcrecoverBuiltin [h;v;r;s])) =
+    SOME exits ∧
+  boundary "ecrecover precompile call outside the model" ∧ boundary "ecrecover precompile call failed" ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (BuiltinOperation EcrecoverBuiltin [h;v;r;s])) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, builtin_signature_def, wf_builtin_operand_def,
+       core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  ‘core_flow_check_atoms env flow [h] ∧ core_flow_check_atoms env flow [v] ∧
+   core_flow_check_atoms env flow [r] ∧ core_flow_check_atoms env flow [s]’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  MAP_EVERY (fn atom => mp_tac (Q.INST [‘a’ |-> atom, ‘k’ |-> ‘32’] core_flow_fixed_bytes_atom) >>
+                         simp[] >> strip_tac) [‘h’,‘r’,‘s’] >>
+  mp_tac (Q.INST [‘atom’ |-> ‘v’, ‘ty’ |-> ‘SingleType (UintT 8)’] core_flow_atom_ready) >>
+  simp[] >> strip_tac >>
+  rename1 ‘eval_atom st.scopes v = SOME vval’ >>
+  ‘∃i. vval = ScalarValue (IntegerValue i)’ by
+    (Cases_on ‘vval’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+     rename1 ‘scalar_has_type _ _ sc’ >> Cases_on ‘sc’ >>
+     gvs[scalar_has_type_def, elementary_scalar_has_type_def]) >>
+  gvs[] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_atoms_def, eval_builtin_def,
+       pairTheory.ELIM_UNCURRY] >>
+  irule core_flow_precompile_result >>
+  simp[core_ready_value_def, scalar_has_type_def, elementary_scalar_has_type_def] >>
+  qexists_tac ‘ghost’ >> simp[memory_read_def, core_flow_state_memory_touch, memory_store_def] >>
+  irule core_flow_state_memory_touch >> irule core_flow_scratch_write >>
+  simp[core_flow_write_at_free, solidityScalarTheory.num_to_bytes_length]
 QED
