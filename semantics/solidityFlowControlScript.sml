@@ -154,8 +154,9 @@ Proof
 QED
 
 Theorem core_flow_result_default_memory:
-  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (DefaultMemoryOperation item)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (DefaultMemoryOperation item)) =
     SOME exits ⇒
@@ -168,7 +169,7 @@ Proof
   ‘memory_object_type item ∧ item ≠ FixedBytesT 1’ by
     (Cases_on ‘item’ >> gvs[located_type_ok_def, located_layout_ok_def,
        located_object_shape_def, memory_object_type_def, byte_sequence_type_def]) >>
-  drule_all (cj 1 zero_value_typed) >>
+  drule_all (cj 1 zero_value_progress) >>
   simp[Once eval_block_def, simple_stmt_def] >>
   Cases_on ‘zero_value env (LENGTH env.type_declarations) item st’ >> simp[]
   >- (rename1 ‘zero_value _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
@@ -184,7 +185,8 @@ Proof
       irule core_flow_state_define >>
       fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
          core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]) >>
-  simp[core_flow_result_typed_def, abrupt_result_def]
+  Cases_on ‘st.band.violated’ >>
+  simp[core_flow_result_typed_def, abrupt_result_def, band_fail_def, DISJ_IMP_THM]
 QED
 
 Theorem core_flow_result_declared_reference:
@@ -676,8 +678,9 @@ Proof
 QED
 
 Theorem core_flow_result_allocate_dynamic_array:
-  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)) =
     SOME exits ⇒
@@ -694,12 +697,14 @@ Proof
   rename1 ‘IntegerValue len’ >>
   ‘¬(len < 0)’ by simp[integerTheory.INT_NOT_LT] >>
   ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
-  drule_all new_dynamic_array_typed >> disch_then (qspec_then ‘Num len’ mp_tac) >>
+  drule_all new_dynamic_array_progress >> disch_then (qspec_then ‘Num len’ mp_tac) >>
   Cases_on ‘new_memory_array env (ArrayT item NONE) (Num len) st’ >> simp[]
   >- (rename1 ‘new_memory_array _ _ _ _ = INL result’ >> PairCases_on ‘result’ >> simp[] >>
       strip_tac >> simp[Once eval_block_def, simple_stmt_def] >>
       irule core_flow_define_ready_memory >> simp[] >> metis_tac[]) >>
-  strip_tac >> simp[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def]
+  Cases_on ‘st.band.violated’ >>
+  fs[band_fail_def] >> strip_tac >>
+  gvs[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def]
 QED
 
 Triviality core_flow_result_allocate_bytes_at:
@@ -791,8 +796,9 @@ Proof
 QED
 
 Theorem core_flow_result_allocate_memory:
-  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ core_flow_shape ctx flow ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation item length)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation item length)) = SOME exits ⇒
   core_flow_result_typed env boundary heap ctx next outer exits

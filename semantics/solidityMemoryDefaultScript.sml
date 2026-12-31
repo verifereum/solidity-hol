@@ -269,16 +269,16 @@ Proof
 QED
 
 Triviality core_heap_default_shell:
-  core_heap_typed env heap st ∧ ¬st.band.violated ∧
+  core_heap_typed env heap st ∧
   32 * n + 31 + 2 ** 64 ≤ 2 ** 256 ∧
   ((∃item. ty = ArrayT item (SOME n)) ∨
    (∃id fields. ty = StructT id ∧ lookup_struct env id = SOME fields ∧ n = LENGTH fields)) ∧
   (∀p st1 shell.
      allocate_memory (32 * n) st = INL (p,st1) ∧
-     core_heap_typed env shell st1 ∧ ¬st1.band.violated ∧
+     core_heap_typed env shell st1 ∧
      FLOOKUP shell.allocations (p,ty) = SOME n ⇒
      case init p st1 of
-       INR c => c = PanicCompletion 65
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st1 (PanicCompletion 65)
      | INL next => ∃heap1. core_heap_typing_extends shell heap1 ∧
          core_heap_typed env heap1 next ∧ next.band = st1.band ∧
          ∀j item. core_heap_slot_type env ty n j = SOME item ⇒
@@ -287,22 +287,22 @@ Triviality core_heap_default_shell:
           INR c => INR c
         | INL (p,st1) =>
           case init p st1 of INR c => INR c | INL next => INL (p,next)) of
-    INR c => c = PanicCompletion 65
+    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
   | INL (p,next) => ∃heap1. core_heap_typing_extends heap heap1 ∧
       core_heap_typed env heap1 next ∧ next.band = st.band ∧
       core_heap_word_value env heap1 ty p
 Proof
-  disch_then (CONJUNCTS_THEN2 ASSUME_TAC
-    (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN ASSUME_TAC)))) >>
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
   drule_all allocate_memory_shell_typed >>
-  Cases_on `allocate_memory (32 * n) st` >> simp[] >>
+  Cases_on `allocate_memory (32 * n) st` >> simp[DISJ_IMP_THM] >>
   rename1 `allocate_memory _ _ = INL res` >> PairCases_on `res` >> simp[] >> strip_tac >>
   qabbrev_tac `shell = heap with allocations := heap.allocations |+ ((res0,ty),n)` >>
   `core_heap_typing_extends heap shell` by
     (simp[Abbr `shell`] >> irule core_heap_allocate_extends >> metis_tac[]) >>
   `FLOOKUP shell.allocations (res0,ty) = SOME n` by simp[Abbr `shell`, FLOOKUP_UPDATE] >>
   qpat_x_assum `∀p st1 shell. _` (qspecl_then [`res0`,`res1`,`shell`] mp_tac) >>
-  simp[] >> BasicProvers.TOP_CASE_TAC >> simp[] >> strip_tac >>
+  simp[] >> Cases_on `init (FST (memory_load 64 st)) res1` >>
+  simp[band_fail_def, DISJ_IMP_THM] >> strip_tac >>
   rename1 `core_heap_typed env heap1 next` >>
   qexists_tac `heap1` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `shell` >> simp[]) >>
@@ -314,6 +314,161 @@ Proof
   gvs[memory_object_type_def, core_heap_reference_ready_def, memory_allocation_type_def,
       byte_sequence_type_def] >> metis_tac[]
 QED
+
+Theorem zero_value_progress:
+  (∀env fuel ty st heap.
+     wf_core_environment env ∧ wf_core_function_ids env ∧ core_memory_default_ok env fuel ty ∧
+     core_heap_typed env heap st ⇒
+     case zero_value env fuel ty st of
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+     | INL (w,next) =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
+           next.band = st.band ∧ core_heap_word_value env heap1 ty w) ∧
+  (∀env fuel item a k st heap p ty length i.
+     wf_core_environment env ∧ wf_core_function_ids env ∧ core_memory_default_ok env fuel item ∧
+     core_heap_typed env heap st ∧
+     FLOOKUP heap.allocations (p,ty) = SOME length ∧ a = core_heap_slot_address p ty i ∧
+     (∀j. j < k ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
+     case zero_elements env fuel item a k st of
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+     | INL next =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
+           next.band = st.band ∧
+           ∀j. j < k ⇒ core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words) ∧
+  (∀env fuel tys a st heap p ty length i.
+     wf_core_environment env ∧ wf_core_function_ids env ∧ core_memory_default_fields_ok env fuel tys ∧
+     core_heap_typed env heap st ∧
+     FLOOKUP heap.allocations (p,ty) = SOME length ∧ a = core_heap_slot_address p ty i ∧
+     (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
+     case zero_words env fuel tys a st of
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+     | INL next =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
+           next.band = st.band ∧
+           ∀j item. oEL j tys = SOME item ⇒
+             core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
+Proof
+  ho_match_mp_tac zero_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "elements"
+  >- (simp[Once zero_value_def, listTheory.oEL_def] >> rpt strip_tac >> qexists_tac `heap` >> simp[])
+  >- suspend "words"
+QED
+
+Resume zero_value_progress[value]:
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  Cases_on `core_scalar_type env ty`
+  >- (`zero_value env fuel ty st = INL (0,st)` by
+        (drule core_scalar_not_memory_object >> strip_tac >> Cases_on `ty` >>
+         gvs[memory_object_type_def] >> simp[Once zero_value_def]) >>
+      simp[] >> qexists_tac `heap` >> simp[core_heap_scalar_default_word]) >>
+  Cases_on `ty` >> gvs[Once core_memory_default_ok_def, byte_sequence_type_def]
+  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
+      simp[core_heap_zero_slot_word, byte_sequence_type_def])
+  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
+      simp[core_heap_zero_slot_word, byte_sequence_type_def])
+  >- suspend "array"
+  >- suspend "struct"
+QED
+
+Resume zero_value_progress[array]:
+  rename1 `ArrayT item len` >> Cases_on `len`
+  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
+      simp[core_heap_zero_slot_word, byte_sequence_type_def]) >>
+  rename1 `ArrayT item (SOME n)` >>
+  fs[Once core_memory_default_ok_def] >>
+  pure_once_rewrite_tac[zero_value_def] >>
+  simp_tac bool_ss [sol_type_case_def, optionTheory.option_case_def] >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`init` |-> `λp s. zero_elements env fuel item p n s`]
+    core_heap_default_shell)) >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `∀a s. allocate_memory _ _ = INL (a,s) ⇒ _` drule >>
+  disch_then (qspecl_then [`shell`,`p`,`ArrayT item (SOME n)`,`n`,`0`] mp_tac) >>
+  simp[core_heap_slot_address_def, core_heap_slot_type_def, AllCaseEqs(),
+       arithmeticTheory.NOT_LESS_EQUAL]
+QED
+
+Resume zero_value_progress[struct]:
+  rename1 `StructT id` >> Cases_on `lookup_struct env id` >> gvs[] >>
+  rename1 `lookup_struct env id = SOME fields` >>
+  pure_once_rewrite_tac[zero_value_def] >>
+  simp_tac bool_ss [sol_type_case_def, optionTheory.option_case_def] >>
+  simp[] >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`init` |-> `λp s. zero_words env (fuel - 1) (MAP SND fields) p s`]
+    core_heap_default_shell)) >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `∀a s. allocate_memory _ _ = INL (a,s) ⇒ _` drule >>
+  disch_then (qspecl_then [`shell`,`p`,`StructT id`,`LENGTH fields`,`0`] mp_tac) >>
+  simp[core_heap_slot_address_def, core_heap_slot_type_def, AllCaseEqs(),
+       arithmeticTheory.NOT_LESS_EQUAL, listTheory.oEL_EQ_EL, listTheory.EL_MAP]
+QED
+
+Resume zero_value_progress[elements]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `k`
+  >- (simp[Once zero_value_def] >> qexists_tac `heap` >> simp[]) >>
+  pure_once_rewrite_tac[zero_value_def] >>
+  Cases_on `memory_object_type item`
+  >- suspend "element_cons"
+  >> simp[] >>
+  `core_scalar_type env item` by metis_tac[core_default_non_object] >>
+  irule core_heap_zero_scalar_slots >> (metisTools.METIS_TAC [])
+QED
+
+Resume zero_value_progress[element_cons]:
+  qpat_x_assum `_ ∧ memory_object_type item ⇒ ∀h. _` mp_tac >> simp[] >>
+  disch_then (qspec_then `heap` mp_tac) >> simp[] >>
+  Cases_on `zero_value env fuel item st` >> gvs[] >>
+  TRY (qpat_x_assum `zero_value _ _ _ _ = INR _` (K ALL_TAC) >>
+       Cases_on `st.band.violated` >> gvs[band_fail_def]) >>
+  rename1 `zero_value _ _ _ _ = INL res` >> PairCases_on `res` >> gvs[] >> strip_tac >>
+  `core_heap_slot_type env ty length i = SOME item` by
+    (qpat_x_assum `∀j. j < SUC n ⇒ _` (qspec_then `0` mp_tac) >> simp[]) >>
+  drule_all core_heap_store_default_step >> strip_tac >>
+  `∀j. j < n ⇒ core_heap_slot_type env ty length (i + 1 + j) = SOME item` by
+    (rpt strip_tac >> qpat_x_assum `∀j. j < SUC n ⇒ _` (qspec_then `SUC j` mp_tac) >>
+     (simp [arithmeticTheory.ADD1])) >>
+  qpat_x_assum `∀h p' ty' len i'. _`
+    (qspecl_then [`written`,`p`,`ty`,`length`,`i + 1`] mp_tac) >>
+  simp[core_heap_next_slot] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >> strip_tac >> gvs[] >>
+  rename1 `core_heap_typing_extends written final_heap` >>
+  qexists_tac `final_heap` >> simp[] >> conj_tac
+  >- (irule core_heap_typing_extends_trans >> qexists_tac `written` >> simp[]) >>
+  gen_tac >> Cases_on `j` >> simp[]
+  >- metis_tac[core_heap_extends_initialized] >>
+  simp[arithmeticTheory.ADD1]
+QED
+
+Resume zero_value_progress[words]:
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  rename1 `FLOOKUP heap.allocations (p,object_ty) = SOME length` >>
+  fs[Once core_memory_default_ok_def] >>
+  pure_once_rewrite_tac[zero_value_def] >>
+  qpat_x_assum `∀h. _ ⇒ case zero_value _ _ _ _ of _ => _ | _ => _`
+    (qspec_then `heap` mp_tac) >> simp[] >>
+  Cases_on `zero_value env fuel ty st` >> gvs[] >>
+  TRY (qpat_x_assum `zero_value _ _ _ _ = INR _` (K ALL_TAC) >>
+       Cases_on `st.band.violated` >> gvs[band_fail_def]) >>
+  rename1 `zero_value _ _ _ _ = INL res` >> PairCases_on `res` >> gvs[] >> strip_tac >>
+  `core_heap_slot_type env object_ty length i = SOME ty` by
+    (qpat_x_assum `∀j item. oEL j (_ :: _) = SOME item ⇒ _`
+       (qspecl_then [`0`,`ty`] mp_tac) >> simp[listTheory.oEL_def]) >>
+  drule_all core_heap_store_default_step >> strip_tac >>
+  `∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env object_ty length (i + 1 + j) = SOME item` by
+    (rpt strip_tac >> qpat_x_assum `∀j item. oEL j (_ :: _) = SOME item ⇒ _`
+       (qspecl_then [`SUC j`,`item`] mp_tac) >> simp[listTheory.oEL_def, arithmeticTheory.ADD1]) >>
+  qpat_x_assum `∀h p' ty' len i'. _`
+    (qspecl_then [`written`,`p`,`object_ty`,`length`,`i + 1`] mp_tac) >>
+  simp[core_heap_next_slot] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >> strip_tac >> gvs[] >>
+  rename1 `core_heap_typing_extends written final_heap` >>
+  qexists_tac `final_heap` >> simp[] >> conj_tac
+  >- (irule core_heap_typing_extends_trans >> qexists_tac `written` >> simp[]) >>
+  gen_tac >> Cases_on `j` >> simp[listTheory.oEL_def]
+  >- metis_tac[core_heap_extends_initialized] >>
+  simp[arithmeticTheory.ADD1]
+QED
+
+Finalise zero_value_progress
 
 Theorem zero_value_typed:
   (∀env fuel ty st heap.
@@ -348,130 +503,21 @@ Theorem zero_value_typed:
            ∀j item. oEL j tys = SOME item ⇒
              core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
 Proof
-  ho_match_mp_tac zero_value_ind >> rpt conj_tac
-  >- suspend "value"
-  >- suspend "elements"
-  >- (simp[Once zero_value_def, listTheory.oEL_def] >> rpt strip_tac >> qexists_tac `heap` >> simp[])
-  >- suspend "words"
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- (drule_all (CONJUNCT1 zero_value_progress) >>
+      Cases_on `zero_value env fuel ty st` >> simp[band_fail_def])
+  >- (drule_all (CONJUNCT1 (CONJUNCT2 zero_value_progress)) >>
+      Cases_on `zero_elements env fuel item a k st` >> simp[band_fail_def]) >>
+  drule_all (CONJUNCT2 (CONJUNCT2 zero_value_progress)) >>
+  Cases_on `zero_words env fuel tys a st` >> simp[band_fail_def]
 QED
 
-Resume zero_value_typed[value]:
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  Cases_on `core_scalar_type env ty`
-  >- (`zero_value env fuel ty st = INL (0,st)` by
-        (drule core_scalar_not_memory_object >> strip_tac >> Cases_on `ty` >>
-         gvs[memory_object_type_def] >> simp[Once zero_value_def]) >>
-      simp[] >> qexists_tac `heap` >> simp[core_heap_scalar_default_word]) >>
-  Cases_on `ty` >> gvs[Once core_memory_default_ok_def, byte_sequence_type_def]
-  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
-      simp[core_heap_zero_slot_word, byte_sequence_type_def])
-  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
-      simp[core_heap_zero_slot_word, byte_sequence_type_def])
-  >- suspend "array"
-  >- suspend "struct"
-QED
-
-Resume zero_value_typed[array]:
-  rename1 `ArrayT item len` >> Cases_on `len`
-  >- (simp[Once zero_value_def] >> qexists_tac `heap` >>
-      simp[core_heap_zero_slot_word, byte_sequence_type_def]) >>
-  rename1 `ArrayT item (SOME n)` >>
-  fs[Once core_memory_default_ok_def] >>
-  pure_once_rewrite_tac[zero_value_def] >>
-  simp_tac bool_ss [sol_type_case_def, optionTheory.option_case_def] >>
-  irule (SIMP_RULE bool_ss [] (Q.INST [`init` |-> `λp s. zero_elements env fuel item p n s`]
-    core_heap_default_shell)) >>
-  simp[] >> rpt strip_tac >>
-  qpat_x_assum `∀a s. allocate_memory _ _ = INL (a,s) ⇒ _` drule >>
-  disch_then (qspecl_then [`shell`,`p`,`ArrayT item (SOME n)`,`n`,`0`] mp_tac) >>
-  simp[core_heap_slot_address_def, core_heap_slot_type_def, AllCaseEqs(),
-       arithmeticTheory.NOT_LESS_EQUAL]
-QED
-
-Resume zero_value_typed[struct]:
-  rename1 `StructT id` >> Cases_on `lookup_struct env id` >> gvs[] >>
-  rename1 `lookup_struct env id = SOME fields` >>
-  pure_once_rewrite_tac[zero_value_def] >>
-  simp_tac bool_ss [sol_type_case_def, optionTheory.option_case_def] >>
-  simp[] >>
-  irule (SIMP_RULE bool_ss [] (Q.INST [`init` |-> `λp s. zero_words env (fuel - 1) (MAP SND fields) p s`]
-    core_heap_default_shell)) >>
-  simp[] >> rpt strip_tac >>
-  qpat_x_assum `∀a s. allocate_memory _ _ = INL (a,s) ⇒ _` drule >>
-  disch_then (qspecl_then [`shell`,`p`,`StructT id`,`LENGTH fields`,`0`] mp_tac) >>
-  simp[core_heap_slot_address_def, core_heap_slot_type_def, AllCaseEqs(),
-       arithmeticTheory.NOT_LESS_EQUAL, listTheory.oEL_EQ_EL, listTheory.EL_MAP]
-QED
-
-Resume zero_value_typed[elements]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `k`
-  >- (simp[Once zero_value_def] >> qexists_tac `heap` >> simp[]) >>
-  pure_once_rewrite_tac[zero_value_def] >>
-  Cases_on `memory_object_type item`
-  >- suspend "element_cons"
-  >> simp[] >>
-  `core_scalar_type env item` by metis_tac[core_default_non_object] >>
-  irule core_heap_zero_scalar_slots >> (metisTools.METIS_TAC [])
-QED
-
-Resume zero_value_typed[element_cons]:
-  qpat_x_assum `_ ∧ memory_object_type item ⇒ ∀h. _` mp_tac >> simp[] >>
-  disch_then (qspec_then `heap` mp_tac) >> simp[] >>
-  Cases_on `zero_value env fuel item st` >> gvs[band_fail_def] >>
-  rename1 `zero_value _ _ _ _ = INL res` >> PairCases_on `res` >> gvs[] >> strip_tac >>
-  `core_heap_slot_type env ty length i = SOME item` by
-    (qpat_x_assum `∀j. j < SUC n ⇒ _` (qspec_then `0` mp_tac) >> simp[]) >>
-  drule_all core_heap_store_default_step >> strip_tac >>
-  `∀j. j < n ⇒ core_heap_slot_type env ty length (i + 1 + j) = SOME item` by
-    (rpt strip_tac >> qpat_x_assum `∀j. j < SUC n ⇒ _` (qspec_then `SUC j` mp_tac) >>
-     (simp [arithmeticTheory.ADD1])) >>
-  qpat_x_assum `∀h p' ty' len i'. _`
-    (qspecl_then [`written`,`p`,`ty`,`length`,`i + 1`] mp_tac) >>
-  simp[core_heap_next_slot] >> BasicProvers.TOP_CASE_TAC >> simp[] >> strip_tac >>
-  rename1 `core_heap_typing_extends written final_heap` >>
-  qexists_tac `final_heap` >> simp[] >> conj_tac
-  >- (irule core_heap_typing_extends_trans >> qexists_tac `written` >> simp[]) >>
-  gen_tac >> Cases_on `j` >> simp[]
-  >- metis_tac[core_heap_extends_initialized] >>
-  simp[arithmeticTheory.ADD1]
-QED
-
-Resume zero_value_typed[words]:
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  rename1 `FLOOKUP heap.allocations (p,object_ty) = SOME length` >>
-  fs[Once core_memory_default_ok_def] >>
-  pure_once_rewrite_tac[zero_value_def] >>
-  qpat_x_assum `∀h. _ ⇒ case zero_value _ _ _ _ of _ => _ | _ => _`
-    (qspec_then `heap` mp_tac) >> simp[] >>
-  Cases_on `zero_value env fuel ty st` >> gvs[band_fail_def] >>
-  rename1 `zero_value _ _ _ _ = INL res` >> PairCases_on `res` >> gvs[] >> strip_tac >>
-  `core_heap_slot_type env object_ty length i = SOME ty` by
-    (qpat_x_assum `∀j item. oEL j (_ :: _) = SOME item ⇒ _`
-       (qspecl_then [`0`,`ty`] mp_tac) >> simp[listTheory.oEL_def]) >>
-  drule_all core_heap_store_default_step >> strip_tac >>
-  `∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env object_ty length (i + 1 + j) = SOME item` by
-    (rpt strip_tac >> qpat_x_assum `∀j item. oEL j (_ :: _) = SOME item ⇒ _`
-       (qspecl_then [`SUC j`,`item`] mp_tac) >> simp[listTheory.oEL_def, arithmeticTheory.ADD1]) >>
-  qpat_x_assum `∀h p' ty' len i'. _`
-    (qspecl_then [`written`,`p`,`object_ty`,`length`,`i + 1`] mp_tac) >>
-  simp[core_heap_next_slot] >> BasicProvers.TOP_CASE_TAC >> simp[] >> strip_tac >>
-  rename1 `core_heap_typing_extends written final_heap` >>
-  qexists_tac `final_heap` >> simp[] >> conj_tac
-  >- (irule core_heap_typing_extends_trans >> qexists_tac `written` >> simp[]) >>
-  gen_tac >> Cases_on `j` >> simp[listTheory.oEL_def]
-  >- metis_tac[core_heap_extends_initialized] >>
-  simp[arithmeticTheory.ADD1]
-QED
-
-Finalise zero_value_typed
-
-Theorem new_dynamic_array_typed:
+Theorem new_dynamic_array_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_memory_default_ok env (LENGTH env.type_declarations) item ∧
-  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  core_heap_typed env heap st ⇒
   case new_memory_array env (ArrayT item NONE) len st of
-    INR c => c = PanicCompletion 65
+    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
   | INL (p,next) =>
       ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
         core_heap_reference_ready env more p (ArrayT item NONE) ∧ next.band = st.band ∧
@@ -493,10 +539,10 @@ Proof
         simp[Abbr ‘shell’, FLOOKUP_UPDATE] >>
       mp_tac (Q.SPECL [‘env’,‘LENGTH env.type_declarations’,‘item’,‘allocation0 + 32’,
                        ‘len’,‘headed’,‘shell’,‘allocation0’,‘ArrayT item NONE’,‘len’,‘0’]
-        (CONJUNCT1 (CONJUNCT2 zero_value_typed))) >>
+        (CONJUNCT1 (CONJUNCT2 zero_value_progress))) >>
       simp[core_heap_slot_type_def, core_heap_slot_address_def, arithmeticTheory.NOT_LESS_EQUAL] >>
       Cases_on ‘zero_elements env (LENGTH env.type_declarations) item (allocation0 + 32) len headed’ >>
-      gvs[] >> strip_tac >>
+      gvs[band_fail_def] >> strip_tac >> gvs[] >>
       rename1 ‘zero_elements _ _ _ _ _ _ = INL next’ >> qexists_tac ‘heap1’ >> simp[] >>
       conj_tac >- metis_tac[core_heap_typing_extends_trans] >>
       conj_tac
@@ -507,5 +553,21 @@ Proof
       drule (CONJUNCT1 (CONJUNCT2 zero_value_preserves_context)) >> strip_tac >>
       drule allocate_memory_preserves_context >> strip_tac >>
       fs[Abbr ‘headed’, memory_store_def, memory_write_def, memory_touch_def]) >>
-  simp[]
+  simp[DISJ_IMP_THM]
+QED
+
+Theorem new_dynamic_array_typed:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_memory_default_ok env (LENGTH env.type_declarations) item ∧
+  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  case new_memory_array env (ArrayT item NONE) len st of
+    INR c => c = PanicCompletion 65
+  | INL (p,next) =>
+      ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
+        core_heap_reference_ready env more p (ArrayT item NONE) ∧ next.band = st.band ∧
+        zero_preserves_context st next
+Proof
+  strip_tac >> drule_all new_dynamic_array_progress >>
+  disch_then (qspec_then ‘len’ mp_tac) >>
+  Cases_on ‘new_memory_array env (ArrayT item NONE) len st’ >> simp[band_fail_def]
 QED
