@@ -1,7 +1,7 @@
 Theory solidityFlowUpdate
 Ancestors
-  solidityCore solidityCoreFlow solidityCoreWf solidityEvaluator solidityFlowSafety
-  solidityMemory solidityMemorySafety solidityScalar solidityState solidityTypeSafety
+  solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEvaluator solidityFlowSafety
+  solidityMemory solidityMemorySafety solidityScalar solidityScalarControl solidityState solidityTypeSafety
 
 Triviality core_flow_forget_lookup:
   ALOOKUP (core_flow_forget x entries) y = if x = y then NONE else ALOOKUP entries y
@@ -476,6 +476,103 @@ Proof
   strip_tac >> first_x_assum drule >> strip_tac >>
   simp[enter_procedure_def, lookup_binding_def, finite_mapTheory.FLOOKUP_FUNION,
        single_binding_def, core_flow_value_typed_def]
+QED
+
+Theorem core_flow_procedure_fallthrough:
+  wf_core_procedure env p ∧ core_procedure_flow env creation p ∧
+  check_core_stmts env (procedure_check_context p) p.body = SOME next ∧
+  check_core_flow env creation (procedure_check_context p)
+    (core_procedure_initial_flow p) p.body = SOME exits ∧
+  exits.flow_normal = SOME out ∧ r.completion = NormalCompletion ∧
+  core_flow_state_typed env heap next [] out ghost r.state ⇒
+  ∃vs. procedure_completion p r = ReturnCompletion vs ∧
+    LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.return_bindings)) vs ∧
+    core_ready_values env heap r.state.frame.self_address vs
+Proof
+  strip_tac >> drule check_core_stmts_extends >> strip_tac >>
+  drule_all procedure_returns_in_context >> strip_tac >>
+  fs[core_procedure_flow_def] >>
+  drule_all core_flow_read_returns_progress >> strip_tac >>
+  qexists_tac ‘vs’ >> simp[procedure_completion_def]
+QED
+
+Theorem core_flow_bind_return:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  core_heap_typing_extends heap more ∧ core_heap_typed env more r.state ∧
+  r.state.scopes = st.scopes ∧ r.state.targets = st.targets ∧
+  r.state.frame.self_address = st.frame.self_address ∧ r.completion = ReturnCompletion vs ∧
+  LIST_REL (value_has_type env) (MAP SingleType tys) vs ∧
+  core_ready_values env more r.state.frame.self_address vs ⇒
+  core_flow_state_typed env more (bind_core_id x (call_result_type tys) ctx) outer
+    (core_flow_set_value x CoreReady flow) ghost
+    (bind_call_result x (call_result_type tys) r).state
+Proof
+  strip_tac >> drule_all core_flow_state_heap_extends >> strip_tac >>
+  ‘core_ready_values env more st.frame.self_address vs’ by metis_tac[] >>
+  simp[bind_call_result_def, normal_result_def] >>
+  irule core_flow_state_define >> fs[core_flow_value_typed_def, fresh_core_id_def] >>
+  Cases_on ‘tys’ >> Cases_on ‘vs’ >>
+  fs[pack_results_def, core_runtime_value_type_def, core_ready_value_def] >>
+  rename1 ‘LIST_REL _ (MAP SingleType types) values’ >>
+  Cases_on ‘types’ >> Cases_on ‘values’ >>
+  fs[pack_results_def, core_runtime_value_type_def, core_ready_value_def,
+     core_runtime_values_type_list_rel, core_runtime_single_types]
+QED
+
+Theorem core_flow_internal_call_args:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (InternalCallOperation f atoms)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (InternalCallOperation f atoms)) =
+    SOME exits ⇒
+  ∃p args.
+    lookup_procedure env f = SOME p ∧ eval_atoms st.scopes atoms = SOME args ∧
+    LIST_REL (value_has_type env) (MAP SingleType (MAP SND p.parameters)) args ∧
+    core_ready_values env heap st.frame.self_address args ∧
+    ty = call_result_type (MAP SND p.return_bindings) ∧ fresh_core_id ctx x ∧
+    next = bind_core_id x ty ctx ∧
+    exits = core_flow_normal (SOME (core_flow_set_value x CoreReady flow))
+Proof
+  Cases_on ‘lookup_procedure env f’ >> simp[check_core_stmts_def, wf_core_operation_def] >>
+  rename1 ‘lookup_procedure env f = SOME p’ >>
+  rw[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+     core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  ‘core_flow_check_atoms env flow atoms’ by
+    fs[core_flow_check_atoms_def, listTheory.EVERY_MEM] >>
+  ‘MAP SingleType (MAP SND p.parameters) = MAP (λ(_,ty). SingleType ty) p.parameters’ by
+    simp[listTheory.MAP_MAP_o, combinTheory.o_DEF, pairTheory.ELIM_UNCURRY] >>
+  ‘wf_core_atoms env ctx (MAP SingleType (MAP SND p.parameters)) atoms’ by simp[] >>
+  qpat_x_assum ‘wf_core_atoms env ctx (MAP (λ(_,ty). _) _) _’ kall_tac >>
+  drule_all core_flow_values_ready_eval >> strip_tac >>
+  qexists_tac ‘vs’ >> fs[core_runtime_single_types]
+QED
+
+Theorem core_flow_function_call_args:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (FunctionValueCallOperation a atoms)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (FunctionValueCallOperation a atoms)) =
+    SOME exits ⇒
+  ∃key mutability ps rs choice args.
+    a = BoundAtom key ∧ ALOOKUP ctx.bindings key = SOME (SingleType (FunctionT InternalFn mutability ps rs)) ∧
+    eval_atom st.scopes a = SOME (ScalarValue (InternalFunctionValue choice)) ∧
+    eval_atoms st.scopes atoms = SOME args ∧
+    LIST_REL (value_has_type env) (MAP SingleType ps) args ∧
+    core_ready_values env heap st.frame.self_address args ∧
+    (∀f. choice = INL f ⇒
+      ∃p. lookup_procedure env f = SOME p ∧ MAP SND p.parameters = ps ∧ MAP SND p.return_bindings = rs) ∧
+    ty = call_result_type rs ∧ fresh_core_id ctx x ∧ next = bind_core_id x ty ctx ∧
+    exits = core_flow_normal (SOME (core_flow_set_value x CoreReady flow))
+Proof
+  Cases_on ‘a’ >> simp[check_core_stmts_def, wf_core_operation_def] >>
+  rw[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+     core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >>
+  gvs[core_flow_operands_ready_def, AllCasePreds()] >>
+  ‘core_flow_check_atoms env flow atoms’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def, listTheory.EVERY_MEM] >>
+  drule_all core_flow_values_ready_eval >> strip_tac >>
+  drule_all core_flow_bound_value >> strip_tac >>
+  fs[core_runtime_value_type_def, core_runtime_single_types] >>
+  drule internal_function_value_typed >> strip_tac >>
+  qexists_tac ‘w’ >> simp[]
 QED
 
 Triviality tuple_component_flow_typed:
