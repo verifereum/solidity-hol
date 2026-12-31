@@ -242,19 +242,20 @@ Proof
        fcpTheory.index_one, fcpTheory.finite_one]
 QED
 
-Triviality core_flow_result_read_storage_at:
+Triviality core_flow_bind_read_storage:
   core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
-  eval_atom st.scopes a = SOME (ReferenceValue (StorageReference backend addr slot offset item layout)) ∧
   addr = st.frame.self_address ∧
   (ty = SingleType item ∧ IS_SOME (storage_bytes item) ∨
    ty = SingleType (LocatedT StorageLoc item) ∧ backend = PersistentStorage ∧ offset = 0 ∧
      located_type_ok env StorageLoc item) ∧ boundary "bad storage read" ⇒
   core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer
     (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
-    (eval_stmt n env (DefineStmt x ty (ReadOperation item a)) st gas)
+    (case outcome_result st (read_storage_reference env st.world item
+            (StorageReference backend addr slot offset item layout)) of
+       INL (v,next) => normal_result (define_binding x ty v next) gas
+     | INR c => abrupt_result c initial gas)
 Proof
-  strip_tac >> simp[Once eval_block_def, simple_stmt_def, eval_operation_def,
-    outcome_result_def, read_storage_reference_def]
+  strip_tac >> simp[outcome_result_def, read_storage_reference_def]
   >- (‘¬located_object_shape StorageLoc item’ by
         (Cases_on ‘item’ >> gvs[storage_bytes_def, located_object_shape_def, byte_sequence_type_def]) >>
       simp[] >> Cases_on ‘read_storage_word env (lookup_storage slot
@@ -273,6 +274,21 @@ Proof
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def, core_flow_value_typed_def,
      core_ready_value_def, core_ready_reference_def, located_type_ok_def, located_layout_ok_def]
+QED
+
+Triviality core_flow_result_read_storage_at:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ fresh_core_id ctx x ∧
+  eval_atom st.scopes a = SOME (ReferenceValue (StorageReference backend addr slot offset item layout)) ∧
+  addr = st.frame.self_address ∧
+  (ty = SingleType item ∧ IS_SOME (storage_bytes item) ∨
+   ty = SingleType (LocatedT StorageLoc item) ∧ backend = PersistentStorage ∧ offset = 0 ∧
+     located_type_ok env StorageLoc item) ∧ boundary "bad storage read" ⇒
+  core_flow_result_typed env boundary heap ctx (bind_core_id x ty ctx) outer
+    (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
+    (eval_stmt n env (DefineStmt x ty (ReadOperation item a)) st gas)
+Proof
+  strip_tac >> simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+  irule core_flow_bind_read_storage >> metis_tac[]
 QED
 
 Theorem core_flow_result_read_storage:
@@ -1439,7 +1455,7 @@ Proof
   fs[core_runtime_value_type_def, fresh_core_id_def] >> metis_tac[]
 QED
 
-Triviality core_flow_memory_index:
+Triviality core_flow_navigation_index:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   wf_core_atom env ctx (SingleType (UintT 256)) index ∧
   core_flow_navigate ctx flow a (IndexNavigation index) = SOME fact ⇒
@@ -1469,7 +1485,7 @@ Triviality core_flow_memory_byte_navigation:
      | INL (q,next) =>
          core_memory_byte_slot heap q ∧ core_flow_state_typed env heap ctx outer flow ghost next)
 Proof
-  strip_tac >> drule_all core_flow_memory_index >> strip_tac >>
+  strip_tac >> drule_all core_flow_navigation_index >> strip_tac >>
   ‘BytesT ≠ FixedBytesT 1’ by simp[] >>
   drule_all core_flow_memory_navigation_operand >> strip_tac
   >- (‘core_heap_typed env heap st ∧ byte_sequence_type BytesT’ by
@@ -1553,7 +1569,7 @@ Triviality core_flow_memory_array_navigation:
          core_flow_value_typed env heap next.frame.self_address flow ghost fact
            (ReferenceValue (MemoryWordReference q item)))
 Proof
-  strip_tac >> drule_all core_flow_memory_index >> strip_tac >>
+  strip_tac >> drule_all core_flow_navigation_index >> strip_tac >>
   ‘ArrayT item len ≠ FixedBytesT 1’ by simp[] >>
   drule_all core_flow_memory_navigation_operand >>
   disch_then (qx_choose_then ‘p’ (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC)) >>
@@ -1661,6 +1677,116 @@ Proof
   irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
   fs[fresh_core_id_def, core_runtime_value_type_def, core_reference_type_def,
      core_flow_value_typed_def, core_flow_access_ok_def, core_ready_reference_def]
+QED
+
+Triviality core_flow_scratch_write:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ LENGTH bs ≤ 64 ⇒
+  core_flow_state_typed env heap ctx outer flow ghost (memory_write 0 bs st)
+Proof
+  strip_tac >> ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  drule_all core_heap_write_scratch >> strip_tac >> irule core_flow_state_heap_extends >>
+  simp[memory_write_def, memory_touch_def] >> qexistsl_tac [‘heap’,‘st’] >> simp[]
+QED
+
+Triviality core_flow_storage_index_step:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ storage_type_ok env item ∧
+  ((∃len. item = ArrayT t len) ∨ item = BytesT ∧ t = FixedBytesT 1) ⇒
+  (∃a offset mid. navigate_result env
+         (StorageReference PersistentStorage st.frame.self_address slot 0 item layout) (IntegerValue i) st =
+       INL (ReferenceValue (StorageReference PersistentStorage st.frame.self_address a offset t layout),mid) ∧
+     value_has_type env (ReferenceType t)
+       (ReferenceValue (StorageReference PersistentStorage st.frame.self_address a offset t layout)) ∧
+     core_flow_state_typed env heap ctx outer flow ghost mid ∧ mid.frame = st.frame) ∨
+  ∃code. navigate_result env
+    (StorageReference PersistentStorage st.frame.self_address slot 0 item layout) (IntegerValue i) st =
+      INR (PanicCompletion code)
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >> disch_tac >>
+  ‘(∃ref. navigate_storage env st.world.accounts
+       (StorageReference PersistentStorage st.frame.self_address slot 0 item layout) (IntegerValue i) =
+         ValueOk (ReferenceValue ref) ∧ value_has_type env (ReferenceType t) (ReferenceValue ref)) ∨
+    ∃code. navigate_storage env st.world.accounts
+      (StorageReference PersistentStorage st.frame.self_address slot 0 item layout) (IntegerValue i) =
+        ValueAbrupt (PanicCompletion code)’ by
+    (qpat_x_assum ‘(∃len. item = ArrayT t len) ∨ _’ strip_assume_tac >> gvs[]
+     >- (‘storage_type_ok env t’ by (Cases_on ‘len’ >> gvs[storage_type_ok_def]) >>
+         drule navigate_storage_array_typed >> metis_tac[]) >>
+     metis_tac[navigate_storage_bytes_typed]) >>
+  pop_assum strip_assume_tac >> simp[navigate_result_def] >>
+  drule navigate_storage_index_owner >> strip_tac >> gvs[value_has_type_def] >>
+  (conj_tac >- (irule core_flow_scratch_write >> simp[navigation_scratch_size])) >>
+  simp[memory_write_def, memory_touch_def]
+QED
+
+Theorem core_flow_result_navigate_storage_index:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  storage_base (ALOOKUP ctx.bindings root) = SOME item ∧
+  check_core_stmts env ctx [DefineStmt x ty (NavigateOperation t (BoundAtom root) (IndexNavigation index))] =
+    SOME next ∧
+  core_flow_check_leaf env creation ctx flow
+    (DefineStmt x ty (NavigateOperation t (BoundAtom root) (IndexNavigation index))) = SOME exits ∧
+  (case item of ArrayT _ _ => T | BytesT => T | _ => F) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (NavigateOperation t (BoundAtom root) (IndexNavigation index))) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, core_operation_atoms_def,
+       navigation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_atom_function_word_ok env (BoundAtom root) ∧ located_object_shape StorageLoc item’ by
+    (Cases_on ‘item’ >> gvs[core_atom_function_word_ok_def, located_object_shape_def, byte_sequence_type_def]) >>
+  drule_all core_flow_storage_navigation_operand >> strip_tac >> gvs[] >>
+  ‘ty = ReferenceType t ∧ wf_core_atom env ctx (SingleType (UintT 256)) index ∧
+   ((∃len. item = ArrayT t len) ∨ item = BytesT ∧ t = FixedBytesT 1)’ by
+    (Cases_on ‘item’ >> gvs[wf_core_operation_def, storage_base_def, AllCaseEqs()]) >>
+  drule_all core_flow_navigation_index >> strip_tac >> gvs[] >>
+  qmatch_asmsub_abbrev_tac ‘storage_type_ok env object’ >>
+  qmatch_goalsub_abbrev_tac ‘NavigateOperation element (BoundAtom root) (IndexNavigation index)’ >>
+  mp_tac (Q.INST [‘item’ |-> ‘object’, ‘t’ |-> ‘element’] core_flow_storage_index_step) >>
+  impl_tac >- simp[Abbr ‘object’, Abbr ‘element’, storage_type_ok_def] >>
+  strip_tac >> gvs[Abbr ‘object’, Abbr ‘element’] >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+  TRY (irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+       fs[fresh_core_id_def, core_runtime_value_type_def, core_reference_type_def,
+          core_flow_value_typed_def, core_flow_access_ok_def, core_ready_reference_def]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
+QED
+
+Theorem core_flow_result_index_storage:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  boundary "bad storage read" ∧
+  ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT StorageLoc item)) ∧
+  check_core_stmts env ctx [DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, core_flow_define_def, wf_core_operation_def,
+       core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘∃element. ty = SingleType (element_type StorageLoc element) ∧
+     indexed_element_type (LocatedT StorageLoc item) = SOME (element_type StorageLoc element) ∧
+     (case item of ArrayT elem _ => elem = element | BytesT => element = FixedBytesT 1 | _ => F)’ by
+    (Cases_on ‘item’ >>
+     gvs[indexed_element_type_def, located_value_type_def, located_object_shape_def, byte_sequence_type_def] >>
+     simp[element_type_def]) >>
+  ‘storage_base (ALOOKUP ctx.bindings root) = SOME item’ by simp[storage_base_def] >>
+  ‘located_object_shape StorageLoc item’ by
+    (Cases_on ‘item’ >> gvs[located_object_shape_def, byte_sequence_type_def]) >>
+  ‘core_flow_check_atoms env flow [BoundAtom root] ∧ core_flow_check_atoms env flow [index]’ by
+    fs[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
+  drule_all core_flow_storage_base_ready >> strip_tac >>
+  drule_all core_flow_uint256_atom >> strip_tac >>
+  mp_tac (Q.INST [‘t’ |-> ‘element’] core_flow_storage_index_step) >>
+  impl_tac >- (Cases_on ‘item’ >> gvs[]) >>
+  strip_tac >> gvs[] >> simp[Once eval_block_def, simple_stmt_def, eval_operation_def]
+  >- (‘core_binding_type env (element_type StorageLoc element)’ by fs[wf_core_value_type_def] >>
+      drule core_element_read_type >> strip_tac >> gvs[]
+      >- (qmatch_goalsub_abbrev_tac ‘read_storage_reference env mid.world unlocated ref’ >>
+          ‘unlocated = element’ by (Cases_on ‘element’ >> gvs[Abbr ‘unlocated’, is_stored_scalar_type_def]) >>
+          simp[Abbr ‘ref’] >> irule core_flow_bind_read_storage >> metis_tac[reference_scalar_type_def]) >>
+      ‘storage_bytes element = NONE’ by
+        (fs[located_type_ok_def, located_layout_ok_def] >> drule storage_object_read_shape >> simp[]) >>
+      gvs[value_has_type_def] >> irule core_flow_bind_read_storage >> metis_tac[]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
 QED
 
 Theorem core_flow_result_capture_value:
