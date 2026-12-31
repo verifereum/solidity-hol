@@ -62,13 +62,13 @@ Proof
   qexists_tac `LENGTH fields` >> simp[] >> metis_tac[]
 QED
 
-Theorem materialize_value_typed:
+Theorem materialize_value_progress:
   (∀env ty v st heap fuel.
      wf_core_environment env ∧ wf_core_function_ids env ∧
      abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
-     decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+     decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ⇒
      case materialize_value env ty v st of
-       INR c => c = PanicCompletion 65
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
      | INL (value,next) =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
            core_heap_typed env heap1 next ∧ next.band = st.band ∧
@@ -78,12 +78,12 @@ Theorem materialize_value_typed:
      abi_object_fields_ok env fuel tys ∧
      EVERY (λitem. valid_type_shape item ∧ declared_type_ok env item) tys ∧
      LIST_REL (decoded_memory_typed env fuel) tys vs ∧
-     core_heap_typed env heap st ∧ ¬st.band.violated ∧
+     core_heap_typed env heap st ∧
      FLOOKUP heap.allocations (p,ty) = SOME length ∧
      a = core_heap_slot_address p ty i ∧
      (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
      case materialize_words env tys vs a st of
-       INR c => c = PanicCompletion 65
+       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
      | INL next =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
            core_heap_typed env heap1 next ∧ next.band = st.band ∧
@@ -99,13 +99,15 @@ Proof
   >- simp[]
 QED
 
-Resume materialize_value_typed[words]:
+Resume materialize_value_progress[words]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   pure_once_rewrite_tac[materialize_value_def] >>
   fs[Once abi_object_leaves_ok_def] >>
   qpat_x_assum `∀heap fuel. _` (qspecl_then [`heap`, `fuel`] mp_tac) >>
   simp[] >>
-  Cases_on `materialize_value env ty v st` >> gvs[band_fail_def] >>
+  Cases_on `materialize_value env ty v st` >> gvs[] >>
+  TRY (qpat_x_assum `materialize_value _ _ _ _ = INR _` (K ALL_TAC) >>
+       Cases_on `st.band.violated` >> gvs[band_fail_def]) >>
   rename1 `materialize_value _ _ _ _ = INL head_result` >>
   PairCases_on `head_result` >> gvs[] >> strip_tac >>
   rename1 `FLOOKUP heap.allocations (p,object_ty) = SOME length` >>
@@ -131,7 +133,7 @@ Resume materialize_value_typed[words]:
   qpat_x_assum `∀s. write_memory_word _ _ _ _ _ = INL s ⇒ _` (qspec_then `next` mp_tac) >>
   simp[] >>
   disch_then (qspecl_then [`written`, `fuel`, `p`, `object_ty`, `length`, `i + 1`] mp_tac) >>
-  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[] >> strip_tac >>
+  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >> strip_tac >> gvs[] >>
   rename1 `core_heap_typing_extends written final_heap` >>
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `heap1` >> simp[] >>
@@ -166,7 +168,7 @@ QED
 Triviality materialize_bytes_typed:
   byte_sequence_type ty ∧ core_heap_typed env heap st ⇒
   case materialize_value env ty (ScalarValue (BytesValue bs)) st of
-    INR c => c = PanicCompletion 65
+    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
         core_heap_typed env heap1 next ∧ next.band = st.band ∧
@@ -187,7 +189,7 @@ Proof
   irule core_heap_allocate_extends >> metis_tac[]
 QED
 
-Resume materialize_value_typed[value]:
+Resume materialize_value_progress[value]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `abi_scalar_type ty`
   >- (drule_all decoded_abi_typed_scalar >> strip_tac >> gvs[] >>
@@ -205,7 +207,7 @@ Resume materialize_value_typed[value]:
   >- suspend "struct"
 QED
 
-Resume materialize_value_typed[struct]:
+Resume materialize_value_progress[struct]:
   rename1 `lookup_struct env id = SOME fields` >>
   fs[decoded_memory_fields_list_rel] >> imp_res_tac listTheory.LIST_REL_LENGTH >> fs[] >>
   qpat_x_assum `LENGTH fields = LENGTH vs` (assume_tac o SYM) >>
@@ -229,7 +231,7 @@ Resume materialize_value_typed[struct]:
                           `LENGTH fields`, `0`] mp_tac) >>
   simp[core_heap_slot_address_def] >>
   impl_tac >- metis_tac[core_heap_struct_slot] >>
-  BasicProvers.TOP_CASE_TAC >> gvs[core_heap_slot_address_def] >> strip_tac >>
+  BasicProvers.TOP_CASE_TAC >> gvs[core_heap_slot_address_def, band_fail_def] >> strip_tac >> gvs[] >>
   rename1 `core_heap_typing_extends fresh_heap final_heap` >>
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `fresh_heap` >> simp[]) >>
@@ -265,7 +267,7 @@ Proof
   simp[] >> decide_tac
 QED
 
-Resume materialize_value_typed[array]:
+Resume materialize_value_progress[array]:
   rename1 `valid_type_shape (ArrayT item len)` >>
   fs[decoded_memory_elements_list_rel, declared_type_ok_def, valid_type_shape_def] >>
   `abi_object_fields_ok env fuel (REPLICATE (LENGTH vs) item)` by
@@ -291,7 +293,7 @@ Resume materialize_value_typed[array]:
   disch_then (qspecl_then [`fresh_heap`, `fuel`, `allocated0`, `ArrayT item len`,
                           `LENGTH vs`, `0`] mp_tac) >>
   simp[] >> impl_tac >- metis_tac[core_heap_array_slot] >>
-  BasicProvers.TOP_CASE_TAC >> gvs[] >> strip_tac >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >> strip_tac >> gvs[] >>
   rename1 `core_heap_typing_extends fresh_heap final_heap` >>
   qexists_tac `final_heap` >> simp[] >> conj_tac
   >- (irule core_heap_typing_extends_trans >> qexists_tac `fresh_heap` >> simp[]) >>
@@ -300,7 +302,42 @@ Resume materialize_value_typed[array]:
   fs[core_heap_typing_extends_def] >> metis_tac[]
 QED
 
-Finalise materialize_value_typed
+Finalise materialize_value_progress
+
+Theorem materialize_value_typed:
+  (∀env ty v st heap fuel.
+     wf_core_environment env ∧ wf_core_function_ids env ∧
+     abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
+     decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+     case materialize_value env ty v st of
+       INR c => c = PanicCompletion 65
+     | INL (value,next) =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧
+           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_slot_value env heap1 ty value) ∧
+  (∀env tys vs a st heap fuel p ty length i.
+     wf_core_environment env ∧ wf_core_function_ids env ∧
+     abi_object_fields_ok env fuel tys ∧
+     EVERY (λitem. valid_type_shape item ∧ declared_type_ok env item) tys ∧
+     LIST_REL (decoded_memory_typed env fuel) tys vs ∧
+     core_heap_typed env heap st ∧ ¬st.band.violated ∧
+     FLOOKUP heap.allocations (p,ty) = SOME length ∧
+     a = core_heap_slot_address p ty i ∧
+     (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
+     case materialize_words env tys vs a st of
+       INR c => c = PanicCompletion 65
+     | INL next =>
+         ∃heap1. core_heap_typing_extends heap heap1 ∧
+           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           ∀j item. oEL j tys = SOME item ⇒
+             core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
+Proof
+  conj_tac >> rpt gen_tac >> strip_tac
+  >- (drule_all (CONJUNCT1 materialize_value_progress) >>
+      Cases_on `materialize_value env ty v st` >> simp[band_fail_def]) >>
+  drule_all (CONJUNCT2 materialize_value_progress) >>
+  Cases_on `materialize_words env tys vs a st` >> simp[band_fail_def]
+QED
 
 Overload materialize_keeps_context[local] =
   ``λ(old : source_state) (next : source_state).
@@ -368,9 +405,10 @@ Theorem copy_calldata_to_memory_progress:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   located_type_ok env CalldataLoc ty ∧ located_type_ok env MemoryLoc ty ∧
   (∀item n. ty = ArrayT item (SOME n) ⇒ length = n) ∧
-  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  core_heap_typed env heap st ⇒
   case copy_to_memory env fuel (ReferenceValue (CalldataReference data length ty)) st of
-    INR (c,next) => next = st ∧ (c = RevertCompletion [] ∨ c = PanicCompletion 65)
+    INR (c,next) => next = st ∧
+      (c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65))
   | INL (value,next) =>
       ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
         core_heap_slot_value env more ty value ∧ next.band = st.band ∧
@@ -383,14 +421,15 @@ Proof
     copy_calldata_array_typed) >>
   disch_then (qspecl_then [‘st’,‘data’] mp_tac) >>
   simp[copy_to_memory_def] >>
-  Cases_on ‘copy_calldata_array env st.frame.call_data ty data length (FST (memory_load 64 st)) st.band’ >> simp[] >>
+  Cases_on ‘copy_calldata_array env st.frame.call_data ty data length (FST (memory_load 64 st)) st.band’ >>
+  simp[DISJ_IMP_THM] >>
   rename1 ‘copy_calldata_array _ _ _ _ _ _ _ = INL decoded’ >> strip_tac >>
   ‘abi_object_leaves_ok env (LENGTH env.type_declarations) ty ∧
    located_object_shape MemoryLoc ty ∧ declared_type_ok env ty’ by
     fs[located_type_ok_def, located_layout_ok_def, declared_type_ok_def] >>
   drule located_memory_has_shape >> strip_tac >>
-  drule_all (CONJUNCT1 materialize_value_typed) >>
-  Cases_on ‘materialize_value env ty decoded st’ >> simp[] >>
+  drule_all (CONJUNCT1 materialize_value_progress) >>
+  Cases_on ‘materialize_value env ty decoded st’ >> simp[DISJ_IMP_THM] >>
   rename1 ‘materialize_value _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
   simp[] >> strip_tac >> drule (CONJUNCT1 materialize_value_preserves_context) >>
   metis_tac[]
@@ -1819,7 +1858,7 @@ Theorem materialize_storage_progress:
   located_type_ok env StorageLoc ty ∧ located_type_ok env MemoryLoc ty ∧
   (∀id fields. lookup_struct env id = SOME fields ⇒
      32 * LENGTH fields + 31 + 2 ** 64 ≤ 2 ** 256) ∧
-  core_heap_typed env heap st ∧ ¬st.band.violated ⇒
+  core_heap_typed env heap st ⇒
   case materialize_storage env fuel accounts addr slot ty st of
     INR (InvalidCompletion reason, _) => storage_abi_boundary reason
   | INR (PanicCompletion _, _) => T

@@ -858,10 +858,11 @@ Proof
 QED
 
 Theorem core_flow_result_copy_to_memory:
-  wf_core_environment env ∧ safe_core_entry env prog creation root ∧ ¬st.band.violated ∧
+  wf_core_environment env ∧ safe_core_entry env prog creation root ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (CopyToMemoryOperation a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (CopyToMemoryOperation a)) = SOME exits ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
     (eval_stmt n env (DefineStmt x ty (CopyToMemoryOperation a)) st gas)
@@ -928,7 +929,8 @@ Resume core_flow_result_copy_to_memory[calldata]:
       gvs[core_heap_slot_value_def] >> simp[Once eval_block_def, simple_stmt_def] >>
       irule core_flow_define_ready_memory >> simp[] >> metis_tac[]) >>
   rename1 ‘copy_to_memory _ _ _ _ = INR result’ >> PairCases_on ‘result’ >> rw[] >>
-  simp[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def]
+  gvs[Once eval_block_def, simple_stmt_def, core_flow_result_typed_def, abrupt_result_def, band_fail_def] >>
+  IF_CASES_TAC >> gvs[]
 QED
 
 Finalise core_flow_result_copy_to_memory
