@@ -1,8 +1,8 @@
 Theory solidityFlowControl
 Ancestors
-  solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
+  solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
-  solidityMemorySafety solidityState solidityTypeSafety
+  solidityMemory solidityMemorySafety solidityState solidityStorageSafety solidityTypeSafety
 
 Definition core_flow_exit_state_def:
   core_flow_exit_state env heap ctx outer exit st ⇔
@@ -118,6 +118,59 @@ Proof
   strip_tac >> drule_all core_capture_value_progress >>
   disch_then (qspecl_then [‘n’,‘gas’] strip_assume_tac) >>
   simp[Once eval_block_def] >> metis_tac[core_flow_result_normal_at]
+QED
+
+Triviality core_heap_typed_world_update[simp]:
+  core_heap_typed env heap (st with world := world) ⇔ core_heap_typed env heap st
+Proof
+  simp[core_heap_typed_def, core_heap_header_def, core_heap_allocation_typed_def,
+       core_heap_word_typed_def, read_memory_word_def, memory_load_def, memory_read_def]
+QED
+
+Theorem core_flow_result_reset_storage:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [ResetTargetStmt t ty] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (ResetTargetStmt t ty) = SOME exits ∧
+  FLOOKUP st.targets (ast_key t) = SOME
+    (ValueTarget (StorageReference PersistentStorage addr slot offset stored_ty layout)) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (ResetTargetStmt t ty) st gas)
+Proof
+  strip_tac >> gvs[check_core_stmts_def, AllCaseEqs()] >>
+  ‘core_heap_typed env heap st ∧
+   ∃fact. ALOOKUP flow.captured t = SOME (CoreValueTarget fact) ∧
+     core_reference_type env heap ty (StorageReference PersistentStorage addr slot offset stored_ty layout) ∧
+     core_flow_value_typed env heap st.frame.self_address flow ghost fact
+       (ReferenceValue (StorageReference PersistentStorage addr slot offset stored_ty layout))’ by
+    (fs[core_flow_state_typed_def] >> first_x_assum drule >>
+     Cases_on ‘ALOOKUP flow.captured t’ >> gvs[] >>
+     rename1 ‘ALOOKUP _ _ = SOME target’ >> Cases_on ‘target’ >> fs[]) >>
+  ‘exits = core_flow_normal (SOME flow)’ by
+    (Cases_on ‘fact’ >> gvs[core_flow_check_leaf_def, core_flow_write_def,
+       core_flow_ready_def, core_flow_value_typed_def, core_shell_slot_value_def] >>
+     rename1 ‘core_flow_access_ok access _’ >> Cases_on ‘access’ >>
+     gvs[core_flow_access_ok_def]) >>
+  ‘storage_type_ok env stored_ty ∧ (offset = 0 ∨ is_stored_scalar_type stored_ty)’ by
+    (gvs[core_reference_type_def, value_has_type_def, storage_scalar_bytes] >>
+     Cases_on ‘storage_bytes stored_ty’ >> gvs[]) >>
+  ‘storage_clear_result_ok (clear_storage_value_checked st.frame.static_context env
+    (n + LENGTH env.type_declarations) st.world.accounts addr slot offset stored_ty)’ by
+    (irule (cj 1 storage_clear_progress) >> simp[]) >>
+  ‘∀scratch accounts. core_flow_state_typed env heap ctx outer flow ghost
+      (scratch_write scratch (st with world := st.world with accounts := accounts))’ by
+    (rpt gen_tac >> irule core_flow_state_heap_extends >>
+     qpat_assum ‘core_flow_state_typed _ _ _ _ _ _ st’ (irule_at Any) >> simp[] >>
+     ‘core_heap_typed env heap (st with world := st.world with accounts := accounts)’ by simp[] >>
+     drule scratch_write_preserves_heap >> simp[] >>
+     Cases_on ‘scratch’ >> simp[scratch_write_def, memory_write_def, memory_touch_def]) >>
+  simp[Once eval_block_def, simple_stmt_def, reset_target_def] >>
+  gvs[] >>
+  qmatch_asmsub_abbrev_tac ‘storage_clear_result_ok result’ >>
+  Cases_on ‘result’ >>
+  gvs[storage_clear_result_ok_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def, normal_result_def, core_flow_normal_def] >>
+  rw[core_flow_exit_state_def] >> qexistsl_tac [‘heap’,‘ghost’] >> simp[]
 QED
 
 Theorem core_flow_exit_state_merge_left:

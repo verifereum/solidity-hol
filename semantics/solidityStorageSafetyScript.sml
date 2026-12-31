@@ -507,7 +507,7 @@ Proof
   simp[storage_element_location_def] >> decide_tac
 QED
 
-Triviality storage_scalar_bytes:
+Theorem storage_scalar_bytes:
   is_stored_scalar_type ty ⇔ IS_SOME (storage_bytes ty)
 Proof
   Cases_on ‘ty’ >> simp[storage_bytes_def] >> Cases_on ‘f’ >> simp[]
