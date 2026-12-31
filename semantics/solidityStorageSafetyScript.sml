@@ -1,6 +1,6 @@
 Theory solidityStorageSafety
 Ancestors
-  solidityCoreWf solidityStorage solidityABI
+  solidityCoreWf solidityStorage solidityABI solidityScalar
 
 (* A storage ABI encoder can stop because raw storage does not decode as a
  * scalar of the declared type, or because a sequence exceeds the model's
@@ -666,6 +666,76 @@ Theorem storage_scalar_bytes:
   is_stored_scalar_type ty ⇔ IS_SOME (storage_bytes ty)
 Proof
   Cases_on ‘ty’ >> simp[storage_bytes_def] >> Cases_on ‘f’ >> simp[]
+QED
+
+Triviality conversion_keeps_function_id:
+  eval_conversion env src dst scalar = ScalarOk (InternalFunctionValue (INL id)) ⇒
+  scalar = InternalFunctionValue (INL id)
+Proof
+  simp[eval_conversion_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on ‘dst’ >>
+  PURE_REWRITE_TAC[convert_scalar_def, pairTheory.ELIM_UNCURRY, solidityASTTheory.sol_type_case_def] >>
+  simp_tac (bool_ss ++ DatatypeSimps.type_rewrites_ss
+    [Type ‘:scalar’, Type ‘:scalar_outcome’]) [AllCaseEqs()] >>
+  rpt strip_tac >> gvs[]
+QED
+
+Theorem convert_storage_scalar_writable:
+  wf_core_environment env ∧ is_stored_scalar_type dst ∧ implicitly_convertible src dst ∧
+  scalar_has_type env src scalar ∧
+  (∀id. scalar = InternalFunctionValue (INL id) ⇒ IS_SOME (ALOOKUP env.function_ids id)) ⇒
+  ∃value written. eval_conversion env src dst scalar = ScalarOk value ∧
+    write_storage_word env word offset dst value = SOME written
+Proof
+  strip_tac >> drule_all implicit_conversion_succeeds >> strip_tac >>
+  drule_all eval_conversion_canonical >> strip_tac >>
+  ‘∃width. storage_bytes dst = SOME width’ by metis_tac[storage_scalar_bytes, optionTheory.IS_SOME_EXISTS] >>
+  pop_assum strip_assume_tac >>
+  ‘∀id. w = InternalFunctionValue (INL id) ⇒ IS_SOME (ALOOKUP env.function_ids id)’ by
+    metis_tac[conversion_keeps_function_id] >>
+  drule_all write_storage_word_scalar >> metis_tac[]
+QED
+
+Theorem store_scalar_elements_from_storage:
+  ∀n i cache word st.
+    wf_core_environment env ∧ storage_type_ok env src ∧ storage_type_ok env dst ∧
+    is_stored_scalar_type dst ∧ implicitly_convertible src dst ⇒
+    ∃result world.
+      store_scalar_elements static env addr data src dst
+        (ReferenceValue (StorageReference backend owner slot offset object layout))
+        cache word i n st = (result, st with world := world) ∧
+      (result = INL () ∨ result = INR AbortCompletion ∨
+       result = INR (InvalidCompletion "bad storage read"))
+Proof
+  completeInduct_on ‘n’ >> rpt gen_tac >> strip_tac >>
+  once_rewrite_tac[store_scalar_elements_def] >> Cases_on ‘n = 0’ >> simp[]
+  >- (qexists_tac ‘st.world’ >> simp[]) >>
+  ‘∀base j. IS_SOME (storage_element_location env base src j) ∧
+             IS_SOME (storage_element_location env base dst j)’ by
+    metis_tac[storage_type_ok_element_location] >>
+  ‘∃s p next_s next_p r q next_r next_q.
+     storage_element_location env data dst i = SOME (s,p) ∧
+     storage_element_location env data dst (i + 1) = SOME (next_s,next_p) ∧
+     storage_element_location env 0w src i = SOME (r,q) ∧
+     storage_element_location env 0w src (i + 1) = SOME (next_r,next_q)’ by
+    metis_tac[optionTheory.IS_SOME_EXISTS, pairTheory.PAIR] >>
+  pop_assum strip_assume_tac >> simp[] >>
+  Cases_on ‘read_storage_word env cache q src’ >> simp[]
+  >- (qexists_tac ‘st.world’ >> simp[]) >>
+  drule read_storage_word_encodable >> strip_tac >>
+  rename1 ‘eval_conversion env src dst scalar’ >>
+  mp_tac (Q.INST [‘offset’ |-> ‘p’, ‘scalar’ |-> ‘scalar’] convert_storage_scalar_writable) >>
+  simp[] >> strip_tac >>
+  simp[LET_THM] >>
+  ‘n - 1 < n’ by decide_tac >>
+  Cases_on ‘static’ >> IF_CASES_TAC >> simp[]
+  >~ [‘∃world. st = st with world := world’] >- (qexists_tac ‘st.world’ >> simp[]) >>
+
+  qmatch_goalsub_abbrev_tac
+    ‘store_scalar_elements _ _ _ _ _ _ _ next_cache next_word (i + 1) (n - 1) next_state’ >>
+  qpat_x_assum ‘∀m. m < n ⇒ _’ (qspec_then ‘n - 1’ mp_tac) >> simp[] >>
+  disch_then (qspecl_then [‘i + 1’,‘next_cache’,‘next_word’,‘next_state’] strip_assume_tac) >>
+  gvs[Abbr ‘next_state’] >> metis_tac[]
 QED
 
 Triviality storage_clear_next:
