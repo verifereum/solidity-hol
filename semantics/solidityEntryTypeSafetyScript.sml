@@ -1,6 +1,6 @@
 Theory solidityEntryTypeSafety
 Ancestors
-  solidityCore solidityCoreExecutionSafety solidityCoreWf solidityEntry solidityEntrySafety solidityEntryOutputSafety
+  solidityCore solidityCoreExecutionContext solidityCoreExecutionSafety solidityCoreFlow solidityCoreSafety solidityCoreWf solidityEntry solidityEntrySafety solidityEntryOutputSafety
   solidityEvaluator solidityFlowControl solidityImmutableMemorySafety solidityMaterializationSafety solidityMemorySafety solidityImmutableSafety solidityState solidityStorageSafety
 
 Definition core_entry_boundary_def:
@@ -356,4 +356,110 @@ Proof
   simp[Abbr ‘initial’, abrupt_result_def, completion_memory_def, solidityMemoryTheory.memory_write_def,
        solidityMemoryTheory.memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >>
   metis_tac[]
+QED
+
+Theorem run_checked_core_entry_boundary:
+  wf_core_program env prog ∧
+  safe_core_entry env prog (kind = CreationEntry) (SOME p.procedure_id) ∧
+  core_checked_leaf_context env prog (kind = CreationEntry) (SOME p.procedure_id) reserved.reserve ∧
+  lookup_procedure env p.procedure_id = SOME p ∧
+  EVERY (abi_type_ok env o external_abi_type) (MAP SND p.parameters) ∧
+  LIST_REL (decoded_argument_typed env limit) (MAP (external_abi_type o SND) p.parameters) args ∧
+  128 ≤ reserved.base ∧ reserved.base + reserved.reserve < 2 ** 64 ∧ ¬reserved.violated ∧
+  LENGTH fr.call_data < 2 ** 64 ∧ (∀bs. copy = SOME bs ⇒ LENGTH bs < 2 ** 64) ∧
+  (if kind = CreationEntry then
+     IS_NONE imm ∧ 128 + 32 * LENGTH env.immutables ≤ reserved.base ∧ p.return_bindings = []
+   else ∃stored. imm = SOME stored ∧ deployed_immutables_typed env stored) ∧
+  (kind = CallEntry ⇒ EVERY (abi_type_ok env o external_abi_type) (MAP SND p.return_bindings)) ∧
+  (kind = FallbackEntry ⇒ fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)) ∧
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
+    ContractInvalid reason ⇒
+  core_entry_boundary prog (kind = CreationEntry) (SOME p.procedure_id) reserved.reserve reason
+Proof
+  strip_tac >>
+  ‘wf_core_environment env ∧ wf_core_function_ids env’ by
+    fs[wf_core_program_def, safe_core_entry_def] >>
+  ‘wf_core_procedure env p’ by metis_tac[wf_core_program_lookup] >>
+  ‘¬MEM p.procedure_id prog.unsupported_procedures’ by
+    (fs[wf_core_program_def, listTheory.EVERY_MEM] >>
+     qpat_x_assum ‘∀f. MEM f prog.unsupported_procedures ⇒ _’ (qspec_then ‘p.procedure_id’ mp_tac) >>
+     simp[]) >>
+  ‘MEM p.procedure_id (core_reachable_ids (LENGTH env.procedures) env
+      (kind = CreationEntry) [p.procedure_id])’ by
+    simp[core_reachable_ids_mono] >>
+  ‘EVERY (core_binding_type env) (MAP SND p.parameters)’ by
+    (fs[wf_core_procedure_def, listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+     rpt strip_tac >> first_x_assum drule >> rename1 ‘MEM binding p.parameters’ >>
+     Cases_on ‘binding’ >> simp[]) >>
+  irule run_typed_core_entry_frame_boundary >> asm_simp_tac bool_ss [] >>
+  qexistsl_tac [‘args’,‘copy’,‘env’,‘fr’,‘fuel’,‘gas’,‘imm’,‘limit’,‘nested’,‘outcomes’,‘p’,‘w’] >>
+  asm_simp_tac bool_ss [] >>
+  rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
+  mp_tac (Q.SPECL [‘fuel’,‘env’,‘p.procedure_id’,‘values’,‘prepared’,‘gas’,‘prog’,
+      ‘kind = CreationEntry’,‘p.procedure_id’,
+      ‘core_reachable_ids (LENGTH env.procedures) env (kind = CreationEntry) [p.procedure_id]’,
+      ‘(reserved : source_band).reserve’,‘p’,‘heap’] (cj 4 eval_core_typed_with_leaf_context)) >>
+  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  gvs[core_execution_context_preserved_def] >>
+  rpt strip_tac >> fs[core_execution_context_after_def, core_execution_context_typed_def, core_flow_phase_typed_def]
+QED
+
+Theorem run_dispatched_core_entry_boundary:
+  env = core_program_environment prog ∧ wf_core_program env prog ∧
+  safe_core_entry env prog F (call_entry_id prog fr) ∧
+  core_checked_leaf_context env prog F (call_entry_id prog fr) reserve ∧
+  deployed_immutables_typed env installed ∧ 128 + reserve < 2 ** 64 ∧ LENGTH fr.call_data < 2 ** 64 ∧
+  dispatch env prog (runtime_band reserve) fr = DispatchCall p args kind ∧
+  FST (FST (run_entry_frame_with_calls fuel env p args fr w (SOME installed) (runtime_band reserve) NONE kind
+             gas outcomes nested)) = ContractInvalid reason ⇒
+  core_entry_boundary prog F (call_entry_id prog fr) reserve reason
+Proof
+  strip_tac >>
+  ‘96 ≤ (runtime_band reserve).base + (runtime_band reserve).reserve’ by simp[runtime_band_def] >>
+  drule_all dispatch_typed_entry >> strip_tac >>
+  mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,‘reserved’ |-> ‘runtime_band reserve’,
+     ‘imm’ |-> ‘SOME installed’,‘copy’ |-> ‘NONE’,‘limit’ |-> ‘LENGTH (fr : source_frame).call_data’]
+     run_checked_core_entry_boundary) >>
+  gvs[runtime_band_def]
+QED
+
+Triviality decoded_external_abi_type:
+  decoded_type_ok env ty ⇒ external_abi_type ty = ty ∧ abi_type_ok env ty
+Proof
+  Cases_on ‘ty’ >> simp[decoded_type_ok_def, external_abi_type_def] >>
+  rename1 ‘LocatedT loc item’ >> Cases_on ‘loc’ >>
+  simp[decoded_type_ok_def, external_abi_type_def, abi_type_ok_def, abi_scalar_type_def, is_stored_scalar_type_def]
+QED
+
+Theorem run_creation_core_entry_boundary:
+  env = core_program_environment prog ∧ wf_core_program env prog ∧
+  safe_core_entry env prog T (OPTION_MAP FST prog.creation_procedure) ∧
+  core_checked_leaf_context env prog T (OPTION_MAP FST prog.creation_procedure) reserve ∧
+  128 + 32 * LENGTH env.immutables + reserve < 2 ** 64 ∧ LENGTH fr.call_data < 2 ** 64 ∧
+  prog.creation_procedure = SOME (f,payable) ∧ lookup_procedure env f = SOME p ∧
+  LIST_REL (decoded_argument_typed env (LENGTH fr.call_data)) (MAP SND p.parameters) args ∧
+  run_entry_with_gas fuel env p args (fr with call_data := []) w NONE
+    <|base := 128 + 32 * LENGTH prog.immutables; reserve := reserve; violated := F|>
+    (if p.parameters = [] then NONE else SOME fr.call_data) CreationEntry gas = ContractInvalid reason ⇒
+  core_entry_boundary prog T (SOME f) reserve reason
+Proof
+  strip_tac >> gvs[] >>
+  ‘p.procedure_id = f’ by metis_tac[wf_core_program_lookup] >>
+  ‘¬MEM f prog.unsupported_procedures’ by
+    (fs[wf_core_program_def, listTheory.EVERY_MEM] >>
+     qpat_x_assum ‘∀f. MEM f prog.unsupported_procedures ⇒ _’ (qspec_then ‘f’ mp_tac) >> simp[]) >>
+  ‘p.return_bindings = [] ∧ EVERY (decoded_type_ok (core_program_environment prog)) (MAP SND p.parameters)’ by
+    fs[wf_core_program_def, wf_core_dispatch_def, listTheory.EVERY_MAP, combinTheory.o_DEF] >>
+  ‘EVERY (abi_type_ok (core_program_environment prog) o external_abi_type) (MAP SND p.parameters) ∧
+   MAP (external_abi_type o SND) p.parameters = MAP SND p.parameters’ by
+    (fs[listTheory.EVERY_MEM, listTheory.EVERY_MAP, listTheory.MAP_EQ_f] >>
+     metis_tac[decoded_external_abi_type]) >>
+  mp_tac (Q.INST [‘env’ |-> ‘core_program_environment prog’,‘kind’ |-> ‘CreationEntry’,
+    ‘limit’ |-> ‘LENGTH (fr : source_frame).call_data’,‘fr’ |-> ‘fr with call_data := []’,
+    ‘reserved’ |-> ‘<|base := 128 + 32 * LENGTH prog.immutables; reserve := reserve; violated := F|>’,
+    ‘copy’ |-> ‘if p.parameters = [] then NONE else SOME (fr : source_frame).call_data’,
+    ‘outcomes’ |-> ‘NONE’,‘nested’ |-> ‘F’,‘imm’ |-> ‘NONE’] run_checked_core_entry_boundary) >>
+  gvs[listTheory.MAP_MAP_o, core_program_environment_def,
+      run_entry_with_gas_def, run_entry_frame_def] >>
+  Cases_on ‘p.parameters = []’ >> gvs[]
 QED
