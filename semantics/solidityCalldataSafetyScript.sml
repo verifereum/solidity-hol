@@ -1,6 +1,7 @@
 Theory solidityCalldataSafety
 Ancestors
-  solidityABI solidityABISafety solidityMemory solidityMemorySafety solidityCoreWf solidityAST contractABI
+  solidityABI solidityABISafety solidityABISizeSafety solidityMemory solidityMemorySafety
+  solidityCoreWf solidityAST contractABI
 
 Definition calldata_part_typed_def:
   calldata_part_typed env ty v ⇔
@@ -169,6 +170,78 @@ Resume calldata_value_progress[struct_tail]:
 QED
 
 Finalise calldata_value_progress
+
+Theorem calldata_value_encoding_bound:
+  (∀env fuel cd ty data length v.
+     abi_object_leaves_ok env fuel ty ∧ memory_object_type ty ∧
+     (case ty of
+        ArrayT _ (SOME n) => length = n
+      | StructT _ => T
+      | _ => length < 2 ** 64) ∧
+     calldata_value env fuel cd ty data length = INL v ⇒
+     abi_tree_encoding_bounded env fuel ty v) ∧
+  (∀env fuel cd ty data i n vs.
+     abi_object_leaves_ok env fuel ty ∧ calldata_values env fuel cd ty data i n = INL vs ⇒
+     LENGTH vs = n ∧ EVERY (abi_tree_encoding_bounded env fuel ty) vs) ∧
+  (∀env fuel cd tys origin head vs.
+     abi_object_fields_ok env fuel tys ∧ calldata_fields env fuel cd tys origin head = INL vs ⇒
+     LIST_REL (abi_tree_encoding_bounded env fuel) tys vs) ∧
+  (∀env fuel cd ty origin head v.
+     abi_object_leaves_ok env fuel ty ∧ calldata_part_value env fuel cd ty origin head = INL v ⇒
+     abi_tree_encoding_bounded env fuel ty v)
+Proof
+  ho_match_mp_tac calldata_value_ind >> rpt conj_tac
+  >- suspend "value"
+  >- suspend "values"
+  >- simp[Once calldata_value_def]
+  >- suspend "fields"
+  >- suspend "part"
+QED
+
+Resume calldata_value_encoding_bound[value]:
+  rpt strip_tac >> Cases_on `ty` >> gvs[memory_object_type_def] >>
+  qpat_x_assum `calldata_value _ _ _ _ _ _ = _` mp_tac >>
+  pure_once_rewrite_tac[calldata_value_def] >>
+  gvs[Once abi_object_leaves_ok_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >> gvs[]
+  >~ [`abi_tree_encoding_bounded _ _ (StructT _) _`] >-
+    (irule abi_tree_struct_encoding_bounded >> metis_tac[]) >>
+  FIRST [
+    irule abi_tree_bytes_encoding_bounded >> simp[byte_sequence_type_def, listTheory.LENGTH_TAKE_EQ],
+    irule abi_tree_array_encoding_bounded >> gvs[]
+  ]
+QED
+
+Resume calldata_value_encoding_bound[values]:
+  rpt gen_tac >> strip_tac >> gen_tac >>
+  simp[Once calldata_value_def] >> Cases_on `n = 0` >> gvs[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> rw[] >> gvs[] >> decide_tac
+QED
+
+Resume calldata_value_encoding_bound[fields]:
+  rpt gen_tac >> strip_tac >> gen_tac >>
+  simp[Once calldata_value_def, Once abi_object_leaves_ok_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> rw[] >> metis_tac[]
+QED
+
+Resume calldata_value_encoding_bound[part]:
+  rpt strip_tac >>
+  qpat_x_assum `calldata_part_value _ _ _ _ _ _ = _` mp_tac >>
+  pure_once_rewrite_tac[calldata_value_def] >>
+  mp_tac calldata_part_progress >>
+  Cases_on `calldata_part env cd ty origin head` >> gvs[] >>
+  strip_tac >> fs[calldata_part_typed_def] >>
+  qpat_x_assum `if is_stored_scalar_type ty then _ else _` mp_tac >>
+  IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
+  >- (drule abi_structural_leaf >> strip_tac >>
+      metis_tac[abi_tree_scalar_encoding_bounded, calldata_object_not_scalar]) >>
+  drule abi_structural_leaf >> strip_tac >>
+  imp_res_tac calldata_abi_scalar >>
+  Cases_on `ty` >> gvs[memory_object_type_def, byte_sequence_type_def, calldata_length_def] >>
+  rename1 `ArrayT elem len` >> Cases_on `len` >> fs[]
+QED
+
+Finalise calldata_value_encoding_bound
 
 Theorem abi_object_leaves_mono:
   (∀env n ty. abi_object_leaves_ok env n ty ⇒ ∀more. n ≤ more ⇒ abi_object_leaves_ok env more ty) ∧

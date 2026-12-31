@@ -238,6 +238,157 @@ Proof
   Cases_on ‘out’ >> rw[] >> gvs[AllCaseEqs()]
 QED
 
+Definition abi_encoder_input_sized_def:
+  abi_encoder_input_sized env heap self ty v ⇔
+    abi_encoder_input_typed env heap ty v ∧ core_ready_value env heap self v ∧
+    (∀loc item bs. ty = LocatedT loc item ∧ v = ScalarValue (BytesValue bs) ⇒
+                   LENGTH bs < 2 ** 64)
+End
+
+Triviality runtime_abi_tree_size:
+  abi_tree_encoding_bounded env fuel ty tree ∧
+  value_abi_value env ty tree = SOME a ⇒
+  LENGTH (enc (abi_type env fuel ty) a) ≤ abi_encoded_size_bound env fuel ty ∧
+  abi_spill src (abi_type env fuel ty) a ≤ 32
+Proof
+  simp[abi_tree_encoding_bounded_def, cj 1 abi_spill_bound]
+QED
+
+Theorem runtime_abi_value_size:
+  core_heap_typed env heap st ∧ abi_encoder_input_sized env heap self ty v ∧
+  FST (runtime_abi_value env reach st ty v) = INL (a, bs, sp) ⇒
+  LENGTH bs ≤ abi_encoded_size_bound env (LENGTH env.type_declarations) ty ∧ LENGTH sp ≤ 32
+Proof
+  strip_tac >> fs[abi_encoder_input_sized_def] >> Cases_on ‘ty’
+  >~ [‘abi_encoder_input_typed env heap (LocatedT loc item)’] >-
+    suspend "object" >>
+  fs[abi_encoder_input_typed_def, abi_type_ok_def] >>
+  drule_all abi_scalar_encodable >>
+  disch_then (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  gvs[runtime_abi_value_def, LET_THM] >>
+  metis_tac[runtime_abi_tree_size, abi_tree_scalar_encoding_bounded]
+QED
+
+Resume runtime_abi_value_size[object]:
+  fs[abi_encoder_input_typed_def] >> rpt (first_x_assum DISJ_CASES_TAC) >> gvs[]
+  >- (qpat_x_assum ‘FST (runtime_abi_value _ _ _ _ _) = _’ mp_tac >>
+      simp[runtime_abi_value_def, LET_THM, Once abi_encoded_size_bound_def] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >> gvs[] >>
+      irule runtime_abi_tree_size >> simp[] >>
+      rename1 ‘value_abi_value env item (ScalarValue (BytesValue payload)) = SOME a’ >>
+      qexists_tac ‘ScalarValue (BytesValue payload)’ >> simp[] >>
+      irule abi_tree_bytes_encoding_bounded >> simp[])
+  >- suspend "memory"
+  >- suspend "calldata" >>
+  qpat_x_assum ‘FST (runtime_abi_value _ _ _ _ _) = _’ mp_tac >>
+  simp[runtime_abi_value_def, LET_THM, Once abi_encoded_size_bound_def] >>
+  BasicProvers.TOP_CASE_TAC >>
+  gvs[] >> strip_tac >>
+  metis_tac[cj 1 storage_abi_encoded_size, pairTheory.FST]
+QED
+
+Resume runtime_abi_value_size[memory]:
+  ‘memory_object_type item’ by
+    (irule abi_input_object_type >> qexistsl_tac [‘env’,‘MemoryLoc’] >> simp[]) >>
+  drule abi_encoder_target_leaves >> strip_tac >>
+  qabbrev_tac ‘fuel = LENGTH env.type_declarations’ >>
+  qabbrev_tac ‘ref = ReferenceValue (MemoryReference p item)’ >>
+  ‘memory_abi_value_typed env heap item ref’ by simp[memory_abi_value_typed_def, Abbr ‘ref’] >>
+  drule_all (cj 1 memory_value_encoding_progress) >>
+  disch_then (qspec_then ‘reach’ mp_tac) >>
+  Cases_on ‘memory_value env fuel item ref reach st’ >>
+  rename1 ‘memory_value _ _ _ _ _ _ = (result, trace)’ >> PairCases_on ‘trace’ >>
+  gvs[memory_abi_read_typed_def, Abbr ‘ref’] >> strip_tac >>
+  qpat_x_assum ‘FST (runtime_abi_value _ _ _ _ _) = _’ mp_tac >>
+  simp[runtime_abi_value_def, array_copy_value_def, LET_THM,
+       Once abi_encoded_size_bound_def] >>
+  fs[Abbr ‘fuel’] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >> gvs[] >>
+  metis_tac[runtime_abi_tree_size]
+QED
+
+Resume runtime_abi_value_size[calldata]:
+  ‘memory_object_type item’ by
+    (irule abi_input_object_type >> qexistsl_tac [‘env’,‘CalldataLoc’] >> simp[]) >>
+  drule abi_encoder_target_leaves >> strip_tac >>
+  ‘(case item of ArrayT _ (SOME k) => n = k | StructT _ => T | _ => n < 2 ** 64)’ by
+    (fs[core_ready_value_def, core_ready_reference_def] >>
+     Cases_on ‘item’ >> gvs[] >> BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  qpat_x_assum ‘FST (runtime_abi_value _ _ _ _ _) = _’ mp_tac >>
+  simp[runtime_abi_value_def, array_copy_value_def, LET_THM, Once abi_encoded_size_bound_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >> strip_tac >> gvs[] >>
+  drule_all (SIMP_RULE (srw_ss()) [] (cj 1 calldata_value_encoding_bound)) >> strip_tac >>
+  metis_tac[runtime_abi_tree_size]
+QED
+
+Finalise runtime_abi_value_size
+
+Theorem runtime_abi_values_size:
+  ∀tys vs st reach parts spill reached next.
+    wf_core_environment env ∧ core_heap_typed env heap st ∧
+    LIST_REL (abi_encoder_input_sized env heap self) tys vs ∧
+    reach ≤ FST (memory_load 64 st) ∧
+    runtime_abi_values env reach st tys vs = (INL (parts,spill),reached,next) ⇒
+    SUM (MAP (λ(t,bs). LENGTH bs + 32) parts) ≤
+      abi_encoded_tuple_bound env (LENGTH env.type_declarations) tys ∧
+    (∀sp. spill = SOME sp ⇒ LENGTH sp ≤ 32)
+Proof
+  Induct >> Cases_on ‘vs’ >>
+  simp[Once runtime_abi_values_def, cj 2 abi_encoded_size_bound_def] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 ‘abi_encoder_input_sized env heap self ty v’ >>
+  Cases_on ‘runtime_abi_value env reach st ty v’ >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (first,trace)’ >> PairCases_on ‘trace’ >>
+  ‘abi_encoder_input_typed env heap ty v’ by fs[abi_encoder_input_sized_def] >>
+  drule_all runtime_abi_value_progress >> strip_tac >>
+  Cases_on ‘first’ >> gvs[]
+  >~ [‘runtime_abi_value _ _ _ _ _ = (INR failure,_,_)’] >-
+    (PairCases_on ‘failure’ >> gvs[]) >>
+  rename1 ‘runtime_abi_value _ _ _ _ _ = (INL encoded,reach1,mid)’ >>
+  PairCases_on ‘encoded’ >> gvs[] >>
+  ‘FST (runtime_abi_value env reach st ty v) = INL (encoded0,encoded1,encoded2)’ by simp[] >>
+  drule_all runtime_abi_value_size >> strip_tac >>
+  rename1 ‘LIST_REL (abi_encoder_input_sized env heap self) tys tail’ >>
+  Cases_on ‘runtime_abi_values env reach1 mid tys tail’ >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (rest,trace)’ >> PairCases_on ‘trace’ >>
+  Cases_on ‘rest’ >> gvs[]
+  >~ [‘runtime_abi_values _ _ _ _ _ = (INR failure,_,_)’] >-
+    (PairCases_on ‘failure’ >> gvs[]) >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (INL result,_,_)’ >> PairCases_on ‘result’ >> gvs[] >>
+  ‘reach1 ≤ FST (memory_load 64 mid)’ by simp[] >>
+  first_x_assum drule_all >> strip_tac >>
+  conj_tac
+  >- (pure_once_rewrite_tac[abi_encoded_size_bound_def] >> fs[] >> decide_tac) >>
+  simp[later_spill_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> simp[]
+QED
+
+Theorem encoded_runtime_values_size:
+  wf_core_environment env ∧ core_heap_typed env heap st ∧
+  LIST_REL (abi_encoder_input_sized env heap self) tys vs ∧
+  FST (encoded_runtime_values env st tys vs) = INL (data,spill) ⇒
+  LENGTH data ≤ abi_encoded_tuple_bound env (LENGTH env.type_declarations) tys ∧
+  LENGTH spill ≤ 32
+Proof
+  strip_tac >> fs[encoded_runtime_values_def, LET_THM] >>
+  Cases_on ‘runtime_abi_values env 0 st tys vs’ >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (res,trace)’ >> PairCases_on ‘trace’ >>
+  gvs[] >> Cases_on ‘encoder_state st trace0 trace1’ >> gvs[] >>
+  Cases_on ‘res’ >> gvs[]
+  >~ [‘runtime_abi_values _ _ _ _ _ = (INR failure,_,_)’] >-
+    (PairCases_on ‘failure’ >> Cases_on ‘abi_read_failure failure0’ >> gvs[]) >>
+  rename1 ‘runtime_abi_values _ _ _ _ _ = (INL result,reached,mid)’ >>
+  PairCases_on ‘result’ >> gvs[] >>
+  mp_tac (Q.SPECL [‘tys’,‘vs’,‘st’,‘0’,‘result0’,‘result1’,‘reached’,‘mid’]
+    runtime_abi_values_size) >>
+  simp[] >> strip_tac >> gvs[] >>
+  conj_tac
+  >- (irule arithmeticTheory.LESS_EQ_TRANS >> irule_at Any encoded_abi_tuple_bound >>
+      gvs[pairTheory.ELIM_UNCURRY]) >>
+  Cases_on ‘result1’ >> gvs[]
+QED
+
 Overload abi_read_context[local] =
   ``λ(st : source_state) (next : source_state).
       next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets ∧
@@ -373,13 +524,14 @@ Proof
   strip_tac >> gvs[] >> imp_res_tac runtime_abi_values_context >> simp[]
 QED
 
-Theorem core_flow_abi_atom_ready:
+Theorem core_flow_abi_atom_sized:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   abi_type_ok env ty ∧ wf_abi_atom env ctx ty atom ∧ core_flow_check_atoms env flow [atom] ⇒
-  ∃v. eval_atom st.scopes atom = SOME v ∧ abi_encoder_input_typed env heap ty v
+  ∃v. eval_atom st.scopes atom = SOME v ∧
+       abi_encoder_input_sized env heap st.frame.self_address ty v
 Proof
   strip_tac >> Cases_on ‘ty’
-  >~ [‘abi_encoder_input_typed env heap (LocatedT loc item)’] >-
+  >~ [‘abi_encoder_input_sized env heap st.frame.self_address (LocatedT loc item)’] >-
     (Cases_on ‘atom’
      >- (rename1 ‘wf_abi_atom env ctx (LocatedT loc item) (BoundAtom x)’ >>
          ‘∃actual. ALOOKUP ctx.bindings x = SOME (SingleType (LocatedT actual item))’ by
@@ -390,22 +542,25 @@ Proof
          ‘wf_core_atom env ctx (SingleType (LocatedT actual item)) (BoundAtom x)’ by
            simp[wf_core_atom_def] >>
          drule_all core_flow_atom_ready >> strip_tac >>
-         qexists_tac ‘v’ >> simp[] >> irule abi_encoder_object_input >> simp[] >>
-         conj_tac
-         >- (qexists_tac ‘actual’ >> Cases_on ‘v’ >> fs[core_runtime_value_type_def]) >>
-         qexists_tac ‘st.frame.self_address’ >> simp[])
+         qexists_tac ‘v’ >> simp[abi_encoder_input_sized_def] >> conj_tac
+         >- (irule abi_encoder_object_input >> simp[] >> conj_tac
+             >- (qexists_tac ‘actual’ >> Cases_on ‘v’ >> fs[core_runtime_value_type_def]) >>
+             qexists_tac ‘st.frame.self_address’ >> simp[]) >>
+         rpt strip_tac >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+                             elementary_scalar_has_type_def])
      >- (rename1 ‘wf_abi_atom env ctx (LocatedT loc item) (ConstantAtom s)’ >>
-         Cases_on ‘s’ >> fs[wf_abi_atom_def] >> simp[eval_atom_def, abi_encoder_input_typed_def])) >>
+         Cases_on ‘s’ >> fs[wf_abi_atom_def, core_flow_check_atoms_def, core_atom_literal_ok_def] >>
+         simp[eval_atom_def, abi_encoder_input_sized_def, abi_encoder_input_typed_def, core_ready_value_def])) >>
   fs[wf_abi_atom_def] >> drule_all core_flow_atom_ready >> strip_tac >>
-  qexists_tac ‘v’ >> simp[] >> Cases_on ‘v’ >>
+  qexists_tac ‘v’ >> simp[abi_encoder_input_sized_def] >> Cases_on ‘v’ >>
   fs[core_runtime_value_type_def, value_has_type_def] >> irule abi_encoder_scalar_input >> simp[]
 QED
 
-Theorem core_flow_abi_atoms_ready:
+Theorem core_flow_abi_atoms_sized:
   ∀tys atoms.
     core_flow_state_typed env heap ctx outer flow ghost st ∧ EVERY (abi_type_ok env) tys ∧
     LIST_REL (wf_abi_atom env ctx) tys atoms ∧ core_flow_check_atoms env flow atoms ⇒
-    ∃vs. eval_atoms st.scopes atoms = SOME vs ∧ LIST_REL (abi_encoder_input_typed env heap) tys vs
+    ∃vs. eval_atoms st.scopes atoms = SOME vs ∧ LIST_REL (abi_encoder_input_sized env heap st.frame.self_address) tys vs
 Proof
   Induct >> Cases_on ‘atoms’ >>
   simp[eval_atoms_def, core_flow_check_atoms_def, core_flow_operands_ready_def] >>
@@ -414,8 +569,30 @@ Proof
   rename1 ‘EVERY (core_atom_literal_ok env) rest’ >>
   ‘core_flow_check_atoms env flow [first] ∧ core_flow_check_atoms env flow rest’ by
     simp[core_flow_check_atoms_def, core_flow_operands_ready_def] >>
-  first_x_assum drule_all >> strip_tac >> drule_all core_flow_abi_atom_ready >>
+  first_x_assum drule_all >> strip_tac >> drule_all core_flow_abi_atom_sized >>
   strip_tac >> simp[]
+QED
+
+Theorem core_flow_abi_atom_ready:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  abi_type_ok env ty ∧ wf_abi_atom env ctx ty atom ∧ core_flow_check_atoms env flow [atom] ⇒
+  ∃v. eval_atom st.scopes atom = SOME v ∧ abi_encoder_input_typed env heap ty v
+Proof
+  strip_tac >> drule_all core_flow_abi_atom_sized >>
+  metis_tac[abi_encoder_input_sized_def]
+QED
+
+Theorem core_flow_abi_atoms_ready:
+  ∀tys atoms.
+    core_flow_state_typed env heap ctx outer flow ghost st ∧ EVERY (abi_type_ok env) tys ∧
+    LIST_REL (wf_abi_atom env ctx) tys atoms ∧ core_flow_check_atoms env flow atoms ⇒
+    ∃vs. eval_atoms st.scopes atoms = SOME vs ∧ LIST_REL (abi_encoder_input_typed env heap) tys vs
+Proof
+  rpt strip_tac >> drule_all core_flow_abi_atoms_sized >> strip_tac >>
+  qexists_tac ‘vs’ >> simp[] >>
+  irule listTheory.LIST_REL_mono >>
+  qpat_assum ‘LIST_REL (abi_encoder_input_sized _ _ _) _ _’ (irule_at Any) >>
+  simp[abi_encoder_input_sized_def]
 QED
 
 Triviality packed_scalar_progress:
