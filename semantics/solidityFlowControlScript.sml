@@ -3588,6 +3588,39 @@ Proof
      solidityABITheory.abi_read_failure_def] >> metis_tac[])
 QED
 
+Theorem core_flow_result_revert_error:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
+  (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
+  check_core_stmts env ctx [RevertErrorStmt selector tys args] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (RevertErrorStmt selector tys args) = SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (RevertErrorStmt selector tys args) st gas)
+Proof
+  simp[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  drule_all core_flow_abi_atoms_ready >> strip_tac >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  Cases_on ‘encoded_runtime_values env st tys vs’ >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (encoded, next)’ >>
+  drule_all encoded_runtime_values_progress >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  Cases_on ‘encoded’ >> gvs[]
+  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL output,next)’ >>
+      PairCases_on ‘output’ >> simp[core_flow_result_typed_def, abrupt_result_def] >>
+      Cases_on ‘error_payload_at_scratch tys’ >>
+      simp[core_flow_result_typed_def, abrupt_result_def, pairTheory.UNCURRY]) >>
+  rename1 ‘encoded_runtime_values _ _ _ _ = (INR failure,next)’ >>
+  PairCases_on ‘failure’ >> simp[] >>
+  drule solidityBandPropsTheory.encoded_runtime_values_abi_outcome >>
+  Cases_on ‘failure0’ >>
+  Cases_on ‘error_payload_at_scratch tys’ >>
+  gvs[core_flow_result_typed_def, abrupt_result_def, pairTheory.UNCURRY,
+    solidityBandPropsTheory.abi_completion_def, solidityBandPropsTheory.supported_completion_def,
+    solidityABITheory.abi_read_failure_def] >> metis_tac[]
+QED
+
 Triviality core_flow_decoded_values_ready:
   ∀tys values.
     EVERY (abi_type_ok env) tys ∧
