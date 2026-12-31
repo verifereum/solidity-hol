@@ -58,7 +58,7 @@ Definition core_shell_state_typed_def:
         core_heap_slot_address p ty i ∈ heap.initialized_words
 End
 
-Triviality core_shell_slot_at_valid:
+Theorem core_shell_slot_at_valid:
   core_shell_slot_at slots i = SOME slot ⇒ core_shell_slot slots slot
 Proof
   Cases_on ‘slots’ >>
@@ -1090,6 +1090,60 @@ Proof
      map_every qexists_tac [‘other’, ‘right’, ‘ghost’] >> fs[]) >>
   Cases_on ‘fact’ >> Cases_on ‘other’ >>
   gvs[core_flow_value_typed_def, core_flow_access_ok_def]
+QED
+
+Triviality core_shell_slot_at_unique:
+  wf_core_environment env ∧ core_shell_layout env ty n layout ∧
+  core_shell_slot_at layout i = SOME slot ∧ core_shell_slot_at layout j = SOME slot ⇒ i = j
+Proof
+  Cases_on ‘ty’ >> gvs[core_shell_layout_def]
+  >- (qmatch_goalsub_rename_tac ‘ArrayT _ len’ >> Cases_on ‘len’ >>
+      simp[core_shell_layout_def] >> rw[] >> gvs[core_shell_slot_at_def, AllCaseEqs()]) >>
+  rw[core_shell_slot_at_def, listTheory.oEL_THM, AllCaseEqs()] >> gvs[] >>
+  ‘ALL_DISTINCT (MAP FST fields)’ by
+    (fs[wf_core_environment_def, lookup_struct_def, AllCaseEqs()] >>
+     imp_res_tac ALOOKUP_MEM >> fs[listTheory.EVERY_MEM] >>
+     first_x_assum drule >> simp[wf_type_declaration_def]) >>
+  drule listTheory.ALL_DISTINCT_EL_IMP >>
+  disch_then (qspecl_then [‘i’,‘j’] mp_tac) >>
+  gvs[core_shell_slot_at_def, listTheory.oEL_THM, AllCaseEqs()]
+QED
+
+Theorem core_flow_state_initialize_shell:
+  wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP flow.shells owner = SOME shell ∧ ghost.shell_locations owner = (p,ty) ∧
+  core_shell_slot_at shell.shell_slots i = SOME slot ∧
+  core_heap_slot_address p ty i ∈ heap.initialized_words ⇒
+  core_flow_state_typed env heap ctx outer
+    (flow with shells :=
+      (owner, shell with initialized := slot :: shell.initialized) :: core_flow_forget owner flow.shells)
+    ghost st
+Proof
+  strip_tac >>
+  qabbrev_tac ‘out = flow with shells :=
+    (owner, shell with initialized := slot :: shell.initialized) :: core_flow_forget owner flow.shells’ >>
+  ‘∀x. ALOOKUP out.shells x = if x = owner then SOME (shell with initialized := slot :: shell.initialized)
+                                             else ALOOKUP flow.shells x’ by
+    simp[Abbr ‘out’, flow_forget_lookup, EQ_SYM_EQ] >>
+  ‘core_flow_witness_typed env heap out ghost’ by
+    (fs[core_flow_state_typed_def, core_flow_witness_typed_def, Abbr ‘out’, flow_forget_lookup] >>
+     rpt gen_tac >> rename1 ‘ALOOKUP flow.shells x’ >> Cases_on ‘x = owner’ >> gvs[] >>
+     qpat_x_assum ‘∀x shell. ALOOKUP flow.shells x = SOME shell ⇒ _’
+       (qspecl_then [‘owner’,‘shell’] mp_tac) >>
+     simp[core_shell_state_typed_def] >> rpt strip_tac >> gvs[] >>
+     rpt strip_tac >> gvs[] >>
+     metis_tac[core_shell_slot_at_unique]) >>
+  ‘∀fact v. core_flow_value_typed env heap st.frame.self_address flow ghost fact v ⇒
+     core_flow_value_typed env heap st.frame.self_address out ghost fact v’ by
+    (rpt strip_tac >> irule (CONJUNCT1 core_flow_value_preserved_by_shell_layouts) >>
+     qexists_tac ‘flow’ >> simp[] >> rw[]) >>
+  fs[core_flow_state_typed_def] >>
+  ‘out.values = flow.values ∧ out.captured = flow.captured’ by simp[Abbr ‘out’] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >> metis_tac[]) >>
+  rpt strip_tac >> first_x_assum drule >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >> simp[] >> metis_tac[]
 QED
 
 Theorem core_flow_state_join_right_same_layout:

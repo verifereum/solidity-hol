@@ -1395,6 +1395,132 @@ Proof
   simp[core_flow_state_typed_def, core_scope_frame_typed_def]
 QED
 
+Triviality core_flow_store_heap_word:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  FLOOKUP heap.allocations (p,object) = SOME length ∧
+  core_heap_slot_type env object length i = SOME item ∧
+  core_heap_slot_value env heap item v ⇒
+  ∃next. write_memory_word env item (core_heap_slot_address p object i) v st = INL next ∧
+    core_flow_state_typed env
+      (heap with initialized_words := core_heap_slot_address p object i INSERT heap.initialized_words)
+      ctx outer flow ghost next
+Proof
+  strip_tac >> ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  drule_all core_heap_write_slot >> strip_tac >> qexists_tac ‘next’ >> simp[] >>
+  ‘next.scopes = st.scopes ∧ next.targets = st.targets ∧ next.frame = st.frame’ by
+    gvs[write_memory_word_def, memory_store_def, memory_write_def, memory_touch_def, AllCaseEqs()] >>
+  irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]
+QED
+
+Triviality core_flow_write_memory_word:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ ALOOKUP ctx.targets t = SOME ty ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (MemoryWordReference a item)) ∧
+  core_heap_slot_value env heap item v ∧ core_flow_write creation t input flow = SOME out ⇒
+  ∃more next. core_heap_typing_extends heap more ∧ write_target_value env t v st = SOME next ∧
+    core_flow_state_typed env more ctx outer out ghost next
+Proof
+  strip_tac >>
+  ‘∃fact. ALOOKUP flow.captured t = SOME (CoreValueTarget fact) ∧
+    core_memory_word_slot env heap a item ∧
+    core_flow_value_typed env heap st.frame.self_address flow ghost fact
+      (ReferenceValue (MemoryWordReference a item))’ by
+    (fs[core_flow_state_typed_def] >>
+     qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _’ drule >> simp[] >>
+     Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+     rename1 ‘ALOOKUP flow.captured t = SOME cap’ >> Cases_on ‘cap’ >>
+     simp[core_reference_type_def]) >>
+  pop_assum strip_assume_tac >> fs[core_flow_write_def] >>
+  Cases_on ‘fact’ >> gvs[core_flow_value_typed_def] >>
+  TRY (rename1 ‘CoreReference access’ >> Cases_on ‘access’ >> gvs[core_flow_access_ok_def])
+  >~ [‘ALOOKUP flow.captured t = SOME (CoreValueTarget (CoreShellSlot owner slot))’]
+  >- (fs[core_shell_slot_value_def] >> gvs[] >>
+      rename1 ‘ghost.shell_locations owner = (p,object)’ >>
+      drule_all core_flow_store_heap_word >> strip_tac >>
+      qexistsl_tac [‘heap with initialized_words :=
+                      core_heap_slot_address p object i INSERT heap.initialized_words’,‘next’] >>
+      simp[write_target_value_def, pairTheory.ELIM_UNCURRY] >>
+      Cases_on ‘slot’ >> gvs[] >>
+      rename1 ‘core_shell_slot_at shell.shell_slots i = SOME label’ >>
+      drule core_shell_slot_at_valid >> strip_tac >> gvs[] >>
+      irule core_flow_state_initialize_shell >> simp[] >> metis_tac[]) >>
+  qpat_x_assum ‘core_memory_word_slot _ _ _ _’
+    (strip_assume_tac o REWRITE_RULE[core_memory_word_slot_def]) >>
+  drule_all core_flow_store_heap_word >> strip_tac >>
+  qexistsl_tac [‘heap with initialized_words :=
+                  core_heap_slot_address p object i INSERT heap.initialized_words’,‘next’] >>
+  gvs[write_target_value_def, pairTheory.ELIM_UNCURRY]
+QED
+
+Triviality core_flow_memory_word_target_type:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧ ALOOKUP ctx.targets t = SOME ty ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (MemoryWordReference addr item)) ⇒
+  ty = element_type MemoryLoc item ∧
+  ∃fact. ALOOKUP flow.captured t = SOME (CoreValueTarget fact)
+Proof
+  strip_tac >> fs[core_flow_state_typed_def] >>
+  qpat_x_assum ‘∀t ty. ALOOKUP ctx.targets t = SOME ty ⇒ _’ drule >>
+  Cases_on ‘ALOOKUP flow.captured t’ >> simp[] >>
+  rename1 ‘ALOOKUP _ _ = SOME cap’ >> Cases_on ‘cap’ >> simp[core_reference_type_def]
+QED
+
+Triviality core_flow_value_target_atom:
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  ALOOKUP flow.captured t = SOME (CoreValueTarget fact) ∧
+  core_flow_write creation t (core_flow_atom flow a) flow = SOME out ∧
+  core_atom_function_word_ok env a ∧ wf_core_atom env ctx ty a ⇒
+  ∃v. eval_atom st.scopes a = SOME v ∧ core_runtime_value_type env heap ty v ∧
+    core_ready_value env heap st.frame.self_address v
+Proof
+  strip_tac >> ‘core_flow_check_atoms env flow [a]’ by
+    (Cases_on ‘core_flow_ready flow (core_flow_atom flow a)’ >>
+     gvs[core_flow_write_def, core_flow_check_atoms_def, core_flow_operands_ready_def]) >>
+  drule_all core_flow_atom_ready >> simp[]
+QED
+
+Theorem core_flow_result_write_memory_word:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [stmt] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
+  FLOOKUP st.targets (ast_key t) = SOME (ValueTarget (MemoryWordReference addr item)) ∧
+  (stmt = WriteScalarStmt t ty a ∨ stmt = BindReferenceStmt t ty a) ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits (eval_stmt n env stmt st gas)
+Proof
+  rpt (disch_then (CONJUNCTS_THEN2 ASSUME_TAC mp_tac)) >>
+  strip_tac >> gvs[check_core_stmts_def, core_flow_check_leaf_def, AllCaseEqs()] >>
+  drule_all core_flow_memory_word_target_type >> strip_tac >>
+  drule_all core_flow_value_target_atom >> strip_tac
+  >- (‘ty = item’ by
+        (Cases_on ‘is_stored_scalar_type item’ >>
+         gvs[element_type_def, core_scalar_type_def, solidityASTTheory.is_value_type_def]) >>
+      ‘∃s. v = ScalarValue s ∧ scalar_has_type env item s’ by
+        (Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def] >>
+         rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> Cases_on ‘item’ >>
+         gvs[core_scalar_type_def, value_has_type_def, solidityASTTheory.is_value_type_def]) >>
+      ‘core_heap_slot_value env heap item v’ by
+        (gvs[core_heap_slot_value_def, core_scalar_type_def] >>
+         rpt strip_tac >> gvs[core_ready_value_def]) >>
+      drule_all core_flow_write_memory_word >> strip_tac >>
+      gvs[] >> simp[Once eval_block_def, simple_stmt_def, static_storage_write_def] >>
+      simp[core_flow_result_typed_def, normal_result_def, core_flow_exit_state_def,
+           core_flow_normal_def] >> qexistsl_tac [‘more’,‘ghost’] >> simp[]) >>
+  ‘core_heap_slot_value env heap item v’ by
+    (Cases_on ‘is_stored_scalar_type item’ >> gvs[element_type_def] >>
+     (Cases_on ‘item’ >>
+      gvs[is_stored_scalar_type_def, is_elementary_type_def, located_value_type_def,
+          located_object_shape_def, byte_sequence_type_def]) >>
+     Cases_on ‘v’ >> gvs[core_runtime_value_type_def, value_has_type_def, scalar_has_type_def,
+                         elementary_scalar_has_type_def] >>
+     rename1 ‘ReferenceValue ref’ >> Cases_on ‘ref’ >> gvs[value_has_type_def] >>
+     gvs[core_heap_slot_value_def, core_ready_value_def, core_ready_reference_def, memory_object_type_def]) >>
+  drule_all core_flow_write_memory_word >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, write_target_def] >>
+  simp[core_flow_result_typed_def, normal_result_def, core_flow_exit_state_def,
+       core_flow_normal_def] >> qexistsl_tac [‘more’,‘ghost’] >> simp[]
+QED
+
 Theorem core_flow_result_write_storage:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [WriteScalarStmt t ty a] = SOME next ∧
