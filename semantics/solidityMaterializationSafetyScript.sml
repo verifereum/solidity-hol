@@ -805,6 +805,120 @@ Proof
   simp[vfmConstantsTheory.word_size_def] >> decide_tac
 QED
 
+Triviality write_call_data_after_heap:
+  core_heap_header old ∧ core_heap_header st ∧ storage_copy_state_ok old st ∧
+  FST (memory_load 64 old) ≤ p ∧ p + LENGTH prefix + LENGTH bs < 2 ** 256 ⇒
+  core_heap_header (write_call_data p prefix bs st) ∧
+  FST (memory_load 64 (write_call_data p prefix bs st)) = FST (memory_load 64 st) ∧
+  storage_copy_state_ok old (write_call_data p prefix bs st) ∧
+  (prefix ++ bs ≠ [] ⇒ p + LENGTH prefix + LENGTH bs ≤ (write_call_data p prefix bs st).memory_size)
+Proof
+  strip_tac >>
+  qabbrev_tac ‘selected = if prefix = [] then st else memory_write p (prefix ++ REPLICATE 28 0w) st’ >>
+  ‘p < 2 ** 256’ by decide_tac >>
+  ‘core_heap_header selected ∧ FST (memory_load 64 selected) = FST (memory_load 64 st) ∧
+   storage_copy_state_ok old selected ∧
+   (prefix ≠ [] ⇒ p + LENGTH prefix ≤ selected.memory_size)’ by
+    (Cases_on ‘prefix = []’ >> simp[Abbr ‘selected’] >>
+     drule_all storage_copy_write_after >>
+     disch_then (qspec_then ‘prefix ++ REPLICATE 28 (0w : word8)’ strip_assume_tac) >>
+     simp[] >>
+     ‘prefix ++ REPLICATE 28 (0w : word8) ≠ []’ by simp[] >>
+     drule_all storage_copy_write_size >> disch_then (qspec_then ‘st’ mp_tac) >> simp[]) >>
+  ‘FST (memory_load 64 old) ≤ p + LENGTH prefix ∧ p + LENGTH prefix < 2 ** 256’ by decide_tac >>
+  mp_tac (Q.INST [‘a’ |-> ‘p + LENGTH (prefix : word8 list)’, ‘st’ |-> ‘selected’, ‘old’ |-> ‘old’,
+                 ‘bs’ |-> ‘bs’] storage_copy_write_after) >>
+  simp[] >> strip_tac >>
+  ‘write_call_data p prefix bs st = memory_write (p + LENGTH prefix) bs selected’ by
+    simp[write_call_data_def, Abbr ‘selected’] >>
+  pop_assum SUBST1_TAC >> simp[] >> strip_tac >>
+  Cases_on ‘bs = []’
+  >- (gvs[] >> ‘selected.memory_size ≤ (memory_write (p + LENGTH prefix) [] selected).memory_size’ by
+       (simp[memory_write_def, memory_touch_def, yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
+      decide_tac) >>
+  drule_all storage_copy_write_size >> disch_then (qspec_then ‘selected’ mp_tac) >> decide_tac
+QED
+
+Theorem allocate_encoding_progress:
+  core_heap_typed env heap st ∧ byte_sequence_type item ∧
+  allocate_encoding x (SingleType (LocatedT MemoryLoc item)) prefix bs spill entry st gas = result ⇒
+  (∃next.
+    result = normal_result (define_binding x (SingleType (LocatedT MemoryLoc item))
+      (ReferenceValue (MemoryReference (FST (memory_load 64 st)) item)) next) gas ∧
+    core_heap_typed env
+      (heap with allocations := heap.allocations |+
+         ((FST (memory_load 64 st),BytesT),LENGTH prefix + LENGTH bs)) next ∧
+    next.band = st.band ∧ materialize_keeps_context st next) ∨
+  result.completion = band_fail st (PanicCompletion 65) ∨
+  result.completion = InvalidCompletion "unsupported: ABI encoding of 2^64 or more bytes"
+Proof
+  strip_tac >> pop_assum (SUBST1_TAC o SYM) >>
+  PURE_REWRITE_TAC[allocate_encoding_def, LET_THM, pairTheory.ELIM_UNCURRY,
+    pairTheory.FST, pairTheory.SND] >>
+  qabbrev_tac ‘length = LENGTH prefix + LENGTH bs’ >>
+  Cases_on ‘2 ** 64 ≤ length’ >- simp[abrupt_result_def] >>
+  asm_simp_tac bool_ss [] >>
+  qabbrev_tac ‘p = FST (memory_load 64 st)’ >>
+  qabbrev_tac ‘loaded = SND (memory_load 64 st)’ >>
+  ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘128 ≤ p ∧ p + 32 + length < 2 ** 256 ∧ length < 2 ** 256 ∧
+   32 + length + 31 + 2 ** 64 ≤ 2 ** 256’ by
+    (fs[Abbr ‘p’, Abbr ‘length’, core_heap_header_def] >> decide_tac) >>
+  drule storage_copy_load_free >> strip_tac >>
+  qabbrev_tac ‘written = write_call_data (p + 32) prefix bs loaded’ >>
+  ‘core_heap_header written ∧ FST (memory_load 64 written) = p ∧
+   storage_copy_state_ok st written ∧ (length ≠ 0 ⇒ p + 32 + length ≤ written.memory_size)’ by
+    (simp_tac bool_ss [Abbr ‘written’] >>
+     mp_tac (Q.INST [‘p’ |-> ‘p + 32’, ‘st’ |-> ‘loaded’, ‘old’ |-> ‘st’] write_call_data_after_heap) >>
+     impl_tac >- (fs[Abbr ‘p’, Abbr ‘loaded’, Abbr ‘length’] >> decide_tac) >>
+     strip_tac >> fs[Abbr ‘p’, Abbr ‘loaded’, Abbr ‘length’, GSYM arithmeticTheory.ADD_ASSOC] >>
+     Cases_on ‘prefix’ >> Cases_on ‘bs’ >> simp[]) >>
+  qabbrev_tac ‘spilled = memory_write (p + 32 + length) spill written’ >>
+  ‘core_heap_header spilled ∧ FST (memory_load 64 spilled) = p ∧ storage_copy_state_ok st spilled’ by
+    (simp_tac bool_ss [Abbr ‘spilled’] >>
+     mp_tac (Q.INST [‘a’ |-> ‘p + 32 + length’, ‘st’ |-> ‘written’, ‘old’ |-> ‘st’, ‘bs’ |-> ‘spill’]
+       storage_copy_write_after) >> impl_tac >- (fs[Abbr ‘p’] >> decide_tac) >> simp[]) >>
+  qabbrev_tac ‘prepared = memory_store p length spilled’ >>
+  ‘core_heap_header prepared ∧ FST (memory_load 64 prepared) = p ∧ storage_copy_state_ok st prepared’ by
+    (simp_tac bool_ss [Abbr ‘prepared’] >>
+     mp_tac (Q.INST [‘a’ |-> ‘p’, ‘w’ |-> ‘length’, ‘st’ |-> ‘spilled’, ‘old’ |-> ‘st’]
+       storage_copy_store_after) >> fs[Abbr ‘p’] >> decide_tac) >>
+  ‘FST (memory_load p prepared) = length’ by
+    (simp[Abbr ‘prepared’, memory_store_load, arithmeticTheory.LESS_MOD] >> decide_tac) >>
+  ‘length ≠ 0 ⇒ p + 32 + length ≤ prepared.memory_size’ by
+    (strip_tac >>
+     ‘written.memory_size ≤ prepared.memory_size’ by
+       (simp[Abbr ‘prepared’, Abbr ‘spilled’, memory_store_def, memory_write_def, memory_touch_def,
+             yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
+     decide_tac) >>
+  mp_tac (Q.INST [‘st’ |-> ‘prepared’, ‘bytes_needed’ |-> ‘32 + length’] storage_copy_finalize) >>
+  simp[] >> Cases_on ‘finalize_allocation p (length + 32) prepared’ >> simp[] >> strip_tac
+  >- (rename1 ‘normal_result (define_binding _ _ _ final) gas’ >>
+      ‘storage_copy_state_ok st final’ by metis_tac[storage_copy_state_trans] >>
+      ‘FST (memory_load p final) = length’ by
+        (qpat_x_assum ‘∀a. _ ⇒ FST (memory_load a final) = _’ (qspec_then ‘p’ mp_tac) >>
+         ‘p < 2 ** 256’ by decide_tac >> fs[]) >>
+      ‘p + core_heap_extent BytesT length ≤ FST (memory_load 64 final)’ by
+        (simp[core_heap_extent_def, byte_sequence_type_def] >>
+         ‘length + 63 = 1 * 32 + (length + 31)’ by decide_tac >>
+         ONCE_ASM_REWRITE_TAC[] >> simp[arithmeticTheory.ADD_DIV_ADD_DIV] >> decide_tac) >>
+      ‘length ≠ 0 ⇒ p + 32 + length ≤ final.memory_size’ by
+        (qpat_assum ‘storage_copy_state_ok prepared final’ mp_tac >>
+         simp_tac bool_ss [storage_copy_state_ok_def, memory_preserves_heap_prefix_def] >>
+         strip_tac >> qpat_x_assum ‘length ≠ 0 ⇒ _’ mp_tac >> decide_tac) >>
+      qpat_x_assum ‘storage_copy_state_ok st final’
+        (strip_assume_tac o REWRITE_RULE [storage_copy_state_ok_def]) >>
+      disj1_tac >> qexists_tac ‘final’ >>
+      ‘core_heap_typed env (heap with allocations := heap.allocations |+ ((p,BytesT),length)) final’ by
+        (irule core_heap_register_fresh_length_object >> simp[byte_sequence_type_def] >>
+         qexists_tac ‘st’ >> simp[Abbr ‘p’]) >>
+      simp[] >>
+      Cases_on ‘item’ >> gvs[byte_sequence_type_def]) >>
+  qpat_x_assum ‘storage_copy_state_ok st prepared’
+    (strip_assume_tac o REWRITE_RULE [storage_copy_state_ok_def]) >>
+  simp[abrupt_result_def, band_fail_def]
+QED
+
 (* Writes before finalization preserve the previous heap and the just-written length. *)
 Theorem storage_copy_bytes_prepare[local]:
   core_heap_header st ∧ length < 2 ** 64 ∧
