@@ -4,6 +4,36 @@ Ancestors arithmetic[qualified,ignore_grammar]
   solidityMemoryUpdate solidityStorage solidityScalar solidityEvaluator solidityTypeSafety
   yulEvaluator byte integer finite_map rich_list numposrep vfmTypes vfmConstants
 
+Overload zero_preserves_context[local] =
+  ``λ(old : source_state) (next : source_state).
+    next.frame = old.frame ∧ next.immutables = old.immutables ∧
+    next.scopes = old.scopes ∧ next.targets = old.targets``
+
+Triviality allocate_memory_preserves_context:
+  allocate_memory bytes_needed st = INL (p,next) ⇒ zero_preserves_context st next
+Proof
+  simp[allocate_memory_def, memory_load_def, memory_read_def, memory_touch_def,
+       finalize_allocation_def, memory_store_def, memory_write_def,
+       pairTheory.ELIM_UNCURRY, LET_THM, AllCaseEqs()] >>
+  rw[] >> simp[]
+QED
+
+Theorem zero_value_preserves_context:
+  (∀env fuel ty st p out. zero_value env fuel ty st = INL (p,out) ⇒
+     zero_preserves_context st out) ∧
+  (∀env fuel ty p n st out. zero_elements env fuel ty p n st = INL out ⇒
+     zero_preserves_context st out) ∧
+  (∀env fuel tys p st out. zero_words env fuel tys p st = INL out ⇒
+     zero_preserves_context st out)
+Proof
+  ho_match_mp_tac zero_value_ind >>
+  rpt strip_tac >> qpat_x_assum `_ = INL _` mp_tac >>
+  simp[Once zero_value_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> gvs[]) >>
+  rw[] >> imp_res_tac allocate_memory_preserves_context >>
+  gvs[memory_store_def, memory_write_def, memory_touch_def] >> rpt IF_CASES_TAC >> gvs[]
+QED
+
 Triviality zero_bytes_value:
   ∀n. num_of_be_bytes (REPLICATE n 0w) = 0
 Proof

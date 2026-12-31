@@ -2,7 +2,7 @@ Theory solidityFlowControl
 Ancestors
   solidityABIEncodeSafety solidityCore solidityCoreFlow solidityCoreSafety solidityCoreWf
   solidityEvaluator solidityEvaluatorProps solidityFlowSafety solidityFlowShape solidityFlowUpdate
-  solidityMemory solidityMemorySafety solidityState solidityStorageSafety solidityTypeSafety
+  solidityMemory solidityMemoryDefault solidityMemorySafety solidityState solidityStorageSafety solidityTypeSafety
 
 Definition core_flow_exit_state_def:
   core_flow_exit_state env heap ctx outer exit st ⇔
@@ -106,6 +106,61 @@ Proof
   strip_tac >> drule_all core_capture_binding_progress >>
   disch_then (qspecl_then [‘n’,‘gas’,‘creation’] strip_assume_tac) >>
   simp[Once eval_block_def] >> fs[] >> metis_tac[core_flow_result_normal_at]
+QED
+
+Theorem core_flow_result_default_reference:
+  wf_core_environment env ∧ wf_core_function_ids env ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (DefaultReferenceOperation loc item)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (DefaultReferenceOperation loc item)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (DefaultReferenceOperation loc item)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_binding_type env (LocatedT loc item)’ by simp[core_binding_type_def] >>
+  drule_all default_runtime_value_typed >> strip_tac >>
+  simp[Once eval_block_def, simple_stmt_def, eval_operation_def] >>
+  irule core_flow_result_normal_at >> qexists_tac ‘ghost’ >> irule core_flow_state_define >>
+  fs[fresh_core_id_def] >>
+  conj_tac
+  >- (Cases_on ‘v’ >> simp[core_runtime_value_type_def]) >>
+  metis_tac[core_default_flow_typed]
+QED
+
+Theorem core_flow_result_default_memory:
+  wf_core_environment env ∧ wf_core_function_ids env ∧ ¬st.band.violated ∧
+  core_flow_state_typed env heap ctx outer flow ghost st ∧
+  check_core_stmts env ctx [DefineStmt x ty (DefaultMemoryOperation item)] = SOME next ∧
+  core_flow_check_leaf env creation ctx flow (DefineStmt x ty (DefaultMemoryOperation item)) =
+    SOME exits ⇒
+  core_flow_result_typed env boundary heap ctx next outer exits
+    (eval_stmt n env (DefineStmt x ty (DefaultMemoryOperation item)) st gas)
+Proof
+  simp[check_core_stmts_def, wf_core_operation_def, core_flow_check_leaf_def,
+       core_flow_define_def, core_operation_atoms_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
+  ‘memory_object_type item ∧ item ≠ FixedBytesT 1’ by
+    (Cases_on ‘item’ >> gvs[located_type_ok_def, located_layout_ok_def,
+       located_object_shape_def, memory_object_type_def, byte_sequence_type_def]) >>
+  drule_all (cj 1 zero_value_typed) >>
+  simp[Once eval_block_def, simple_stmt_def] >>
+  Cases_on ‘zero_value env (LENGTH env.type_declarations) item st’ >> simp[]
+  >- (rename1 ‘zero_value _ _ _ _ = INL result’ >> PairCases_on ‘result’ >>
+      simp[] >> strip_tac >>
+      drule (cj 1 zero_value_preserves_context) >> strip_tac >>
+      ‘word_value env item result0 = INL (ReferenceValue (MemoryReference result0 item))’ by
+        (Cases_on ‘item’ >> gvs[memory_object_type_def, word_value_def]) >>
+      fs[core_heap_word_value_def] >>
+      ‘core_flow_state_typed env heap1 ctx outer flow ghost result1’ by
+        (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘st’] >> simp[]) >>
+      simp[core_flow_result_typed_def, normal_result_def, core_flow_normal_def,
+           core_flow_exit_state_def] >> qexistsl_tac [‘heap1’,‘ghost’] >> simp[] >>
+      irule core_flow_state_define >>
+      fs[fresh_core_id_def, core_runtime_value_type_def, value_has_type_def,
+         core_flow_value_typed_def, core_ready_value_def, core_ready_reference_def]) >>
+  simp[core_flow_result_typed_def, abrupt_result_def]
 QED
 
 Theorem core_flow_result_capture_value:
