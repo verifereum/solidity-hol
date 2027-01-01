@@ -7,13 +7,10 @@ Ancestors fcp[qualified,ignore_grammar]
   solidityState solidityStorageSafety solidityTypeSafety yulEvaluator
   solidityMaterializationSafety solidityABISafety solidityEntrySafety solidityStorageCopySafety
 
-(* Independent of typing, a non-assembly memory access cannot create a band
-   violation when the reserve is zero. *)
 Definition leaf_fixed_def:
   leaf_fixed (st : source_state) (out : source_state) ⇔
     out.frame = st.frame ∧ out.band.base = st.band.base ∧
-    out.band.reserve = st.band.reserve ∧ out.immutables = st.immutables ∧
-    (st.band.reserve = 0 ⇒ out.band.violated = st.band.violated)
+    out.band.reserve = st.band.reserve ∧ out.immutables = st.immutables
 End
 
 Theorem leaf_fixed_refl[local,simp]:
@@ -94,7 +91,7 @@ Theorem leaf_finish[local]:
    | ReturnCompletion _ => core_flow_phase_typed env creation r.state
    | _ => T) ⇒
   core_execution_context_after env creation reserve st r ∧
-  r.state.band.reserve = reserve ∧ (r.state.band.violated ⇒ reserve ≠ 0)
+  r.state.band.reserve = reserve
 Proof
   Cases_on `r.completion` >>
   rw[core_execution_context_typed_def, core_execution_context_after_def, leaf_fixed_def] >>
@@ -181,8 +178,7 @@ QED
 Theorem leaf_finish_normal[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_unchanged st out ⇒
   core_execution_context_after env creation reserve st (normal_result out gas) ∧
-  (normal_result out gas).state.band.reserve = reserve ∧
-  ((normal_result out gas).state.band.violated ⇒ reserve ≠ 0)
+  (normal_result out gas).state.band.reserve = reserve
 Proof
   strip_tac >> drule_all leaf_unchanged_context >> strip_tac >>
   irule leaf_finish >> fs[leaf_unchanged_def, normal_result_def, core_execution_context_typed_def]
@@ -191,8 +187,7 @@ QED
 Theorem leaf_finish_abrupt[local]:
   core_execution_context_typed env creation reserve st ∧ leaf_unchanged st out ⇒
   core_execution_context_after env creation reserve st (abrupt_result c out gas) ∧
-  (abrupt_result c out gas).state.band.reserve = reserve ∧
-  ((abrupt_result c out gas).state.band.violated ⇒ reserve ≠ 0)
+  (abrupt_result c out gas).state.band.reserve = reserve
 Proof
   strip_tac >>
   `core_execution_context_typed env creation reserve out` by metis_tac[leaf_unchanged_context] >>
@@ -203,10 +198,14 @@ QED
 
 Theorem leaf_unchanged_prefix[local]:
   core_heap_header st ∧ memory_preserves_heap_prefix st out ∧
-  out.immutables = st.immutables ∧ out.band = st.band ∧ out.frame = st.frame ⇒
+  out.immutables = st.immutables ∧ out.frame = st.frame ⇒
   leaf_unchanged st out
 Proof
-  rw[leaf_unchanged_def, leaf_fixed_def] >>
+  strip_tac >>
+  ‘out.band.base = st.band.base ∧ out.band.reserve = st.band.reserve’ by
+    (qpat_assum ‘memory_preserves_heap_prefix st out’ mp_tac >>
+     simp_tac bool_ss [memory_preserves_heap_prefix_def] >> metis_tac[]) >>
+  simp[leaf_unchanged_def, leaf_fixed_def] >>
   irule memory_prefix_preserves_immutable_words >> simp[]
 QED
 
@@ -1838,7 +1837,7 @@ Proof
      TRY (IF_CASES_TAC >> simp[]) >> metis_tac[]) >>
   `out.band = mid.band ∧ mid.memory_size ≤ out.memory_size` by
     (simp[memory_store_def,memory_write_def,memory_touch_def,solidityScalarTheory.num_to_bytes_length,
-      yulEvaluatorTheory.touched_size_def,band_overlaps_def] >> fs[core_heap_header_def] >> decide_tac) >>
+      yulEvaluatorTheory.touched_size_def,band_overlaps_def,yul_memory_in_bounds_def] >> fs[core_heap_header_def] >> decide_tac) >>
   irule core_heap_preserved_by_words >> conj_tac >- simp[] >> qexists_tac `mid` >> asm_rewrite_tac[] >>
   rpt strip_tac >> qpat_x_assum `out = memory_store _ _ _` SUBST1_TAC >>
   irule memory_load_store_disjoint >>
@@ -2838,7 +2837,7 @@ Theorem core_flow_leaf_context:
    | _ => T) ∧
   r = eval_stmt n env stmt st gas ⇒
   core_execution_context_after env creation reserve st r ∧
-  r.state.band.reserve = reserve ∧ (r.state.band.violated ⇒ reserve ≠ 0)
+  r.state.band.reserve = reserve
 Proof
   strip_tac >> qpat_x_assum `r = eval_stmt _ _ _ _ _` SUBST_ALL_TAC >>
   `wf_core_function_ids env` by fs[core_safety_environment_def] >>

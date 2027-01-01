@@ -149,69 +149,6 @@ Proof
       drule_all abi_procedure_external_types >> simp[])
 QED
 
-Triviality memory_touch_empty_band:
-  st.band.reserve = 0 ⇒ (memory_touch p n st).band = st.band
-Proof
-  simp[memory_touch_def, band_overlaps_def]
-QED
-
-Triviality memory_write_empty_band:
-  st.band.reserve = 0 ⇒ (memory_write p bs st).band = st.band
-Proof
-  simp[memory_write_def, memory_touch_empty_band]
-QED
-
-Triviality apply_writes_empty_band:
-  ∀ws st p. st.band.reserve = 0 ⇒ (apply_writes p ws st).band = st.band
-Proof
-  Induct >> simp[apply_writes_def] >> Cases >> rw[apply_writes_def] >>
-  ‘(memory_write (p + q) r st).band = st.band’ by simp[memory_write_empty_band] >>
-  metis_tac[]
-QED
-
-Triviality memory_bytes_empty_band:
-  st.band.reserve = 0 ⇒ (SND (memory_bytes p st)).band = st.band
-Proof
-  simp[memory_bytes_def, memory_load_def, memory_read_def, LET_THM,
-    memory_touch_empty_band]
-QED
-
-Triviality byte_contents_empty_band:
-  st.band.reserve = 0 ∧ byte_contents st ref = INL (data,next) ⇒ next.band = st.band
-Proof
-  strip_tac >> Cases_on ‘ref’ >> gvs[byte_contents_def, AllCaseEqs()]
-  >~ [‘storage_byte_contents’] >-
-    (simp[scratch_write_def] >> BasicProvers.TOP_CASE_TAC >> simp[memory_write_empty_band]) >>
-  drule memory_bytes_empty_band >> disch_then (qspec_then ‘n’ mp_tac) >> fs[Once EQ_SYM_EQ]
-QED
-
-Theorem entry_output_empty_band:
-  wf_core_environment env ∧ core_heap_typed env heap st ∧
-  EVERY (abi_type_ok env o external_abi_type) tys ∧
-  LIST_REL (λty v. value_has_type env (SingleType ty) v) tys vs ∧
-  core_ready_values env heap st.frame.self_address vs ∧ st.band.reserve = 0 ⇒
-  (SND (entry_output_types env tys kind st vs)).band = st.band
-Proof
-  strip_tac >> Cases_on ‘kind = FallbackEntry’ >> gvs[entry_output_types_def]
-  >- (Cases_on ‘vs’ >> gvs[fallback_output_def] >>
-      rename1 ‘case h of _ => _’ >> Cases_on ‘t’ >> Cases_on ‘h’ >> gvs[] >>
-      rename1 ‘byte_contents st ref’ >> Cases_on ‘byte_contents st ref’ >> gvs[]
-      >- (rename1 ‘byte_contents st ref = INL result’ >> PairCases_on ‘result’ >>
-          gvs[] >> drule_all byte_contents_empty_band >> simp[]) >>
-      rename1 ‘byte_contents st ref = INR c’ >> Cases_on ‘c’ >>
-      simp[completion_memory_def, memory_write_empty_band]) >>
-  drule_all entry_return_values_progress >> strip_tac >> simp[] >>
-  Cases_on ‘encoded_runtime_values env st (MAP external_abi_type tys) values’ >>
-  rename1 ‘encoded_runtime_values _ _ _ _ = (res,next)’ >>
-  drule_all encoded_runtime_values_progress >> strip_tac >>
-  Cases_on ‘res’
-  >- (rename1 ‘encoded_runtime_values _ _ _ _ = (INL data,next)’ >>
-      PairCases_on ‘data’ >> simp[LET_THM, memory_write_empty_band]) >>
-  rename1 ‘encoded_runtime_values _ _ _ _ = (INR err,next)’ >>
-  PairCases_on ‘err’ >> simp[apply_writes_empty_band] >>
-  Cases_on ‘err0’ >> simp[completion_memory_def, apply_writes_empty_band, memory_write_empty_band]
-QED
-
 Theorem entry_output_creation_empty:
   entry_output_types env [] CreationEntry st [] = (INL [],st)
 Proof
@@ -251,13 +188,13 @@ Theorem run_entry_frame_success_boundary:
   (kind = CallEntry ⇒ EVERY (abi_type_ok env o external_abi_type) (MAP SND p.return_bindings)) ∧
   (kind = FallbackEntry ⇒ fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)) ∧
   (kind = CreationEntry ⇒ p.return_bindings = [] ∧ creation_immutables_typed env r.state) ∧
-  (r.state.band.reserve = 0 ⇒ ¬r.state.band.violated) ∧
   FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
     ContractInvalid reason ⇒
   storage_abi_boundary reason ∨
   (r.unused_gas_evidence ≠ [] ∧ reason = "unconsumed gas observation") ∨
-  (r.state.band.reserve ≠ 0 ∧ (SND (entry_output env p kind r.state vs)).band.violated ∧
-    reason = "unsupported: reserved memory") ∨
+  (((SND (entry_output env p kind r.state vs)).band.violated ∨
+    (kind = CreationEntry ∧ ¬yul_memory_in_bounds (FST (memory_load 64 r.state)) max_code_size)) ∧
+    reason = "unsupported: reserved or out-of-range memory") ∨
   (IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] ∧ reason = "unconsumed call outcome")
 Proof
   rpt strip_tac >>
@@ -271,11 +208,6 @@ Proof
        located_layout_ok_def, located_object_shape_def, abi_object_leaves_ok_def,
        Once memory_type_ok_def, declared_type_ok_def, byte_sequence_type_def] >>
      simp[Once mapping_reachable_def]) >>
-  ‘r.state.band.reserve = 0 ⇒ ¬(SND (entry_output env p kind r.state vs)).band.violated’ by
-    (strip_tac >>
-     ‘(SND (entry_output env p kind r.state vs)).band = r.state.band’ by
-       (simp[entry_output_def] >> irule entry_output_empty_band >> simp[] >> qexists_tac ‘heap’ >> simp[]) >>
-     simp[]) >>
   ‘∀c. FST (entry_output env p kind r.state vs) = INR c ⇒
      abi_read_failure c ∨ ∃reason. c = InvalidCompletion reason ∧ storage_abi_boundary reason’ by
     (rpt strip_tac >> Cases_on ‘kind = FallbackEntry’
@@ -313,12 +245,11 @@ Theorem run_entry_frame_failure_boundary:
          | INR c => abrupt_result c initialized gas) ∧
   (∀vs final. finish_source_frame w r.state.world r.completion ≠ FrameSuccess vs final) ∧
   r.completion ≠ BreakCompletion ∧ r.completion ≠ ContinueCompletion ∧
-  (r.state.band.violated ⇒ reserved.reserve ≠ 0) ∧
   FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
     ContractInvalid reason ⇒
   r.completion = InvalidCompletion reason ∨
   (r.unused_gas_evidence ≠ [] ∧ reason = "unconsumed gas observation") ∨
-  (reserved.reserve ≠ 0 ∧ r.state.band.violated ∧ reason = "unsupported: reserved memory") ∨
+  (r.state.band.violated ∧ reason = "unsupported: reserved or out-of-range memory") ∨
   (IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] ∧ reason = "unconsumed call outcome")
 Proof
   rpt strip_tac >>

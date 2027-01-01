@@ -98,10 +98,11 @@ Theorem materialize_value_progress_with_immutable_words:
      abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
      decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ⇒
      case materialize_value env ty v st of
-       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+       INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL (value,next) =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            core_heap_slot_value env heap1 ty value ∧
            memory_preserves_immutable_words st next) ∧
   (∀env tys vs a st heap fuel p ty length i.
@@ -114,10 +115,11 @@ Theorem materialize_value_progress_with_immutable_words:
      a = core_heap_slot_address p ty i ∧
      (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
      case materialize_words env tys vs a st of
-       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+       INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL next =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            (∀j item. oEL j tys = SOME item ⇒
              core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words) ∧
            memory_preserves_immutable_words st next)
@@ -206,10 +208,11 @@ QED
 Triviality materialize_bytes_typed:
   byte_sequence_type ty ∧ core_heap_typed env heap st ⇒
   case materialize_value env ty (ScalarValue (BytesValue bs)) st of
-    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+    INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
-        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
         memory_preserves_heap_prefix st next ∧
         core_heap_slot_value env heap1 ty value
 Proof
@@ -225,7 +228,7 @@ Proof
   simp[core_heap_slot_value_def, memory_object_type_def,
        core_heap_reference_ready_def, memory_allocation_type_def, byte_sequence_type_def,
        FLOOKUP_UPDATE, core_heap_slot_type_def] >>
-  irule core_heap_allocate_extends >> metis_tac[]
+  fs[memory_preserves_heap_prefix_def] >> irule core_heap_allocate_extends >> metis_tac[]
 QED
 
 Resume materialize_value_progress_with_immutable_words[value]:
@@ -376,10 +379,11 @@ Theorem materialize_value_progress:
      abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
      decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ⇒
      case materialize_value env ty v st of
-       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+       INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL (value,next) =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            core_heap_slot_value env heap1 ty value) ∧
   (∀env tys vs a st heap fuel p ty length i.
      wf_core_environment env ∧ wf_core_function_ids env ∧
@@ -391,10 +395,11 @@ Theorem materialize_value_progress:
      a = core_heap_slot_address p ty i ∧
      (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
      case materialize_words env tys vs a st of
-       INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+       INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL next =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            ∀j item. oEL j tys = SOME item ⇒
              core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
 Proof
@@ -412,10 +417,11 @@ Theorem materialize_value_typed:
      abi_object_leaves_ok env fuel ty ∧ valid_type_shape ty ∧ declared_type_ok env ty ∧
      decoded_memory_typed env fuel ty v ∧ core_heap_typed env heap st ∧ ¬st.band.violated ⇒
      case materialize_value env ty v st of
-       INR c => c = PanicCompletion 65
+       INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL (value,next) =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            core_heap_slot_value env heap1 ty value) ∧
   (∀env tys vs a st heap fuel p ty length i.
      wf_core_environment env ∧ wf_core_function_ids env ∧
@@ -427,10 +433,11 @@ Theorem materialize_value_typed:
      a = core_heap_slot_address p ty i ∧
      (∀j item. oEL j tys = SOME item ⇒ core_heap_slot_type env ty length (i + j) = SOME item) ⇒
      case materialize_words env tys vs a st of
-       INR c => c = PanicCompletion 65
+       INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
      | INL next =>
          ∃heap1. core_heap_typing_extends heap heap1 ∧
-           core_heap_typed env heap1 next ∧ next.band = st.band ∧
+           core_heap_typed env heap1 next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
            ∀j item. oEL j tys = SOME item ⇒
              core_heap_slot_address p ty (i + j) ∈ heap1.initialized_words)
 Proof
@@ -481,10 +488,11 @@ Theorem copy_calldata_to_memory_progress:
   core_heap_typed env heap st ⇒
   case copy_to_memory env fuel (ReferenceValue (CalldataReference data length ty)) st of
     INR (c,next) => next = st ∧
-      (c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65))
+      (c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory")
   | INL (value,next) =>
       ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
-        core_heap_slot_value env more ty value ∧ next.band = st.band ∧
+        core_heap_slot_value env more ty value ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
         materialize_keeps_context st next
 Proof
   strip_tac >>
@@ -512,10 +520,10 @@ Theorem copy_calldata_bytes_preserves_prefix:
   byte_sequence_type ty ∧ core_heap_typed env heap st ⇒
   case copy_to_memory env fuel (ReferenceValue (CalldataReference data length ty)) st of
     INR (c,_) => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
-                 c = band_fail st (PanicCompletion 65)
+                 c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (value,next) =>
       ∃more. core_heap_typed env more next ∧ core_heap_slot_value env more ty value ∧
-        next.band = st.band ∧ memory_preserves_heap_prefix st next ∧
+        next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ memory_preserves_heap_prefix st next ∧
         materialize_keeps_context st next
 Proof
   strip_tac >>
@@ -549,10 +557,11 @@ Triviality materialize_abi_argument_progress:
   case (case ty of
           LocatedT MemoryLoc element => materialize_value env element v st
         | _ => INL (call_result_value st.frame.self_address ty v, st)) of
-    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+    INR c => c = PanicCompletion 65 ∨
+                c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
-        next.band = st.band ∧ materialized_abi_argument env limit heap1 ty value
+        next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ materialized_abi_argument env limit heap1 ty value
 Proof
   strip_tac >> Cases_on `abi_scalar_type ty`
   >- (Cases_on `ty` >> fs[abi_scalar_type_def, is_stored_scalar_type_def,
@@ -593,10 +602,11 @@ Theorem materialize_abi_argument:
   case (case ty of
           LocatedT MemoryLoc element => materialize_value env element v st
         | _ => INL (call_result_value st.frame.self_address ty v, st)) of
-    INR c => c = PanicCompletion 65
+    INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
-        next.band = st.band ∧ materialized_abi_argument env limit heap1 ty value
+        next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ materialized_abi_argument env limit heap1 ty value
 Proof
   strip_tac >> drule_all materialize_abi_argument_progress >>
   BasicProvers.TOP_CASE_TAC >> simp[band_fail_def]
@@ -608,20 +618,23 @@ Theorem materialize_abi_arguments_progress:
     EVERY (abi_type_ok env) tys ∧ LIST_REL (decoded_argument_typed env limit) tys vs ∧
     core_heap_typed env heap st ⇒
     case materialize_arguments env tys vs st of
-      INR c => c = band_fail st (PanicCompletion 65)
+      INR c => c = PanicCompletion 65 ∨
+               c = InvalidCompletion "unsupported: reserved or out-of-range memory"
     | INL (values,next) =>
         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
-          next.band = st.band ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
+          next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
 Proof
   Induct >> Cases_on `vs` >> simp[materialize_arguments_def]
   >- (rpt strip_tac >> qexists_tac `heap` >> simp[]) >>
   rpt strip_tac >>
   drule_all materialize_abi_argument_progress >>
-  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def, DISJ_IMP_THM] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def, DISJ_IMP_THM]
+  >| [ALL_TAC, Cases_on `st.band.violated` >> gvs[]] >>
   rename1 `_ = INL head_value` >> PairCases_on `head_value` >> gvs[] >>
   strip_tac >>
   last_x_assum (qspecl_then [`t`, `head_value1`, `heap1`] mp_tac) >>
-  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
+  simp[] >> BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def, DISJ_IMP_THM]
+  >| [ALL_TAC, Cases_on `head_value1.band.violated` >> gvs[]] >>
   rename1 `materialize_arguments _ _ _ _ = INL tail_values` >> PairCases_on `tail_values` >>
   simp[] >> strip_tac >>
   rename1 `core_heap_typing_extends heap1 final_heap` >>
@@ -637,10 +650,11 @@ Theorem materialize_abi_arguments_typed:
     EVERY (abi_type_ok env) tys ∧ LIST_REL (decoded_argument_typed env limit) tys vs ∧
     core_heap_typed env heap st ∧ ¬st.band.violated ⇒
     case materialize_arguments env tys vs st of
-      INR c => c = PanicCompletion 65
+      INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
     | INL (values,next) =>
         ∃heap1. core_heap_typing_extends heap heap1 ∧ core_heap_typed env heap1 next ∧
-          next.band = st.band ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
+          next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ LIST_REL (materialized_abi_argument env limit heap1) tys values
 Proof
   rpt strip_tac >> drule_all materialize_abi_arguments_progress >>
   BasicProvers.TOP_CASE_TAC >> simp[band_fail_def]
@@ -669,13 +683,15 @@ val _ = augment_srw_ss [simpLib.SSFRAG {
 
 (* A storage copy may change memory, but not the rest of the live frame. *)
 Overload storage_copy_state_ok[local] = Term `marker$stmarker (λold next.
-  next.band = old.band ∧ memory_preserves_heap_prefix old next ∧
+  memory_preserves_heap_prefix old next ∧
+  next.band.base = old.band.base ∧ next.band.reserve = old.band.reserve ∧
   next.frame = old.frame ∧ next.immutables = old.immutables ∧
   next.scopes = old.scopes ∧ next.targets = old.targets)`
 
 Theorem storage_copy_state_ok_def[local]:
   storage_copy_state_ok old next ⇔
-    next.band = old.band ∧ memory_preserves_heap_prefix old next ∧
+    memory_preserves_heap_prefix old next ∧
+    next.band.base = old.band.base ∧ next.band.reserve = old.band.reserve ∧
     next.frame = old.frame ∧ next.immutables = old.immutables ∧
     next.scopes = old.scopes ∧ next.targets = old.targets
 Proof
@@ -722,6 +738,7 @@ Proof
   simp[storage_copy_state_ok_def, core_heap_header_def,
        memory_preserves_heap_prefix_def, memory_load_def, memory_read_def,
        memory_touch_def, yulEvaluatorTheory.band_overlaps_def,
+       yulEvaluatorTheory.yul_memory_in_bounds_def,
        yulEvaluatorTheory.touched_size_def, arithmeticTheory.NOT_LESS]
 QED
 
@@ -746,6 +763,7 @@ Proof
   >- (irule memory_write_heap_header >> simp[]) >>
   `(memory_write 0 bs st).band = st.band ∧ st.memory_size ≤ (memory_write 0 bs st).memory_size` by
     (simp[memory_write_def, memory_touch_def, yulEvaluatorTheory.band_overlaps_def,
+       yulEvaluatorTheory.yul_memory_in_bounds_def,
           yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
   simp[storage_copy_state_ok_def, memory_preserves_heap_prefix_def] >>
   rpt strip_tac >> first_assum irule >> fs[] >> decide_tac
@@ -760,7 +778,7 @@ Theorem storage_copy_write_after[local]:
 Proof
   simp[storage_copy_state_ok_def] >> strip_tac >>
   mp_tac (Q.INST [`old` |-> `old`, `st` |-> `st`, `a` |-> `a`, `bs` |-> `bs`]
-    memory_write_preserves_heap_prefix) >> simp[]
+    memory_write_preserves_heap_prefix) >> simp[memory_write_band_fields]
 QED
 
 Theorem storage_copy_store_after[local]:
@@ -823,6 +841,7 @@ Proof
   `(memory_store 64 q st).band = st.band ∧ st.memory_size ≤ (memory_store 64 q st).memory_size` by
     (simp[memory_store_def, memory_write_def, memory_touch_def,
           solidityScalarTheory.num_to_bytes_length, yulEvaluatorTheory.band_overlaps_def,
+       yulEvaluatorTheory.yul_memory_in_bounds_def,
           yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
   `∀a n. 128 ≤ a ∧ a < 2 ** 256 ⇒
       FST (memory_read a n (memory_store 64 q st)) = FST (memory_read a n st)` by
@@ -838,11 +857,12 @@ Theorem finalize_copied_string:
   offset < 2 ** 64 ∧ length < 2 ** 64 ∧ offset + 36 + length ≤ LENGTH data ∧
   length = abi_word data (offset + 4) ∧ written = memory_write p (DROP 4 data) st ⇒
   case finalize_allocation p (offset + 32 + length) written of
-    INR c => c = PanicCompletion 65 ∧ written.band = st.band
+    INR c => c = PanicCompletion 65
   | INL next =>
       ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
         core_heap_reference_ready env more (p + offset) StringT ∧
-        next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+        next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
+        next.frame = st.frame ∧ next.scopes = st.scopes ∧
         next.targets = st.targets ∧ next.immutables = st.immutables
 Proof
   strip_tac >> ‘core_heap_header st’ by fs[core_heap_typed_def] >>
@@ -853,7 +873,6 @@ Proof
     (qpat_assum ‘written = _’ SUBST1_TAC >>
      mp_tac (Q.INST [‘old’ |-> ‘st’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘DROP 4 data’] storage_copy_write_after) >>
      simp[]) >>
-  ‘written.band = st.band’ by fs[storage_copy_state_ok_def] >>
   ‘FST (memory_load (p + offset) written) = length’ by
     (‘FST (memory_read (p + offset) 32 written) = TAKE 32 (DROP (offset + 4) data)’ by
        (‘DROP (offset + 4) data = DROP offset (DROP 4 data)’ by simp_tac bool_ss [DROP_DROP_T] >>
@@ -865,9 +884,9 @@ Proof
      pop_assum SUBST1_TAC >> REFL_TAC) >>
   mp_tac (Q.INST [‘st’ |-> ‘written’, ‘p’ |-> ‘p’,
     ‘bytes_needed’ |-> ‘offset + 32 + length’] storage_copy_finalize) >>
-  impl_tac >- simp[] >> reverse (Cases_on ‘finalize_allocation p (offset + 32 + length) written’) >>
-  simp_tac bool_ss [sumTheory.sum_case_def]
-  >- simp[] >> strip_tac >> rename1 ‘storage_copy_state_ok written next’ >>
+  impl_tac >- simp[] >> Cases_on ‘finalize_allocation p (offset + 32 + length) written’ >>
+  simp_tac bool_ss [sumTheory.sum_case_def] >> strip_tac >>
+  rename1 ‘storage_copy_state_ok written next’ >>
   ‘storage_copy_state_ok st next’ by metis_tac[storage_copy_state_trans] >>
   ‘core_heap_typed env heap next’ by
     (irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac ‘st’ >> fs[storage_copy_state_ok_def]) >>
@@ -890,15 +909,18 @@ Proof
      fs[core_heap_allocation_typed_def]) >>
   ‘∀n. FLOOKUP heap.allocations (p + offset,BytesT) ≠ SOME n’ by
     (rpt strip_tac >> first_x_assum drule >> simp[core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
-  ‘next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
-   next.targets = st.targets ∧ next.immutables = st.immutables’ by
-    (qpat_assum ‘storage_copy_state_ok st next’ mp_tac >> simp_tac bool_ss [storage_copy_state_ok_def]) >>
+  ‘next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
+   next.frame = st.frame ∧ next.scopes = st.scopes ∧ next.targets = st.targets ∧
+   next.immutables = st.immutables’ by
+    (qpat_assum ‘storage_copy_state_ok st next’ mp_tac >>
+     simp_tac bool_ss [storage_copy_state_ok_def] >>
+     strip_tac >> asm_rewrite_tac[]) >>
   ‘core_heap_allocation_typed env heap next (p + offset) BytesT length’ by
     (simp_tac bool_ss [core_heap_allocation_typed_def, core_heap_extent_def, byte_sequence_type_def,
         memory_allocation_type_def, core_heap_slot_type_def, sol_type_distinct, sol_type_case_def,
         optionTheory.NOT_NONE_SOME] >>
      qpat_assum ‘core_heap_header st’ (strip_assume_tac o REWRITE_RULE [core_heap_header_def]) >>
-     qpat_assum ‘next.band = st.band’ SUBST1_TAC >>
+     simp_tac bool_ss [] >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE (rpt strip_tac >> decide_tac))) >>
   ‘core_heap_typed env (heap with allocations := heap.allocations |+ ((p + offset,BytesT),length)) next’ by
     (irule core_heap_register_allocation >> asm_simp_tac bool_ss [] >>
@@ -1026,8 +1048,10 @@ Theorem allocate_encoding_progress:
     core_heap_typed env
       (heap with allocations := heap.allocations |+
          ((FST (memory_load 64 st),BytesT),LENGTH prefix + LENGTH bs)) next ∧
-    next.band = st.band ∧ materialize_keeps_context st next) ∨
-  result.completion = band_fail st (PanicCompletion 65) ∨
+    next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
+    materialize_keeps_context st next) ∨
+  result.completion = PanicCompletion 65 ∨
+  result.completion = InvalidCompletion "unsupported: reserved or out-of-range memory" ∨
   result.completion = InvalidCompletion "unsupported: ABI encoding of 2^64 or more bytes"
 Proof
   strip_tac >> pop_assum (SUBST1_TAC o SYM) >>
@@ -1085,15 +1109,16 @@ Proof
          strip_tac >> qpat_x_assum ‘length ≠ 0 ⇒ _’ mp_tac >> decide_tac) >>
       qpat_x_assum ‘storage_copy_state_ok st final’
         (strip_assume_tac o REWRITE_RULE [storage_copy_state_ok_def]) >>
+      ‘final.band.base = st.band.base ∧ final.band.reserve = st.band.reserve’ by
+        (qpat_assum ‘memory_preserves_heap_prefix st final’ mp_tac >>
+         simp_tac bool_ss [memory_preserves_heap_prefix_def] >> strip_tac >> asm_rewrite_tac[]) >>
       disj1_tac >> qexists_tac ‘final’ >>
       ‘core_heap_typed env (heap with allocations := heap.allocations |+ ((p,BytesT),length)) final’ by
         (irule core_heap_register_fresh_length_object >> simp[byte_sequence_type_def] >>
          qexists_tac ‘st’ >> simp[Abbr ‘p’]) >>
       simp[] >>
       Cases_on ‘item’ >> gvs[byte_sequence_type_def]) >>
-  qpat_x_assum ‘storage_copy_state_ok st prepared’
-    (strip_assume_tac o REWRITE_RULE [storage_copy_state_ok_def]) >>
-  simp[abrupt_result_def, band_fail_def]
+  Cases_on ‘prepared.band.violated’ >> simp[abrupt_result_def, band_fail_def]
 QED
 
 (* Writes before finalization preserve the previous heap and the just-written length. *)
@@ -2195,7 +2220,7 @@ Theorem materialize_storage_bytes_preserves_prefix:
   | INR _ => F
   | INL (value,next) =>
       ∃more. core_heap_typed env more next ∧ core_heap_slot_value env more ty value ∧
-        next.band = st.band ∧ memory_preserves_heap_prefix st next ∧
+        memory_preserves_heap_prefix st next ∧
         materialize_keeps_context st next
 Proof
   strip_tac >>
@@ -2222,7 +2247,7 @@ Theorem materialize_storage_layout_progress:
   | INR _ => F
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
-        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_typed env heap1 next ∧
         core_heap_slot_value env heap1 ty value ∧
         memory_preserves_heap_prefix st next ∧ next.frame = st.frame ∧
         next.immutables = st.immutables ∧ next.scopes = st.scopes ∧
@@ -2257,7 +2282,7 @@ Theorem materialize_storage_progress:
   | INR _ => F
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
-        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_typed env heap1 next ∧
         core_heap_slot_value env heap1 ty value ∧
         memory_preserves_heap_prefix st next ∧ next.frame = st.frame ∧
         next.immutables = st.immutables ∧ next.scopes = st.scopes ∧
@@ -2278,7 +2303,7 @@ Theorem materialize_storage_typed:
   | INR _ => T
   | INL (value,next) =>
       ∃heap1. core_heap_typing_extends heap heap1 ∧
-        core_heap_typed env heap1 next ∧ next.band = st.band ∧
+        core_heap_typed env heap1 next ∧
         core_heap_slot_value env heap1 ty value ∧
         memory_preserves_heap_prefix st next ∧ next.frame = st.frame ∧
         next.immutables = st.immutables ∧ next.scopes = st.scopes ∧

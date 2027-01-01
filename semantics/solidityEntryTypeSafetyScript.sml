@@ -31,7 +31,7 @@ Theorem run_prepared_core_frame_boundary:
   (kind = FallbackEntry ⇒ fallback_signature_ok (MAP SND p.parameters) (MAP SND p.return_bindings)) ∧
   (kind = CreationEntry ⇒ p.return_bindings = [] ∧
     (∀vs. r.completion = ReturnCompletion vs ⇒ creation_immutables_typed env r.state)) ∧
-  r.state.band.reserve = reserved.reserve ∧ (r.state.band.violated ⇒ reserved.reserve ≠ 0) ∧
+  r.state.band.reserve = reserved.reserve ∧
   FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
     ContractInvalid reason ⇒
   core_entry_boundary prog (kind = CreationEntry) entry reserved.reserve reason
@@ -86,7 +86,7 @@ Proof
                  ‘reserved’ |-> ‘runtime_band reserve’] dispatch_core_progress) >> simp[] >>
   Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
   gvs[call_contract_with_gas_thm, unconsumed_gas_result_def, AllCaseEqs()] >>
-  fs[core_entry_boundary_def]
+  rw[] >> fs[core_entry_boundary_def, core_evaluation_boundary_def]
 QED
 
 Theorem call_contract_outcomes_frame_boundary:
@@ -110,7 +110,7 @@ Proof
   Cases_on ‘dispatch (core_program_environment prog) prog (runtime_band reserve) fr’ >>
   gvs[call_contract_with_outcomes_def, unconsumed_call_result_def,
       unconsumed_gas_result_def, AllCaseEqs(), LET_THM] >>
-  fs[core_entry_boundary_def]
+  rw[] >> fs[core_entry_boundary_def, core_evaluation_boundary_def]
 QED
 
 Theorem deploy_contract_frame_boundary:
@@ -167,7 +167,7 @@ Proof
     (fr : source_frame).call_data 0 free reserved’ >> gvs[]
   >- (strip_tac >>
       qpat_x_assum ‘∀args. LIST_REL _ _ args ⇒ _’ drule >> simp[]) >>
-  strip_tac >> gvs[] >> Cases_on ‘gas’ >> gvs[core_entry_boundary_def]
+  strip_tac >> gvs[] >> Cases_on ‘gas’ >> gvs[core_entry_boundary_def, core_evaluation_boundary_def]
 QED
 
 Theorem prepare_core_frame_context:
@@ -252,7 +252,7 @@ Proof
   simp[listTheory.EVERY_MAP, listTheory.MAP_MAP_o]
 QED
 
-Triviality panic_entry_frame_boundary:
+Triviality preparation_failure_boundary:
   initial = <|
     world := (if kind = CreationEntry then
       w with original := update_account fr.self_address empty_account_state w.original
@@ -267,14 +267,14 @@ Triviality panic_entry_frame_boundary:
          case materialize_arguments env (MAP SND p.parameters) args initialized of
            INL (values, prepared) => invoke_source fuel env p.procedure_id values prepared gas
          | INR c => abrupt_result c initialized gas) ∧
-  r.completion = PanicCompletion 65 ∧
-  (r.state.band.violated ⇒ reserved.reserve ≠ 0) ∧
+  (r.completion = PanicCompletion 65 ∨
+   r.completion = InvalidCompletion "unsupported: reserved or out-of-range memory") ∧
   FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
     ContractInvalid reason ⇒
   core_entry_boundary prog (kind = CreationEntry) entry reserved.reserve reason
 Proof
-  strip_tac >> mp_tac run_entry_frame_failure_boundary >>
-  impl_tac >- (simp[finish_source_frame_def] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  rpt strip_tac >> mp_tac run_entry_frame_failure_boundary >>
+  (impl_tac >- (simp[finish_source_frame_def] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
   simp[core_entry_boundary_def, core_evaluation_boundary_def] >> metis_tac[]
 QED
 
@@ -299,7 +299,7 @@ Theorem run_typed_core_entry_frame_boundary:
      core_flow_invocation_typed env (core_evaluation_boundary reserved.reserve) heap
        (MAP SND p.return_bindings) prepared r ∧
      (kind = CreationEntry ⇒ ∀vs. r.completion = ReturnCompletion vs ⇒ creation_immutables_typed env r.state) ∧
-     r.state.band.reserve = reserved.reserve ∧ (r.state.band.violated ⇒ reserved.reserve ≠ 0)) ∧
+     r.state.band.reserve = reserved.reserve) ∧
   FST (FST (run_entry_frame_with_calls fuel env p args fr w imm reserved copy kind gas outcomes nested)) =
     ContractInvalid reason ⇒
   core_entry_boundary prog (kind = CreationEntry) entry reserved.reserve reason
@@ -342,20 +342,16 @@ Proof
           simp[Abbr ‘initial’, Abbr ‘r’] >>
           Cases_on ‘kind’ >> fs[]) >>
       strip_tac >>
-      ‘initialized.band = reserved’ by metis_tac[entry_memory_band] >>
-      irule panic_entry_frame_boundary >>
+      rename1 ‘materialize_arguments _ _ _ _ = INR c’ >>
+      irule preparation_failure_boundary >>
       qexistsl_tac [‘args’,‘copy’,‘env’,‘fr’,‘fuel’,‘gas’,‘imm’,‘initial’,‘nested’,‘outcomes’,‘p’,
-        ‘abrupt_result (PanicCompletion 65) initialized gas’,‘w’] >>
-      simp[Abbr ‘initial’, abrupt_result_def, completion_memory_def, solidityMemoryTheory.memory_write_def,
-           solidityMemoryTheory.memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >>
-      metis_tac[]) >>
+        ‘abrupt_result c initialized gas’,‘w’] >>
+      simp[Abbr ‘initial’, abrupt_result_def]) >>
   strip_tac >>
-  irule panic_entry_frame_boundary >>
+  irule preparation_failure_boundary >>
   qexistsl_tac [‘args’,‘copy’,‘env’,‘fr’,‘fuel’,‘gas’,‘imm’,‘initial’,‘nested’,‘outcomes’,‘p’,
     ‘abrupt_result (PanicCompletion 65) initial gas’,‘w’] >>
-  simp[Abbr ‘initial’, abrupt_result_def, completion_memory_def, solidityMemoryTheory.memory_write_def,
-       solidityMemoryTheory.memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >>
-  metis_tac[]
+  simp[Abbr ‘initial’, abrupt_result_def]
 QED
 
 Theorem run_checked_core_entry_boundary:

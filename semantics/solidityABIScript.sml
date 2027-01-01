@@ -1300,7 +1300,7 @@ Definition decode_memory_value_def:
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65) else
       if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end") else
       if band_overlaps band.base band.reserve free size then
-        INR (InvalidCompletion "unsupported: reserved memory") else
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory") else
       case ty of
         ArrayT element _ =>
           if data + length * abi_stride env element > total then
@@ -1316,8 +1316,9 @@ Definition decode_memory_value_def:
           if data + length > total then INR (RevertCompletion [])
           else if data + length > bound then
             INR (InvalidCompletion "unsupported: abi.decode reading at the free memory pointer")
-          else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
-            INR (InvalidCompletion "unsupported: reserved memory")
+          else if band_overlaps band.base band.reserve (free + 32 + length) 32 ∨
+                  ¬yul_memory_in_bounds (free + 32 + length) 32 then
+            INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
           else INL (ScalarValue (BytesValue (input_bytes bs data length)), free + size,
                     MAX reach1 (data + length))
     else case ty of
@@ -1334,7 +1335,7 @@ Definition decode_memory_value_def:
                if 2 ** 64 ≤ next_free then INR (PanicCompletion 65)
                else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
                else if band_overlaps band.base band.reserve free size then
-                 INR (InvalidCompletion "unsupported: reserved memory")
+                 INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
                else if fuel = 0 then INR (InvalidCompletion "struct nesting")
                else
                  (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
@@ -1405,10 +1406,11 @@ Definition copy_calldata_array_def:
       let size = 32 + 32 * ((length + 31) DIV 32) in
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
       else if band_overlaps band.base band.reserve free size then
-        INR (InvalidCompletion "unsupported: reserved memory")
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
       else if LENGTH cd < (data + length) MOD 2 ** 256 then INR (RevertCompletion [])
-      else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
-        INR (InvalidCompletion "unsupported: reserved memory")
+      else if band_overlaps band.base band.reserve (free + 32 + length) 32 ∨
+                  ¬yul_memory_in_bounds (free + 32 + length) 32 then
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
       else INL (ScalarValue (BytesValue
              (TAKE length (DROP data cd ++ REPLICATE length 0w))))
     else case ty of
@@ -1417,7 +1419,7 @@ Definition copy_calldata_array_def:
         if 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
         else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
         else if band_overlaps band.base band.reserve free size then
-          INR (InvalidCompletion "unsupported: reserved memory")
+          INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
         else if data + length * abi_stride env element > LENGTH cd then
           INR (RevertCompletion [])
         else (case decode_memory_elements env (LENGTH env.type_declarations) element cd

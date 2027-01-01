@@ -21,22 +21,22 @@ Libs
 
 (* Byte access. An address is a word: the compiled code computes addresses
  * with word arithmetic, so one past 2^256 wraps. An access meeting the
- * reserved band flags it. *)
+ * reserved band or exceeding Yul's memory bound flags the frame. *)
 
 Definition memory_touch_def:
   memory_touch a n (st : source_state) =
     let offset = a MOD 2 ** 256 in
     st with <|
       memory_size := touched_size st.memory_size offset n;
-      band := if band_overlaps st.band.base st.band.reserve offset n
+      band := if band_overlaps st.band.base st.band.reserve offset n ∨
+                 ¬yul_memory_in_bounds offset n
               then st.band with violated := T else st.band |>
 End
 
-(* A failure that drops the state it reached: unsupported when that state
- * met the reserved band. *)
+(* Preserve the unsupported memory outcome when a failure drops its state. *)
 Definition band_fail_def:
   band_fail (st : source_state) c =
-    if st.band.violated then InvalidCompletion "unsupported: reserved memory"
+    if st.band.violated then InvalidCompletion "unsupported: reserved or out-of-range memory"
     else c
 End
 
@@ -508,11 +508,13 @@ Definition decode_reads_free_pointer_def:
 End
 
 (* Whether a decoder's reads of r, up to reach bytes after its length word,
- * meet the reserved band. *)
+ * meet the reserved band or fall outside Yul's memory bound. *)
 Definition decode_reads_band_def:
   decode_reads_band (band : source_band) r (reach : num) =
     case r of
-      MemoryReference p _ => band_overlaps band.base band.reserve (p + 32) reach
+      MemoryReference p _ =>
+        band_overlaps band.base band.reserve (p + 32) reach ∨
+        ¬yul_memory_in_bounds (p + 32) reach
     | _ => F
 End
 

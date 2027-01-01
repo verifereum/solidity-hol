@@ -487,11 +487,12 @@ Theorem memory_argument_read_context:
   memory_read_context st (SND (memory_bytes p st)) ∧
   memory_read_context st (SND (memory_length ty p st))
 Proof
-  conj_tac
-  >- simp[memory_bytes_def, LET_THM, pairTheory.ELIM_UNCURRY,
-          memory_load_def, memory_read_def, memory_touch_def] >>
+  ‘∀s a n. memory_read_context s (SND (memory_read a n s))’ by
+    simp[memory_read_def, memory_touch_def] >>
   ‘memory_read_context st (SND (memory_load p st))’ by
-    simp[memory_load_def, memory_read_def, memory_touch_def] >>
+    simp[memory_load_def, pairTheory.ELIM_UNCURRY] >>
+  conj_tac
+  >- simp[memory_bytes_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
   Cases_on ‘ty’ >> PURE_REWRITE_TAC[memory_length_def, solidityASTTheory.sol_type_case_def] >>
   asm_simp_tac bool_ss [] >>
   rename1 ‘case len of NONE => memory_load p st | SOME k => (k,st)’ >> Cases_on ‘len’ >> simp[]

@@ -176,7 +176,7 @@ End
 Definition entry_memory_def:
   entry_memory copy (st : source_state) =
     let heap_start = st.band.base + st.band.reserve in
-    if 2 ** 256 ≤ heap_start then INR (InvalidCompletion "unsupported: reserved memory")
+    if 2 ** 256 ≤ heap_start then INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
     else
     let st1 = memory_store 64 heap_start st in
     case copy of
@@ -217,7 +217,8 @@ End
  * when the code starts with 0xEF or is longer than max_code_size with an
  * exceptional halt, an abort. A creation frame that ends normally yields the
  * immutables' final values, the words of its reserved memory. A frame that
- * met the band is unsupported, unless it ran out of fuel.
+ * met the band or crossed the memory bound is unsupported, unless it ran
+ * out of fuel.
  *)
 Definition run_entry_frame_with_calls_def:
   run_entry_frame_with_calls fuel env p args (fr : source_frame) (w : source_world) imm band
@@ -252,17 +253,20 @@ Definition run_entry_frame_with_calls_def:
     if r.unused_gas_evidence ≠ [] ∧ r.completion ≠ FuelExhausted then
       ContractInvalid "unconsumed gas observation"
     else if (SND out).band.violated ∧ r.completion ≠ FuelExhausted then
-      ContractInvalid "unsupported: reserved memory"
+      ContractInvalid "unsupported: reserved or out-of-range memory"
     else (case fin of
       FrameSuccess vs w' =>
         (case FST out of
            INL data =>
              if kind = CreationEntry then
-               (* The deployed code, of a length the source doesn't know, is
-                * copied to the free memory pointer. *)
-               if r.state.band.reserve ≠ 0 ∧
-                  FST (memory_load 64 r.state) < r.state.band.base + r.state.band.reserve
-               then ContractInvalid "unsupported: reserved memory"
+               (* The compiler copies deployed code to the free memory pointer.
+                * Core lacks the code length. A successful deployment uses at
+                * most max_code_size bytes, so check that size conservatively.
+                * This can reject a shorter copy that fits. *)
+               let free = FST (memory_load 64 r.state) in
+               if (r.state.band.reserve ≠ 0 ∧ free < r.state.band.base + r.state.band.reserve) ∨
+                  ¬yul_memory_in_bounds free max_code_size
+               then ContractInvalid "unsupported: reserved or out-of-range memory"
                else (case memory_immutables env 128 env.immutables r.state of
                   SOME values => ContractCreated values (if nested then w' else settle_source_world w')
                 | NONE => ContractInvalid "unsupported: an immutable's word is not one its type holds")

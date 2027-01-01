@@ -1474,7 +1474,7 @@ Definition simple_stmt_def:
                            "unsupported: abi.decode input overlapping the free memory pointer")
                            st gas
                        else if decode_reads_band st0.band r input_len then
-                         abrupt_result (InvalidCompletion "unsupported: reserved memory") st gas
+                         abrupt_result (InvalidCompletion "unsupported: reserved or out-of-range memory") st gas
                        else abrupt_result c st0 gas)
               | INR c => abrupt_result c st gas)
          | _ => abrupt_result (InvalidCompletion "bad abi.decode operand") st gas)
