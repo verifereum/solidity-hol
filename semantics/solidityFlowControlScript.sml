@@ -3789,7 +3789,6 @@ QED
 
 Theorem core_flow_result_revert_error:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [RevertErrorStmt selector tys args] = SOME next ∧

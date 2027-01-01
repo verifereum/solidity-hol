@@ -514,7 +514,7 @@ Definition decode_reads_band_def:
     case r of
       MemoryReference p _ =>
         band_overlaps band.base band.reserve (p + 32) reach ∨
-        ¬yul_memory_in_bounds ((p + 32) MOD 2 ** 256) reach
+        ¬yul_memory_in_bounds (p + 32) reach
     | _ => F
 End
 
