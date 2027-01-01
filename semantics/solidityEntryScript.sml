@@ -259,10 +259,13 @@ Definition run_entry_frame_with_calls_def:
         (case FST out of
            INL data =>
              if kind = CreationEntry then
-               (* The deployed code, of a length the source doesn't know, is
-                * copied to the free memory pointer. *)
-               if r.state.band.reserve ≠ 0 ∧
-                  FST (memory_load 64 r.state) < r.state.band.base + r.state.band.reserve
+               (* The compiler copies deployed code to the free memory pointer.
+                * Core lacks the code length. A successful deployment uses at
+                * most max_code_size bytes, so check that size conservatively.
+                * This can reject a shorter copy that fits. *)
+               let free = FST (memory_load 64 r.state) in
+               if (r.state.band.reserve ≠ 0 ∧ free < r.state.band.base + r.state.band.reserve) ∨
+                  ¬yul_memory_in_bounds free max_code_size
                then ContractInvalid "unsupported: reserved or out-of-range memory"
                else (case memory_immutables env 128 env.immutables r.state of
                   SOME values => ContractCreated values (if nested then w' else settle_source_world w')

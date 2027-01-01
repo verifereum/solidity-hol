@@ -192,7 +192,8 @@ Theorem run_entry_frame_success_boundary:
     ContractInvalid reason ⇒
   storage_abi_boundary reason ∨
   (r.unused_gas_evidence ≠ [] ∧ reason = "unconsumed gas observation") ∨
-  ((SND (entry_output env p kind r.state vs)).band.violated ∧
+  (((SND (entry_output env p kind r.state vs)).band.violated ∨
+    (kind = CreationEntry ∧ ¬yul_memory_in_bounds (FST (memory_load 64 r.state)) max_code_size)) ∧
     reason = "unsupported: reserved or out-of-range memory") ∨
   (IS_SOME outcomes ∧ r.state.call_outcomes ≠ SOME [] ∧ reason = "unconsumed call outcome")
 Proof

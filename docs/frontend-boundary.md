@@ -452,7 +452,9 @@ case, rather than guessing. There are fourteen such cases:
   out of gas during encoding;
 - a nonempty Core memory access whose offset plus size is at least 2^64.
   The access marks the frame unsupported even when its reserved size is
-  zero. A frame that runs out of fuel still reports fuel exhaustion;
+  zero. A frame that runs out of fuel still reports fuel exhaustion.
+  For the implicit copy of deployed code at the end of creation, Core checks
+  the maximum deployable code size. It can reject a shorter copy that fits;
 - a nonempty assembly memory access whose offset plus size is at least 2^64.
   The evaluator checks the sum before reading or writing memory or running a
   subcall. Empty regions are allowed at any offset;

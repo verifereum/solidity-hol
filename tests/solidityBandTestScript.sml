@@ -231,14 +231,13 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* A constructor's assembly sets the free memory pointer to 0x80, where the
- * creation code copies the deployed code, into the band when r = 0x20. *)
+(* A constructor's assembly sets the destination of the implicit code copy. *)
 Definition deploy_code_band_def:
-  deploy_code_band r =
+  deploy_code_band r word =
     deploy_contract 50
       (band_program with procedures :=
          MAP (λp. if p.procedure_id = AstId 610 then
-                    p with body := [AssemblyStmt [ymstore (ylit 0x40w) (ylit 0x80w)] []]
+                    p with body := [AssemblyStmt [ymstore (ylit 0x40w) (ylit word)] []]
                   else p) band_program.procedures)
       r (initial_state.frame with call_data := num_to_bytes 32 7) initial_state.world
 End
@@ -246,8 +245,12 @@ End
 val () = cv_auto_trans deploy_code_band_def;
 
 Theorem deploy_code_band_band:
-  deploy_code_band 0x20 = ContractInvalid "unsupported: reserved or out-of-range memory" ∧
-  deploy_code_band 0 = ContractCreated FEMPTY (settle_source_world initial_state.world)
+  deploy_code_band 0x20 0x80w = ContractInvalid "unsupported: reserved or out-of-range memory" ∧
+  deploy_code_band 0 0x80w = ContractCreated FEMPTY (settle_source_world initial_state.world) ∧
+  deploy_code_band 0 (n2w (2 ** 64 - max_code_size)) =
+    ContractInvalid "unsupported: reserved or out-of-range memory" ∧
+  deploy_code_band 0 (n2w (2 ** 64 - max_code_size - 1)) =
+    ContractCreated FEMPTY (settle_source_world initial_state.world)
 Proof
   CONV_TAC cv_eval
 QED
