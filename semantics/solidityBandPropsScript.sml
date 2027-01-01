@@ -4,6 +4,12 @@ Ancestors
   solidityEvaluatorProps[qualified,ignore_grammar]
   solidityABIBandProps yulAST yulState yulEvaluator yulEvaluatorProps
 
+val _ = augment_srw_ss [rewrites
+  [SIMP_CONV (srw_ss()) [yul_memory_in_bounds_def] “yul_memory_in_bounds p 0”,
+   EVAL “yul_memory_in_bounds 0 32”, EVAL “yul_memory_in_bounds 0 36”,
+   EVAL “yul_memory_in_bounds 64 32”, EVAL “yul_memory_in_bounds 96 32”]];
+
+
 Definition memory_agrees_outside_band_def:
   memory_agrees_outside_band lo reserve mem1 mem2 ⇔
     ∀p. ¬band_overlaps lo reserve p 1 ⇒
@@ -87,7 +93,8 @@ Theorem memory_touch_band[local,simp]:
   (memory_touch p n st).band.reserve = st.band.reserve ∧
   ((memory_touch p n st).band.violated ⇔
     st.band.violated ∨
-    band_overlaps st.band.base st.band.reserve (p MOD 2 ** 256) n)
+    band_overlaps st.band.base st.band.reserve (p MOD 2 ** 256) n ∨
+    ¬yul_memory_in_bounds (p MOD 2 ** 256) n)
 Proof
   simp[memory_touch_def] >> rw[] >> gvs[]
 QED
@@ -5064,9 +5071,10 @@ Proof
   strip_tac >>
   ‘source_agrees_outside_band st1 st2 ∧ 96 ≤ st1.band.base’ by fs[source_band_inputs_def] >>
   ‘FST (memory_read p len st2) = FST (memory_read p len st1)’ by
-    (sym_tac >>
-    (irule (CONJUNCT1 (UNDISCH memory_read_agrees_outside_band) |> DISCH_ALL) >>
-     simp[memory_read_def])) >>
+    (simp[memory_read_def] >> sym_tac >>
+     irule yul_mem_read_agrees_outside_band >>
+     qexistsl_tac [‘st1.band.base’, ‘st1.band.reserve’] >>
+     fs[source_agrees_outside_band_def]) >>
   ‘FST (memory_load 64 st2) = FST (memory_load 64 st1)’ by
     (sym_tac >> drule_all memory_load_free_pointer_agrees >> simp[]) >>
   ‘st2.band = st1.band’ by metis_tac[source_agrees_outside_band_fields] >>

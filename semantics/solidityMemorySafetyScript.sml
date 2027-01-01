@@ -534,7 +534,8 @@ Theorem memory_write_band_fields:
   (memory_write a bs st).band.reserve = st.band.reserve ∧
   ((memory_write a bs st).band.violated ⇔
      st.band.violated ∨ band_overlaps st.band.base st.band.reserve
-       (a MOD 2 ** 256) (LENGTH bs))
+       (a MOD 2 ** 256) (LENGTH bs) ∨
+     ¬yul_memory_in_bounds (a MOD 2 ** 256) (LENGTH bs))
 Proof
   simp[memory_write_def, memory_touch_def] >> rw[] >> gvs[]
 QED
@@ -591,7 +592,8 @@ Proof
   qpat_x_assum `p = FST (memory_load 64 st)` (K ALL_TAC) >>
   `loaded.band = st.band ∧ loaded.memory = st.memory` by
     simp[Abbr `loaded`, memory_load_def, memory_read_def, memory_touch_def,
-         yulEvaluatorTheory.band_overlaps_def, arithmeticTheory.NOT_LESS] >>
+         yulEvaluatorTheory.band_overlaps_def, yulEvaluatorTheory.yul_memory_in_bounds_def,
+         arithmeticTheory.NOT_LESS] >>
   `bytes_needed + 31 < 2 ** 256` by decide_tac >>
   `p + (bytes_needed + 31) DIV 32 * 32 < 2 ** 256` by
     (mp_tac (Q.SPEC `32` arithmeticTheory.DIVISION) >> simp[] >>
@@ -601,7 +603,8 @@ Proof
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[memory_store_load] >>
   conj_tac
   >- (simp[memory_store_def, memory_write_def, memory_touch_def,
-           yulEvaluatorTheory.band_overlaps_def, num_to_bytes_length,
+           yulEvaluatorTheory.band_overlaps_def, yulEvaluatorTheory.yul_memory_in_bounds_def,
+           num_to_bytes_length,
            arithmeticTheory.NOT_LESS]) >>
   rpt strip_tac >>
   `a < 2 ** 256` by (simp[] >> decide_tac) >>

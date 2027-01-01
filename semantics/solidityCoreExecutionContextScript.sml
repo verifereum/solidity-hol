@@ -12,7 +12,7 @@ End
 Definition core_execution_context_typed_def:
   core_execution_context_typed env creation reserve st ⇔
     core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
-    st.band.reserve = reserve ∧ (st.band.violated ⇒ reserve ≠ 0)
+    st.band.reserve = reserve
 End
 
 Theorem creation_phase:
@@ -67,7 +67,7 @@ End
 Definition core_execution_context_preserved_def:
   core_execution_context_preserved env creation reserve st r ⇔
     core_execution_context_after env creation reserve st r ∧
-    r.state.band.reserve = reserve ∧ (r.state.band.violated ⇒ reserve ≠ 0)
+    r.state.band.reserve = reserve
 End
 
 Theorem core_execution_context_frame:

@@ -157,7 +157,7 @@ QED
 Theorem core_flow_result_default_memory:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (DefaultMemoryOperation item)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (DefaultMemoryOperation item)) =
     SOME exits ⇒
@@ -736,7 +736,7 @@ QED
 Theorem core_flow_result_allocate_dynamic_array:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation (ArrayT item NONE) length)) =
     SOME exits ⇒
@@ -854,7 +854,7 @@ QED
 Theorem core_flow_result_allocate_memory:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧ core_flow_shape ctx flow ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   check_core_stmts env ctx [DefineStmt x ty (AllocateMemoryOperation item length)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AllocateMemoryOperation item length)) = SOME exits ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
@@ -924,7 +924,7 @@ Theorem core_flow_result_copy_to_memory:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   check_core_stmts env ctx [DefineStmt x ty (CopyToMemoryOperation a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (CopyToMemoryOperation a)) = SOME exits ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
     (eval_stmt n env (DefineStmt x ty (CopyToMemoryOperation a)) st gas)
@@ -1118,7 +1118,7 @@ QED
 
 Theorem core_flow_result_index_memory_array:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (ArrayT item len))) ∧
   check_core_stmts env ctx [DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)) =
@@ -1162,7 +1162,7 @@ QED
 
 Theorem core_flow_result_index_memory_bytes:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc BytesT)) ∧
   check_core_stmts env ctx [DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayIndexOperation (BoundAtom root) index)) =
@@ -1519,7 +1519,7 @@ QED
 
 Theorem core_flow_result_capture_memory_byte:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc BytesT)) ∧
   check_core_stmts env ctx [CaptureReferenceFieldStmt t (BoundAtom root) (IndexNavigation i)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (CaptureReferenceFieldStmt t (BoundAtom root)
@@ -1544,7 +1544,7 @@ QED
 
 Theorem core_flow_result_navigate_memory_byte:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc BytesT)) ∧
   check_core_stmts env ctx [DefineStmt x ty (NavigateOperation t (BoundAtom root) (IndexNavigation i))] =
     SOME next ∧
@@ -1621,7 +1621,7 @@ QED
 
 Theorem core_flow_result_capture_memory_array:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   ALOOKUP ctx.bindings root = SOME (SingleType (LocatedT MemoryLoc (ArrayT item len))) ∧
   check_core_stmts env ctx [CaptureReferenceFieldStmt t (BoundAtom root) (IndexNavigation i)] =
     SOME next ∧
@@ -1906,7 +1906,7 @@ Proof
   strip_tac >> Cases_on ‘loc’ >> Cases_on ‘ref’ >>
   gvs[value_has_type_def, core_ready_reference_def, decode_source_def, byte_contents_def,
       byte_sequence_type_def, listTheory.LENGTH_TAKE_EQ, decode_bound_def, decode_reads_free_pointer_def,
-      decode_reads_def, decode_reads_band_def] >>
+      decode_reads_def, decode_reads_band_def, yulEvaluatorTheory.yul_memory_in_bounds_def] >>
   rename1 ‘memory_load p st’ >>
   ‘core_heap_typed env heap st’ by fs[core_flow_state_typed_def] >>
   ‘core_heap_reference_ready env heap p BytesT’ by fs[] >>
@@ -1925,10 +1925,12 @@ Proof
      fs[core_heap_allocation_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
   ‘st.memory_size ≤ (memory_touch p 32 st).memory_size’ by
     (simp[memory_touch_def, yulEvaluatorTheory.touched_size_def] >> decide_tac) >>
-  ‘p < 2 ** 256 ∧ p + 32 < 2 ** 256’ by
+  ‘p < 2 ** 256 ∧ p + 32 < 2 ** 256 ∧
+   p + 32 + FST (memory_load p st) < 2 ** 64’ by
     (fs[core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
+  ‘p + 32 < 2 ** 64’ by (fs[] >> decide_tac) >>
   ‘(memory_touch p 32 st).band = st.band’ by
-    (simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >> decide_tac) >>
+    (simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def, yulEvaluatorTheory.yul_memory_in_bounds_def] >> decide_tac) >>
   simp[pairTheory.ELIM_UNCURRY, memory_load_next, memory_load_touch, core_flow_state_memory_touch,
        yul_mem_read_exact_length] >>
   qexists_tac ‘memory_touch p 32 st’ >>
@@ -1937,8 +1939,11 @@ Proof
   ‘FST (memory_load p st) ≤ MIN (FST (memory_load p st))
       ((memory_touch p 32 st).memory_size - (p + 32))’ by
     (simp[arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  ‘∀reach. reach ≤ FST (memory_load p st) ⇒ p + 32 + reach < 2 ** 64’ by
+    (rpt strip_tac >> fs[] >> decide_tac) >>
   rw[] >>
-  simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >> decide_tac
+  gvs[memory_touch_def, yulEvaluatorTheory.band_overlaps_def,
+      yulEvaluatorTheory.yul_memory_in_bounds_def] >> decide_tac
 QED
 
 Triviality core_flow_storage_index_step:
@@ -3593,7 +3598,7 @@ Triviality core_flow_allocate_encoding:
   core_heap_typed env heap encoded ∧ encoded.scopes = st.scopes ∧
   encoded.targets = st.targets ∧ encoded.frame = st.frame ∧
   fresh_core_id ctx x ∧ byte_sequence_type item ∧
-  (encoded.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ⇒
   core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc item)) ctx) outer
     (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
@@ -3622,12 +3627,12 @@ QED
 Triviality core_flow_abi_encode_selected:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   fresh_core_id ctx x ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   eval_atoms st.scopes args = SOME vs ∧ LIST_REL (abi_encoder_input_typed env heap) tys vs ∧
   encoding_selector env selector st = INL (prefix,selected) ∧
-  core_heap_typed env heap selected ∧ selected.band = st.band ∧
+  core_heap_typed env heap selected ∧ selected.band.base = st.band.base ∧ selected.band.reserve = st.band.reserve ∧
   selected.scopes = st.scopes ∧ selected.targets = st.targets ∧ selected.frame = st.frame ⇒
   core_flow_result_typed env boundary heap ctx (bind_core_id x (SingleType (LocatedT MemoryLoc BytesT)) ctx) outer
     (core_flow_normal (SOME (core_flow_set_value x CoreReady flow)))
@@ -3678,10 +3683,10 @@ Triviality core_flow_encoding_selector:
        wf_core_atom env ctx (SingleType (LocatedT CalldataLoc StringT)) atom ∨
        wf_core_atom env ctx (SingleType (LocatedT StorageLoc StringT)) atom) ⇒
   case encoding_selector env selector st of
-    INL (prefix,next) => core_heap_typed env heap next ∧ next.band = st.band ∧
+    INL (prefix,next) => core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
       next.scopes = st.scopes ∧ next.targets = st.targets ∧ next.frame = st.frame
   | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
-      (st.band.violated ∧ reason = "unsupported: reserved memory")
+      reason = "unsupported: reserved or out-of-range memory"
   | INR (PanicCompletion _, _) => T
   | INR (RevertCompletion _, _) => T
   | INR (FuelExhausted, _) => T
@@ -3718,7 +3723,7 @@ QED
 
 Theorem core_flow_result_abi_encode:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [DefineStmt x ty (AbiEncodeOperation selector tys args)] = SOME next ∧
@@ -3744,7 +3749,7 @@ QED
 
 Theorem core_flow_result_abi_encode_unprefixed:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [DefineStmt x ty (AbiEncodeOperation NONE tys args)] = SOME next ∧
@@ -3757,7 +3762,7 @@ QED
 
 Theorem core_flow_result_abi_encode_packed:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   boundary "unsupported: a partial in-place encoding of a packed array" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
@@ -3784,7 +3789,7 @@ QED
 
 Theorem core_flow_result_revert_error:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   boundary "unsupported: ABI encoding of 2^64 or more bytes" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [RevertErrorStmt selector tys args] = SOME next ∧
@@ -3916,7 +3921,7 @@ Proof
     (‘128 ≤ st.band.base’ by
        fs[core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def] >>
      simp[Abbr ‘initial’, memory_load_next, memory_load_touch] >>
-     simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >> decide_tac) >>
+     simp[memory_touch_def, yulEvaluatorTheory.band_overlaps_def, yulEvaluatorTheory.yul_memory_in_bounds_def] >> decide_tac) >>
   simp[] >> conj_tac
   >- (irule core_flow_state_heap_extends >> simp[] >> qexistsl_tac [‘heap’,‘initial’] >> simp[]) >>
   rpt gen_tac >> strip_tac >>
@@ -4268,7 +4273,7 @@ QED
 Theorem core_flow_result_abi_decode:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   check_core_stmts env ctx [DefineStmt x ty (AbiDecodeOperation tys a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (AbiDecodeOperation tys a)) = SOME exits ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
@@ -4305,7 +4310,8 @@ Proof
     fs[listTheory.EVERY_MEM, decoded_type_ok_def] >>
   ‘case decode_input env tys bs len bound 0 free initial.band of
       INL (vs,_) => LIST_REL (decoded_argument_typed env len) tys vs
-    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65’ by
+    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"’ by
     (mp_tac (Q.INST [‘input_base’ |-> ‘0’, ‘input_size’ |-> ‘len’,
                      ‘reserved’ |-> ‘(initial : source_state).band’] decode_input_typed) >>
      simp[]) >>
@@ -4477,26 +4483,30 @@ Triviality core_flow_call_data:
   FST (memory_load 64 (memory_write (p + LENGTH selector + LENGTH data) spill
     (write_call_data p selector data st))) = p ∧
   (memory_write (p + LENGTH selector + LENGTH data) spill
-    (write_call_data p selector data st)).band = st.band
+    (write_call_data p selector data st)).band.base = st.band.base ∧
+  (memory_write (p + LENGTH selector + LENGTH data) spill
+    (write_call_data p selector data st)).band.reserve = st.band.reserve
 Proof
   ‘∀old a bs. core_flow_state_typed env heap ctx outer flow ghost old ∧
      FST (memory_load 64 old) ≤ a ∧ a < 2 ** 256 ⇒
      core_flow_state_typed env heap ctx outer flow ghost (memory_write a bs old) ∧
      FST (memory_load 64 (memory_write a bs old)) = FST (memory_load 64 old) ∧
-     (memory_write a bs old).band = old.band’ by
+     (memory_write a bs old).band.base = old.band.base ∧
+     (memory_write a bs old).band.reserve = old.band.reserve’ by
     (rpt strip_tac >> ‘core_heap_typed env heap old’ by fs[core_flow_state_typed_def] >>
      drule_all core_heap_write_above_free >> disch_then (qspec_then ‘bs’ strip_assume_tac) >>
-     simp[] >> irule core_flow_write_above_free >> simp[]) >>
+     simp[memory_write_band_fields] >> irule core_flow_write_above_free >> simp[]) >>
   strip_tac >>
   ‘p < 2 ** 256 ∧ p + LENGTH selector < 2 ** 256’ by decide_tac >>
   qabbrev_tac ‘prefix = if selector = [] then st
        else memory_write p (selector ++ REPLICATE 28 0w) st’ >>
   ‘core_flow_state_typed env heap ctx outer flow ghost prefix ∧
-   FST (memory_load 64 prefix) = p ∧ prefix.band = st.band’ by
+   FST (memory_load 64 prefix) = p ∧ prefix.band.base = st.band.base ∧ prefix.band.reserve = st.band.reserve’ by
     (simp[Abbr ‘prefix’] >> IF_CASES_TAC >> simp[] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
   ‘core_flow_state_typed env heap ctx outer flow ghost (write_call_data p selector data st) ∧
    FST (memory_load 64 (write_call_data p selector data st)) = p ∧
-   (write_call_data p selector data st).band = st.band’ by
+   (write_call_data p selector data st).band.base = st.band.base ∧
+   (write_call_data p selector data st).band.reserve = st.band.reserve’ by
     (simp[write_call_data_def] >>
      qpat_x_assum ‘Abbrev (prefix = _)’ (SUBST1_TAC o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      first_x_assum (qspecl_then [‘prefix’,‘p + LENGTH selector’,‘data’] mp_tac) >> simp[]) >>
@@ -4509,23 +4519,21 @@ Triviality core_flow_call_output:
   p = FST (memory_load 64 st) ⇒
   core_flow_state_typed env heap ctx outer flow ghost (call_output p out data st) ∧
   FST (memory_load 64 (call_output p out data st)) = p ∧
-  (call_output p out data st).band = st.band
+  (call_output p out data st).band.base = st.band.base ∧
+  (call_output p out data st).band.reserve = st.band.reserve
 Proof
   strip_tac >>
   ‘core_heap_header st’ by fs[core_flow_state_typed_def, core_heap_typed_def] >>
   ‘p < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
-  ‘¬yulEvaluator$band_overlaps st.band.base st.band.reserve (p MOD 2 ** 256) out’ by
-    (fs[core_heap_header_def, yulEvaluatorTheory.band_overlaps_def, arithmeticTheory.LESS_MOD] >>
-     decide_tac) >>
   simp[call_output_def] >>
   qabbrev_tac ‘touched = memory_touch (FST (memory_load 64 st)) out st’ >>
   ‘core_flow_state_typed env heap ctx outer flow ghost touched ∧
-   FST (memory_load 64 touched) = p ∧ touched.band = st.band’ by
+   FST (memory_load 64 touched) = p ∧ touched.band.base = st.band.base ∧ touched.band.reserve = st.band.reserve’ by
     (simp[Abbr ‘touched’, core_flow_state_memory_touch, memory_load_touch] >>
-     gvs[memory_touch_def]) >>
+     rw[memory_touch_def]) >>
   ‘core_heap_typed env heap touched’ by fs[core_flow_state_typed_def] >>
   mp_tac (Q.INST [‘a’ |-> ‘p’, ‘bs’ |-> ‘TAKE out data’, ‘st’ |-> ‘touched’]
-    core_heap_write_above_free) >> simp[] >> strip_tac >>
+    core_heap_write_above_free) >> simp[memory_write_band_fields] >> strip_tac >>
   irule core_flow_write_above_free >> fs[]
 QED
 
@@ -4548,7 +4556,7 @@ Proof
   ‘st'.band = st.band ∧ st.memory_size ≤ st'.memory_size’ by
     (simp[memory_store_def, memory_write_def, memory_touch_def,
           solidityScalarTheory.num_to_bytes_length, yulEvaluatorTheory.touched_size_def,
-          yulEvaluatorTheory.band_overlaps_def] >>
+          yulEvaluatorTheory.band_overlaps_def, yulEvaluatorTheory.yul_memory_in_bounds_def] >>
      fs[core_heap_header_def] >> decide_tac) >>
   qpat_x_assum ‘st' = memory_store 64 q st’ SUBST_ALL_TAC >>
   simp[] >> irule core_flow_state_heap_extends >>
@@ -4579,13 +4587,14 @@ Triviality core_flow_call_return_values:
   EVERY (call_return_ok env kind) rets ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   p = FST (memory_load 64 st) ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ⇒
+  boundary "unsupported: reserved or out-of-range memory" ⇒
   case finalize_allocation p bytes_needed st of
     INR c => c = PanicCompletion 65
   | INL allocated =>
       case decode_arguments env (MAP external_abi_type rets)
           (FST (memory_read p bytes_needed allocated)) 0 (FST (memory_load 64 allocated)) allocated.band of
-        INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+        INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+          (∃reason. c = InvalidCompletion reason ∧ boundary reason)
       | INL decoded =>
           case materialize_arguments env rets decoded allocated of
             INR c => c = PanicCompletion 65 ∨ (∃reason. c = InvalidCompletion reason ∧ boundary reason)
@@ -4612,7 +4621,8 @@ Proof
         ‘reserved’ |-> ‘allocated.band’] decode_arguments_typed) >>
   simp[] >>
   Cases_on ‘decode_arguments env (MAP external_abi_type rets) data 0
-              (FST (memory_load 64 allocated)) st.band’ >> simp[listTheory.EVERY_MAP, GSYM combinTheory.o_DEF] >>
+              (FST (memory_load 64 allocated)) st.band’ >> simp[listTheory.EVERY_MAP, GSYM combinTheory.o_DEF]
+  >| [ALL_TAC, strip_tac >> gvs[]] >>
   rename1 ‘decode_arguments _ _ _ _ _ _ = INL decoded’ >> strip_tac >>
   drule_all materialize_entry_arguments_progress >>
   Cases_on ‘materialize_arguments env rets decoded allocated’ >> simp[]
@@ -4621,7 +4631,7 @@ Proof
       drule materialize_arguments_preserves_context >> strip_tac >>
       qexists_tac ‘more’ >> simp[] >> irule core_flow_state_heap_extends >>
       simp[] >> qexistsl_tac [‘heap’,‘allocated’] >> simp[]) >>
-  simp[band_fail_def] >> IF_CASES_TAC >> simp[]
+  simp[band_fail_def] >> strip_tac >> gvs[]
 QED
 
 Triviality core_flow_call_external:
@@ -4629,7 +4639,7 @@ Triviality core_flow_call_external:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   boundary "call outside the model" ∧ boundary "missing call outcome" ∧
   boundary "inconsistent static call outcome" ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   abi_arguments_fit env 32 params ∧ wf_external_call env ctx kind sel params rets target value g args ∧
   core_flow_check_atoms env flow (sel :: target :: value :: (option_atoms g ++ args)) ∧
@@ -4691,7 +4701,7 @@ Resume core_flow_call_external[encoded]:
     (fs[Abbr ‘p’, abi_arguments_fit_def, core_flow_state_typed_def,
         core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
   ‘core_flow_state_typed env heap ctx outer flow ghost written ∧
-    FST (memory_load 64 written) = p ∧ written.band = st.band’ by
+    FST (memory_load 64 written) = p ∧ written.band.base = st.band.base ∧ written.band.reserve = st.band.reserve’ by
     (mp_tac (Q.INST [‘st’ |-> ‘mid’, ‘selector’ |-> ‘bs’, ‘data’ |-> ‘encoded0’,
            ‘spill’ |-> ‘encoded1’] core_flow_call_data) >> fs[Abbr ‘written’, Abbr ‘p’]) >>
   Cases_on ‘(kind = ExternalStaticCall ∨ st.frame.static_context) ∧ i ≠ 0’ >> simp[]
@@ -4717,7 +4727,7 @@ Resume core_flow_call_external[received]:
    FST (memory_load 64 answered) = p’ by
     fs[Abbr ‘answered’, memory_load_def, memory_read_def] >>
   ‘core_flow_state_typed env heap ctx outer flow ghost output ∧
-    FST (memory_load 64 output) = p ∧ output.band = st.band’ by
+    FST (memory_load 64 output) = p ∧ output.band.base = st.band.base ∧ output.band.reserve = st.band.reserve’ by
     (mp_tac (Q.INST [‘st’ |-> ‘answered’, ‘out’ |-> ‘out’, ‘data’ |-> ‘received0.call_return’]
        core_flow_call_output) >> fs[Abbr ‘output’, Abbr ‘answered’]) >>
   Cases_on ‘received0.call_success’ >> simp[]
@@ -4730,16 +4740,16 @@ QED
 Resume core_flow_call_external[successful]:
   qabbrev_tac ‘updated = output with world := source_call_world output.world received0’ >>
   ‘core_flow_state_typed env heap ctx outer flow ghost updated ∧
-    FST (memory_load 64 updated) = p ∧ updated.band = st.band’ by
+    FST (memory_load 64 updated) = p ∧ updated.band.base = st.band.base ∧ updated.band.reserve = st.band.reserve’ by
     fs[Abbr ‘updated’, memory_load_def, memory_read_def] >>
   qabbrev_tac ‘copied = if dynamic then memory_write p received0.call_return updated else updated’ >>
   ‘core_flow_state_typed env heap ctx outer flow ghost copied ∧
-    FST (memory_load 64 copied) = p ∧ copied.band = st.band’ by
+    FST (memory_load 64 copied) = p ∧ copied.band.base = st.band.base ∧ copied.band.reserve = st.band.reserve’ by
     (simp[Abbr ‘copied’] >> IF_CASES_TAC >> simp[] >>
      ‘p < 2 ** 256 ∧ core_heap_typed env heap updated’ by (fs[core_flow_state_typed_def] >> decide_tac) >>
      mp_tac (Q.INST [‘st’ |-> ‘updated’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘received0.call_return’]
         core_heap_write_above_free) >>
-     simp[] >> strip_tac >> irule core_flow_write_above_free >> simp[]) >>
+     simp[memory_write_band_fields] >> strip_tac >> irule core_flow_write_above_free >> simp[]) >>
   qabbrev_tac ‘byte_count = if dynamic then LENGTH received0.call_return else MIN out (LENGTH received0.call_return)’ >>
   ‘(if dynamic then memory_write p received0.call_return
        (call_output p 0 received0.call_return answered with
@@ -4770,7 +4780,7 @@ Theorem core_flow_result_external_call_band:
   wf_core_environment env ∧ wf_core_function_ids env ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   boundary "call outside the model" ∧ boundary "missing call outcome" ∧
-  boundary "inconsistent static call outcome" ∧ (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "inconsistent static call outcome" ∧ boundary "unsupported: reserved or out-of-range memory" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [DefineStmt x ty (ExternalCallOperation kind sel params rets target value g args)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow
@@ -4852,7 +4862,7 @@ Theorem core_flow_result_try_external_call_band:
   wf_core_environment env ∧ wf_core_function_ids env ∧ core_flow_shape ctx flow ∧
   core_flow_state_typed env heap ctx outer flow ghost st ∧
   boundary "call outside the model" ∧ boundary "missing call outcome" ∧
-  boundary "inconsistent static call outcome" ∧ (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "inconsistent static call outcome" ∧ boundary "unsupported: reserved or out-of-range memory" ∧
   (∀reason. storage_abi_boundary reason ⇒ boundary reason) ∧
   check_core_stmts env ctx [DefineStmt x ty (TryExternalCallOperation kind sel params rets target value g args)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow
@@ -5053,7 +5063,8 @@ Triviality core_flow_try_decode_error:
       core_heap_typing_extends heap more ∧ core_flow_state_typed env more ctx outer flow ghost next ∧
       core_runtime_value_type env more (call_result_type [BoolT; catch_parameter_type kind]) v ∧
       core_ready_value env more next.frame.self_address v
-  | INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+  | INR c => c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >> simp_tac bool_ss [try_decode_error_def, LET_THM] >>
   qabbrev_tac ‘initial = if write_selector ∧ 3 < LENGTH data then memory_write 0 (TAKE 4 data) st else st’ >>
@@ -5100,7 +5111,9 @@ Resume core_flow_try_decode_error[error]:
   qabbrev_tac ‘p = FST (memory_load 64 initial)’ >>
   qabbrev_tac ‘touched = SND (memory_load 64 initial)’ >>
   ‘(memory_touch 64 32 initial).band = initial.band’ by
-    (irule memory_touch_outside_band >> fs[core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def]) >>
+    (irule memory_touch_outside_band >>
+     fs[core_flow_state_typed_def, core_heap_typed_def, core_heap_header_def,
+        yulEvaluatorTheory.yul_memory_in_bounds_def]) >>
   ‘core_flow_state_typed env heap ctx outer flow ghost touched ∧
    touched.band = st.band ∧ FST (memory_load 64 touched) = p’ by
     simp[Abbr ‘touched’, Abbr ‘p’, memory_load_next, memory_load_touch, core_flow_state_memory_touch] >>
@@ -5110,8 +5123,9 @@ Resume core_flow_try_decode_error[error]:
   mp_tac (Q.INST [‘st’ |-> ‘touched’] finalize_copied_string) >>
   impl_tac >- (simp[arithmeticTheory.NOT_LESS, Abbr ‘written’, Abbr ‘length’] >> fs[] >> decide_tac) >>
   Cases_on ‘finalize_allocation p (offset + 32 + length) written’ >>
-  simp[band_fail_def] >> strip_tac >> gvs[] >> qexists_tac ‘more’ >>
-  simp[catch_string_value_typed] >> irule core_flow_state_heap_extends >>
+  simp[band_fail_def] >> strip_tac >> gvs[]
+  >| [ALL_TAC, IF_CASES_TAC >> simp[]] >>
+  qexists_tac ‘more’ >> simp[catch_string_value_typed] >> irule core_flow_state_heap_extends >>
   simp[] >> qexistsl_tac [‘heap’,‘touched’] >> simp[]
 QED
 
@@ -5119,7 +5133,7 @@ Finalise core_flow_try_decode_error
 
 Theorem core_flow_result_try_decode_error:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  boundary "unsupported: reserved or out-of-range memory" ∧
   check_core_stmts env ctx [DefineStmt x ty (TryDecodeErrorOperation kind write_selector a)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (TryDecodeErrorOperation kind write_selector a)) =
     SOME exits ⇒
@@ -5138,7 +5152,7 @@ Proof
       simp[core_flow_result_typed_def, normal_result_def, core_flow_exit_state_def, core_flow_normal_def] >>
       strip_tac >> qexistsl_tac [‘more’,‘ghost’] >> simp[] >> irule core_flow_state_define >>
       fs[fresh_core_id_def, core_flow_value_typed_def]) >>
-  simp[core_flow_result_typed_def, abrupt_result_def, band_fail_def] >> IF_CASES_TAC >> strip_tac >> gvs[]
+  simp[core_flow_result_typed_def, abrupt_result_def] >> strip_tac >> gvs[]
 QED
 
 Triviality core_flow_define_ready:
@@ -5798,7 +5812,7 @@ QED
 
 Theorem core_flow_result_index:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧ boundary "bad storage read" ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧ boundary "bad storage read" ∧
   check_core_stmts env ctx [DefineStmt x ty (ArrayIndexOperation a index)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (ArrayIndexOperation a index)) = SOME exits ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
@@ -5837,7 +5851,7 @@ QED
 
 Theorem core_flow_result_capture_field:
   core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   check_core_stmts env ctx [CaptureReferenceFieldStmt t a nav] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (CaptureReferenceFieldStmt t a nav) = SOME exits ⇒
   core_flow_result_typed env boundary heap ctx next outer exits
@@ -5857,7 +5871,7 @@ QED
 
 Theorem core_flow_result_navigate:
   wf_core_environment env ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
-  (st.band.violated ⇒ boundary "unsupported: reserved memory") ∧
+  (st.band.violated ⇒ boundary "unsupported: reserved or out-of-range memory") ∧
   boundary "unsupported: a stored sequence of 2^64 or more elements encoded to memory" ∧
   check_core_stmts env ctx [DefineStmt x ty (NavigateOperation item a nav)] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty (NavigateOperation item a nav)) =
@@ -5966,9 +5980,9 @@ Proof
 QED
 
 Definition core_evaluation_boundary_def:
-  core_evaluation_boundary reserve reason ⇔
+  core_evaluation_boundary (reserve : num) reason ⇔
     indexed_event_boundary reason ∨
-    (reserve ≠ 0 ∧ reason = "unsupported: reserved memory") ∨
+    reason = "unsupported: reserved or out-of-range memory" ∨
     MEM reason
       ["unsupported: ABI encoding of 2^64 or more bytes";
        "unsupported: a partial in-place encoding of a packed array";
@@ -5983,7 +5997,6 @@ Triviality core_flow_result_operation:
   wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
-  (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
   check_core_stmts env ctx [DefineStmt x ty op] = SOME next ∧
   core_flow_check_leaf env creation ctx flow (DefineStmt x ty op) = SOME exits ∧
   (case op of InternalCallOperation _ _ => F | FunctionValueCallOperation _ _ => F | _ => T) ⇒
@@ -6057,7 +6070,6 @@ Theorem core_flow_result_leaf:
   wf_core_environment env ∧ core_safety_environment env ∧
   core_flow_shape ctx flow ∧ core_flow_state_typed env heap ctx outer flow ghost st ∧
   core_flow_phase_typed env creation st ∧ LENGTH st.frame.call_data < 2 ** 64 ∧
-  (st.band.violated ⇒ st.band.reserve ≠ 0) ∧
   check_core_stmts env ctx [stmt] = SOME next ∧
   core_flow_check_leaf env creation ctx flow stmt = SOME exits ∧
   (case stmt of DefineStmt _ _ op =>

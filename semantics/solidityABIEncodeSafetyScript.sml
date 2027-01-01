@@ -20,7 +20,7 @@ Proof
   ‘128 ≤ st.band.base ∧ FST (memory_load 64 st) < 2 ** 64’ by fs[core_heap_header_def] >>
   ‘next.band = st.band ∧ st.memory_size ≤ next.memory_size’ by
     (simp[Abbr ‘next’, memory_write_def, memory_touch_def,
-          band_overlaps_def, touched_size_def] >> decide_tac) >>
+          band_overlaps_def, yul_memory_in_bounds_def, touched_size_def] >> decide_tac) >>
   ‘core_heap_header next’ by
     (simp[Abbr ‘next’] >> irule memory_write_heap_header >> simp[]) >>
   ‘∀a n. 32 ≤ a ∧ a < 2 ** 256 ⇒ FST (memory_read a n next) = FST (memory_read a n st)’ by
@@ -403,10 +403,10 @@ QED
 Triviality signature_selector_finish:
   core_heap_typed env heap st ∧ core_heap_typed env more copied ∧
   core_heap_reference_ready env more q StringT ∧ memory_preserves_heap_prefix st copied ∧
-  copied.band = st.band ∧ abi_read_context st copied ⇒
+  abi_read_context st copied ⇒
   ∃bs touched next. memory_bytes q copied = (bs,touched) ∧
     finalize_allocation (FST (memory_load 64 st)) 0 touched = INL next ∧
-    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next
+    core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ abi_read_context st next
 Proof
   strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) [byte_sequence_type_def]
@@ -419,6 +419,9 @@ Proof
   rename1 ‘finalize_allocation _ _ _ = INL restored’ >>
   ‘abi_read_context copied next’ by
     (mp_tac (Q.INST [‘p’ |-> ‘q’, ‘st’ |-> ‘copied’] memory_argument_read_context) >> simp[]) >>
+  ‘copied.band.base = st.band.base ∧ copied.band.reserve = st.band.reserve’ by
+    (qpat_assum ‘memory_preserves_heap_prefix st copied’ mp_tac >>
+     simp_tac bool_ss [memory_preserves_heap_prefix_def]) >>
   qexistsl_tac [‘bs’, ‘next’, ‘restored’] >> simp[] >>
   irule core_heap_preserved_by_prefix >> simp[] >> metis_tac[]
 QED
@@ -430,9 +433,9 @@ Theorem signature_selector_progress:
    (∃owner slot span. r = StorageReference PersistentStorage owner slot 0 StringT span)) ⇒
   case signature_selector env r st of
     INL (prefix,next) =>
-      core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next
+      core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ abi_read_context st next
   | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
-      (st.band.violated ∧ reason = "unsupported: reserved memory")
+      reason = "unsupported: reserved or out-of-range memory"
   | INR (PanicCompletion _, _) => T
   | INR (RevertCompletion _, _) => T
   | INR (FuelExhausted, _) => T
@@ -444,15 +447,15 @@ Proof
    memory_preserves_heap_prefix st initial ∧ abi_read_context st initial’ by
     (simp[Abbr ‘initial’, memory_load_next, memory_touch_heap_typed, memory_touch_preserves_heap_prefix] >>
      ‘128 ≤ st.band.base’ by fs[core_heap_typed_def, core_heap_header_def] >>
-     conj_tac >- (irule memory_touch_outside_band >> simp[]) >> simp[memory_touch_def]) >>
+     conj_tac >- (irule memory_touch_outside_band >> simp[yul_memory_in_bounds_def]) >> simp[memory_touch_def]) >>
   qabbrev_tac ‘object = case r of MemoryReference _ _ => INL (ReferenceValue r,initial)
     | _ => copy_to_memory env (LENGTH env.type_declarations) (ReferenceValue r) initial’ >>
   ‘case object of
       INL (value,next) => ∃more. core_heap_typed env more next ∧
-        core_heap_slot_value env more StringT value ∧ next.band = initial.band ∧
+        core_heap_slot_value env more StringT value ∧
         memory_preserves_heap_prefix initial next ∧ abi_read_context initial next
     | INR (InvalidCompletion reason, _) => storage_abi_boundary reason ∨
-        (initial.band.violated ∧ reason = "unsupported: reserved memory")
+        reason = "unsupported: reserved or out-of-range memory"
     | INR (PanicCompletion _, _) => T
     | INR (RevertCompletion _, _) => T
     | INR (FuelExhausted, _) => T
@@ -1000,7 +1003,7 @@ QED
 Triviality write_at_each_typed:
   ∀temps st least next.
     core_heap_typed env heap st ∧ write_at_each temps st = (least,next) ⇒
-    core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+    core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ abi_read_context st next ∧
     least = FST (memory_load 64 st) ∧ FST (memory_load 64 next) = least
 Proof
   Induct >> simp[write_at_each_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
@@ -1011,14 +1014,15 @@ Proof
   ‘core_heap_typed env heap touched ∧ touched.band = st.band ∧
    abi_read_context st touched ∧ FST (memory_load 64 touched) = p’ by
     (simp[Abbr ‘touched’, Abbr ‘p’, memory_load_next, memory_load_touch, memory_touch_heap_typed] >>
-     conj_tac >- (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+     conj_tac >- (irule memory_touch_outside_band >> fs[core_heap_header_def, yul_memory_in_bounds_def]) >>
      simp[memory_touch_def]) >>
   ‘p < 2 ** 256’ by (fs[Abbr ‘p’, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
   rename1 ‘memory_write p bytes touched’ >>
   ‘core_heap_typed env heap (memory_write p bytes touched) ∧
    FST (memory_load 64 (memory_write p bytes touched)) = p ∧
-   (memory_write p bytes touched).band = touched.band’ by
-    (mp_tac (Q.INST [‘st’ |-> ‘touched’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘bytes’] core_heap_write_above_free) >> simp[]) >>
+   (memory_write p bytes touched).band.base = st.band.base ∧
+   (memory_write p bytes touched).band.reserve = st.band.reserve’ by
+    (mp_tac (Q.INST [‘st’ |-> ‘touched’, ‘a’ |-> ‘p’, ‘bs’ |-> ‘bytes’] core_heap_write_above_free) >> simp[memory_write_band_fields]) >>
   Cases_on ‘write_at_each temps (memory_write p bytes touched)’ >>
   first_x_assum drule_all >> strip_tac >>
   gvs[pairTheory.ELIM_UNCURRY, arithmeticTheory.MIN_DEF, memory_write_def, memory_touch_def]
@@ -1029,7 +1033,7 @@ Triviality event_state_typed:
   seen.band = st.band ∧ abi_read_context st seen ∧
   FST (memory_load 64 seen) = FST (memory_load 64 st) ∧ reach ≤ FST (memory_load 64 st) ⇒
   ∃next. event_state st temps reach seen = INL next ∧ core_heap_typed env heap next ∧
-    next.band = st.band ∧ abi_read_context st next ∧
+    next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ abi_read_context st next ∧
     FST (memory_load 64 next) = FST (memory_load 64 st)
 Proof
   strip_tac >> Cases_on ‘write_at_each temps seen’ >> drule_all write_at_each_typed >>
@@ -1043,7 +1047,7 @@ Theorem event_log_progress:
     (MAP FST (FILTER (λ(ty,indexed,v). ¬indexed) args))
     (MAP (SND o SND) (FILTER (λ(ty,indexed,v). ¬indexed) args)) ∧
   event_log env st logger topic args = (res,next) ⇒
-  core_heap_typed env heap next ∧ next.band = st.band ∧ abi_read_context st next ∧
+  core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ abi_read_context st next ∧
   FST (memory_load 64 next) = FST (memory_load 64 st) ∧
   (∀reason writes. res = INR (InvalidCompletion reason,writes) ⇒ indexed_event_boundary reason) ∧
   (∀e spill. res = INL (e,spill) ⇒ LENGTH e.data ≤

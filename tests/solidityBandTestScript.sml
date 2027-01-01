@@ -1,13 +1,13 @@
 (* The reserved band [base, base + reserve) below the heap: a run that reads
- * or writes it is unsupported on each path that can end the frame, and
- * with no band (reserve 0) the same run completes as it did before. *)
+ * or writes it is unsupported on each path that can end the frame.
+ * With reserve 0, only the memory bound applies. *)
 Theory solidityBandTest
 Ancestors
   solidityEvaluatorTest
 Libs
   cv_transLib wordsLib intLib
 
-Overload band_failure = “InvalidCompletion "unsupported: reserved memory"”
+Overload band_failure = “InvalidCompletion "unsupported: reserved or out-of-range memory"”
 
 Definition banded_def:
   banded base reserve (st : source_state) =
@@ -85,8 +85,8 @@ Theorem write_then_panic_band:
     (INR band_failure, INR band_failure, INR band_failure, INR band_failure,
      INR band_failure, band_failure) ∧
   write_then_panic 0 =
-    (INR (PanicCompletion 65), INR (PanicCompletion 65), INR (PanicCompletion 65),
-     INR (PanicCompletion 65), INR (PanicCompletion 65), PanicCompletion 65)
+    (INR (PanicCompletion 65), INR (PanicCompletion 65), INR band_failure,
+     INR band_failure, INR band_failure, band_failure)
 Proof
   CONV_TAC cv_eval
 QED
@@ -220,7 +220,7 @@ val () = cv_auto_trans assembly_band_runs_def;
 val () = cv_auto_trans spin_band_run_def;
 
 Theorem assembly_band_runs_band:
-  assembly_band_runs 0x20 = REPLICATE 4 (ContractInvalid "unsupported: reserved memory") ∧
+  assembly_band_runs 0x20 = REPLICATE 4 (ContractInvalid "unsupported: reserved or out-of-range memory") ∧
   assembly_band_runs 0 =
     [ContractAborted initial_state.world;
      ContractReverted [] initial_state.world;
@@ -246,7 +246,7 @@ End
 val () = cv_auto_trans deploy_code_band_def;
 
 Theorem deploy_code_band_band:
-  deploy_code_band 0x20 = ContractInvalid "unsupported: reserved memory" ∧
+  deploy_code_band 0x20 = ContractInvalid "unsupported: reserved or out-of-range memory" ∧
   deploy_code_band 0 = ContractCreated FEMPTY (settle_source_world initial_state.world)
 Proof
   CONV_TAC cv_eval

@@ -33,7 +33,7 @@ Proof
   `st.band.base + st.band.reserve < 2 ** 256` by (fs[] >> decide_tac) >>
   drule_all initial_memory_heap_header >> strip_tac >>
   `(memory_store 64 (st.band.base + st.band.reserve) st).band = st.band` by
-    (simp[memory_store_def, memory_write_def, memory_touch_def, band_overlaps_def,
+    (simp[memory_store_def, memory_write_def, memory_touch_def, band_overlaps_def, yul_memory_in_bounds_def,
           solidityScalarTheory.num_to_bytes_length] >> decide_tac) >>
   Cases_on `copy` >> gvs[entry_memory_def] >>
   rename1 `LENGTH contents < _` >>
@@ -42,7 +42,12 @@ Proof
   BasicProvers.TOP_CASE_TAC >> gvs[] >>
   rename1 `allocate_memory _ _ = INL allocation` >> PairCases_on `allocation` >> gvs[] >>
   strip_tac >> gvs[memory_store_load, arithmeticTheory.LESS_MOD] >>
-  simp[memory_write_def, memory_touch_def, band_overlaps_def, arithmeticTheory.LESS_MOD]
+  ‘st.band.base + st.band.reserve + LENGTH contents < 2 ** 64’ by
+    (mp_tac (Q.INST [‘n’ |-> ‘LENGTH (contents : word8 list)’]
+       solidityMemoryUpdateTheory.byte_length_le_rounded) >>
+     fs[core_heap_header_def] >> decide_tac) >>
+  simp[memory_write_def, memory_touch_def, band_overlaps_def, yul_memory_in_bounds_def,
+       arithmeticTheory.LESS_MOD] >> decide_tac
 QED
 
 Theorem entry_abi_arguments_typed:
@@ -55,9 +60,10 @@ Theorem entry_abi_arguments_typed:
     INR c => c = PanicCompletion 65
   | INL initialized =>
       case materialize_arguments env tys args initialized of
-        INR c => c = PanicCompletion 65
+        INR c => c = PanicCompletion 65 ∨
+          c = InvalidCompletion "unsupported: reserved or out-of-range memory"
       | INL (values,next) =>
-          ∃heap. core_heap_typed env heap next ∧ next.band = st.band ∧
+          ∃heap. core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
             LIST_REL (materialized_abi_argument env limit heap) tys values
 Proof
   strip_tac >> drule_all entry_memory_heap_header >>
@@ -79,15 +85,17 @@ Theorem decode_entry_arguments_typed:
   (∀code. copy = SOME code ⇒ LENGTH code < 2 ** 64) ∧ input_size ≤ bound ∧
   st.band.base + st.band.reserve ≤ free ⇒
   case decode_input env tys bs input_size bound input_base free st.band of
-    INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+    INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (args,_) =>
       (case entry_memory copy st of
          INR c => c = PanicCompletion 65
        | INL initialized =>
            case materialize_arguments env tys args initialized of
-             INR c => c = PanicCompletion 65
+             INR c => c = PanicCompletion 65 ∨
+               c = InvalidCompletion "unsupported: reserved or out-of-range memory"
            | INL (values,next) =>
-               ∃heap. core_heap_typed env heap next ∧ next.band = st.band ∧
+               ∃heap. core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
                  LIST_REL (materialized_abi_argument env (input_base + input_size) heap) tys values)
 Proof
   strip_tac >>
@@ -130,10 +138,11 @@ Triviality materialize_entry_argument:
   case (case ty of
           LocatedT MemoryLoc item => materialize_value env item v st
         | _ => INL (call_result_value st.frame.self_address ty v,st)) of
-    INR c => c = PanicCompletion 65 ∨ c = band_fail st (PanicCompletion 65)
+    INR c => c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
   | INL (value,next) =>
       ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
-        next.band = st.band ∧ value_has_type env (SingleType ty) value ∧
+        next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧ value_has_type env (SingleType ty) value ∧
         core_ready_value env more st.frame.self_address value
 Proof
   strip_tac >> Cases_on ‘∃item. ty = LocatedT StorageLoc item’
@@ -162,10 +171,11 @@ Theorem materialize_entry_arguments_progress:
     LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) vs ∧
     core_heap_typed env heap st ⇒
     case materialize_arguments env tys vs st of
-      INR c => c = band_fail st (PanicCompletion 65)
+      INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
     | INL (values,next) =>
         ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
-          next.band = st.band ∧
+          next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
           LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
           core_ready_values env more next.frame.self_address values
 Proof
@@ -178,7 +188,8 @@ Proof
   gvs[] >>
   rename1 ‘_ = INL head_value’ >> PairCases_on ‘head_value’ >> gvs[] >> strip_tac >>
   last_x_assum (qspecl_then [‘t’,‘head_value1’,‘more’] mp_tac) >> simp[] >>
-  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def] >>
+  BasicProvers.TOP_CASE_TAC >> gvs[band_fail_def, DISJ_IMP_THM]
+  >| [ALL_TAC, Cases_on ‘head_value1.band.violated’ >> gvs[]] >>
   rename1 ‘materialize_arguments _ _ _ _ = INL tail’ >> PairCases_on ‘tail’ >>
   simp[] >> strip_tac >>
   drule materialize_arguments_frame_world >> strip_tac >>
@@ -198,10 +209,11 @@ Theorem materialize_entry_arguments_typed:
     LIST_REL (decoded_argument_typed env limit) (MAP external_abi_type tys) vs ∧
     core_heap_typed env heap st ∧ ¬st.band.violated ⇒
     case materialize_arguments env tys vs st of
-      INR c => c = PanicCompletion 65
+      INR c => c = PanicCompletion 65 ∨
+        c = InvalidCompletion "unsupported: reserved or out-of-range memory"
     | INL (values,next) =>
         ∃more. core_heap_typing_extends heap more ∧ core_heap_typed env more next ∧
-          next.band = st.band ∧
+          next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
           LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
           core_ready_values env more next.frame.self_address values
 Proof
@@ -220,9 +232,10 @@ Theorem prepare_entry_arguments_typed:
     INR c => c = PanicCompletion 65
   | INL initial =>
       case materialize_arguments env tys args initial of
-        INR c => c = PanicCompletion 65
+        INR c => c = PanicCompletion 65 ∨
+          c = InvalidCompletion "unsupported: reserved or out-of-range memory"
       | INL (values,next) =>
-          ∃heap. core_heap_typed env heap next ∧ next.band = st.band ∧
+          ∃heap. core_heap_typed env heap next ∧ next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
             LIST_REL (value_has_type env) (MAP SingleType tys) values ∧
             core_ready_values env heap next.frame.self_address values
 Proof
@@ -339,8 +352,9 @@ Theorem dispatch_core_progress:
   wf_core_program env prog ∧ 96 ≤ reserved.base + reserved.reserve ⇒
   case dispatch env prog reserved fr of
     DispatchInvalid reason =>
-      reason = "unknown procedure" ∧
-      ∃f. call_entry_id prog fr = SOME f ∧ MEM f prog.unsupported_procedures
+      reason = "unsupported: reserved or out-of-range memory" ∨
+      (reason = "unknown procedure" ∧
+       ∃f. call_entry_id prog fr = SOME f ∧ MEM f prog.unsupported_procedures)
   | DispatchCall p args kind =>
       call_entry_id prog fr = SOME p.procedure_id ∧
       lookup_procedure env p.procedure_id = SOME p ∧ wf_core_procedure env p ∧

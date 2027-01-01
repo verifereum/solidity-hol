@@ -3163,7 +3163,15 @@ Theorem call_output_band_fields:
   (call_output p len bs st).world = st.world ∧
   (st.band.violated ⇒ (call_output p len bs st).band.violated)
 Proof
-  simp[call_output_def, solidityMemoryTheory.memory_write_def,
+  ‘∀a n s. (memory_touch a n s).band.base = s.band.base ∧
+           (memory_touch a n s).band.reserve = s.band.reserve ∧
+           (s.band.violated ⇒ (memory_touch a n s).band.violated)’ by
+    (simp[solidityMemoryTheory.memory_touch_def] >> rw[] >> gvs[]) >>
+  ‘∀a data s. (memory_write a data s).band.base = s.band.base ∧
+              (memory_write a data s).band.reserve = s.band.reserve ∧
+              (s.band.violated ⇒ (memory_write a data s).band.violated)’ by
+    simp[solidityMemoryTheory.memory_write_def] >>
+  simp[call_output_def, solidityMemoryTheory.memory_write_world,
        solidityMemoryTheory.memory_touch_def] >>
   rpt (COND_CASES_TAC >> gvs[])
 QED

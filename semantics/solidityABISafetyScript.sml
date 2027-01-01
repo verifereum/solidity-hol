@@ -99,7 +99,8 @@ Definition decode_memory_result_typed_def:
   decode_memory_result_typed free value_typed result ⇔
     case result of
       INL (v, next, _) => free ≤ next ∧ value_typed v
-    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 End
 
 Triviality no_overlap_after_band:
@@ -228,7 +229,8 @@ Theorem copy_calldata_array_typed:
   96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
   case copy_calldata_array env cd ty data length free reserved of
     INL v => decoded_memory_typed env (LENGTH env.type_declarations) ty v
-  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >>
   ‘∀width. ¬band_overlaps reserved.base reserved.reserve free width’ by
@@ -494,7 +496,8 @@ Triviality decode_abi_arguments_typed:
     input_size ≤ bound ∧ 96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
     case decode_abi_arguments env tys bs input_size bound head input_base free reserved reach of
       INL (vs, _) => LIST_REL (decoded_argument_typed env (input_base + input_size)) tys vs
-    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+    | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 Proof
   Induct_on `tys` >> rpt gen_tac >> simp[abi_head_lengths_cons] >> strip_tac
   >- simp[decode_abi_arguments_def] >>
@@ -521,7 +524,8 @@ Theorem decode_input_typed:
   96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
   case decode_input env tys bs input_size bound input_base free reserved of
     INL (vs, _) => LIST_REL (decoded_argument_typed env (input_base + input_size)) tys vs
-  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 Proof
   rw[decode_input_def] >> irule decode_abi_arguments_typed >> simp[]
 QED
@@ -530,7 +534,8 @@ Theorem decode_arguments_typed:
   EVERY (abi_type_ok env) tys ∧ 96 ≤ free ∧ reserved.base + reserved.reserve ≤ free ⇒
   case decode_arguments env tys bs input_base free reserved of
     INL vs => LIST_REL (decoded_argument_typed env (input_base + LENGTH bs)) tys vs
-  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65
+  | INR c => c = RevertCompletion [] ∨ c = PanicCompletion 65 ∨
+      c = InvalidCompletion "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >> simp[decode_arguments_def] >>
   mp_tac (Q.INST [`input_size` |-> `LENGTH (bs : 8 word list)`,

@@ -51,10 +51,13 @@ Proof
 QED
 
 Triviality memory_store_preserves_band:
-  a < 2 ** 256 ∧ st.band.base + st.band.reserve ≤ a ⇒ (memory_store a w st).band = st.band
+  a + 32 < 2 ** 64 ∧ st.band.base + st.band.reserve ≤ a ⇒
+  (memory_store a w st).band = st.band
 Proof
+  ‘a + 32 < 2 ** 64 ⇒ a < 2 ** 256’ by (simp[] >> decide_tac) >>
   rw[memory_store_def, memory_write_def, memory_touch_def, arithmeticTheory.LESS_MOD,
-     band_overlaps_def] >> decide_tac
+     band_overlaps_def, yul_memory_in_bounds_def, solidityScalarTheory.num_to_bytes_length] >>
+  decide_tac
 QED
 
 Triviality memory_store_size_monotone:
@@ -181,7 +184,7 @@ Proof
     fs[core_heap_typed_def] >>
   `p ≤ a ∧ a + 32 ≤ p + core_heap_extent ty length` by
     (simp_tac bool_ss [Abbr `a`] >> irule core_heap_slot_span >> metis_tac[]) >>
-  `st.band.base + st.band.reserve ≤ a ∧ 128 ≤ a ∧ a < 2 ** 256` by
+  `st.band.base + st.band.reserve ≤ a ∧ 128 ≤ a ∧ a + 32 < 2 ** 64 ∧ a < 2 ** 256` by
     (fs[core_heap_header_def, core_heap_allocation_typed_def] >> decide_tac) >>
   `core_heap_header next ∧ next.band = st.band ∧ st.memory_size ≤ next.memory_size` by
     simp[Abbr `next`, memory_store_heap_header, memory_store_preserves_band, memory_store_size_monotone] >>
@@ -239,7 +242,8 @@ Proof
 QED
 
 Theorem memory_touch_outside_band:
-  a < 2 ** 256 ∧ (a + n ≤ st.band.base ∨ st.band.base + st.band.reserve ≤ a ∨ n = 0) ⇒
+  a < 2 ** 256 ∧ yul_memory_in_bounds a n ∧
+  (a + n ≤ st.band.base ∨ st.band.base + st.band.reserve ≤ a ∨ n = 0) ⇒
   (memory_touch a n st).band = st.band
 Proof
   rw[memory_touch_def, band_overlaps_def, arithmeticTheory.LESS_MOD] >> decide_tac
@@ -269,8 +273,8 @@ Proof
   drule_all core_heap_lookup_allocation >> strip_tac >>
   `p ≤ a ∧ a + 32 ≤ p + core_heap_extent ty length` by
     metis_tac[markerTheory.Abbrev_def, core_heap_slot_span] >>
-  fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def] >>
-  decide_tac
+  fs[core_heap_header_def, core_heap_typed_def, core_heap_allocation_typed_def,
+     yul_memory_in_bounds_def] >> decide_tac
 QED
 
 Theorem core_heap_array_length:
@@ -283,13 +287,13 @@ Proof
   >- (`core_heap_header st` by fs[core_heap_typed_def] >>
       fs[core_heap_header_def, memory_length_def, memory_load_def, memory_read_def,
          memory_touch_heap_typed] >>
-      irule memory_touch_outside_band >> simp[]) >>
+      irule memory_touch_outside_band >> simp[yul_memory_in_bounds_def]) >>
   drule_all core_heap_lookup_allocation >> strip_tac >> Cases_on `len` >>
   fs[core_heap_allocation_typed_def, memory_length_def, memory_load_def, memory_read_def,
      memory_touch_heap_typed] >>
   irule memory_touch_outside_band >>
   fs[core_heap_typed_def, core_heap_header_def, core_heap_extent_def, byte_sequence_type_def,
-     memory_load_def, memory_read_def] >> decide_tac
+     memory_load_def, memory_read_def, yul_memory_in_bounds_def] >> decide_tac
 QED
 
 Theorem core_heap_memory_bytes:
@@ -306,17 +310,17 @@ Proof
       gvs[core_heap_header_def, memory_bytes_def, memory_load_def, memory_read_def,
           memory_touch_heap_typed, yul_mem_read_def] >>
       `((memory_touch 96 32 st).band = st.band)` by
-        (irule memory_touch_outside_band >> simp[]) >>
-      simp[Once memory_touch_def, band_overlaps_def]) >>
+        (irule memory_touch_outside_band >> simp[yul_memory_in_bounds_def]) >>
+      simp[Once memory_touch_def, band_overlaps_def, yul_memory_in_bounds_def]) >>
   drule_all core_heap_lookup_allocation >> strip_tac >>
   `p < 2 ** 256 ∧ p + 32 < 2 ** 256 ∧
-   st.band.base + st.band.reserve ≤ p` by
+   p + 32 + length < 2 ** 64 ∧ st.band.base + st.band.reserve ≤ p` by
     (fs[core_heap_allocation_typed_def, core_heap_typed_def, core_heap_header_def,
         core_heap_extent_def, byte_sequence_type_def] >> decide_tac) >>
-  `((memory_touch p 32 st).band = st.band)` by (irule memory_touch_outside_band >> simp[]) >>
+  `((memory_touch p 32 st).band = st.band)` by (irule memory_touch_outside_band >> gvs[yul_memory_in_bounds_def] >> decide_tac) >>
   `((memory_touch (p + 32) length (memory_touch p 32 st)).band = st.band)` by
     (pop_assum (fn th => ONCE_REWRITE_TAC[SYM th] >> ASSUME_TAC th) >>
-     irule memory_touch_outside_band >> simp[]) >>
+     irule memory_touch_outside_band >> gvs[yul_memory_in_bounds_def]) >>
   `(memory_touch p 32 st).memory = st.memory` by simp[memory_touch_def] >>
   `FST (memory_load p st) = length` by fs[core_heap_allocation_typed_def] >>
   `p MOD 2 ** 256 = p` by simp[arithmeticTheory.LESS_MOD] >>
@@ -367,7 +371,8 @@ Proof
         memory_touch_heap_typed] >>
      conj_tac
      >- (irule memory_touch_outside_band >>
-         fs[core_heap_typed_def, core_heap_header_def, memory_load_def, memory_read_def] >>
+         fs[core_heap_typed_def, core_heap_header_def, memory_load_def, memory_read_def,
+            core_heap_extent_def, byte_sequence_type_def, yul_memory_in_bounds_def] >>
          decide_tac) >>
      simp[memory_touch_def]) >>
   simp[memory_array_element_def] >> IF_CASES_TAC
@@ -386,7 +391,7 @@ Theorem memory_zero_slot_array_element:
 Proof
   strip_tac >>
   `(memory_touch 96 32 st).band = st.band` by
-    (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+    (irule memory_touch_outside_band >> fs[core_heap_header_def, yul_memory_in_bounds_def]) >>
   fs[core_heap_header_def, memory_array_element_def, memory_length_def, memory_load_def,
      memory_read_def] >>
   `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]
@@ -424,7 +429,7 @@ Proof
   pop_assum strip_assume_tac
   >- (`core_heap_header st` by fs[core_heap_typed_def] >>
       `(memory_touch 96 32 st).band = st.band` by
-        (irule memory_touch_outside_band >> fs[core_heap_header_def]) >>
+        (irule memory_touch_outside_band >> fs[core_heap_header_def, yul_memory_in_bounds_def]) >>
       fs[core_heap_header_def, memory_byte_element_def, memory_load_def, memory_read_def] >>
       `i < 0 ∨ 0 ≤ i` by intLib.COOPER_TAC >> simp[band_fail_def]) >>
   drule_all core_heap_lookup_allocation >> strip_tac >>
@@ -434,8 +439,8 @@ Proof
      decide_tac) >>
   `p < 2 ** 64` by metis_tac[core_heap_ready_address] >>
   `(memory_touch p 32 st).band = st.band` by
-    (irule memory_touch_outside_band >> simp[] >>
-     irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >> simp[]) >>
+    (irule memory_touch_outside_band >> fs[core_heap_extent_def, byte_sequence_type_def,
+         yul_memory_in_bounds_def] >> decide_tac) >>
   simp[memory_byte_element_def, memory_load_def, memory_read_def] >>
   fs[memory_load_def, memory_read_def] >> IF_CASES_TAC
   >- simp[band_fail_def] >>
@@ -467,7 +472,7 @@ Proof
     (fs[core_heap_allocation_typed_def, core_heap_header_def] >> decide_tac) >>
   ‘128 ≤ a ∧ a < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
   ‘(memory_write a [b] st).band = st.band’ by
-    (simp[memory_write_def] >> irule memory_touch_outside_band >> simp[] >> decide_tac) >>
+    (simp[memory_write_def] >> irule memory_touch_outside_band >> gvs[yul_memory_in_bounds_def] >> decide_tac) >>
   simp[] >>
   ‘∀q. q < 2 ** 256 ∧ (q + 32 ≤ a ∨ a < q) ⇒
     FST (memory_load q (memory_write a [b] st)) = FST (memory_load q st)’ by
@@ -592,7 +597,8 @@ Proof
   ‘core_heap_header st’ by fs[core_heap_typed_def] >>
   ‘128 ≤ st.band.base’ by fs[core_heap_header_def] >>
   ‘(memory_write 0 bs st).band = st.band ∧ st.memory_size ≤ (memory_write 0 bs st).memory_size’ by
-    (simp[memory_write_def, memory_touch_def, band_overlaps_def, touched_size_def] >> decide_tac) >>
+    (simp[memory_write_def, memory_touch_def, band_overlaps_def, yul_memory_in_bounds_def,
+          touched_size_def] >> decide_tac) >>
   ‘core_heap_header (memory_write 0 bs st)’ by (irule memory_write_heap_header >> simp[]) >>
   ‘∀a n. 64 ≤ a ∧ a < 2 ** 256 ⇒ FST (memory_read a n (memory_write 0 bs st)) = FST (memory_read a n st)’ by
     (rpt strip_tac >> irule memory_read_write_disjoint >> simp[arithmeticTheory.LESS_MOD] >> decide_tac) >>
@@ -613,7 +619,6 @@ Theorem memory_write_preserves_heap_prefix:
   FST (memory_load 64 old) ≤ a ∧ a < 2 ** 256 ⇒
   core_heap_header (memory_write a bs st) ∧
   FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
-  (memory_write a bs st).band = st.band ∧
   memory_preserves_heap_prefix old (memory_write a bs st)
 Proof
   strip_tac >>
@@ -621,8 +626,6 @@ Proof
     (fs[core_heap_header_def, memory_preserves_heap_prefix_def] >> decide_tac) >>
   `core_heap_header (memory_write a bs st)` by
     (irule memory_write_heap_header >> simp[arithmeticTheory.LESS_MOD]) >>
-  `(memory_write a bs st).band = st.band` by
-    (rw[memory_write_def, memory_touch_def, arithmeticTheory.LESS_MOD, band_overlaps_def] >> decide_tac) >>
   `∀p n. p + n ≤ a ⇒ FST (memory_read p n (memory_write a bs st)) = FST (memory_read p n st)` by
     (rpt strip_tac >> irule memory_read_write_disjoint >>
      `p < 2 ** 256` by decide_tac >> simp[arithmeticTheory.LESS_MOD]) >>
@@ -631,7 +634,7 @@ Proof
      first_x_assum irule >> decide_tac) >>
   `st.memory_size ≤ (memory_write a bs st).memory_size` by
     simp[memory_write_def, memory_touch_def, touched_size_def] >>
-  simp[] >> fs[memory_preserves_heap_prefix_def] >> rpt strip_tac >>
+  simp[] >> fs[memory_preserves_heap_prefix_def, memory_write_band_fields] >> rpt strip_tac >>
   qmatch_goalsub_rename_tac `memory_read read_start read_size _` >>
   qpat_x_assum `∀p n. p + n ≤ a ⇒ _` (qspecl_then [`read_start`, `read_size`] mp_tac) >>
   simp[] >> decide_tac
@@ -641,12 +644,15 @@ Theorem core_heap_write_above_free:
   core_heap_typed env heap st ∧ FST (memory_load 64 st) ≤ a ∧ a < 2 ** 256 ⇒
   core_heap_typed env heap (memory_write a bs st) ∧
   FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
-  (memory_write a bs st).band = st.band
+  (yul_memory_in_bounds a (LENGTH bs) ⇒ (memory_write a bs st).band = st.band)
 Proof
   strip_tac >> ‘core_heap_header st’ by fs[core_heap_typed_def] >>
   mp_tac (Q.INST [‘old’ |-> ‘st’] memory_write_preserves_heap_prefix) >>
   impl_tac >- simp[memory_preserves_heap_prefix_def] >> strip_tac >>
-  simp[] >> irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac ‘st’ >> simp[]
+  simp[] >> conj_tac
+  >- (irule core_heap_preserved_by_prefix >> simp[] >> qexists_tac ‘st’ >> simp[]) >>
+  strip_tac >> simp[memory_write_def] >> irule memory_touch_outside_band >>
+  fs[core_heap_header_def] >> decide_tac
 QED
 
 Theorem core_heap_register_fresh_length_object:
@@ -679,7 +685,8 @@ Proof
 QED
 
 Theorem allocate_memory_write_length:
-  core_heap_header st ∧ bytes_needed + 31 + 2 ** 64 ≤ 2 ** 256 ∧ length < 2 ** 256 ∧
+  core_heap_header st ∧ 32 ≤ bytes_needed ∧
+  bytes_needed + 31 + 2 ** 64 ≤ 2 ** 256 ∧ length < 2 ** 256 ∧
   allocate_memory bytes_needed st = INL (p,next) ⇒
   core_heap_header (memory_store p length next) ∧
   memory_preserves_heap_prefix st (memory_store p length next) ∧
@@ -694,6 +701,17 @@ Proof
   `memory_preserves_heap_prefix st next` by metis_tac[allocate_memory_preserves_heap_prefix] >>
   drule_all memory_write_preserves_heap_prefix >>
   disch_then (qspec_then `num_to_bytes 32 length` strip_assume_tac) >>
+  `1 ≤ (bytes_needed + 31) DIV 32` by
+    (simp[arithmeticTheory.X_LE_DIV] >> decide_tac) >>
+  `p + 32 < 2 ** 64` by
+    (fs[core_heap_header_def] >> qpat_x_assum `p = FST (memory_load 64 st)` kall_tac >>
+     decide_tac) >>
+  `(memory_touch p 32 next).band = next.band` by
+    (irule memory_touch_outside_band >> fs[yul_memory_in_bounds_def, core_heap_header_def] >>
+     decide_tac) >>
+  `(memory_store p length next).band = next.band` by
+    (qpat_x_assum `p = FST (memory_load 64 st)` (SUBST_ALL_TAC o SYM) >>
+     simp[memory_store_def, memory_write_def, solidityScalarTheory.num_to_bytes_length]) >>
   simp[memory_store_load, memory_store_def] >> metis_tac[memory_store_def]
 QED
 
@@ -709,6 +727,7 @@ Theorem allocate_dynamic_array_shell_typed:
 Proof
   strip_tac >>
   `core_heap_header st` by fs[core_heap_typed_def] >>
+  `32 ≤ 32 + 32 * length` by simp[] >>
   `32 + 32 * length + 31 + 2 ** 64 ≤ 2 ** 256 ∧ length < 2 ** 256` by (fs[] >> decide_tac) >>
   drule allocate_memory_heap_header >> disch_then (qspec_then `32 + 32 * length` strip_assume_tac) >> simp[] >>
   drule_all allocate_memory_write_length >> strip_tac >> gvs[] >>
@@ -741,7 +760,6 @@ Theorem copy_with_cleanup_preserves_heap_prefix:
   FST (memory_load 64 old) ≤ a ∧ a + LENGTH bs < 2 ** 256 ⇒
   core_heap_header (copy_with_cleanup a bs st) ∧
   FST (memory_load 64 (copy_with_cleanup a bs st)) = FST (memory_load 64 st) ∧
-  (copy_with_cleanup a bs st).band = st.band ∧
   memory_preserves_heap_prefix old (copy_with_cleanup a bs st) ∧
   a + LENGTH bs ≤ (copy_with_cleanup a bs st).memory_size ∧
   ∀b. b + 32 ≤ a ⇒ FST (memory_load b (copy_with_cleanup a bs st)) = FST (memory_load b st)
@@ -751,13 +769,11 @@ Proof
   `FST (memory_load 64 old) ≤ a + LENGTH bs` by decide_tac >>
   `core_heap_header (memory_write a bs st) ∧
    FST (memory_load 64 (memory_write a bs st)) = FST (memory_load 64 st) ∧
-   (memory_write a bs st).band = st.band ∧
    memory_preserves_heap_prefix old (memory_write a bs st)` by
     (irule memory_write_preserves_heap_prefix >> simp[]) >>
   `core_heap_header (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st)) ∧
    FST (memory_load 64 (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st))) =
      FST (memory_load 64 (memory_write a bs st)) ∧
-   (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st)).band = (memory_write a bs st).band ∧
    memory_preserves_heap_prefix old (memory_write (a + LENGTH bs) (REPLICATE 32 0w) (memory_write a bs st))` by
     (irule memory_write_preserves_heap_prefix >> simp[]) >>
   simp[copy_with_cleanup_def] >> conj_tac
@@ -786,7 +802,7 @@ Proof
     (irule memory_load_store_disjoint >> simp[]) >>
   `(memory_store 64 p st).band = st.band` by
     (rw[memory_store_def, memory_write_def, memory_touch_def, band_overlaps_def,
-        solidityScalarTheory.num_to_bytes_length] >> decide_tac) >>
+        yul_memory_in_bounds_def, solidityScalarTheory.num_to_bytes_length] >> decide_tac) >>
   `old.memory_size ≤ (memory_store 64 p st).memory_size` by
     (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `st.memory_size` >>
      fs[memory_store_size_monotone, memory_preserves_heap_prefix_def]) >>
@@ -821,8 +837,7 @@ Theorem new_byte_array_preserves_prefix:
   case new_byte_array bs st of
     INR c => c = PanicCompletion 65
   | INL (p,next) =>
-      p = FST (memory_load 64 st) ∧ next.band = st.band ∧
-      memory_preserves_heap_prefix st next ∧
+      p = FST (memory_load 64 st) ∧ memory_preserves_heap_prefix st next ∧
       core_heap_typed env
         (heap with allocations := heap.allocations |+ ((p,BytesT),LENGTH bs)) next
 Proof
@@ -832,6 +847,7 @@ Proof
     (simp_tac bool_ss [Abbr `k`] >>
      qspec_then `LENGTH bs + 31` mp_tac
        (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >> decide_tac) >>
+  `32 ≤ 32 * k + 32` by simp[] >>
   `32 * k + 32 + 31 + 2 ** 64 ≤ 2 ** 256 ∧ LENGTH bs < 2 ** 256` by (fs[] >> decide_tac) >>
   `core_heap_header st` by fs[core_heap_typed_def] >>
   drule allocate_memory_heap_header >> disch_then (qspec_then `32 * k + 32` strip_assume_tac) >> simp[] >>
@@ -840,7 +856,6 @@ Proof
   qabbrev_tac `headed = memory_store p (LENGTH bs) st'` >>
   `core_heap_header (copy_with_cleanup (p + 32) bs headed) ∧
    FST (memory_load 64 (copy_with_cleanup (p + 32) bs headed)) = FST (memory_load 64 headed) ∧
-   (copy_with_cleanup (p + 32) bs headed).band = headed.band ∧
    memory_preserves_heap_prefix st (copy_with_cleanup (p + 32) bs headed) ∧
    p + 32 + LENGTH bs ≤ (copy_with_cleanup (p + 32) bs headed).memory_size ∧
    ∀b. b + 32 ≤ p + 32 ⇒
@@ -848,7 +863,7 @@ Proof
     (irule copy_with_cleanup_preserves_heap_prefix >> simp[]) >>
   qpat_assum `p = FST (memory_load 64 st)` (SUBST1_TAC o SYM) >>
   qpat_assum `Abbrev (headed = _)` (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE[markerTheory.Abbrev_def]) >>
-  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+  conj_tac >- metis_tac[] >>
   irule core_heap_register_fresh_length_object >>
   fs[byte_sequence_type_def, core_heap_extent_def, Abbr `k`] >>
   conj_tac
@@ -862,7 +877,7 @@ Theorem new_byte_array_typed:
   case new_byte_array bs st of
     INR c => c = PanicCompletion 65
   | INL (p,next) =>
-      p = FST (memory_load 64 st) ∧ next.band = st.band ∧
+      p = FST (memory_load 64 st) ∧
       core_heap_typed env
         (heap with allocations := heap.allocations |+ ((p,BytesT),LENGTH bs)) next
 Proof
@@ -876,7 +891,7 @@ Theorem allocate_written_byte_array_typed:
   case allocate_byte_array len st of
     INR c => c = PanicCompletion 65
   | INL (p,headed) =>
-      p = FST (memory_load 64 st) ∧ (memory_write (p + 32) bs headed).band = st.band ∧
+      p = FST (memory_load 64 st) ∧
       core_heap_typed env (heap with allocations := heap.allocations |+ ((p,BytesT),len))
         (memory_write (p + 32) bs headed)
 Proof
@@ -886,6 +901,7 @@ Proof
     (simp_tac bool_ss [Abbr `k`] >>
      qspec_then `len + 31` mp_tac
        (SIMP_RULE (srw_ss()) [] (Q.SPEC `32` arithmeticTheory.DIVISION)) >> decide_tac) >>
+  `32 ≤ 32 * k + 32` by simp[] >>
   `32 * k + 32 + 31 + 2 ** 64 ≤ 2 ** 256 ∧ len < 2 ** 256` by (fs[] >> decide_tac) >>
   `core_heap_header st` by fs[core_heap_typed_def] >>
   drule allocate_memory_heap_header >> disch_then (qspec_then `32 * k + 32` strip_assume_tac) >> simp[] >>

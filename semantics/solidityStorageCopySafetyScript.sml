@@ -10,7 +10,8 @@ Definition copy_state_ok_def:
   copy_state_ok env heap st next ⇔
     core_heap_typed env heap next ∧ memory_preserves_heap_prefix st next ∧
     FST (memory_load 64 next) = FST (memory_load 64 st) ∧
-    next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+    next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
+    next.frame = st.frame ∧ next.scopes = st.scopes ∧
     next.targets = st.targets ∧ next.immutables = st.immutables
 End
 
@@ -73,7 +74,7 @@ Proof
 QED
 
 Theorem copy_state_touch[local]:
-  core_heap_typed env heap st ∧ (memory_touch a n st).band = st.band ⇒
+  core_heap_typed env heap st ⇒
   copy_state_ok env heap st (memory_touch a n st)
 Proof
   strip_tac >> simp[copy_state_ok_def, memory_touch_heap_typed,
@@ -565,24 +566,11 @@ Proof
   drule storage_byte_length_panic >> simp[copy_error_ok_def]
 QED
 
-Theorem copy_memory_byte_header[local]:
-  core_heap_typed env heap st ∧ byte_sequence_type ty ∧ core_heap_reference_ready env heap p ty ⇒
-  copy_state_ok env heap st (SND (memory_load p st)) ∧
-  (p = 96 ∧ FST (memory_load p st) = 0 ∨
-   st.band.base + st.band.reserve ≤ p ∧ p + 32 < 2 ** 256)
+Theorem copy_state_load[local]:
+  core_heap_typed env heap st ⇒
+  copy_state_ok env heap st (SND (memory_load p st))
 Proof
-  strip_tac >> `core_heap_header st` by fs[core_heap_typed_def] >>
-  Cases_on `p = 96`
-  >- (gvs[core_heap_header_def, memory_load_next] >> irule copy_state_touch >>
-      simp[] >> irule memory_touch_outside_band >> simp[]) >>
-  `∃n. FLOOKUP heap.allocations (p,BytesT) = SOME n` by
-    (fs[core_heap_reference_ready_def, memory_allocation_type_def] >> gvs[]) >>
-  drule_all core_heap_lookup_allocation >> strip_tac >>
-  `st.band.base + st.band.reserve ≤ p ∧ p + 32 < 2 ** 256` by
-    (fs[core_heap_allocation_typed_def, core_heap_header_def, core_heap_extent_def,
-        byte_sequence_type_def] >> decide_tac) >>
-  simp[memory_load_next] >> irule copy_state_touch >> simp[] >>
-  irule memory_touch_outside_band >> simp[] >> (bossLib.gvs [])
+  simp[memory_load_next, copy_state_touch]
 QED
 
 Theorem copy_bytes_memory[local]:
@@ -590,7 +578,7 @@ Theorem copy_bytes_memory[local]:
   copy_result_ok env heap st (λ_. T)
     (copy_bytes_to_storage addr slot (ReferenceValue (MemoryReference p ty)) F static st)
 Proof
-  strip_tac >> drule_all copy_memory_byte_header >> strip_tac >>
+  strip_tac >> drule copy_state_load >> disch_then (qspec_then `p` assume_tac) >>
   Cases_on `memory_load p st` >> rename1 `memory_load p st = (n,mid)` >> gvs[] >>
   simp[copy_bytes_to_storage_def, LET_THM] >> TRY IF_CASES_TAC >> simp[copy_error_ok_def] >>
   Cases_on `storage_byte_length mid.world.accounts addr slot` >> simp[] >>
@@ -604,9 +592,6 @@ Proof
   `copy_state_ok env heap st scratched` by
     (irule copy_state_trans >> qexists_tac `mid` >> simp[]) >>
   irule copy_state_trans >> qexists_tac `scratched` >> simp[] >>
-  qmatch_goalsub_abbrev_tac `memory_touch read_at read_count scratched` >>
-  `(memory_touch read_at read_count scratched).band = scratched.band` by
-    (irule memory_touch_outside_band >> fs[copy_state_ok_def, Abbr `read_at`, Abbr `read_count`] >> decide_tac) >>
   irule copy_state_touch >> fs[copy_state_ok_def]
 QED
 
@@ -959,7 +944,8 @@ Theorem store_storage_value_progress:
     (INL (),next) =>
       core_heap_typed env heap next ∧ memory_preserves_heap_prefix st next ∧
       FST (memory_load 64 next) = FST (memory_load 64 st) ∧
-      next.band = st.band ∧ next.frame = st.frame ∧ next.scopes = st.scopes ∧
+      next.band.base = st.band.base ∧ next.band.reserve = st.band.reserve ∧
+    next.frame = st.frame ∧ next.scopes = st.scopes ∧
       next.targets = st.targets ∧ next.immutables = st.immutables
   | (INR (InvalidCompletion reason),_) => reason = "bad storage read"
   | (INR AbortCompletion,_) => T
@@ -1159,14 +1145,6 @@ Proof
   Cases_on `offset` >> simp[] >> IF_CASES_TAC >> gvs[]
 QED
 
-Theorem copy_state_load_free[local]:
-  core_heap_typed env heap st ⇒ copy_state_ok env heap st (SND (memory_load 64 st))
-Proof
-  strip_tac >> simp[memory_load_next] >> irule copy_state_touch >>
-  fs[core_heap_typed_def, core_heap_header_def, memory_touch_def, yulEvaluatorTheory.band_overlaps_def] >>
-  decide_tac
-QED
-
 Theorem copy_overlap_write[local]:
   wf_core_environment env ∧ wf_core_function_ids env ∧ core_heap_typed env heap st ∧
   storage_type_ok env src ∧ declared_type_ok env src ∧
@@ -1222,6 +1200,9 @@ QED
 Resume copy_overlap_write[restore]:
   strip_tac >> fs[copy_state_ok_def] >>
   `memory_preserves_heap_prefix st written` by metis_tac[memory_preserves_heap_prefix_trans] >>
+  `written.band.base = st.band.base ∧ written.band.reserve = st.band.reserve` by
+    (qpat_assum `memory_preserves_heap_prefix st written` mp_tac >>
+     simp_tac bool_ss [memory_preserves_heap_prefix_def] >> metis_tac[]) >>
   `core_heap_header st ∧ core_heap_header written` by fs[core_heap_typed_def] >>
   drule_all finalize_scratch_allocation >> strip_tac >>
   `memory_store 64 (FST (memory_load 64 st)) written = next` by
@@ -1293,7 +1274,7 @@ Resume copy_to_storage_progress[overlap]:
     (Cases_on `loc` >> gvs[value_has_type_def, located_type_ok_def, located_layout_ok_def, declared_type_ok_def]) >>
   gvs[] >>
   qabbrev_tac `loaded = SND (memory_load 64 mid)` >>
-  `copy_state_ok env heap mid loaded` by simp[Abbr `loaded`, copy_state_load_free] >>
+  `copy_state_ok env heap mid loaded` by simp[Abbr `loaded`, copy_state_load] >>
   `core_heap_typed env heap loaded ∧
    FST (memory_load 64 loaded) = FST (memory_load 64 mid)` by fs[copy_state_ok_def] >>
   simp[pairTheory.ELIM_UNCURRY] >>

@@ -83,7 +83,9 @@ Triviality memory_write_adjacent:
 Proof
   strip_tac >> `a < 2 ** 256` by decide_tac >>
   simp[memory_write_def, memory_touch_def, arithmeticTheory.LESS_MOD, band_overlaps_def,
-       yul_mem_write_append, touched_size_adjacent]
+       yul_mem_write_append, touched_size_adjacent] >>
+  rpt (IF_CASES_TAC >> gvs[]) >>
+  gvs[yul_memory_in_bounds_def] >> decide_tac
 QED
 
 Triviality memory_write_zero_words:
@@ -135,7 +137,7 @@ Theorem core_heap_zero_scalar_slots:
 Proof
   Induct
   >- (simp[memory_write_def, memory_touch_def, yul_mem_write_def,
-           band_overlaps_def, touched_size_def, arithmeticTheory.MAX_DEF] >>
+           band_overlaps_def, yul_memory_in_bounds_def, touched_size_def, arithmeticTheory.MAX_DEF] >>
       rpt strip_tac >> qexists_tac `heap` >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   `core_heap_slot_type env ty length i = SOME item` by

@@ -252,9 +252,10 @@ Proof
   strip_tac >> drule immutable_offset_exists >> strip_tac >>
   drule_all creation_immutables_lookup >> strip_tac >>
   drule immutable_offset_index >> strip_tac >>
-  ‘a + 32 ≤ st.band.base ∧ a < 2 ** 256’ by
+  ‘a + 32 ≤ st.band.base ∧ a + 32 < 2 ** 64 ∧ a < 2 ** 256’ by
     (fs[creation_immutables_typed_def, core_heap_typed_def, core_heap_header_def] >> decide_tac) >>
-  ‘(memory_touch a 32 st).band = st.band’ by (irule memory_touch_outside_band >> simp[]) >>
+  ‘(memory_touch a 32 st).band = st.band’ by
+    (irule memory_touch_outside_band >> simp[yulEvaluatorTheory.yul_memory_in_bounds_def]) >>
   qexistsl_tac [‘s’, ‘memory_touch a 32 st’] >>
   simp[eval_operation_def, read_memory_word_def, memory_load_next, pairTheory.ELIM_UNCURRY,
        read_result_def, memory_touch_heap_typed] >>
@@ -294,10 +295,12 @@ Triviality core_heap_store_immutable_word:
 Proof
   strip_tac >>
   ‘core_heap_header st’ by fs[core_heap_typed_def] >>
+  ‘a + 32 < 2 ** 64’ by (fs[core_heap_header_def] >> decide_tac) >>
   ‘a < 2 ** 256’ by (fs[core_heap_header_def] >> decide_tac) >>
   ‘(memory_store a w st).band = st.band’ by
     (simp[memory_store_def, memory_write_def] >>
-     irule memory_touch_outside_band >> simp[solidityScalarTheory.num_to_bytes_length]) >>
+     irule memory_touch_outside_band >>
+     fs[solidityScalarTheory.num_to_bytes_length, yulEvaluatorTheory.yul_memory_in_bounds_def]) >>
   simp[] >> irule core_heap_preserved_by_words >>
   ‘core_heap_header (memory_store a w st)’ by
     (simp[memory_store_def] >> irule memory_write_heap_header >>
