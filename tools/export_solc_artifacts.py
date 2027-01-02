@@ -130,15 +130,18 @@ OUTPUT_SELECTION = {"*": {
 }}
 
 
-def codegen_output_selection(sources: Collection[str], skipped: str | None) -> dict[str, dict[str, list[str]]]:
+def codegen_output_selection(sources: Collection[str], skipped: str | None, *,
+                             output_selection: dict[str, dict[str, list[str]]] | None = None
+                             ) -> dict[str, dict[str, list[str]]]:
+    selection = OUTPUT_SELECTION if output_selection is None else output_selection
     if skipped is None:
-        return OUTPUT_SELECTION
+        return selection
     if not isinstance(skipped, str):
         raise ValueError("skipped code generation requires a source name")
     retained = sorted(set(sources) - {skipped})
     if skipped not in sources or not retained or {"", "*"} & set(retained):
         raise ValueError("skipped code generation requires a source and named retained sources")
-    return {source: OUTPUT_SELECTION["*"] for source in retained}
+    return {source: selection["*"] for source in retained}
 
 
 def read_json(path: Path) -> Any:

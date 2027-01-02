@@ -372,6 +372,29 @@ class DriverTests(unittest.TestCase):
                 generated = json.loads((fake.root / name).read_text(encoding="utf-8"))
                 self.assertNotIn("libraries", generated["input"]["settings"])
 
+    def test_yul_compiles_preserve_codegen_exclusion_and_remappings(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            fake = FakeRoot(Path(temporary))
+            excluded = "testdata/differential/excluded.sol"
+            fake.write(excluded, "contract Excluded {}")
+            artifact = json.loads((fake.root / CORPUS_ARTIFACT).read_text())
+            artifact["format"] = core.exporter.UNLINKED_FORMAT
+            artifact["skippedCodegenSource"] = excluded
+            artifact["input"]["sources"][excluded] = {"content": "contract Excluded {}"}
+            artifact["input"]["settings"] = {"remappings": ["lib/=testdata/differential/"]}
+            fake.write(CORPUS_ARTIFACT, json.dumps(artifact))
+
+            checks, written = driver.generate_artifacts(
+                fake.root, core.load_corpus(fake.root / core.CORPUS), fake.fake_solc())
+            self.assertTrue(all(check["status"] == "pass" for check in checks), checks)
+            self.assertEqual(len(written), len(driver.ARTIFACT_STAGES))
+            for name in written:
+                compiler_input = json.loads((fake.root / name).read_text())["input"]
+                self.assertIn(excluded, compiler_input["sources"])
+                self.assertEqual(set(compiler_input["settings"]["outputSelection"]), {SOURCE})
+                self.assertEqual(compiler_input["settings"]["remappings"],
+                                 ["lib/=testdata/differential/"])
+
     def test_a_generated_artifact_that_is_not_staged_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fake = FakeRoot(Path(temporary))

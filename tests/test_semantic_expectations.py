@@ -183,6 +183,64 @@ class ExpectationTests(unittest.TestCase):
                 self.assertIsNone(block.calls[0].calldata)
                 self.assertTrue(block.calls[0].reason)
 
+    def test_invalid_library_directives_do_not_interrupt_other_tests(self) -> None:
+        cases = {
+            "missing.sol": "// library: Missing\n",
+            "ambiguous.sol": "// library: L\n",
+            "duplicate.sol": '// library: "a.sol":L\n// library: "a.sol":L\n',
+            "valid.sol": '// library: "a.sol":L\n',
+        }
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temporary)
+            sources = root / census.TESTS_DIR
+            sources.mkdir(parents=True)
+            for name, directives in cases.items():
+                (sources / name).write_text("// ----\n" + directives + "// f() ->\n")
+
+            def compile_test(_solc: Path, _root: Path, name: str, dest: Path, **_kwargs: Path):
+                artifact = {"output": {
+                    "contracts": {"test.sol": {"C": {"evm": {"methodIdentifiers": {"f()": "12345678"}}}}},
+                    "sources": {source: {"ast": {"nodes": [{
+                        "nodeType": "ContractDefinition", "contractKind": "library",
+                        "name": "L", "id": index,
+                    }]}} for index, source in enumerate(("a.sol", "b.sol"))},
+                }}
+                path = dest / (name + ".json")
+                path.write_text(json.dumps(artifact))
+                return dict(test=name, artifact=str(path), source="test.sol", contract="C"), artifact
+
+            def execute(_holbuild, work, tests, **_kwargs):
+                rows = []
+                for test in tests:
+                    name = test["test"]
+                    if name == "valid.sol":
+                        self.assertIn("a.sol", test["link_addresses"])
+                        self.assertNotIn("preparation_error", test)
+                        rows.extend(dict(test=name, index=call["index"], status="executed",
+                                         actual={"returned": "0x"}, logs=[], expected_logs=[])
+                                    for call in test["calls"])
+                        rows.append(dict(test=name, kind="complete"))
+                    else:
+                        self.assertNotIn("link_addresses", test)
+                        self.assertIn("library directive", test["preparation_error"])
+                        rows.append(dict(test=name, kind="preparation", status="malformed-input",
+                                         reason=test["preparation_error"]))
+                batch = work / "batch-0000"
+                batch.mkdir()
+                (batch / "results.jsonl").write_text("".join(
+                    runner.PREFIX + json.dumps(row) + "\n" for row in rows))
+
+            output = root / "report"
+            with patch.object(runner, "admitted_tests", return_value=list(cases)), \
+                 patch.object(runner, "compile_admitted", side_effect=compile_test), \
+                 patch.object(runner, "run_batches", side_effect=execute):
+                self.assertEqual(runner.main([
+                    str(root), "--solc", "solc", "--work-dir", str(root / "work"),
+                    "--output", str(output),
+                ]), 0)
+            report = json.loads(output.with_suffix(".json").read_text())
+            self.assertEqual(report["test_counts"], {"not-runnable": 3, "agree": 1})
+
     def test_multiline_expectations_and_quoted_commas(self) -> None:
         calls = runner.parse_expectations('// ----\n// f(): "a,b",\n// 3 ->\n// "a,b" #comment#\n// gas irOptimized: 25', {"f()": "12345678"}).calls
         self.assertEqual(calls[1].expected, {"returned": "0x" + b"a,b".ljust(32, b"\0").hex()})

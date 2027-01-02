@@ -1061,16 +1061,23 @@ fun run_expectations {root, manifest} =
     fun output fields =
       (print ("expectation-result: " ^ json_object fields ^ "\n");
        TextIO.flushOut TextIO.stdOut)
+    fun input_error message =
+      raise solidityPrepareLib.PreparationError (solidityPrepareLib.MalformedInput, message)
+    fun prepare_linked_input work =
+      work () handle CorpusError message => input_error message
     fun run_test (index, test) =
       let
         val name = string_field test "test"
         val base = [("test", json_string name)]
+        val () = case JSONUtil.findField test "preparation_error" of
+          NONE => ()
+        | SOME reason => input_error (JSONUtil.asString reason)
         val artifact = string_field test "artifact"
         val source = string_field test "source"
         val contract = string_field test "contract"
         val prefix = "expectation_" ^ Int.toString index
         val input = prepare {root = root, path = artifact}
-        val links = fixture_links test
+        val links = prepare_linked_input (fn () => fixture_links test)
         val checked = prepare_fixture input source (SOME contract) links
         val () = check_unit_contracts (#prepared checked) contract
         val library_count = length links
@@ -1080,8 +1087,8 @@ fun run_expectations {root, manifest} =
                            (#artifact checked) source contract)
         val initial_sender = “0x1212121212121212121212121212120000000012w : address”
         val address = eval “address_for_create ^initial_sender ^nonce”
-        val code = deployed_code_constant (prefix ^ "_code") links
-                     (#artifact checked) source contract address
+        val code = prepare_linked_input (fn () => deployed_code_constant (prefix ^ "_code") links
+                     (#artifact checked) source contract address)
         val precompile_accounts = List.foldl (fn (i, accounts) =>
           let val addr = word_term 160 (IntInf.fromInt i) in
             “update_account ^addr (empty_account_state with balance := 1) ^accounts”
@@ -1092,7 +1099,7 @@ fun run_expectations {root, manifest} =
               (empty_account_state with balance := 2 ** 100) ^accounts”
           end) precompile_accounts (List.tabulate (10, fn i => i))
         val accounts = if null links then accounts else
-          let val code = linked_library_terms prefix (#artifact checked) links
+          let val code = prepare_linked_input (fn () => linked_library_terms prefix (#artifact checked) links)
           (* Unfold this concrete list before cv evaluation. The recursive
            * translation's precondition discharge is local to the corpus. *)
           in rhs (concl (REWRITE_CONV [seed_libraries_def]
@@ -1103,8 +1110,8 @@ fun run_expectations {root, manifest} =
         val verify = case JSONUtil.findField test "verify_bytecode" of
           SOME (JSON.BOOL v) => v | _ => false
         val initcode = if verify then
-          code_constant (prefix ^ "_initcode") "bytecode" links
-            (#artifact checked) source contract else bytes_term []
+          prepare_linked_input (fn () => code_constant (prefix ^ "_initcode") "bytecode" links
+            (#artifact checked) source contract) else bytes_term []
         val block = ref library_count
         val imm = ref “FEMPTY : num |-> scalar”
         val stopped = ref (NONE : string option)

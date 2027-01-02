@@ -430,7 +430,8 @@ local
   val out = TextIO.openOut manifest
   val () = TextIO.output (out, String.concat
     ["{\"compiler_pin\":\"ce47f2c8e97779e7df8b844648d3c14f6e4af292\",",
-     "\"tests\":[{\"test\":\"abort\",",
+     "\"tests\":[{\"test\":\"bad_binding\",\"preparation_error\":\"unresolved library directive: Missing\"},",
+     "{\"test\":\"abort\",",
      "\"artifact\":\"../testdata/differential/expected/gas_invalid.json\",",
      "\"source\":\"testdata/differential/gas_invalid.sol\",",
      "\"contract\":\"GasInvalid\",\"verify_bytecode\":true,\"calls\":[",
@@ -445,11 +446,13 @@ local
   val reported = reported "expectation-result: " report
 in
   val () = if
+      reported ["\"test\":\"bad_binding\"", "\"kind\":\"preparation\"",
+                "\"status\":\"malformed-input\"", "unresolved library directive: Missing"] andalso
       reported ["\"index\":1,", "\"bytecode\":{\"reverted\":\"0x\"}",
                 "\"status\":\"executed\"", "\"actual\":{\"reverted\":\"0x\"}"] andalso
       reported ["\"index\":2,", "\"actual\":{\"returned\":\"0x" ^
                 StringCvt.padLeft #"0" 64 "" ^ "\"}"] andalso
-      reported ["\"kind\":\"complete\""]
+      reported ["\"test\":\"abort\"", "\"kind\":\"complete\""]
     then () else raise Fail ("aborted call replay: " ^ report)
 end
 
