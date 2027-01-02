@@ -669,6 +669,11 @@ val () = let
   val keys = solidityPrepareLib.link_keys template
   val () = if length keys = 2 andalso List.all (fn (key, _) => List.exists (aconv key) keys) bindings
            then () else raise Fail "qualified library keys were conflated"
+  val () = List.app (fn invalid =>
+    rejects solidityPrepareLib.MalformedInput
+      (fn () => ignore (solidityPrepareLib.prepare_bound template invalid)))
+    [tl bindings, hd bindings :: bindings,
+     (fst (hd bindings), “library_address : address”) :: tl bindings]
   val {program, ...} = solidityPrepareLib.specialize template bindings
   val image = solidityImportLib.read_code_image artifact source "LinkNames" "deployedBytecode"
   val patched = solidityBytecodeLib.materialized_hex links image

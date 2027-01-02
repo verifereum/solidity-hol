@@ -12,6 +12,7 @@ this exporter sets. Code images retain the compiler's link references.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import json
 from pathlib import Path
 import sys
@@ -34,7 +35,8 @@ EXPERIMENTAL = True
 
 def build_yul_artifact(
     solc: Path, sources: dict[str, str], profile_path: Path | None,
-    *, root: Path | None = None,
+    *, root: Path | None = None, remappings: Sequence[str] = (),
+    skip_codegen_source: str | None = None,
 ) -> dict[str, Any]:
     """The Yul AST artifact of sources given by Standard JSON name and content."""
     family = exporter.ProfileFamily.select(profile_path, root=root)
@@ -46,6 +48,11 @@ def build_yul_artifact(
     if not isinstance(expected_version, str) or not isinstance(settings, dict):
         raise SystemExit("profile must contain compilerVersion and settings")
     identity = exporter.compiler_identity(solc, expected_version, family.pin)
+    try:
+        selection = exporter.codegen_output_selection(
+            sources.keys(), skip_codegen_source, output_selection=OUTPUT_SELECTION)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
 
     compiler_input = {
         "language": "Solidity",
@@ -53,9 +60,11 @@ def build_yul_artifact(
         "settings": {
             **settings,
             "experimental": EXPERIMENTAL,
-            "outputSelection": OUTPUT_SELECTION,
+            "outputSelection": selection,
         },
     }
+    if remappings:
+        compiler_input["settings"]["remappings"] = list(remappings)
     compiler_output = exporter.compile_standard_json(solc, compiler_input)
     return {
         "format": YUL_FORMAT,

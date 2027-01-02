@@ -94,13 +94,16 @@ def generate_artifacts(root: Path, corpus: dict[str, Any], solc: Path,
         # The suite's source with the files it imports, as the corpus compiled it.
         names = sorted(corpus_artifact["input"]["sources"]) if corpus_artifact else [source]
         sources = {name: (root / name).read_text(encoding="utf-8") for name in names}
+        settings = corpus_artifact["input"].get("settings", {}) if corpus_artifact else {}
+        skipped = corpus_artifact.get("skippedCodegenSource") if corpus_artifact else None
         for tag in ARTIFACT_STAGES:
             profile = family.optimized if tag == OPTIMIZED else family.unoptimized
             path = YUL_ROOT / f"{suite['name']}.{tag}.json"
             written.append(path.as_posix())
             try:
                 artifact = yul_exporter.build_yul_artifact(
-                    solc, sources, profile, root=root)
+                    solc, sources, profile, root=root,
+                    remappings=settings.get("remappings", []), skip_codegen_source=skipped)
             except SystemExit as error:
                 checks.append(core.check("yul-artifact-generated", path.as_posix(), str(error)))
                 continue

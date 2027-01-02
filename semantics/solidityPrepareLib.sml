@@ -526,10 +526,10 @@ fun bind_template (template : preparation_template) addresses =
     val supplied = map #1 addresses
     val () = case List.filter (fn key => not (List.exists (aconv key) supplied)) keys of
       [] => ()
-    | missing => reject InvalidCore
+    | missing => reject MalformedInput
         ("missing library address: " ^ String.concatWith ", " (map key_name missing))
     val () = if length (distinct_terms supplied) = length supplied then ()
-             else reject InvalidCore "duplicate library address binding"
+             else reject MalformedInput "duplicate library address binding"
     val bindings = listSyntax.mk_list (map pairSyntax.mk_pair addresses,
       pairSyntax.mk_prod (mk_thy_type {Thy = "solidityAST", Tyop = "library_key", Args = []},
                           wordsSyntax.mk_int_word_type 160))
@@ -569,7 +569,7 @@ fun specialize template addresses =
 fun prepare_bound (template : preparation_template) addresses =
   let
     val () = if List.all (null o free_vars o #2) addresses then ()
-             else reject InvalidCore "concrete library address binding required"
+             else reject MalformedInput "concrete library address binding required"
     val program = if #links template orelse not (null addresses)
                   then #program (bind_template template addresses)
                   else #program template
