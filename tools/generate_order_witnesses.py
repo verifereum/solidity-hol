@@ -15,7 +15,9 @@ from typing import Iterator, Literal
 
 from export_solc_artifacts import build_artifact_from_sources, write_json_atomic
 from generate_solidity_programs import indent, mix
-from run_differential_fuzz import Call, Case, Recording, SENDER, Target, encode_tuple, screen, signature
+from run_differential_fuzz import (
+    Call, Case, Recording, SENDER, Target, deployed_code_at, encode_tuple, screen, signature,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = ROOT / 'profiles/ce47f2c8e97779e7df8b844648d3c14f6e4af292/unoptimized.json'
@@ -82,6 +84,7 @@ class Group:
                     'struct Leaf { uint256 x; }\nstruct Box { uint256 x; Leaf child; }\n')
     contract: str = "AccessWitnesses"
     inheritance: str = ""
+    library_addresses: tuple[tuple[str, str], ...] = ()
 
     def source(self) -> str:
         body = ["uint256 trace;", *self.fields,
@@ -108,6 +111,7 @@ FORM_PLAN = (
     FormPlan("SrcMemberAccess", 1, ("access_member", "access_aggregate_array", "access_mapping", "access_bytes_mapping", "access_push")),
     FormPlan("SrcArrayMember", 1, reason="callee syntax, ordered by the push or pop rule"),
     FormPlan("SrcLiteral", 3, reason="literal leaves do not order effects"),
+    FormPlan("SrcLibraryAddress", 3, reason="specializes to an address leaf"),
     FormPlan("SrcUnaryOperation", 1, ("access_assignments", "expression_operators"),
              "increment, decrement, delete including memory default before target capture; ordinary operators evaluate their operand before applying the operation"),
     FormPlan("SrcBinaryOperation", 3, ("expression_operators",), "short-circuit phases, left snapshot, arithmetic and comparisons"),
@@ -136,6 +140,7 @@ FORM_PLAN = (
     FormPlan("SrcModular", 3, ("expression_builtins",), "operand evaluation before modulus check"),
     FormPlan("SrcSelector", 3, ("expression_abi",), "receiver before selector binding"),
     FormPlan("SrcContractCode", 3, reason="one code copy without operands"),
+    FormPlan("SrcLinkedContractCode", 3, reason="specializes to one code copy without operands"),
     FormPlan("SrcExternalFunction", 2, ("call_external",), "receiver at function value construction"),
     FormPlan("SrcFunctionMember", 2, ("call_external",), "one receiver before projecting address or selector"),
     FormPlan("SrcExternalFunctionCall", 2, ("call_external",), "capture the address and selector before arguments"),
@@ -410,7 +415,10 @@ library LinkedCalls {
         return uint8(self[0]) + b;
     }
 }
-""", "InternalCallWitnesses")
+""", "InternalCallWitnesses", library_addresses=(
+        ("CallLibrary", "0x0000000000000000000000000000000000100015"),
+        ("LinkedCalls", "0x0000000000000000000000000000000000100029"),
+    ))
 
     yield Group("witness_call_base", [], [], [
         call_witness("base_named", "uint256 r = CallBase.basePair({b: mark(1, 5), a: mark(2, 4)});",
@@ -790,10 +798,12 @@ def record_deployment(target: Target, witness: Witness) -> Case:
     contract = artifact["output"]["contracts"][target.entry["source"]][target.entry["contract"]]
     constructor = next(entry for entry in contract["abi"] if entry["type"] == "constructor")
     arguments = encode_tuple(constructor["inputs"], list(witness.arguments))
-    code = bytes.fromhex(contract["evm"]["bytecode"]["object"]) + arguments
+    code = deployed_code_at(contract["evm"]["bytecode"], 0, target.entry.get("link_addresses", {})) + arguments
     evm = pyrevm.EVM()
     sender = f"0x{SENDER:040x}"
     evm.set_balance(sender, 10**18)
+    for address, library in target.libraries:
+        evm.insert_account_info(f"0x{address:040x}", pyrevm.AccountInfo(code=library))
     deployed = evm.deploy(sender, code, gas=10**7, gas_price=0)
     slots = {int(variable["slot"]) for variable in target.layout["storage"]}
     storage = {slot: int(evm.storage(deployed, slot)) for slot in sorted(slots)}
@@ -824,6 +834,8 @@ def record(group: Group, solc: Path, out: Path) -> None:
     artifact_path = out / artifact
     write_json_atomic(artifact_path, build_artifact_from_sources(solc, {source: content}, PROFILE))
     suite = {"name": group.name, "source": source, "contract": group.contract, "artifact": artifact}
+    if group.library_addresses:
+        suite["link_addresses"] = {source: dict(group.library_addresses)}
     target = Target(suite, 10000, artifact_path=artifact_path)
     functions = {f["name"]: f for f in target.functions}
     cases = []

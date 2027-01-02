@@ -101,6 +101,7 @@ Datatype:
     caller_address : address;
     call_value : bytes32;
     call_data : byte list;
+    static_context : bool;
     return_data : byte list;
     immutables : string |-> bytes32;
     code : byte list;

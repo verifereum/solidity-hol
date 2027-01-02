@@ -94,8 +94,9 @@ for that budget and consumes no observation. Value-position `gas()` and
 source `gasleft()` each consume one explicit gas observation; missing or
 out-of-range evidence fails closed. The block sees the return data left by
 source calls, including `ecrecover`, `sha256` and `ripemd160`. An invalid
-`ecrecover` signature leaves an empty return buffer. In a
-static frame a block naming `call` or `delegatecall` fails closed. Memory
+`ecrecover` signature leaves an empty return buffer. Assembly inherits the
+frame's static mode. A proxy can delegate a read. A forbidden write aborts
+the frame that executes it, even inside a delegated call. Memory
 expansion gas is not modelled, so a write far past the used memory succeeds
 where the EVM runs out of gas. High-level external calls and
 the low-level `call`, `staticcall` and `delegatecall` run the callee on
@@ -103,8 +104,10 @@ Verifereum through `externalCall`, a provisional adapter with a fixed gas
 budget (a `gas` option caps it) and a fresh callee frame; a delegate call's
 frame runs the callee's code in the caller's account. Source `new C` runs the
 compiler's initcode, and Yul `create`/`create2` the initcode in memory, on
-Verifereum through `run_create_call`. Core well-formedness alone does not rule out `InvalidCompletion`:
-for example, a storage write in a static frame is deliberately invalid.
+Verifereum through `run_create_call`. A reached high-level storage write in a
+static frame produces `AbortCompletion`, which settles as `ContractAborted`. Core
+well-formedness alone does not rule out `InvalidCompletion`. For example,
+execution can reach an unsupported access to reserved memory.
 
 ## Yul
 

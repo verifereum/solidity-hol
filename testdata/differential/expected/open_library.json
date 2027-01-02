@@ -1,0 +1,720 @@
+{
+  "compiler": {
+    "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
+    "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
+  },
+  "format": "solidity-hol-solc-artifact-v2",
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "storageLayout",
+            "transientStorageLayout",
+            "evm.bytecode.object",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.methodIdentifiers",
+            "evm.bytecode.linkReferences",
+            "evm.deployedBytecode.linkReferences"
+          ]
+        }
+      },
+      "viaIR": true
+    },
+    "sources": {
+      "testdata/differential/open_library.sol": {
+        "content": "pragma solidity >=0.8.0;\n\nlibrary Dbl {\n    function twice(uint256 x) external pure returns (uint256) {\n        return x * 2;\n    }\n}\n\ncontract User {\n    function go(uint256 x) external pure returns (uint256) {\n        return Dbl.twice(x);\n    }\n\n    function where_() external pure returns (address) {\n        return address(Dbl);\n    }\n}\n"
+      }
+    }
+  },
+  "output": {
+    "contracts": {
+      "testdata/differential/open_library.sol": {
+        "Dbl": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "twice",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "linkReferences": {},
+              "object": "608060405234602057600e6024565b61015f61002f82393081505061015f90f35b602a565b60405190565b5f80fdfe608060405260033611610012575b6100cc565b61001c5f3561002b565b633cf3bbf40361000d576100a1565b60e01c90565b60405190565b5f80fd5b90565b6100478161003b565b0361004e57565b5f80fd5b9050359061005f8261003e565b565b9060208282031261007a57610077915f01610052565b90565b610037565b6100889061003b565b9052565b919061009f905f6020850194019061007f565b565b6100c86100b76100b2366004610061565b61013f565b6100bf610031565b9182918261008c565b0390f35b5f80fd5b5f90565b90565b90565b6100ee6100e96100f3926100d4565b6100d7565b61003b565b90565b634e487b7160e01b5f52601160045260245ffd5b61011961011f9193929361003b565b9261003b565b9161012b83820261003b565b92818404149015171561013a57565b6100f6565b61015c9061014b6100d0565b5061015660026100da565b9061010a565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "linkReferences": {},
+              "object": "608060405260033611610012575b6100cc565b61001c5f3561002b565b633cf3bbf40361000d576100a1565b60e01c90565b60405190565b5f80fd5b90565b6100478161003b565b0361004e57565b5f80fd5b9050359061005f8261003e565b565b9060208282031261007a57610077915f01610052565b90565b610037565b6100889061003b565b9052565b919061009f905f6020850194019061007f565b565b6100c86100b76100b2366004610061565b61013f565b6100bf610031565b9182918261008c565b0390f35b5f80fd5b5f90565b90565b90565b6100ee6100e96100f3926100d4565b6100d7565b61003b565b90565b634e487b7160e01b5f52601160045260245ffd5b61011961011f9193929361003b565b9261003b565b9161012b83820261003b565b92818404149015171561013a57565b6100f6565b61015c9061014b6100d0565b5061015660026100da565b9061010a565b9056"
+            },
+            "methodIdentifiers": {
+              "twice(uint256)": "3cf3bbf4"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        },
+        "User": {
+          "abi": [
+            {
+              "inputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "x",
+                  "type": "uint256"
+                }
+              ],
+              "name": "go",
+              "outputs": [
+                {
+                  "internalType": "uint256",
+                  "name": "",
+                  "type": "uint256"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            },
+            {
+              "inputs": [],
+              "name": "where_",
+              "outputs": [
+                {
+                  "internalType": "address",
+                  "name": "",
+                  "type": "address"
+                }
+              ],
+              "stateMutability": "pure",
+              "type": "function"
+            }
+          ],
+          "evm": {
+            "bytecode": {
+              "linkReferences": {
+                "testdata/differential/open_library.sol": {
+                  "Dbl": [
+                    {
+                      "length": 20,
+                      "start": 605
+                    },
+                    {
+                      "length": 20,
+                      "start": 759
+                    }
+                  ]
+                }
+              },
+              "object": "608060405234601c57600e6020565b6102e761002b82396102e790f35b6026565b60405190565b5f80fdfe608060405260033611610012575b610167565b61001c5f3561003b565b8063b20e7344146100365763ed9738f80361000d57610132565b6100b5565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61005b8161004f565b0361006257565b5f80fd5b9050359061007382610052565b565b9060208282031261008e5761008b915f01610066565b90565b61004b565b61009c9061004f565b9052565b91906100b3905f60208501940190610093565b565b346100e5576100e16100d06100cb366004610075565b61021e565b6100d8610041565b918291826100a0565b0390f35b610047565b5f9103126100f457565b61004b565b60018060a01b031690565b61010d906100f9565b90565b61011990610104565b9052565b9190610130905f60208501940190610110565b565b34610162576101423660046100ea565b61015e61014d6102be565b610155610041565b9182918261011d565b0390f35b610047565b5f80fd5b5f90565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061019a90610172565b810190811067ffffffffffffffff8211176101b457604052565b61017c565b60e01b90565b905051906101cc82610052565b565b906020828203126101e7576101e4915f016101bf565b90565b61004b565b6101f59061004f565b9052565b919061020c905f602085019401906101ec565b565b610216610041565b3d5f823e3d90fd5b60206102719161022c61016b565b5061024a73__$6d173a8a1ec58364c0dca6e37a0129e796$__61016f565b610266633cf3bbf461025a610041565b958694859384936101b9565b8352600483016101f9565b03915af49081156102b5575f91610287575b5090565b6102a8915060203d81116102ae575b6102a08183610190565b8101906101ce565b5f610283565b503d610296565b61020e565b5f90565b6102c66102ba565b506102e473__$6d173a8a1ec58364c0dca6e37a0129e796$__61016f565b9056"
+            },
+            "deployedBytecode": {
+              "immutableReferences": {},
+              "linkReferences": {
+                "testdata/differential/open_library.sol": {
+                  "Dbl": [
+                    {
+                      "length": 20,
+                      "start": 562
+                    },
+                    {
+                      "length": 20,
+                      "start": 716
+                    }
+                  ]
+                }
+              },
+              "object": "608060405260033611610012575b610167565b61001c5f3561003b565b8063b20e7344146100365763ed9738f80361000d57610132565b6100b5565b60e01c90565b60405190565b5f80fd5b5f80fd5b90565b61005b8161004f565b0361006257565b5f80fd5b9050359061007382610052565b565b9060208282031261008e5761008b915f01610066565b90565b61004b565b61009c9061004f565b9052565b91906100b3905f60208501940190610093565b565b346100e5576100e16100d06100cb366004610075565b61021e565b6100d8610041565b918291826100a0565b0390f35b610047565b5f9103126100f457565b61004b565b60018060a01b031690565b61010d906100f9565b90565b61011990610104565b9052565b9190610130905f60208501940190610110565b565b34610162576101423660046100ea565b61015e61014d6102be565b610155610041565b9182918261011d565b0390f35b610047565b5f80fd5b5f90565b90565b601f801991011690565b634e487b7160e01b5f52604160045260245ffd5b9061019a90610172565b810190811067ffffffffffffffff8211176101b457604052565b61017c565b60e01b90565b905051906101cc82610052565b565b906020828203126101e7576101e4915f016101bf565b90565b61004b565b6101f59061004f565b9052565b919061020c905f602085019401906101ec565b565b610216610041565b3d5f823e3d90fd5b60206102719161022c61016b565b5061024a73__$6d173a8a1ec58364c0dca6e37a0129e796$__61016f565b610266633cf3bbf461025a610041565b958694859384936101b9565b8352600483016101f9565b03915af49081156102b5575f91610287575b5090565b6102a8915060203d81116102ae575b6102a08183610190565b8101906101ce565b5f610283565b503d610296565b61020e565b5f90565b6102c66102ba565b506102e473__$6d173a8a1ec58364c0dca6e37a0129e796$__61016f565b9056"
+            },
+            "methodIdentifiers": {
+              "go(uint256)": "b20e7344",
+              "where_()": "ed9738f8"
+            }
+          },
+          "storageLayout": {
+            "storage": [],
+            "types": null
+          },
+          "transientStorageLayout": {
+            "storage": [],
+            "types": null
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "component": "general",
+        "errorCode": "1878",
+        "formattedMessage": "Warning: SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.\n--> testdata/differential/open_library.sol\n\n",
+        "message": "SPDX license identifier not provided in source file. Before publishing, consider adding a comment containing \"SPDX-License-Identifier: <SPDX-License>\" to each source file. Use \"SPDX-License-Identifier: UNLICENSED\" for non-open-source code. Please see https://spdx.org for more information.",
+        "severity": "warning",
+        "sourceLocation": {
+          "end": -1,
+          "file": "testdata/differential/open_library.sol",
+          "start": -1
+        },
+        "type": "Warning"
+      }
+    ],
+    "sources": {
+      "testdata/differential/open_library.sol": {
+        "ast": {
+          "absolutePath": "testdata/differential/open_library.sol",
+          "exportedSymbols": {
+            "Dbl": [
+              14
+            ],
+            "User": [
+              39
+            ]
+          },
+          "id": 40,
+          "nodeType": "SourceUnit",
+          "nodes": [
+            {
+              "id": 1,
+              "literals": [
+                "solidity",
+                ">=",
+                "0.8",
+                ".0"
+              ],
+              "nodeType": "PragmaDirective",
+              "src": "0:24:0"
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "Dbl",
+              "contractDependencies": [],
+              "contractKind": "library",
+              "fullyImplemented": true,
+              "id": 14,
+              "linearizedBaseContracts": [
+                14
+              ],
+              "name": "Dbl",
+              "nameLocation": "34:3:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 12,
+                    "nodeType": "Block",
+                    "src": "102:29:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "commonType": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          },
+                          "id": 10,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "leftExpression": {
+                            "id": 8,
+                            "name": "x",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 3,
+                            "src": "119:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_uint256",
+                              "typeString": "uint256"
+                            }
+                          },
+                          "nodeType": "BinaryOperation",
+                          "operator": "*",
+                          "rightExpression": {
+                            "hexValue": "32",
+                            "id": 9,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "kind": "number",
+                            "lValueRequested": false,
+                            "nodeType": "Literal",
+                            "src": "123:1:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_rational_2_by_1",
+                              "typeString": "int_const 2"
+                            },
+                            "value": "2"
+                          },
+                          "src": "119:5:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 7,
+                        "id": 11,
+                        "nodeType": "Return",
+                        "src": "112:12:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "3cf3bbf4",
+                  "id": 13,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "twice",
+                  "nameLocation": "53:5:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 4,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 3,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "67:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 13,
+                        "src": "59:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 2,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "59:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "58:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 7,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 6,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 13,
+                        "src": "93:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 5,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "93:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "92:9:0"
+                  },
+                  "scope": 14,
+                  "src": "44:87:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 40,
+              "src": "26:107:0",
+              "usedErrors": [],
+              "usedEvents": []
+            },
+            {
+              "abstract": false,
+              "baseContracts": [],
+              "canonicalName": "User",
+              "contractDependencies": [],
+              "contractKind": "contract",
+              "fullyImplemented": true,
+              "id": 39,
+              "linearizedBaseContracts": [
+                39
+              ],
+              "name": "User",
+              "nameLocation": "144:4:0",
+              "nodeType": "ContractDefinition",
+              "nodes": [
+                {
+                  "body": {
+                    "id": 26,
+                    "nodeType": "Block",
+                    "src": "210:36:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 23,
+                              "name": "x",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 16,
+                              "src": "237:1:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_uint256",
+                                "typeString": "uint256"
+                              }
+                            ],
+                            "expression": {
+                              "id": 21,
+                              "name": "Dbl",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 14,
+                              "src": "227:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_type$_t_contract$_Dbl_$14_$",
+                                "typeString": "type(library Dbl)"
+                              }
+                            },
+                            "id": 22,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": false,
+                            "lValueRequested": false,
+                            "memberLocation": "231:5:0",
+                            "memberName": "twice",
+                            "nodeType": "MemberAccess",
+                            "referencedDeclaration": 13,
+                            "src": "227:9:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_function_delegatecall_pure$_t_uint256_$returns$_t_uint256_$",
+                              "typeString": "function (uint256) pure returns (uint256)"
+                            }
+                          },
+                          "id": 24,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "kind": "functionCall",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "227:12:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 20,
+                        "id": 25,
+                        "nodeType": "Return",
+                        "src": "220:19:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "b20e7344",
+                  "id": 27,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "go",
+                  "nameLocation": "164:2:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 17,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 16,
+                        "mutability": "mutable",
+                        "name": "x",
+                        "nameLocation": "175:1:0",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 27,
+                        "src": "167:9:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 15,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "167:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "166:11:0"
+                  },
+                  "returnParameters": {
+                    "id": 20,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 19,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 27,
+                        "src": "201:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 18,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "201:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "200:9:0"
+                  },
+                  "scope": 39,
+                  "src": "155:91:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                },
+                {
+                  "body": {
+                    "id": 37,
+                    "nodeType": "Block",
+                    "src": "302:36:0",
+                    "statements": [
+                      {
+                        "expression": {
+                          "arguments": [
+                            {
+                              "id": 34,
+                              "name": "Dbl",
+                              "nodeType": "Identifier",
+                              "overloadedDeclarations": [],
+                              "referencedDeclaration": 14,
+                              "src": "327:3:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_type$_t_contract$_Dbl_$14_$",
+                                "typeString": "type(library Dbl)"
+                              }
+                            }
+                          ],
+                          "expression": {
+                            "argumentTypes": [
+                              {
+                                "typeIdentifier": "t_type$_t_contract$_Dbl_$14_$",
+                                "typeString": "type(library Dbl)"
+                              }
+                            ],
+                            "id": 33,
+                            "isConstant": false,
+                            "isLValue": false,
+                            "isPure": true,
+                            "lValueRequested": false,
+                            "nodeType": "ElementaryTypeNameExpression",
+                            "src": "319:7:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_type$_t_address_$",
+                              "typeString": "type(address)"
+                            },
+                            "typeName": {
+                              "id": 32,
+                              "name": "address",
+                              "nodeType": "ElementaryTypeName",
+                              "src": "319:7:0",
+                              "typeDescriptions": {}
+                            }
+                          },
+                          "id": 35,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": true,
+                          "kind": "typeConversion",
+                          "lValueRequested": false,
+                          "nameLocations": [],
+                          "names": [],
+                          "nodeType": "FunctionCall",
+                          "src": "319:12:0",
+                          "tryCall": false,
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_address",
+                            "typeString": "address"
+                          }
+                        },
+                        "functionReturnParameters": 31,
+                        "id": 36,
+                        "nodeType": "Return",
+                        "src": "312:19:0"
+                      }
+                    ]
+                  },
+                  "functionSelector": "ed9738f8",
+                  "id": 38,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "where_",
+                  "nameLocation": "261:6:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 28,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "267:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 31,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 30,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 38,
+                        "src": "293:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_address",
+                          "typeString": "address"
+                        },
+                        "typeName": {
+                          "id": 29,
+                          "name": "address",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "293:7:0",
+                          "stateMutability": "nonpayable",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_address",
+                            "typeString": "address"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "292:9:0"
+                  },
+                  "scope": 39,
+                  "src": "252:86:0",
+                  "stateMutability": "pure",
+                  "virtual": false,
+                  "visibility": "external"
+                }
+              ],
+              "scope": 40,
+              "src": "135:205:0",
+              "usedErrors": [],
+              "usedEvents": []
+            }
+          ],
+          "src": "0:341:0"
+        },
+        "id": 0
+      }
+    }
+  },
+  "profile": {
+    "compilerVersion": "0.8.39",
+    "settings": {
+      "debug": {
+        "revertStrings": "default"
+      },
+      "evmVersion": "osaka",
+      "metadata": {
+        "appendCBOR": false,
+        "bytecodeHash": "none"
+      },
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "viaIR": true
+    }
+  }
+}

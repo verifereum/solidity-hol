@@ -73,6 +73,12 @@ that every fixture appears. A failed stage stops the job. Commit the four
 report files and `tests/solidityDifferentialCorpusScript.sml` after the whole command succeeds, as one report-refresh commit
 on the integrated branch. The script does not commit or push.
 
+Reconnaissance resolves fixture imports from the analyzed ASTs in the committed
+compiler artifacts, uses their import remappings, and reads the source contents
+from the checkout. Include all transitive imports when generating an artifact.
+When solc rejects `msize` with the Yul optimizer on, the report records the
+diagnostics and the two available stages for that fixture.
+
 To update the separate three-way Yul snapshot, run the existing driver on the
 integrated branch:
 

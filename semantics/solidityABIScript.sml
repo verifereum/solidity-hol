@@ -801,7 +801,7 @@ End
  * last element of the one before is taken, before the destination slot
  * holding that element is stored. Other sources read each element. *)
 Definition store_scalar_elements_def:
-  store_scalar_elements env addr data src dst v (cache : bytes32) (word : bytes32) i n st =
+  store_scalar_elements static env addr data src dst v (cache : bytes32) (word : bytes32) i n st =
     if n = 0 then (INL (), st) else
     case (storage_element_location env data dst i,
           storage_element_location env data dst (i + 1),
@@ -824,22 +824,25 @@ Definition store_scalar_elements_def:
                        let cache1 = if r' = r then cache
                                     else source_slot_word env src v (i + 1) st1 in
                        if n = 1 ∨ s' ≠ s then
-                         store_scalar_elements env addr data src dst v cache1 0w (i + 1) (n - 1)
+                         if static then (INR AbortCompletion, st1) else
+                         store_scalar_elements static env addr data src dst v cache1 0w (i + 1) (n - 1)
                            (st1 with world := st1.world with accounts :=
                               set_storage_word st1.world.accounts addr s word1)
                        else
-                         store_scalar_elements env addr data src dst v cache1 word1 (i + 1) (n - 1) st1)
+                         store_scalar_elements static env addr data src dst v cache1 word1 (i + 1) (n - 1) st1)
               | _ => (INR (InvalidCompletion "bad element conversion"), st1))
          | (INL _, st1) => (INR (InvalidCompletion "bad stored element"), st1))
     | _ => (INR (InvalidCompletion "bad array element type"), st)
 Termination
-  WF_REL_TAC ‘measure (λ(env, addr, data, src, dst, v, cache, word, i, n, st). n)’
+  WF_REL_TAC ‘measure (λ(static, env, addr, data, src, dst, v, cache, word, i, n, st). n)’
 End
 
 Definition store_storage_word_def:
-  store_storage_word env addr slot offset ty x (st : source_state) =
+  store_storage_word static env addr slot offset ty x (st : source_state) =
     case write_storage env st.world.accounts addr slot offset ty x of
-      SOME accounts => (INL (), st with world := st.world with accounts := accounts)
+      SOME accounts =>
+        if static then (INR AbortCompletion, st)
+        else (INL (), st with world := st.world with accounts := accounts)
     | NONE => (INR (InvalidCompletion "bad storage write"), st)
 End
 
@@ -862,7 +865,7 @@ End
  * too. The fuel bounds the nesting of the data copied, which a recursive
  * struct leaves unbounded: running out is FuelExhausted. *)
 Definition store_storage_value_def:
-  (store_storage_value env (fuel : num) addr slot layout src dst v st =
+  (store_storage_value static env (fuel : num) addr slot layout src dst v st =
     if same_storage v addr slot then (INL (), st)
     else if (case v of
                ReferenceValue (MemoryReference _ rty) => rty ≠ src
@@ -871,7 +874,8 @@ Definition store_storage_value_def:
              | _ => T)
     then (INR (InvalidCompletion "bad copy source"), st)
     else if byte_sequence_type dst then
-      copy_byte_contents v (StorageReference PersistentStorage addr slot 0 dst layout) st
+      copy_byte_contents_mode (static ∨ st.frame.static_context) v
+        (StorageReference PersistentStorage addr slot 0 dst layout) st
     else case (src, dst) of
       (ArrayT e _, ArrayT e' l) =>
         (case source_length src v st of
@@ -881,28 +885,30 @@ Definition store_storage_value_def:
              then (INR (PanicCompletion 65), st1) else
              case storage_array_data st1.world.accounts addr slot dst of
                (old_length, data) =>
+                 if static ∧ l = NONE then (INR AbortCompletion, st1) else
                  let accounts1 = if l = NONE then
                                    set_storage_word st1.world.accounts addr slot (n2w length)
                                  else st1.world.accounts in
-                 case shrink_storage_array env fuel accounts1 addr
+                 case shrink_storage_array_checked static env fuel accounts1 addr
                         data e' old_length length of
-                   INR c => (INR c, st1 with world := st1.world with accounts := accounts1)
+                   INR (c, scratch) => (INR c, scratch_write scratch
+                     (st1 with world := st1.world with accounts := accounts1))
                  | INL (accounts2, cleared) =>
                      let st2 = scratch_write (if l = NONE then SOME slot else cleared)
                                  (st1 with world := st1.world with accounts := accounts2) in
                      if is_stored_scalar_type e' then
-                       store_scalar_elements env addr data e e' v
+                       store_scalar_elements static env addr data e e' v
                          (source_slot_word env e v 0 st2) 0w 0 length st2
-                     else store_storage_elements env fuel addr data layout e e' v 0 length st2)
+                     else store_storage_elements static env fuel addr data layout e e' v 0 length st2)
     | (StructT _, StructT s) =>
         (case (lookup_struct env s, lookup_struct_layout env s) of
            (SOME fields, SOME l) =>
              if fuel = 0 then (INR FuelExhausted, st) else
-             store_storage_fields env (fuel - 1) addr slot layout l.struct_fields
+             store_storage_fields static env (fuel - 1) addr slot layout l.struct_fields
                fields v 0 st
          | _ => (INR (InvalidCompletion "missing struct layout"), st))
     | _ => (INR (InvalidCompletion "bad stored array"), st)) ∧
-  (store_storage_elements env fuel addr data layout src dst v i n st =
+  (store_storage_elements static env fuel addr data layout src dst v i n st =
     if n = 0 then (INL (), st) else
     case storage_element_location env data dst i of
       NONE => (INR (InvalidCompletion "bad array element type"), st)
@@ -910,12 +916,12 @@ Definition store_storage_value_def:
         case source_part env src v i st of
           (INR c, st1) => (INR c, st1)
         | (INL x, st1) =>
-            case store_storage_value env fuel addr s layout src dst x st1 of
+            case store_storage_value static env fuel addr s layout src dst x st1 of
               (INR c, st2) => (INR c, st2)
             | (INL _, st2) =>
-                store_storage_elements env fuel addr data layout src dst v (i + 1) (n - 1) st2) ∧
-  (store_storage_fields env fuel addr slot layout field_layout [] v j st = (INL (), st)) ∧
-  (store_storage_fields env fuel addr slot layout field_layout ((f, ty) :: fields) v j st =
+                store_storage_elements static env fuel addr data layout src dst v (i + 1) (n - 1) st2) ∧
+  (store_storage_fields static env fuel addr slot layout field_layout [] v j st = (INL (), st)) ∧
+  (store_storage_fields static env fuel addr slot layout field_layout ((f, ty) :: fields) v j st =
     case ALOOKUP (MAP (λm. (m.state_id, m)) field_layout) f of
       NONE => (INR (InvalidCompletion "missing field layout"), st)
     | SOME m =>
@@ -925,20 +931,20 @@ Definition store_storage_value_def:
             let s = slot + m.state_slot in
             case (if is_stored_scalar_type ty then
                     (case x of
-                       ScalarValue y => store_storage_word env addr s m.state_offset ty y st1
+                       ScalarValue y => store_storage_word static env addr s m.state_offset ty y st1
                      | _ => (INR (InvalidCompletion "bad stored field"), st1))
                   else case ty of
                     MappingT _ _ => (INL (), st1)
-                  | _ => store_storage_value env fuel addr s layout ty ty x st1) of
+                  | _ => store_storage_value static env fuel addr s layout ty ty x st1) of
               (INR c, st2) => (INR c, st2)
             | (INL _, st2) =>
-                store_storage_fields env fuel addr slot layout field_layout fields v (j + 1) st2)
+                store_storage_fields static env fuel addr slot layout field_layout fields v (j + 1) st2)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, addr, slot, layout, src, dst, v, st) => (fuel, sol_type_size dst, 0n)
-  | INR (INL (env, fuel, addr, data, layout, src, dst, v, i, n, st)) =>
+    INL (static, env, fuel, addr, slot, layout, src, dst, v, st) => (fuel, sol_type_size dst, 0n)
+  | INR (INL (static, env, fuel, addr, data, layout, src, dst, v, i, n, st)) =>
       (fuel, sol_type_size dst, n + 1)
-  | INR (INR (env, fuel, addr, slot, layout, field_layout, fields, v, j, st)) =>
+  | INR (INR (static, env, fuel, addr, slot, layout, field_layout, fields, v, j, st)) =>
       (fuel, list_size (sol_type_size o SND) fields, 1))’ >>
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
 End
@@ -1294,7 +1300,7 @@ Definition decode_memory_value_def:
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65) else
       if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end") else
       if band_overlaps band.base band.reserve free size then
-        INR (InvalidCompletion "unsupported: reserved memory") else
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory") else
       case ty of
         ArrayT element _ =>
           if data + length * abi_stride env element > total then
@@ -1310,8 +1316,9 @@ Definition decode_memory_value_def:
           if data + length > total then INR (RevertCompletion [])
           else if data + length > bound then
             INR (InvalidCompletion "unsupported: abi.decode reading at the free memory pointer")
-          else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
-            INR (InvalidCompletion "unsupported: reserved memory")
+          else if band_overlaps band.base band.reserve (free + 32 + length) 32 ∨
+                  ¬yul_memory_in_bounds (free + 32 + length) 32 then
+            INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
           else INL (ScalarValue (BytesValue (input_bytes bs data length)), free + size,
                     MAX reach1 (data + length))
     else case ty of
@@ -1328,7 +1335,7 @@ Definition decode_memory_value_def:
                if 2 ** 64 ≤ next_free then INR (PanicCompletion 65)
                else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
                else if band_overlaps band.base band.reserve free size then
-                 INR (InvalidCompletion "unsupported: reserved memory")
+                 INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
                else if fuel = 0 then INR (InvalidCompletion "struct nesting")
                else
                  (case decode_memory_fields env (fuel - 1) tys bs total bound pos pos
@@ -1399,10 +1406,11 @@ Definition copy_calldata_array_def:
       let size = 32 + 32 * ((length + 31) DIV 32) in
       if 2 ** 64 ≤ length ∨ 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
       else if band_overlaps band.base band.reserve free size then
-        INR (InvalidCompletion "unsupported: reserved memory")
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
       else if LENGTH cd < (data + length) MOD 2 ** 256 then INR (RevertCompletion [])
-      else if band_overlaps band.base band.reserve (free + 32 + length) 32 then
-        INR (InvalidCompletion "unsupported: reserved memory")
+      else if band_overlaps band.base band.reserve (free + 32 + length) 32 ∨
+                  ¬yul_memory_in_bounds (free + 32 + length) 32 then
+        INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
       else INL (ScalarValue (BytesValue
              (TAKE length (DROP data cd ++ REPLICATE length 0w))))
     else case ty of
@@ -1411,7 +1419,7 @@ Definition copy_calldata_array_def:
         if 2 ** 64 ≤ free + size then INR (PanicCompletion 65)
         else if free < 96 then INR (InvalidCompletion "unsupported: decoding into memory below the free memory pointer word's end")
         else if band_overlaps band.base band.reserve free size then
-          INR (InvalidCompletion "unsupported: reserved memory")
+          INR (InvalidCompletion "unsupported: reserved or out-of-range memory")
         else if data + length * abi_stride env element > LENGTH cd then
           INR (RevertCompletion [])
         else (case decode_memory_elements env (LENGTH env.type_declarations) element cd
@@ -1698,53 +1706,66 @@ End
  * the compiler's target_contains_source for a source of type src: inside
  * a struct's slots or an array's data, or inside a field or element whose
  * type can hold src. Slot arithmetic wraps at the word width. The fuel
- * drops at each struct and array element, so a forged array length ends. *)
+ * drops at each struct and array element, so a forged array length ends.
+ * scratch tracks the last dynamic array slot hashed by the guard. *)
 Definition storage_contains_def:
-  (storage_contains env (fuel : num) accounts addr src ty slot (vslot : bytes32) =
+  (storage_contains env (fuel : num) accounts addr src ty slot (vslot : bytes32) scratch =
     case ty of
       StructT s =>
         (case (lookup_struct env s, lookup_struct_layout env s) of
            (SOME fields, SOME l) =>
-             if w2n (vslot - slot) < MAX 1 (l.struct_slots MOD 2 ** 256) then INL T
-             else if fuel = 0 then INR FuelExhausted
+             if w2n (vslot - slot) < MAX 1 (l.struct_slots MOD 2 ** 256) then (INL (SOME vslot), scratch)
+             else if fuel = 0 then (INR FuelExhausted, scratch)
              else storage_contains_fields env (fuel - 1) accounts addr src slot
-                    l.struct_fields fields vslot
-         | _ => INR (InvalidCompletion "missing struct layout"))
-    | ArrayT element _ =>
+                    l.struct_fields fields vslot scratch
+         | _ => (INR (InvalidCompletion "missing struct layout"), scratch))
+    | ArrayT element len =>
         (case fixed_storage_slots env element of
-           NONE => INR (InvalidCompletion "bad array element type")
+           NONE => (INR (InvalidCompletion "bad array element type"), scratch)
          | SOME slots =>
              let (length, data) = storage_array_data accounts addr slot ty in
-             if w2n (vslot - data) < (length * slots) MOD 2 ** 256 then INL T
+             let w = if len = NONE then SOME slot else scratch in
+             if w2n (vslot - data) < (length * slots) MOD 2 ** 256 then (INL (SOME vslot), w)
              else storage_contains_elements env fuel accounts addr src element
-                    data slots vslot length)
-    | _ => INR (InvalidCompletion "bad storage copy type")) ∧
-  (storage_contains_elements env fuel accounts addr src element data slots vslot n =
-    if n = 0 then INL F
-    else if fuel = 0 then INR FuelExhausted
-    else case storage_contains env fuel accounts addr src element data vslot of
-      INL F =>
+                    data slots vslot length w)
+    | _ => (INR (InvalidCompletion "bad storage copy type"), scratch)) ∧
+  (storage_contains_elements env fuel accounts addr src element data slots vslot n scratch =
+    if n = 0 then (INL NONE, scratch)
+    else if fuel = 0 then (INR FuelExhausted, scratch)
+    else case storage_contains env fuel accounts addr src element data vslot scratch of
+      (INL NONE, w) =>
         storage_contains_elements env (fuel - 1) accounts addr src element
-          (data + n2w slots) slots vslot (n - 1)
+          (data + n2w slots) slots vslot (n - 1) w
     | r => r) ∧
-  (storage_contains_fields env fuel accounts addr src slot layout [] vslot = INL F) ∧
-  (storage_contains_fields env fuel accounts addr src slot layout ((f, ty) :: fields) vslot =
+  (storage_contains_fields env fuel accounts addr src slot layout [] vslot scratch = (INL NONE, scratch)) ∧
+  (storage_contains_fields env fuel accounts addr src slot layout ((f, ty) :: fields) vslot scratch =
     if ¬type_contains env (LENGTH env.type_declarations) src ty then
-      storage_contains_fields env fuel accounts addr src slot layout fields vslot
+      storage_contains_fields env fuel accounts addr src slot layout fields vslot scratch
     else case ALOOKUP (MAP (λm. (m.state_id, m)) layout) f of
-      NONE => INR (InvalidCompletion "missing field layout")
+      NONE => (INR (InvalidCompletion "missing field layout"), scratch)
     | SOME m =>
-        case storage_contains env fuel accounts addr src ty (slot + m.state_slot) vslot of
-          INL F => storage_contains_fields env fuel accounts addr src slot layout fields vslot
+        case storage_contains env fuel accounts addr src ty (slot + m.state_slot) vslot scratch of
+          (INL NONE, w) => storage_contains_fields env fuel accounts addr src slot layout fields vslot w
         | r => r)
 Termination
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (fuel, sol_type_size ty, 0)
-  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot, scratch) => (fuel, sol_type_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n, scratch)) =>
       (fuel, sol_type_size element, 1)
-  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot, scratch)) =>
       (fuel, list_size (sol_type_size o SND) fields, 1))’ >>
   rw[solidityASTTheory.sol_type_size_def, listTheory.list_size_def]
+End
+
+Definition storage_copy_overlap_def:
+  storage_copy_overlap env fuel accounts guarded addr slot src ty v =
+    case v of
+      ReferenceValue (StorageReference PersistentStorage a s 0 rty _) =>
+        if guarded ∧ a = addr ∧ rty = src ∧
+           type_contains env (LENGTH env.type_declarations) src src
+        then storage_contains env fuel accounts addr src ty slot s NONE
+        else (INL NONE, NONE)
+    | _ => (INL NONE, NONE)
 End
 
 (* Copy the source v of type src into the storage reference dst; outside a
@@ -1759,26 +1780,19 @@ Definition copy_to_storage_def:
     case dst of
       StorageReference PersistentStorage addr slot 0 ty layout =>
         if same_storage v addr slot then (INL (), st)
-        else if static then (INR (InvalidCompletion "array copy in static frame"), st)
         else
-          (case (case v of
-                   ReferenceValue (StorageReference PersistentStorage a s 0 rty _) =>
-                     if guarded ∧ a = addr ∧ rty = src ∧
-                        type_contains env (LENGTH env.type_declarations) src src
-                     then (case storage_contains env fuel st.world.accounts addr src ty slot s of
-                             INL T => INL (SOME s)
-                           | INL F => INL NONE
-                           | INR c => INR c)
-                     else INL NONE
-                 | _ => INL NONE) of
-             INR c => (INR c, st)
-           | INL NONE => store_storage_value env fuel addr slot layout src ty v st
+          let (overlap, scratch) =
+            storage_copy_overlap env fuel st.world.accounts guarded addr slot src ty v in
+          let st0 = scratch_write (if static then scratch else NONE) st in
+          (case overlap of
+             INR c => (INR c, st0)
+           | INL NONE => store_storage_value static env fuel addr slot layout src ty v st0
            | INL (SOME s) =>
-               let (p, st1) = memory_load 64 st in
+               let (p, st1) = memory_load 64 st0 in
                case materialize_storage env fuel st1.world.accounts addr s src st1 of
                  INR (c, st2) => (INR c, st2)
                | INL (tmp, st2) =>
-                   case store_storage_value env fuel addr slot layout src ty tmp st2 of
+                   case store_storage_value static env fuel addr slot layout src ty tmp st2 of
                      (INL _, st3) => (INL (), memory_store 64 p st3)
                    | r => r)
     | _ => (INR (InvalidCompletion "bad storage array reference"), st)
@@ -2113,8 +2127,8 @@ Proof
 QED
 
 Theorem store_scalar_elements_pre[cv_pre]:
-  ∀env addr data src dst v cache word i n st.
-    store_scalar_elements_pre env addr data src dst v cache word i n st
+  ∀static env addr data src dst v cache word i n st.
+    store_scalar_elements_pre static env addr data src dst v cache word i n st
 Proof
   ho_match_mp_tac store_scalar_elements_ind >> rpt strip_tac >>
   simp[Once store_scalar_elements_pre_def] >> rw[] >> gvs[source_state_accounts_case]
@@ -2125,21 +2139,21 @@ val store_storage_value_pre_def = cv_auto_trans_pre_rec
   "store_storage_value_pre store_storage_elements_pre store_storage_fields_pre"
   store_storage_value_def (
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, addr, slot, layout, src, dst, v, st) => (cv$c2n fuel, cv_size dst, 0)
-  | INR (INL (env, fuel, addr, data, layout, src, dst, v, i, n, st)) =>
+    INL (static, env, fuel, addr, slot, layout, src, dst, v, st) => (cv$c2n fuel, cv_size dst, 0)
+  | INR (INL (static, env, fuel, addr, data, layout, src, dst, v, i, n, st)) =>
       (cv$c2n fuel, cv_size dst, cv$c2n n + 1)
-  | INR (INR (env, fuel, addr, slot, layout, field_layout, fields, v, j, st)) =>
+  | INR (INR (static, env, fuel, addr, slot, layout, field_layout, fields, v, j, st)) =>
       (cv$c2n fuel, cv_size fields, 1))’ >>
   cv_termination_tac
 );
 
 Theorem store_storage_value_pre[cv_pre]:
-  (∀env fuel addr slot layout src dst v st.
-     store_storage_value_pre env fuel addr slot layout src dst v st) ∧
-  (∀env fuel addr data layout src dst v i n st.
-     store_storage_elements_pre env fuel addr data layout src dst v i n st) ∧
-  (∀env fuel addr slot layout field_layout fields v j st.
-     store_storage_fields_pre env fuel addr slot layout field_layout fields v j st)
+  (∀static env fuel addr slot layout src dst v st.
+     store_storage_value_pre static env fuel addr slot layout src dst v st) ∧
+  (∀static env fuel addr data layout src dst v i n st.
+     store_storage_elements_pre static env fuel addr data layout src dst v i n st) ∧
+  (∀static env fuel addr slot layout field_layout fields v j st.
+     store_storage_fields_pre static env fuel addr slot layout field_layout fields v j st)
 Proof
   ho_match_mp_tac store_storage_value_ind >> rpt strip_tac >>
   simp[Once store_storage_value_pre_def] >> rw[] >> gvs[source_state_accounts_case]
@@ -2329,26 +2343,27 @@ val storage_contains_pre_def = cv_auto_trans_pre_rec
   "storage_contains_pre storage_contains_elements_pre storage_contains_fields_pre"
   storage_contains_def (
   WF_REL_TAC ‘inv_image ($< LEX $< LEX $<) (λx. case x of
-    INL (env, fuel, accounts, addr, src, ty, slot, vslot) => (cv$c2n fuel, cv_size ty, 0)
-  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n)) =>
+    INL (env, fuel, accounts, addr, src, ty, slot, vslot, scratch) => (cv$c2n fuel, cv_size ty, 0)
+  | INR (INL (env, fuel, accounts, addr, src, element, data, slots, vslot, n, scratch)) =>
       (cv$c2n fuel, cv_size element, 1)
-  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot)) =>
+  | INR (INR (env, fuel, accounts, addr, src, slot, layout, fields, vslot, scratch)) =>
       (cv$c2n fuel, cv_size fields, 1))’ >>
   cv_termination_tac
 );
 
 Theorem storage_contains_pre[cv_pre]:
-  (∀env fuel accounts addr src ty slot vslot.
-     storage_contains_pre env fuel accounts addr src ty slot vslot) ∧
-  (∀env fuel accounts addr src element data slots vslot n.
-     storage_contains_elements_pre env fuel accounts addr src element data slots vslot n) ∧
-  (∀env fuel accounts addr src slot layout fields vslot.
-     storage_contains_fields_pre env fuel accounts addr src slot layout fields vslot)
+  (∀env fuel accounts addr src ty slot vslot scratch.
+     storage_contains_pre env fuel accounts addr src ty slot vslot scratch) ∧
+  (∀env fuel accounts addr src element data slots vslot n scratch.
+     storage_contains_elements_pre env fuel accounts addr src element data slots vslot n scratch) ∧
+  (∀env fuel accounts addr src slot layout fields vslot scratch.
+     storage_contains_fields_pre env fuel accounts addr src slot layout fields vslot scratch)
 Proof
   ho_match_mp_tac storage_contains_ind >> rpt strip_tac >>
   simp[Once storage_contains_pre_def] >> rw[] >> gvs[]
 QED
 
+val () = cv_auto_trans storage_copy_overlap_def;
 val () = cv_auto_trans copy_to_storage_def;
 
 val () = cv_auto_trans call_result_value_def;

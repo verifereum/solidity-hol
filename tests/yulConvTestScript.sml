@@ -89,7 +89,8 @@ Definition yul_conv_machine_def:
        memory_size := 0; gas_limit := 0; gas_observations := []; scopes := [];
        transaction_parameters := yul_conv_tx_params;
        original := empty_accounts; to_delete := [];
-       band := no_yul_band; call_input := NONE; call_trace := [] |>
+       band := no_yul_band; static_context := F;
+       call_input := NONE; call_trace := [] |>
 End
 
 val yul_conv_machine_term = rhs (concl yul_conv_machine_def)
@@ -174,6 +175,19 @@ val () =
   in
     if aconv (rhs (concl th)) “42w : bytes32” then ()
     else fail "transient store/load on a known machine did not evaluate"
+  end
+
+(* A symbolic return buffer leaves the memory write folded. The next
+ * operation still sees the caller's static mode and supplied-call context. *)
+val () =
+  let
+    val m = “^yul_conv_machine_term with static_context := T”
+    val t = “yul_call_mode_ok (yul_memory_write ^m 0 bs) ∧
+             (yul_memory_write ^m 0 bs).static_context”
+    val th = yulConvLib.yul_eval_conv [] “fns : (string |-> yul_function)” t
+  in
+    if aconv (rhs (concl th)) “T” then ()
+    else fail "static call context was lost through a symbolic memory write"
   end
 
 val functions = object_functions ()

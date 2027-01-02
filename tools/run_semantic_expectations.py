@@ -751,6 +751,35 @@ def admitted_tests(solidity: Path, solc: Path, coverage_path: Path,
     return [t["test"] for t in report["tests"] if t["category"] in categories]
 
 
+def fixture_library_addresses(output: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Historical addresses for concrete test deployments."""
+    return {
+        source: {node["name"]: f"0x{0x100000 + node['id']:040x}" for node in libraries}
+        for source, value in output.get("sources", {}).items()
+        if (libraries := [node for node in value["ast"]["nodes"]
+                          if node.get("nodeType") == "ContractDefinition"
+                          and node.get("contractKind") == "library"])
+    }
+
+
+def _replay_links(artifact: dict[str, Any], directives: list[LibraryDirective]) -> dict[str, dict[str, str]]:
+    fixture_addresses = fixture_library_addresses(artifact["output"])
+    assignment: dict[str, dict[str, str]] = {}
+    for directive in directives:
+        matches = [
+            (source, names[directive.name]) for source, names in fixture_addresses.items()
+            if directive.name in names and directive.source in (None, source)
+        ]
+        if len(matches) != 1:
+            raise UnsupportedExpectation(f"unresolved library directive: {directive.name}")
+        source, address = matches[0]
+        entries = assignment.setdefault(source, {})
+        if directive.name in entries:
+            raise UnsupportedExpectation(f"duplicate library directive: {directive.name}")
+        entries[directive.name] = address
+    return assignment
+
+
 def compile_admitted(solc: Path, tests_root: Path, name: str, work: Path, *,
                      profile: Path | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile a test into work: its entry (test, artifact, source, contract),
@@ -815,7 +844,10 @@ def main(argv: list[str] | None = None) -> int:
         methods = artifact["output"]["contracts"][entry["source"]][entry["contract"]]["evm"]["methodIdentifiers"]
         block = parse_expectations((tests_root / name).read_text(), methods)
         if block.libraries:
-            entry["libraries"] = [asdict(library) for library in block.libraries]
+            try:
+                entry["link_addresses"] = _replay_links(artifact, block.libraries)
+            except UnsupportedExpectation as error:
+                entry["preparation_error"] = str(error)
         return {**entry, "calls": [c.manifest() for c in block.calls], "verify_bytecode": args.verify_bytecode}
 
     fingerprint = hashlib.sha256()

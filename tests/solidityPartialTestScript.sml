@@ -587,7 +587,8 @@ val binding_limit_blockers =
    ("fixedStorageCopy", SOME "391: storage copy of this type"),
    ("fixedStoragePush", SOME "401: storage copy of this type"),
    ("fixedTupleCopy", SOME "413: storage copy of this type"),
-   ("observe", SOME "429: unsupported parameter or return type"),
+   ("fixedArrayCopy", SOME "427: unsupported declaration"),
+   ("observe", SOME "445: unsupported parameter or return type"),
    ("supported", NONE)];
 
 val () =

@@ -3,6 +3,11 @@
   "source": "testdata/differential/library_storage_returns.sol",
   "contract": "LibraryStorageReturns",
   "artifact": "testdata/differential/expected/library_storage_returns.json",
+  "link_addresses": {
+    "testdata/differential/library_storage_returns.sol": {
+      "StorageReturns": "0x00000000000000000000000000000000001000b3"
+    }
+  },
   "cases": [
     {
       "name": "write_through_first",

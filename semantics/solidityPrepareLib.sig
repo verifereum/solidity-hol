@@ -43,6 +43,17 @@ sig
    *)
   val prepare_unit : term -> prepared
 
+  type preparation_template
+  val prepare_contract_template : JSON.value -> string -> string option -> preparation_template
+  val link_keys : preparation_template -> term list
+  val template_certificates : preparation_template ->
+    {unit : term, program : term, source_valid : thm, elaborates : thm}
+  val template_outcomes : preparation_template ->
+    {functions : function_outcome list, creation : string list}
+  val prepare_bound : preparation_template -> (term * term) list -> prepared
+  val specialize : preparation_template -> (term * term) list ->
+    {program : term, specialization : thm, core_wf : thm}
+
   (* Import one source from an artifact already checked by read_artifact.
    * Consumers of several sources import them all before semantic preparation.
    *)

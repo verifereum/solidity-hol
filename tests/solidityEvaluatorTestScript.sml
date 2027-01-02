@@ -352,9 +352,33 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* The EVM halts exceptionally on SSTORE in a static frame. *)
-Theorem static_store_invalid:
-  run_store static_state 5 = InvalidCompletion "storage write in static frame"
+Theorem static_store_aborts:
+  run_store static_state 5 = AbortCompletion ∧
+  run_entry 10 (core_program_environment (storage_program [counter])) store_proc
+    [ScalarValue (IntegerValue 5)] static_state.frame static_state.world
+    (SOME FEMPTY) (runtime_band 0) NONE CallEntry = ContractAborted static_state.world
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_store_with_unbound_operand_is_invalid:
+  (eval_block 10 (core_program_environment (storage_program [counter]))
+    [DefineStmt (AstId 25) (ReferenceType u8) (StateReferenceOperation (AstId 200));
+     CaptureValueStmt (AstId 23) (BoundAtom (AstId 25));
+     WriteScalarStmt (AstId 23) u8 (BoundAtom (AstId 21))]
+    static_state []).completion = InvalidCompletion "bad scalar write"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_value_call_retains_reserved_memory_violation:
+  (λr. (r.completion, r.state.band.violated))
+    (call_low_level (AstId 1)
+      (ProductType [SingleType BoolT; SingleType (LocatedT MemoryLoc BytesT)])
+      ExternalCall (ConstantAtom (AddressValue 0x5000w)) (k 1) NONE
+      (ConstantAtom (BytesValue [1w]))
+      (static_state with band := runtime_band 32) []) =
+    (AbortCompletion, T)
 Proof
   CONV_TAC cv_eval
 QED
@@ -417,7 +441,7 @@ Proof
 QED
 
 Theorem valid_headers_reach_static_copy_guard:
-  static_byte_copy 0w 0w = INR (InvalidCompletion "byte copy in static frame")
+  static_byte_copy 0w 0w = INR (AbortCompletion)
 Proof
   CONV_TAC cv_eval
 QED
@@ -444,7 +468,7 @@ Proof
 QED
 
 Theorem valid_header_reaches_static_event_guard:
-  static_byte_event 0w = InvalidCompletion "emit in static frame"
+  static_byte_event 0w = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -586,13 +610,13 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* A static frame rejects a block naming sstore, even on a path not taken. *)
-Theorem asm_static_store_invalid:
+(* SSTORE halts a static frame only on the path that executes it. *)
+Theorem asm_static_store:
   run_asm [store_x] static_state (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame" ∧
+    AbortCompletion ∧
   run_asm [YulIf (ylit 0w) [store_x]] static_state (AstId 110)
     [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 7)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -1421,7 +1445,7 @@ val () = cv_auto_trans call_state_def;
 (* A call runs the callee and leaves its output and return data; a failed one
  * is bubbled through the free memory pointer, as SafeERC20 does; a callee
  * returning less than asked leaves the scratch as it was. A static frame
- * refuses call but runs staticcall. *)
+ * runs both zero-value call and staticcall. *)
 Theorem asm_calls_run:
   run_asm [YulExprStmt (YulBuiltin YPop [ycall (ylit 0x5000w) 0w 0w 0w 32w]);
            YulAssign ["x"] (yadd (YulBuiltin YMLoad [ylit 0w])
@@ -1443,7 +1467,7 @@ Theorem asm_calls_run:
   run_asm [YulAssign ["x"] (ycall (ylit 0x5000w) 0w 0w 0w 32w)]
     (call_state with frame := call_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame" ∧
+    ReturnCompletion [ScalarValue (IntegerValue 1)] ∧
   run_asm [YulAssign ["x"] (YulBuiltin YStaticCall
              [YulBuiltin YGas []; ylit 0x5000w; ylit 0w; ylit 0w; ylit 0w; ylit 32w])]
     (call_state with frame := call_state.frame with static_context := T)
@@ -1459,7 +1483,7 @@ Theorem asm_callcode_in_static_frame:
               ylit 0w; ylit 32w])]
     (call_state with frame := call_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 1)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -1485,7 +1509,7 @@ val () = cv_auto_trans ydelegate_def;
 
 (* A delegatecall is a call to the static rules: gas() as its gas argument,
  * and return data after it. It runs the callee's code as this account (0
- * here), where a call runs it as the callee; a static frame refuses it. *)
+ * here), where a call runs it as the callee; the callee inherits static mode. *)
 Theorem asm_delegate_call:
   assembly_calls_ok
     [YulLet ["s"] (SOME (ydelegate (YulName "t") 0w 32w));
@@ -1503,7 +1527,7 @@ Theorem asm_delegate_call:
   run_asm [YulAssign ["x"] (ydelegate (ylit 0x5005w) 0w 32w)]
     (delegate_state with frame := delegate_state.frame with static_context := T)
     (AstId 110) [ScalarValue (IntegerValue 7)] =
-    InvalidCompletion "assembly state write in static frame"
+    ReturnCompletion [ScalarValue (IntegerValue 1)]
 Proof
   CONV_TAC cv_eval
 QED
@@ -1644,7 +1668,7 @@ Proof
 QED
 
 Theorem transient_static_write_rejected:
-  (transient_counter_run static_state 5).completion = InvalidCompletion "storage write in static frame"
+  (transient_counter_run static_state 5).completion = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -2071,7 +2095,83 @@ QED
 Theorem reset_storage_in_static_frame_fails:
   (reset_target 1 recursive_reset_env (AstId 1) (StructT (AstId 900))
      (recursive_reset_state with frame := recursive_reset_state.frame with static_context := T)
-     []).completion = InvalidCompletion "storage reset in static frame"
+     []).completion = AbortCompletion
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_reset_empty_bytes_succeeds:
+  (reset_target 1 test_env (AstId 1) BytesT
+     (static_state with targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
+        (StorageReference PersistentStorage 0w 3w 0 BytesT (LayoutId 0))))
+     []).completion = NormalCompletion
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* Each wide struct spans 2^64 + 1 slots, all but the first a mapping's. *)
+Definition wide_struct_env_def:
+  wide_struct_env = test_env with <|
+    type_declarations := [(AstId 910, StructDeclaration
+      [(AstId 911, BytesT); (AstId 912, ArrayT (MappingT u256 u256) (SOME (2 ** 64)))])];
+    struct_layouts := [(AstId 910, <| struct_id := AstId 910; struct_slots := 2 ** 64 + 1;
+      struct_fields :=
+        [<| state_id := AstId 911; state_type := BytesT;
+            state_backend := PersistentStorage; state_slot := 0w; state_offset := 0 |>;
+         <| state_id := AstId 912; state_type := ArrayT (MappingT u256 u256) (SOME (2 ** 64));
+            state_backend := PersistentStorage; state_slot := 1w; state_offset := 0 |>] |>)]
+  |>
+End
+
+Definition oversized_static_reset_def:
+  oversized_static_reset ty accounts =
+    let st = static_state with <|
+      world := static_state.world with accounts := accounts;
+      targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
+        (StorageReference PersistentStorage 0w 3w 0 ty (LayoutId 0))) |> in
+    (reset_target 1 wide_struct_env (AstId 1) ty st []).completion
+End
+
+Definition wide_structs_static_reset_def:
+  wide_structs_static_reset first second =
+    oversized_static_reset (ArrayT (StructT (AstId 910)) (SOME 2))
+      (set_storage_word (set_storage_word empty_accounts 0w 3w first)
+         0w (3w + n2w (2 ** 64 + 1)) second)
+End
+
+val () = cv_auto_trans wide_struct_env_def;
+val () = cv_auto_trans oversized_static_reset_def;
+val () = cv_auto_trans wide_structs_static_reset_def;
+
+Theorem oversized_static_reset_stops_in_element_order:
+  oversized_static_reset (ArrayT (ArrayT u256 NONE) (SOME (2 ** 64 + 1)))
+    empty_accounts =
+    AbortCompletion ∧
+  oversized_static_reset (ArrayT (ArrayT (MappingT u256 u256)
+    (SOME (2 ** 64 + 1))) (SOME 2)) empty_accounts = NormalCompletion ∧
+  oversized_static_reset (ArrayT BytesT (SOME (2 ** 64 + 1)))
+    (set_storage_word empty_accounts 0w 4w 1w) =
+    PanicCompletion 34 ∧
+  oversized_static_reset (ArrayT BytesT (SOME (2 ** 64 + 1)))
+    (set_storage_word empty_accounts 0w 4w 2w) =
+    AbortCompletion ∧
+  wide_structs_static_reset 0w 0w = NormalCompletion ∧
+  wide_structs_static_reset 0w 1w = PanicCompletion 34 ∧
+  wide_structs_static_reset 0w 2w = AbortCompletion ∧
+  wide_structs_static_reset 1w 2w = PanicCompletion 34 ∧
+  wide_structs_static_reset 2w 1w = AbortCompletion
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_pop_empty_array_panics:
+  (pop_storage_array 1 test_env (AstId 2) (SingleType u256)
+     (BoundAtom (AstId 1))
+     (static_state with scopes := [FEMPTY |+ (1,
+        <| binding_type := SingleType (LocatedT StorageLoc (ArrayT u256 NONE));
+           binding_value := ReferenceValue
+             (StorageReference PersistentStorage 0w 3w 0 (ArrayT u256 NONE) (LayoutId 0)) |>)])
+     []).completion = PanicCompletion 49
 Proof
   CONV_TAC cv_eval
 QED
@@ -2082,7 +2182,7 @@ Theorem reset_transient_in_static_frame_fails:
         frame := initial_state.frame with static_context := T;
         targets := FEMPTY |+ (ast_key (AstId 1), ValueTarget
           (StorageReference TransientStorage 0w 3w 0 (UintT 8) (LayoutId 0))) |>)
-     []).completion = InvalidCompletion "transient reset in static frame"
+     []).completion = AbortCompletion
 Proof
   CONV_TAC cv_eval
 QED
@@ -2114,15 +2214,19 @@ Proof
   EVAL_TAC
 QED
 
-Definition gas_reads_def:
-  gas_reads gas =
-    eval_block 20 test_env
-      [DefineStmt (AstId 900) (SingleType u256) (EnvironmentOperation GasLeft);
-       DefineStmt (AstId 901) (SingleType u256) (EnvironmentOperation GasLeft);
-       ReturnStmt [BoundAtom (AstId 900); BoundAtom (AstId 901)]]
-      (initial_state with scopes := [FEMPTY]) gas
+Definition gas_read_body_def:
+  gas_read_body =
+    [DefineStmt (AstId 900) (SingleType u256) (EnvironmentOperation GasLeft);
+     DefineStmt (AstId 901) (SingleType u256) (EnvironmentOperation GasLeft);
+     ReturnStmt [BoundAtom (AstId 900); BoundAtom (AstId 901)]]
 End
 
+Definition gas_reads_def:
+  gas_reads gas =
+    eval_block 20 test_env gas_read_body (initial_state with scopes := [FEMPTY]) gas
+End
+
+val () = cv_auto_trans gas_read_body_def;
 val () = cv_auto_trans gas_reads_def;
 
 Theorem gas_reads_in_order:
@@ -2141,6 +2245,29 @@ Theorem gas_reads_fail_closed:
     InvalidCompletion "missing gasleft observation" ∧
   (gas_reads [CallGasObservation 100]).completion =
     InvalidCompletion "missing gasleft observation"
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition gas_read_entry_def:
+  gas_read_entry fuel spins =
+    let proc = halt_proc with
+      <| return_bindings := [(AstId 902, u256); (AstId 903, u256)];
+         body := [IfStmt (ConstantAtom (BoolValue spins)) spin_proc.body gas_read_body] |> in
+    let env = (asm_env []) with procedures := [(proc.procedure_id, proc)] in
+    run_entry_with_gas fuel env proc [] initial_state.frame initial_state.world
+      (SOME FEMPTY) (runtime_band 0) NONE CallEntry
+      [GasLeftObservation 100; GasLeftObservation 80]
+End
+
+val () = cv_auto_trans gas_read_entry_def;
+
+Theorem fuel_exhaustion_precedes_unused_gas:
+  gas_read_entry 0 F = ContractOutOfFuel ∧
+  gas_read_entry 20 F =
+    ContractReturned (REPLICATE 31 0w ++ [100w] ++ REPLICATE 31 0w ++ [80w])
+      initial_state.world ∧
+  gas_read_entry 20 T = ContractOutOfFuel
 Proof
   CONV_TAC cv_eval
 QED
@@ -2293,9 +2420,8 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* Static-frame aggregate storage copies fail closed before reading their
- * source, while non-static copies still surface a source read panic (0x21)
- * and storage self-copy succeeds even in a static frame. *)
+(* Aggregate copies in static frames abort at the first storage write.
+ * Building a packed slot validates every element in that slot first. *)
 Definition static_copy_env_def:
   static_copy_env = core_program_environment <|
     unsupported_procedures := []; procedures := [];
@@ -2361,13 +2487,43 @@ val () = cv_auto_trans run_aggregate_copy_def;
 val () = cv_auto_trans static_copy_dst_def;
 val () = cv_auto_trans static_copy_outcomes_def;
 
-Theorem static_aggregate_copy_fails_closed_before_read:
+Theorem static_aggregate_copy_stops_at_first_write:
   static_copy_outcomes =
-    (InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
-     InvalidCompletion "array copy in static frame", PanicCompletion 33,
+    (AbortCompletion, PanicCompletion 33,
+     AbortCompletion, PanicCompletion 33,
+     PanicCompletion 33, PanicCompletion 33,
+     AbortCompletion, PanicCompletion 33,
      NormalCompletion)
+Proof
+  CONV_TAC cv_eval
+QED
+
+(* A bad length tag at slot 1 is read only when clearing the tail. *)
+Definition oversized_fixed_storage_copy_def:
+  oversized_fixed_storage_copy static tail_word =
+    let src = ArrayT BytesT (SOME 1) in
+    let dst = ArrayT BytesT (SOME (2 ** 64 + 1)) in
+    let st0 = if static then static_state else initial_state in
+    let st = st0 with <|
+      world := st0.world with accounts :=
+        set_storage_word empty_accounts 0w 1w tail_word;
+      scopes := [FEMPTY
+        |+ (1, <| binding_type := SingleType (LocatedT MemoryLoc src);
+                  binding_value := ReferenceValue (MemoryReference 0x80 src) |>)
+        |+ (2, <| binding_type := SingleType (LocatedT StorageLoc dst);
+                  binding_value := ReferenceValue (static_copy_dst 0w dst) |>)] |> in
+    (simple_stmt 10 static_copy_env
+       (CopyContentsStmt T (LocatedT MemoryLoc src) (LocatedT StorageLoc dst)
+          (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
+       st []).completion
+End
+
+val () = cv_auto_trans oversized_fixed_storage_copy_def;
+
+Theorem oversized_static_copy_stops_in_shrunk_tail:
+  oversized_fixed_storage_copy T 1w = PanicCompletion 34 ∧
+  oversized_fixed_storage_copy T 2w = AbortCompletion ∧
+  oversized_fixed_storage_copy F 1w = FuelExhausted
 Proof
   CONV_TAC cv_eval
 QED
@@ -2462,8 +2618,8 @@ End
 
 (* An assignment of the Node at src to the Node at dst over storage where
  * slot 1, the root's children length, holds length. *)
-Definition recursive_copy_def:
-  recursive_copy length src dst =
+Definition recursive_copy_mode_def:
+  recursive_copy_mode static length src dst =
     let node = StructT (AstId 601);
         st = initial_state with <|
           world := initial_state.world with accounts :=
@@ -2474,13 +2630,19 @@ Definition recursive_copy_def:
                       binding_value := ReferenceValue (static_copy_dst src node) |>)
             |+ (2, <| binding_type := SingleType (LocatedT StorageLoc node);
                       binding_value := ReferenceValue (static_copy_dst dst node) |>)] |> in
-    (simple_stmt 10 recursive_copy_env
+    let r = simple_stmt 10 recursive_copy_env
        (CopyContentsStmt T (LocatedT StorageLoc node) (LocatedT StorageLoc node)
           (BoundAtom (AstId 1)) (BoundAtom (AstId 2)))
-       st []).completion
+       (st with frame := st.frame with static_context := static) [] in
+    (r.completion, FST (memory_load 0 r.state))
+End
+
+Definition recursive_copy_def:
+  recursive_copy length src dst = FST (recursive_copy_mode F length src dst)
 End
 
 val () = cv_auto_trans recursive_copy_env_def;
+val () = cv_auto_trans recursive_copy_mode_def;
 val () = cv_auto_trans recursive_copy_def;
 
 (* root.children[0] = root: the target is disjoint from the root, which
@@ -2491,6 +2653,36 @@ val () = cv_auto_trans recursive_copy_def;
 Theorem recursive_copy_without_end_exhausts_fuel:
   recursive_copy 1 0w (mapping_slot [] 1w) = FuelExhausted ∧
   recursive_copy (2 ** 255) (mapping_slot [] 1w - 1w) 0w = FuelExhausted
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem static_recursive_copy_keeps_overlap_scratch:
+  recursive_copy_mode T 0 4w 0w = (AbortCompletion, 1)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Definition static_byte_copy_scratch_def:
+  static_byte_copy_scratch v =
+    let st = initial_state with <|
+      frame := initial_state.frame with static_context := T;
+      world := initial_state.world with accounts :=
+        update_account 0w (empty_account_state with
+          storage := update_storage 5w 65w empty_storage) empty_accounts |> in
+    let (r, st0) = copy_byte_contents v (static_copy_dst 7w BytesT) st in
+    (r, FST (memory_load 0 st0))
+End
+
+val () = cv_auto_trans static_byte_copy_scratch_def;
+
+Theorem static_byte_copy_keeps_scratch:
+  static_byte_copy_scratch (ReferenceValue (CalldataReference 0 32 BytesT)) =
+    (INR AbortCompletion, 7) ∧
+  static_byte_copy_scratch (ReferenceValue (static_copy_dst 5w BytesT)) =
+    (INR AbortCompletion, 7) ∧
+  static_byte_copy_scratch (ScalarValue (BytesValue (REPLICATE 32 0w))) =
+    (INR AbortCompletion, 0)
 Proof
   CONV_TAC cv_eval
 QED
@@ -3026,6 +3218,21 @@ Theorem supplied_static_outcomes_check_all_world_fields:
 Proof
   simp[] >> rpt conj_tac >>
   CONV_TAC (LHS_CONV cv_eval) >> simp[]
+QED
+
+(* CALL and DELEGATECALL in a static frame check the supplied outcome
+ * against the caller's world, just as an explicit STATICCALL does. *)
+Theorem supplied_assembly_inherits_static_context:
+  EVERY (λcall.
+    (eval_assembly 20 (asm_env []) [YulExprStmt (YulBuiltin YPop [call])]
+      [] (static_state with call_outcomes := SOME [^unchanged_supplied_result]) []).completion =
+      NormalCompletion ∧
+    (eval_assembly 20 (asm_env []) [YulExprStmt (YulBuiltin YPop [call])]
+      [] (static_state with call_outcomes := SOME [supplied_result]) []).completion =
+      InvalidCompletion "inconsistent static call outcome")
+    [ycall (ylit 0x5000w) 0w 0w 0w 0w; ydelegate (ylit 0x5000w) 0w 0w]
+Proof
+  simp[] >> rpt conj_tac >> CONV_TAC (LHS_CONV cv_eval) >> simp[]
 QED
 
 val empty_supplied_state = “initial_state with call_outcomes := SOME []”;

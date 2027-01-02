@@ -39,7 +39,7 @@
     },
     "sources": {
       "testdata/frontend/binding_layout_limits.sol": {
-        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface FixedPointPeer {\n    function take(ufixed64x10 x) external;\n    function give() external returns (ufixed64x10);\n}\n\nabstract contract FixedPointSource {\n    ufixed64x10 public reading;\n    mapping(ufixed64x10 => uint256) public weights;\n}\n\ncontract BindingLayoutLimits {\n    struct Pair {\n        ufixed64x10 price;\n        uint64 count;\n    }\n\n    function fixedArray() external pure returns (uint256) {\n        ufixed64x10[] memory a = new ufixed64x10[](3);\n        return a.length;\n    }\n\n    function fixedStruct() external pure returns (uint64) {\n        Pair memory p;\n        return p.count;\n    }\n\n    function fixedAbi(ufixed64x10[] calldata) external pure {}\n\n    function length(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n\n    function directFixedCall() external pure returns (uint256) {\n        return length(new ufixed64x10[](2));\n    }\n\n    function indirectFixedCall() external pure returns (uint256) {\n        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;\n        return f(new ufixed64x10[](2));\n    }\n\n    function fixedResult() internal pure returns (ufixed64x10[] memory) {\n        return new ufixed64x10[](2);\n    }\n\n    function directFixedReturn() external pure returns (uint256) {\n        return fixedResult().length;\n    }\n\n    function indirectFixedReturn() external pure returns (uint256) {\n        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;\n        return f().length;\n    }\n\n    function calldataFunctions() internal pure returns (function() internal[] calldata a) {\n        assembly { a.offset := 0 a.length := 0 }\n    }\n\n    modifier needsCalldata(function() internal[] calldata a) {\n        require(a.length == 0);\n        _;\n    }\n\n    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}\n\n    // solc analyses these but omits them from code: it cannot ABI-encode\n    // fixed-point values in code it emits.\n    function fixedExternalCall(FixedPointPeer peer) internal {\n        peer.take(ufixed64x10(1));\n    }\n\n    function fixedExternalResult(FixedPointPeer peer) internal returns (ufixed64x10) {\n        return peer.give();\n    }\n\n    function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {\n        try peer.give() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterResult(FixedPointSource source) internal view returns (ufixed64x10) {\n        return source.reading();\n    }\n\n    function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {\n        try source.reading() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterKey(FixedPointSource source) internal view returns (uint256) {\n        return source.weights(ufixed64x10(1));\n    }\n\n    function supported() external pure returns (uint256) { return 42; }\n\n    function fixedStructDelete() external pure {\n        Pair memory p;\n        delete p;\n    }\n\n    using FixedPointReceivers for ufixed64x10[];\n\n    ufixed64x10[] fixedValues;\n    ufixed64x10[] fixedTarget;\n    ufixed64x10[][] fixedRows;\n\n    modifier needsFixed(ufixed64x10[] memory items) {\n        require(items.length != 0);\n        _;\n    }\n\n    function withFixedModifier() external pure needsFixed(new ufixed64x10[](1)) {}\n\n    function fixedFunctionValueCall(FixedPointPeer peer, ufixed64x10 x) internal {\n        function(ufixed64x10) external f = peer.take;\n        f(x);\n    }\n\n    function fixedAttachedReceiver() internal view {\n        fixedValues.observe;\n    }\n\n    function fixedStorageCopy() internal {\n        fixedTarget = fixedValues;\n    }\n\n    function fixedStoragePush() internal {\n        fixedRows.push(fixedValues);\n    }\n\n    function fixedTupleCopy() internal {\n        (fixedTarget, fixedValues) = (fixedValues, fixedTarget);\n    }\n}\n\nlibrary FixedPointReceivers {\n    function observe(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n}\n"
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ninterface FixedPointPeer {\n    function take(ufixed64x10 x) external;\n    function give() external returns (ufixed64x10);\n}\n\nabstract contract FixedPointSource {\n    ufixed64x10 public reading;\n    mapping(ufixed64x10 => uint256) public weights;\n}\n\ncontract BindingLayoutLimits {\n    struct Pair {\n        ufixed64x10 price;\n        uint64 count;\n    }\n\n    function fixedArray() external pure returns (uint256) {\n        ufixed64x10[] memory a = new ufixed64x10[](3);\n        return a.length;\n    }\n\n    function fixedStruct() external pure returns (uint64) {\n        Pair memory p;\n        return p.count;\n    }\n\n    function fixedAbi(ufixed64x10[] calldata) external pure {}\n\n    function length(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n\n    function directFixedCall() external pure returns (uint256) {\n        return length(new ufixed64x10[](2));\n    }\n\n    function indirectFixedCall() external pure returns (uint256) {\n        function(ufixed64x10[] memory) internal pure returns (uint256) f = length;\n        return f(new ufixed64x10[](2));\n    }\n\n    function fixedResult() internal pure returns (ufixed64x10[] memory) {\n        return new ufixed64x10[](2);\n    }\n\n    function directFixedReturn() external pure returns (uint256) {\n        return fixedResult().length;\n    }\n\n    function indirectFixedReturn() external pure returns (uint256) {\n        function() internal pure returns (ufixed64x10[] memory) f = fixedResult;\n        return f().length;\n    }\n\n    function calldataFunctions() internal pure returns (function() internal[] calldata a) {\n        assembly { a.offset := 0 a.length := 0 }\n    }\n\n    modifier needsCalldata(function() internal[] calldata a) {\n        require(a.length == 0);\n        _;\n    }\n\n    function withCalldataModifier() external pure needsCalldata(calldataFunctions()) {}\n\n    // solc analyses these but omits them from code: it cannot ABI-encode\n    // fixed-point values in code it emits.\n    function fixedExternalCall(FixedPointPeer peer) internal {\n        peer.take(ufixed64x10(1));\n    }\n\n    function fixedExternalResult(FixedPointPeer peer) internal returns (ufixed64x10) {\n        return peer.give();\n    }\n\n    function fixedCaughtResult(FixedPointPeer peer) internal returns (ufixed64x10 r) {\n        try peer.give() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterResult(FixedPointSource source) internal view returns (ufixed64x10) {\n        return source.reading();\n    }\n\n    function fixedCaughtGetter(FixedPointSource source) internal view returns (ufixed64x10 r) {\n        try source.reading() returns (ufixed64x10 x) { r = x; } catch {}\n    }\n\n    function fixedGetterKey(FixedPointSource source) internal view returns (uint256) {\n        return source.weights(ufixed64x10(1));\n    }\n\n    function supported() external pure returns (uint256) { return 42; }\n\n    function fixedStructDelete() external pure {\n        Pair memory p;\n        delete p;\n    }\n\n    using FixedPointReceivers for ufixed64x10[];\n\n    ufixed64x10[] fixedValues;\n    ufixed64x10[] fixedTarget;\n    ufixed64x10[][] fixedRows;\n\n    modifier needsFixed(ufixed64x10[] memory items) {\n        require(items.length != 0);\n        _;\n    }\n\n    function withFixedModifier() external pure needsFixed(new ufixed64x10[](1)) {}\n\n    function fixedFunctionValueCall(FixedPointPeer peer, ufixed64x10 x) internal {\n        function(ufixed64x10) external f = peer.take;\n        f(x);\n    }\n\n    function fixedAttachedReceiver() internal view {\n        fixedValues.observe;\n    }\n\n    function fixedStorageCopy() internal {\n        fixedTarget = fixedValues;\n    }\n\n    function fixedStoragePush() internal {\n        fixedRows.push(fixedValues);\n    }\n\n    function fixedTupleCopy() internal {\n        (fixedTarget, fixedValues) = (fixedValues, fixedTarget);\n    }\n\n    function fixedArrayCopy() internal view returns (uint256) {\n        ufixed64x10[] memory values = fixedValues;\n        return values.length;\n    }\n}\n\nlibrary FixedPointReceivers {\n    function observe(ufixed64x10[] memory items) internal pure returns (uint256) {\n        return items.length;\n    }\n}\n"
       }
     }
   },
@@ -435,19 +435,19 @@
           "absolutePath": "testdata/frontend/binding_layout_limits.sol",
           "exportedSymbols": {
             "BindingLayoutLimits": [
-              417
+              433
             ],
             "FixedPointPeer": [
               12
             ],
             "FixedPointReceivers": [
-              430
+              446
             ],
             "FixedPointSource": [
               19
             ]
           },
-          "id": 431,
+          "id": 447,
           "license": "MIT",
           "nodeType": "SourceUnit",
           "nodes": [
@@ -588,7 +588,7 @@
                   "visibility": "external"
                 }
               ],
-              "scope": 431,
+              "scope": 447,
               "src": "57:123:0",
               "usedErrors": [],
               "usedEvents": []
@@ -688,7 +688,7 @@
                   "visibility": "public"
                 }
               ],
-              "scope": 431,
+              "scope": 447,
               "src": "182:122:0",
               "usedErrors": [],
               "usedEvents": []
@@ -700,13 +700,13 @@
               "contractDependencies": [],
               "contractKind": "contract",
               "fullyImplemented": true,
-              "id": 417,
+              "id": 433,
               "internalFunctionIDs": {
                 "128": 2,
                 "76": 1
               },
               "linearizedBaseContracts": [
-                417
+                433
               ],
               "name": "BindingLayoutLimits",
               "nameLocation": "315:19:0",
@@ -774,7 +774,7 @@
                   "name": "Pair",
                   "nameLocation": "348:4:0",
                   "nodeType": "StructDefinition",
-                  "scope": 417,
+                  "scope": 433,
                   "src": "341:68:0",
                   "visibility": "public"
                 },
@@ -986,7 +986,7 @@
                     ],
                     "src": "459:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "415:141:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1129,7 +1129,7 @@
                     ],
                     "src": "607:8:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "562:108:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1199,7 +1199,7 @@
                     "parameters": [],
                     "src": "732:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "676:58:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1330,7 +1330,7 @@
                     ],
                     "src": "806:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "740:112:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1508,7 +1508,7 @@
                     ],
                     "src": "907:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "858:111:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1813,7 +1813,7 @@
                     ],
                     "src": "1026:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "975:191:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -1962,7 +1962,7 @@
                     ],
                     "src": "1217:22:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "1172:112:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2076,7 +2076,7 @@
                     ],
                     "src": "1341:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "1290:105:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2289,7 +2289,7 @@
                     ],
                     "src": "1454:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "1401:178:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2445,7 +2445,7 @@
                     ],
                     "src": "1636:34:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "1585:142:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2712,7 +2712,7 @@
                     "parameters": [],
                     "src": "1927:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "1846:83:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -2902,7 +2902,7 @@
                     "parameters": [],
                     "src": "2110:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2053:99:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -3054,7 +3054,7 @@
                     ],
                     "src": "2225:13:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2158:116:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -3309,7 +3309,7 @@
                     ],
                     "src": "2345:15:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2280:156:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -3461,7 +3461,7 @@
                     ],
                     "src": "2516:13:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2442:128:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -3716,7 +3716,7 @@
                     ],
                     "src": "2650:15:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2576:170:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -3935,7 +3935,7 @@
                     ],
                     "src": "2823:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2752:135:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -4019,7 +4019,7 @@
                     ],
                     "src": "2936:9:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2893:67:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -4132,7 +4132,7 @@
                     "parameters": [],
                     "src": "3009:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "2966:91:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -4148,7 +4148,7 @@
                       "3069:19:0"
                     ],
                     "nodeType": "IdentifierPath",
-                    "referencedDeclaration": 430,
+                    "referencedDeclaration": 446,
                     "src": "3069:19:0"
                   },
                   "nodeType": "UsingForDirective",
@@ -4180,7 +4180,7 @@
                   "name": "fixedValues",
                   "nameLocation": "3127:11:0",
                   "nodeType": "VariableDeclaration",
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3113:25:0",
                   "stateVariable": true,
                   "storageLocation": "default",
@@ -4216,7 +4216,7 @@
                   "name": "fixedTarget",
                   "nameLocation": "3158:11:0",
                   "nodeType": "VariableDeclaration",
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3144:25:0",
                   "stateVariable": true,
                   "storageLocation": "default",
@@ -4252,7 +4252,7 @@
                   "name": "fixedRows",
                   "nameLocation": "3191:9:0",
                   "nodeType": "VariableDeclaration",
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3175:25:0",
                   "stateVariable": true,
                   "storageLocation": "default",
@@ -4580,7 +4580,7 @@
                     "parameters": [],
                     "src": "3391:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3315:78:0",
                   "stateMutability": "pure",
                   "virtual": false,
@@ -4838,7 +4838,7 @@
                     "parameters": [],
                     "src": "3476:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3399:152:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -4872,7 +4872,7 @@
                           "memberLocation": "3626:7:0",
                           "memberName": "observe",
                           "nodeType": "MemberAccess",
-                          "referencedDeclaration": 429,
+                          "referencedDeclaration": 445,
                           "src": "3614:19:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_function_internal_pure$_t_array$_t_ufixed64x10_$dyn_memory_ptr_$returns$_t_uint256_$attached_to$_t_array$_t_ufixed64x10_$dyn_memory_ptr_$",
@@ -4904,7 +4904,7 @@
                     "parameters": [],
                     "src": "3604:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3557:83:0",
                   "stateMutability": "view",
                   "virtual": false,
@@ -4980,7 +4980,7 @@
                     "parameters": [],
                     "src": "3683:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3646:79:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -5082,7 +5082,7 @@
                     "parameters": [],
                     "src": "3768:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3731:81:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
@@ -5214,15 +5214,167 @@
                     "parameters": [],
                     "src": "3853:0:0"
                   },
-                  "scope": 417,
+                  "scope": 433,
                   "src": "3818:107:0",
                   "stateMutability": "nonpayable",
                   "virtual": false,
                   "visibility": "internal"
+                },
+                {
+                  "body": {
+                    "id": 431,
+                    "nodeType": "Block",
+                    "src": "3989:88:0",
+                    "statements": [
+                      {
+                        "assignments": [
+                          425
+                        ],
+                        "declarations": [
+                          {
+                            "constant": false,
+                            "id": 425,
+                            "mutability": "mutable",
+                            "name": "values",
+                            "nameLocation": "4020:6:0",
+                            "nodeType": "VariableDeclaration",
+                            "scope": 431,
+                            "src": "3999:27:0",
+                            "stateVariable": false,
+                            "storageLocation": "memory",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                              "typeString": "ufixed64x10[]"
+                            },
+                            "typeName": {
+                              "baseType": {
+                                "id": 423,
+                                "name": "ufixed64x10",
+                                "nodeType": "ElementaryTypeName",
+                                "src": "3999:11:0",
+                                "typeDescriptions": {
+                                  "typeIdentifier": "t_ufixed64x10",
+                                  "typeString": "ufixed64x10"
+                                }
+                              },
+                              "id": 424,
+                              "nodeType": "ArrayTypeName",
+                              "src": "3999:13:0",
+                              "typeDescriptions": {
+                                "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_storage_ptr",
+                                "typeString": "ufixed64x10[]"
+                              }
+                            },
+                            "visibility": "internal"
+                          }
+                        ],
+                        "id": 427,
+                        "initialValue": {
+                          "id": 426,
+                          "name": "fixedValues",
+                          "nodeType": "Identifier",
+                          "overloadedDeclarations": [],
+                          "referencedDeclaration": 324,
+                          "src": "4029:11:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_storage",
+                            "typeString": "ufixed64x10[] storage ref"
+                          }
+                        },
+                        "nodeType": "VariableDeclarationStatement",
+                        "src": "3999:41:0"
+                      },
+                      {
+                        "expression": {
+                          "expression": {
+                            "id": 428,
+                            "name": "values",
+                            "nodeType": "Identifier",
+                            "overloadedDeclarations": [],
+                            "referencedDeclaration": 425,
+                            "src": "4057:6:0",
+                            "typeDescriptions": {
+                              "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
+                              "typeString": "ufixed64x10[] memory"
+                            }
+                          },
+                          "id": 429,
+                          "isConstant": false,
+                          "isLValue": false,
+                          "isPure": false,
+                          "lValueRequested": false,
+                          "memberLocation": "4064:6:0",
+                          "memberName": "length",
+                          "nodeType": "MemberAccess",
+                          "src": "4057:13:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "functionReturnParameters": 420,
+                        "id": 430,
+                        "nodeType": "Return",
+                        "src": "4050:20:0"
+                      }
+                    ]
+                  },
+                  "id": 432,
+                  "implemented": true,
+                  "kind": "function",
+                  "modifiers": [],
+                  "name": "fixedArrayCopy",
+                  "nameLocation": "3940:14:0",
+                  "nodeType": "FunctionDefinition",
+                  "parameters": {
+                    "id": 417,
+                    "nodeType": "ParameterList",
+                    "parameters": [],
+                    "src": "3954:2:0"
+                  },
+                  "returnParameters": {
+                    "id": 420,
+                    "nodeType": "ParameterList",
+                    "parameters": [
+                      {
+                        "constant": false,
+                        "id": 419,
+                        "mutability": "mutable",
+                        "name": "",
+                        "nameLocation": "-1:-1:-1",
+                        "nodeType": "VariableDeclaration",
+                        "scope": 432,
+                        "src": "3980:7:0",
+                        "stateVariable": false,
+                        "storageLocation": "default",
+                        "typeDescriptions": {
+                          "typeIdentifier": "t_uint256",
+                          "typeString": "uint256"
+                        },
+                        "typeName": {
+                          "id": 418,
+                          "name": "uint256",
+                          "nodeType": "ElementaryTypeName",
+                          "src": "3980:7:0",
+                          "typeDescriptions": {
+                            "typeIdentifier": "t_uint256",
+                            "typeString": "uint256"
+                          }
+                        },
+                        "visibility": "internal"
+                      }
+                    ],
+                    "src": "3979:9:0"
+                  },
+                  "scope": 433,
+                  "src": "3931:146:0",
+                  "stateMutability": "view",
+                  "virtual": false,
+                  "visibility": "internal"
                 }
               ],
-              "scope": 431,
-              "src": "306:3621:0",
+              "scope": 447,
+              "src": "306:3773:0",
               "usedErrors": [],
               "usedEvents": []
             },
@@ -5233,75 +5385,75 @@
               "contractDependencies": [],
               "contractKind": "library",
               "fullyImplemented": true,
-              "id": 430,
+              "id": 446,
               "linearizedBaseContracts": [
-                430
+                446
               ],
               "name": "FixedPointReceivers",
-              "nameLocation": "3937:19:0",
+              "nameLocation": "4089:19:0",
               "nodeType": "ContractDefinition",
               "nodes": [
                 {
                   "body": {
-                    "id": 428,
+                    "id": 444,
                     "nodeType": "Block",
-                    "src": "4040:36:0",
+                    "src": "4192:36:0",
                     "statements": [
                       {
                         "expression": {
                           "expression": {
-                            "id": 425,
+                            "id": 441,
                             "name": "items",
                             "nodeType": "Identifier",
                             "overloadedDeclarations": [],
-                            "referencedDeclaration": 420,
-                            "src": "4057:5:0",
+                            "referencedDeclaration": 436,
+                            "src": "4209:5:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_memory_ptr",
                               "typeString": "ufixed64x10[] memory"
                             }
                           },
-                          "id": 426,
+                          "id": 442,
                           "isConstant": false,
                           "isLValue": false,
                           "isPure": false,
                           "lValueRequested": false,
-                          "memberLocation": "4063:6:0",
+                          "memberLocation": "4215:6:0",
                           "memberName": "length",
                           "nodeType": "MemberAccess",
-                          "src": "4057:12:0",
+                          "src": "4209:12:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
                           }
                         },
-                        "functionReturnParameters": 424,
-                        "id": 427,
+                        "functionReturnParameters": 440,
+                        "id": 443,
                         "nodeType": "Return",
-                        "src": "4050:19:0"
+                        "src": "4202:19:0"
                       }
                     ]
                   },
-                  "id": 429,
+                  "id": 445,
                   "implemented": true,
                   "kind": "function",
                   "modifiers": [],
                   "name": "observe",
-                  "nameLocation": "3972:7:0",
+                  "nameLocation": "4124:7:0",
                   "nodeType": "FunctionDefinition",
                   "parameters": {
-                    "id": 421,
+                    "id": 437,
                     "nodeType": "ParameterList",
                     "parameters": [
                       {
                         "constant": false,
-                        "id": 420,
+                        "id": 436,
                         "mutability": "mutable",
                         "name": "items",
-                        "nameLocation": "4001:5:0",
+                        "nameLocation": "4153:5:0",
                         "nodeType": "VariableDeclaration",
-                        "scope": 429,
-                        "src": "3980:26:0",
+                        "scope": 445,
+                        "src": "4132:26:0",
                         "stateVariable": false,
                         "storageLocation": "memory",
                         "typeDescriptions": {
@@ -5310,18 +5462,18 @@
                         },
                         "typeName": {
                           "baseType": {
-                            "id": 418,
+                            "id": 434,
                             "name": "ufixed64x10",
                             "nodeType": "ElementaryTypeName",
-                            "src": "3980:11:0",
+                            "src": "4132:11:0",
                             "typeDescriptions": {
                               "typeIdentifier": "t_ufixed64x10",
                               "typeString": "ufixed64x10"
                             }
                           },
-                          "id": 419,
+                          "id": 435,
                           "nodeType": "ArrayTypeName",
-                          "src": "3980:13:0",
+                          "src": "4132:13:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_array$_t_ufixed64x10_$dyn_storage_ptr",
                             "typeString": "ufixed64x10[]"
@@ -5330,21 +5482,21 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "3979:28:0"
+                    "src": "4131:28:0"
                   },
                   "returnParameters": {
-                    "id": 424,
+                    "id": 440,
                     "nodeType": "ParameterList",
                     "parameters": [
                       {
                         "constant": false,
-                        "id": 423,
+                        "id": 439,
                         "mutability": "mutable",
                         "name": "",
                         "nameLocation": "-1:-1:-1",
                         "nodeType": "VariableDeclaration",
-                        "scope": 429,
-                        "src": "4031:7:0",
+                        "scope": 445,
+                        "src": "4183:7:0",
                         "stateVariable": false,
                         "storageLocation": "default",
                         "typeDescriptions": {
@@ -5352,10 +5504,10 @@
                           "typeString": "uint256"
                         },
                         "typeName": {
-                          "id": 422,
+                          "id": 438,
                           "name": "uint256",
                           "nodeType": "ElementaryTypeName",
-                          "src": "4031:7:0",
+                          "src": "4183:7:0",
                           "typeDescriptions": {
                             "typeIdentifier": "t_uint256",
                             "typeString": "uint256"
@@ -5364,22 +5516,22 @@
                         "visibility": "internal"
                       }
                     ],
-                    "src": "4030:9:0"
+                    "src": "4182:9:0"
                   },
-                  "scope": 430,
-                  "src": "3963:113:0",
+                  "scope": 446,
+                  "src": "4115:113:0",
                   "stateMutability": "pure",
                   "virtual": false,
                   "visibility": "internal"
                 }
               ],
-              "scope": 431,
-              "src": "3929:149:0",
+              "scope": 447,
+              "src": "4081:149:0",
               "usedErrors": [],
               "usedEvents": []
             }
           ],
-          "src": "32:4047:0"
+          "src": "32:4199:0"
         },
         "id": 0
       }

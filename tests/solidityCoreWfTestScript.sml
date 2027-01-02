@@ -1664,5 +1664,5 @@ Proof
   drule eval_yul_builtin_arity >>
   TRY (Cases_on ‘args’) >>
   gvs[solidityCoreWfTheory.builtin_arity_def] >>
-  gvs[yulEvaluatorTheory.eval_yul_builtin_def]
+  gvs[yulEvaluatorTheory.eval_yul_builtin_def, AllCaseEqs()]
 QED

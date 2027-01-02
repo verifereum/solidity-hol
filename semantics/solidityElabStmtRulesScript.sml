@@ -245,6 +245,10 @@ Definition caught_operation_def:
         SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
                            RevertDataType],
               TryCreateContractOperation code params value salt args)
+    | LinkCreateContractOperation F image params value salt args =>
+        SOME (ProductType [SingleType BoolT; SingleType (AddressT NonpayableAddress);
+                           RevertDataType],
+              LinkCreateContractOperation T image params value salt args)
     | _ => NONE
 End
 
@@ -519,8 +523,8 @@ End
 
 Definition return_values_def:
   return_values ctx id returns_id e r =
-    let shape = require [(returns_id = ctx.returns_id, (id, "return of another function"))] (INL ()) in
-    with2 shape r (λ_ ((ss, vs), n).
+    ensure (returns_id = ctx.returns_id) (id, "return of another function")
+      (with1 r (λ((ss, vs), n).
         case convert_operands n (expr_id e) (return_ids e (LENGTH vs))
                 (values_of (MAP SND ctx.returns)) (MAP INL vs) of
            INL (cs, _, atoms, next) => run_rule next (do
@@ -529,7 +533,7 @@ Definition return_values_def:
              rule_splice [ReturnStmt atoms];
              return ctx
            od)
-         | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs))
+         | INR bs => INR (if MEM ctx.returns_id ctx.bad_ids then [] else bs)))
 End
 
 Definition event_arguments_def:

@@ -73,12 +73,12 @@ and update the rows the test reports.
 - Solidity node kinds: 58 imported, 0 partial, 0 out-of-scope, 0 rejected
 - Yul node kinds: 19 imported, 0 partial, 0 out-of-scope, 0 rejected
 - attribute values: 105 imported, 0 partial, 2 out-of-scope, 0 rejected
-- importer reasons: 189
-- refusal sites: 214
+- importer reasons: 193
+- refusal sites: 218
 - gap sites: 0
 - gap sites with reachability not shown: 0
-- boundary sites: 15
-- guard sites: 199
+- boundary sites: 16
+- guard sites: 202
 
 ## Solidity node kinds
 
@@ -116,10 +116,10 @@ and update the rows the test reports.
 | `InlineAssembly` | imported | `no identifier at …`, `unsupported reference …`, `… names two declarations`, `bare library reference in inline assembly` | 3 | reclassified. Its Yul has its own rows. |
 | `Literal` | imported | `unsupported literal subdenomination`, `invalid address literal`, `invalid hex string …`, `odd hex string length …`, `unsupported literal kind …` | 5 | Address literals admit single underscores between hex digits.; reclassified: its refusals are guards and boundaries |
 | `Mapping` | imported | | 0 | |
-| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
+| `MemberAccess` | imported | `calls only functions declared in the compilation`, `delegate call must name a public or external library function`, `unsupported event name`, `unsupported built-in member …`, `selectors of function values are not supported`, `unsupported selector`, `selectors of computed values are not supported`, `unsupported user-defined value type name`, `user-defined value type annotation mismatch`, `unsupported contract type member …`, `unknown contract …`, `no …`, `legacy bytecode may contain library links; regenerate the unlinked compiler artifact`, `empty …`, `contract variable function type annotation mismatch`, `unresolved super call`, `unsupported enum type member`, `unknown enum declaration`, `empty enum declaration`, `type takes one argument`, `… of a non-address`, `unsupported built-in member code`, `calls only declarations in the compilation`, `unsupported call options`, `missing struct field declaration` | 30 | `… of a non-address` is `balance` or `codehash`; `calls only declarations in the compilation` and `unsupported call options` fire on the callee of an external call |
 | `ModifierDefinition` | imported | `modifier without a body`, `modifier has no declaring contract`, `modifier scope`, `expected …`, `modifier parameter type` | 4 | reclassified: its refusals are guards and boundaries |
 | `ModifierInvocation` | imported | `unsupported modifier invocation kind …`, `base constructor parameters` | 2 | reclassified: its refusals are guards and boundaries |
-| `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `… has unresolved links`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
+| `NewExpression` | imported | `contract creation (new C) is not supported`, `new takes one argument`, `implicit constructor arguments`, `unknown contract …`, `no …`, `legacy bytecode may contain library links; regenerate the unlinked compiler artifact`, `empty …`, `unsupported constructor mutability …`, `unsupported expression …` | 8 | read as a callee or discarded without a call |
 | `OverrideSpecifier` | imported | `only public state variables can override functions` | 2 | |
 | `ParameterList` | imported | `expected …` | 1 | reclassified: its refusals are guards and boundaries |
 | `PlaceholderStatement` | imported | | 0 | |
@@ -292,6 +292,10 @@ reasons above that the rows leave general:
 - `internalFunctionIDs key …`
 - `a struct record without members`
 - `unsupported artifact format …`
+- `unsupported Solidity artifact format`
+- `unsupported Solidity artifact format …`
+- `missing qualified library declaration`
+- `no analyzed declaration of …:…`
 - `unsupported … …`, the general form of the decode reasons on the rows above
 - `creation bytecode`, `runtime bytecode`: what the elided part of the bytecode reasons on the MemberAccess and NewExpression rows names
 
@@ -343,7 +347,11 @@ sites of one message in one owner that differ in class take a row per class.
 | `contract_code` | `empty …` | 1 | guard | `embedded code is nonempty` |
 | `contract_code` | `no …` | 1 | boundary | [single-unit import](frontend-boundary.md#single-unit-import); `tests/solidityImportTestScript.sml` |
 | `contract_code` | `runtime bytecode` | 1 | guard | `message parts` |
-| `contract_code` | `… has unresolved links` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityImportTestScript.sml` |
+| `library_address` | `missing qualified library declaration` | 1 | guard | `qualified library keys` |
+| `import_contract_artifact_unit_blockers` | `unsupported Solidity artifact format` | 1 | guard | `artifact format` |
+| `read_code_image` | `unsupported Solidity artifact format …` | 1 | guard | `artifact format` |
+| `read_code_image` | `no analyzed declaration of …:…` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
+| `legacy_image_reader` | `legacy bytecode may contain library links; regenerate the unlinked compiler artifact` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/solidityPrepareTestScript.sml` |
 | `contract_declaration` | `unknown contract …` | 1 | guard | `declarations in the compilation` |
 | `contract_type_member` | `unsupported contract type member …` | 1 | guard | `unsupported contract type member …` |
 | `contract_type_member` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
@@ -474,11 +482,11 @@ sites of one message in one owner that differ in class take a row per class.
 | `hex_number` | `empty hex literal …` | 1 | guard | `empty hex literal …` |
 | `import_block` | `duplicate function name …` | 1 | guard | `Yul scopes` |
 | `import_call` | `call to …, which is neither a builtin nor a function in scope` | 1 | guard | `Yul call resolution` |
-| `import_call` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
+| `import_symbol` | `linkersymbol, the address of a linked library` | 1 | boundary | [Unlinked libraries](frontend-boundary.md#unlinked-libraries), `tests/yulImportTestScript.sml` |
 | `import_expr` | `unsupported expression …` | 1 | guard | `Yul expressions` |
 | `import_literal` | `invalid boolean literal …` | 1 | guard | `invalid boolean literal …` |
 | `import_literal` | `unsupported literal kind …` | 1 | guard | `unsupported literal kind …` |
-| `import_runtime` | `the runtime object's code block is empty` | 1 | guard | `runtime code is never empty` |
+| `import_runtime_with` | `the runtime object's code block is empty` | 1 | guard | `runtime code is never empty` |
 | `import_runtime_artifact` | `unsupported artifact format …` | 1 | guard | `artifact format` |
 | `import_statement` | `unsupported statement …` | 1 | guard | `unsupported statement …` |
 | `import_switch` | `more than one default case` | 1 | guard | `more than one default case` |
@@ -540,6 +548,7 @@ Older entries are named by the reason they cover.
 
 | Invariant | Statement |
 |---|---|
+| `qualified library keys` | Each library declaration in the source-unit ASTs supplies a key indexed by its compiler AST ID ([contract kinds][contract-kinds], [AST declarations][ast-322]). |
 | `a conversion takes one argument` | Explicit conversions require exactly one argument ([conversion][conversion]). |
 | `a getter can only override external functions` | A public variable may override only an external function. Error 5225 covers the visibility check ([getter override][getter-override]). |
 | `a struct record without members` | The [struct AST exporter][struct-export] supplies the declaration to `struct_declaration`, which always sets the HOL record's `struct_members` field. `struct_member_blockers` looks up that field. |
@@ -549,7 +558,7 @@ Older entries are named by the reason they cover.
 | `an overloaded operator must name a pure free function` | User-defined operator resolution rejects anything other than a pure free function ([operator definitions][operators]). |
 | `array length is not a positive integer constant` | The [declaration checker][array-length] and [array type expression checker][index-type] require integer constants. The [array identifier][array-id] supplies the evaluated dimension for a non-rational length on a declaration. |
 | `array type expressions` | An index on a type produces another type ([index access on a type][index-type]). Calls that take a type use the type reader, and discarded tuple components use the same reader as discarded statements. |
-| `artifact format` | Both artifact exporters write `format` as `solidity-hol-solc-artifact-v1` ([artifact exporter](../tools/export_solc_artifacts.py#L305), [Yul exporter](../tools/export_solc_yul.py#L61)). |
+| `artifact format` | The [Solidity exporter](../tools/export_solc_artifacts.py#L322) writes `solidity-hol-solc-artifact-v2`. The [Yul exporter](../tools/export_solc_yul.py#L61) writes `solidity-hol-solc-yul-artifact-v2`. The readers also accept compatible v1 artifacts ([profiles](profiles.md)). |
 | `blobhash takes one argument` | The global declaration for `blobhash` takes one argument ([Osaka globals][global-extra]). The [call checker][call-arity] requires the declared arity. |
 | `blockhash takes one argument` | The global declaration for `blockhash` takes one argument ([global declarations][global]). The [call checker][call-arity] requires the declared arity. |
 | `built-in failure overloads` | `require` takes a condition and an optional string or error, `assert` a condition, and `revert` nothing or a string ([global declarations][global]); the [call checker][call-arity] requires a declared overload. `require` with an error is read before this check. |

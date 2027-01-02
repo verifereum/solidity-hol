@@ -3,9 +3,9 @@
  *)
 Theory solidityPrepareTest
 Ancestors
-  solidityElaborate solidityImportTest
+  solidityElaborate solidityImportTest solidityBytecode
 Libs
-  solidityPrepareLib solidityImportLib cv_transLib wordsLib
+  solidityPrepareLib solidityImportLib solidityLinkLib solidityBytecodeLib cv_transLib wordsLib
 
 fun holbuild_extra_deps (_ : string list) = ()
 val () = holbuild_extra_deps [
@@ -26,7 +26,13 @@ val () = holbuild_extra_deps [
   "../profiles/e1c1dafd1e6d72a1381810a75912492fea602ea1/optimized.json",
   "../testdata/differential/profile-specific/solc09_stack_depth_expected.json",
   "../testdata/frontend/expected/stack_depth.json",
-  "../testdata/frontend/expected/failed_modifier_invoker.json"
+  "../testdata/frontend/expected/failed_modifier_invoker.json",
+  "../testdata/frontend/expected/skipped_codegen.json",
+  "../testdata/frontend/expected/prelinked_library.json",
+  "../testdata/frontend/expected/link_names.json",
+  "../testdata/differential/expected/open_library.json",
+  "../testdata/differential/expected/parenthesized_selectors.json",
+  "../testdata/differential/expected/function_references.json"
 ]
 
 val compat_pin = "ce47f2c8e97779e7df8b844648d3c14f6e4af292";
@@ -251,9 +257,17 @@ val () =
 fun edited_unit name =
   rhs (concl (DB.fetch "solidityImportTest" (name ^ "_def")));
 
-val external_library = #prepared (prepare_compat
-  {root = "..", path = "../testdata/frontend/expected/external_library.json",
-   source = "testdata/frontend/external_library.sol"});
+fun prepare_linked_fixture source fixture library address =
+  let
+    val artifact = read_compat
+      {root = "..", path = "../testdata/frontend/expected/" ^ fixture ^ ".json"}
+    val template = solidityPrepareLib.prepare_contract_template artifact source NONE
+  in
+    solidityPrepareLib.prepare_bound template [(solidityLinkLib.key_term (source, library), address)]
+  end;
+
+val external_library = prepare_linked_fixture "testdata/frontend/external_library.sol"
+  "external_library" "MixedLibrary" “0x100053w : address”;
 val external_library_reasons =
   map (fn {name, reason, ...} => (name, reason)) (#functions external_library);
 val () =
@@ -267,9 +281,8 @@ val () =
         (map (fn (name, reason) => name ^ " " ^ getOpt (reason, "admitted"))
            external_library_reasons));
 (* A library call can return a mapping alone or among several results. *)
-val mapping_results = #prepared (prepare_compat
-  {root = "..", path = "../testdata/frontend/expected/library_mapping_results.json",
-   source = "testdata/frontend/library_mapping_results.sol"});
+val mapping_results = prepare_linked_fixture "testdata/frontend/library_mapping_results.sol"
+  "library_mapping_results" "MappingResults" “0x100024w : address”;
 val mapping_results_reasons =
   map (fn {name, reason, ...} => (name, reason)) (#functions mapping_results);
 val () =
@@ -387,7 +400,6 @@ val () = List.app (fn extra => with_extra_settings extra
    "\"remappings\": [1],",
    "\"remappings\": [\"a/b/\"],",
    "\"remappings\": [], \"remappings\": [],",
-   "\"libraries\": {\"fake.sol\": {\"L\": \"0x0000000000000000000000000000000000005000\"}},",
    "\"libraries\": {}, \"libraries\": {},",
    "\"remappings\": [\"a/=b/\"], \"unknownSetting\": true,",
    "\"remappings\": [\"a/=b/\"], \"viaIR\": false,"];
@@ -546,6 +558,158 @@ fun set_json_path [] value object = value
   | set_json_path (key :: keys) value object =
       set_json_field key
         (set_json_path keys value (JSONUtil.lookupField object key)) object;
+
+val () = let
+  val source = "testdata/differential/open_library.sol"
+  val prelinked = "../testdata/frontend/expected/prelinked_library.json"
+  val prelinked_source = "testdata/frontend/prelinked_library.sol"
+  val skipped = "../testdata/frontend/expected/skipped_codegen.json"
+  val unlinked = "../testdata/differential/expected/open_library.json"
+  val read = fn path => read_compat {root = "..", path = path}
+  fun get value keys = JSONUtil.get (value, map JSONUtil.SEL keys)
+  fun contents path =
+    let val stream = TextIO.openIn path in TextIO.inputAll stream before TextIO.closeIn stream end
+  fun malformed artifact = with_artifact_text artifact
+    (fn path => rejects solidityPrepareLib.MalformedInput (fn () => ignore (read path)))
+  fun link_error expected work =
+    (ignore (work ()); raise Fail ("accepted invalid bytecode: " ^ expected))
+    handle solidityLinkLib.LinkError msg =>
+      if String.isSubstring expected msg then () else raise Fail msg
+  val () = rejects solidityPrepareLib.MalformedInput (fn () => ignore (read prelinked))
+  val () = (ignore (solidityBytecodeLib.read_bytecode_artifact prelinked);
+            raise Fail "bytecode reader accepted a preassigned v2 artifact")
+    handle solidityBytecodeLib.CorpusError msg =>
+      if String.isSubstring "records a library assignment" msg then () else raise Fail msg
+  fun legacy path = contents path
+    |> replace_text "solidity-hol-solc-artifact-v2" "solidity-hol-solc-artifact-v1"
+    |> replace_text ",\n            \"evm.bytecode.linkReferences\",\n            \"evm.deployedBytecode.linkReferences\"" ""
+  fun refuses_legacy_links artifact =
+    List.app (fn contract => List.app (fn kind =>
+      link_error "legacy bytecode may contain library links; regenerate the unlinked compiler artifact"
+        (fn () => solidityImportLib.read_code_image artifact prelinked_source contract kind))
+      ["bytecode", "deployedBytecode"]) ["User", "ViaConstant", "WithMemorySize"]
+  val () = with_artifact_text (legacy prelinked) (fn path =>
+    let
+      val artifact = read path
+      val () = ignore (solidityPrepareLib.prepare_contract_source artifact prelinked_source (SOME "Dbl"))
+      val () = ignore (solidityImportLib.read_code_image artifact prelinked_source "Dbl" "bytecode")
+      val () = ignore (solidityImportLib.read_code_image artifact prelinked_source
+        "WithInternalUsing" "bytecode")
+    in refuses_legacy_links artifact end)
+  val legacy_without_assignment =
+    replace_text ("      \"libraries\": {\n        \"" ^ prelinked_source ^
+      "\": {\n          \"Dbl\": \"0x000000000000000000000000000000000010000d\"\n        }\n      },\n")
+      "" (legacy prelinked)
+  val () = with_artifact_text legacy_without_assignment (fn path =>
+    let
+      val artifact = read path
+      val settings = get artifact ["input", "settings"]
+      val () = if isSome (JSONUtil.findField settings "libraries") then
+                 raise Fail "legacy fixture still has a library assignment" else ()
+      fun explicit_empty kind =
+        case get artifact ["output", "contracts", prelinked_source, "User", "evm", kind, "linkReferences"] of
+          JSON.OBJECT [] => ()
+        | _ => raise Fail "legacy prelinked image must carry an explicit empty map"
+      val () = List.app explicit_empty ["bytecode", "deployedBytecode"]
+    in refuses_legacy_links artifact end)
+  val selector_source = "testdata/differential/parenthesized_selectors.sol"
+  val () = with_artifact_text (legacy "../testdata/differential/expected/parenthesized_selectors.json")
+    (fn path => ignore (solidityImportLib.read_code_image (read path)
+      selector_source "ParenthesizedSelectors" "bytecode"))
+  val old_source = "testdata/differential/function_references.sol"
+  val old = read "../testdata/differential/expected/function_references.json"
+  val () = ignore (solidityImportLib.read_code_image old old_source "FunctionReferences" "bytecode")
+  val () = ignore (solidityPrepareLib.prepare_contract_source old old_source (SOME "FunctionReferences"))
+  val no_ast = set_json_path ["output", "sources", old_source, "ast", "nodes"]
+    (JSON.ARRAY []) old
+  val () = (ignore (solidityImportLib.read_code_image no_ast old_source
+              "FunctionReferences" "bytecode");
+            raise Fail "accepted bytecode without a matching analyzed contract")
+    handle solidityImportLib.ImportError msg =>
+      if String.isPrefix "no analyzed declaration of " msg then () else raise Fail msg
+  val linked = read unlinked
+  val img_path = ["output", "contracts", source, "User", "evm", "deployedBytecode"]
+  val img = get linked img_path
+  val refs = get img ["linkReferences", source, "Dbl"]
+  val first = hd (JSONUtil.arrayMap I refs)
+  val () = List.app (fn (sites, reason) =>
+    link_error reason (fn () => solidityImportLib.read_code_image
+      (set_json_path (img_path @ ["linkReferences", source, "Dbl"]) (JSON.ARRAY sites) linked)
+      source "User" "deployedBytecode"))
+    [([first, first], "overlapping library sites"),
+     ([set_json_field "start" (JSON.INT ~1) first], "invalid library site"),
+     ([set_json_field "length" (JSON.INT 19) first], "invalid library site"),
+     ([set_json_field "start" (JSON.INT 0) first], "library placeholder mismatch")]
+  val () = malformed (replace_text "\"linkReferences\":" "\"missingLinkReferences\":"
+    (contents unlinked))
+  val joined = read skipped
+  val () = ignore (solidityImportLib.read_code_image (solidityBytecodeLib.read_bytecode_artifact skipped)
+                source "User" "deployedBytecode")
+  val template = solidityPrepareLib.prepare_contract_template joined source (SOME "User")
+  val () = if length (solidityPrepareLib.link_keys template) = 1 then ()
+           else raise Fail "omitted-source record lost the selected contract's library binding"
+  val (analysis, codegen) = Substring.position "  \"compiler\":" (Substring.full (contents skipped))
+  fun malformed_analysis old edited =
+    malformed (replace_text old edited (Substring.string analysis) ^ Substring.string codegen)
+  val () = malformed_analysis "\"analysis\":" "\"missingAnalysis\":"
+  val () = malformed_analysis "\"id\": 0\n" "\"id\": 7\n"
+  val () = malformed_analysis "\"content\": \"pragma solidity" "\"content\": \"// omitted"
+  val () = malformed_analysis "\"contractKind\": \"library\"" "\"contractKind\": \"contract\""
+in () end;
+
+val () = let
+  val source = "testdata/frontend/link_names.sol"
+  val other = "testdata/frontend/link_names_other.sol"
+  val path = "testdata/frontend/expected/link_names.json"
+  val artifact = read_compat {root = "..", path = "../" ^ path}
+  val template = solidityPrepareLib.prepare_contract_template artifact source (SOME "LinkNames")
+  val links = [((source, "L"), 0x13579), ((other, "L"), 0x24680)]
+  val bindings = map (fn (key, address) =>
+    (solidityLinkLib.key_term key, solidityBytecodeLib.word_term 160 address)) links
+  val keys = solidityPrepareLib.link_keys template
+  val () = if length keys = 2 andalso List.all (fn (key, _) => List.exists (aconv key) keys) bindings
+           then () else raise Fail "qualified library keys were conflated"
+  val () = List.app (fn invalid =>
+    rejects solidityPrepareLib.MalformedInput
+      (fn () => ignore (solidityPrepareLib.prepare_bound template invalid)))
+    [tl bindings, hd bindings :: bindings,
+     (fst (hd bindings), “library_address : address”) :: tl bindings]
+  val {program, ...} = solidityPrepareLib.specialize template bindings
+  val image = solidityImportLib.read_code_image artifact source "LinkNames" "deployedBytecode"
+  val patched = solidityBytecodeLib.materialized_hex links image
+  fun retains (key, address) =
+    can (find_term (aconv (solidityBytecodeLib.word_term 160 address))) program andalso
+    let
+      val expected = String.map Char.toLower (IntInf.fmt StringCvt.HEX address)
+      val sites = List.filter (fn {key = name, ...} => key = name) (solidityLinkLib.sites image)
+    in not (null sites) andalso List.all (fn {offset, ...} =>
+         String.substring (patched, 2 * offset, 40) = StringCvt.padLeft #"0" 40 expected) sites
+    end
+  val () = if List.all retains links then () else raise Fail "specialization lost a qualified library address"
+  val main_path = "testdata/differential/expected/open_library.json"
+  val main = solidityBytecodeLib.read_bytecode_artifact ("../" ^ main_path)
+  val dbl = ("testdata/differential/open_library.sol", "Dbl")
+  val suite = JSON.OBJECT [("artifact", JSON.STRING main_path), ("peer", JSON.OBJECT
+    [("artifact", JSON.STRING path), ("source", JSON.STRING source), ("contract", JSON.STRING "LinkNames")])]
+  val fixture = solidityBytecodeLib.fixture_code ".." "linked_peer" suite main ((dbl, 0x24680 + 1) :: links)
+  val equal = [((source, "L"), 0x13579), ((other, "L"), 0x13579)]
+  val aliased = solidityBytecodeLib.fixture_code ".." "linked_peer_alias" suite main equal
+  val () = if length (fst (listSyntax.dest_list (#libraries fixture))) = 3 andalso
+              length (fst (listSyntax.dest_list (#libraries aliased))) = 1
+           then () else raise Fail "fixture missed peer libraries or installed aliases twice"
+  val () = (ignore (solidityBytecodeLib.fixture_code ".." "linked_peer_conflict" suite main
+               ((dbl, 0x13579) :: links)); raise Fail "fixture accepted conflicting code at one address")
+    handle solidityBytecodeLib.CorpusError msg =>
+      if String.isSubstring "conflicting library code" msg then () else raise Fail msg
+  val () = List.app (fn address =>
+    (ignore (solidityBytecodeLib.fixture_code ".." "linked_peer_occupied" suite main
+       ((dbl, address) :: links)); raise Fail "fixture allowed a library to replace an occupied account")
+    handle solidityBytecodeLib.CorpusError msg =>
+      if String.isSubstring "occupied fixture address" msg then () else raise Fail msg)
+    [0x1000, 0x5000]
+in
+  ()
+end;
 val large_creation_artifact = set_json_path
   ["output", "contracts", "testdata/differential/contract_creation_child.sol",
    "CreatedChild", "evm", "bytecode", "object"]

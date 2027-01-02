@@ -50,7 +50,7 @@ local
   val read_offset = “YulBuiltin YDataOffset [YulLit (LitBytes [0x63w])]”
   val read_size = “YulBuiltin YDataSize [YulLit (LitBytes [0x63w])]”
   fun layout body hex items =
-    solidityDifferentialLib.yul_layout [("c", "1122")] frame [("c", 0)]
+    solidityDifferentialLib.yul_layout (fn "c" => SOME "1122" | _ => NONE) frame [("c", 0)]
       (fn () => JSON.OBJECT [(".code", JSON.ARRAY items)]) hex [] body []
   fun expect_failure expected action =
     ((ignore (action ()); raise ERR "yulDifferentialTest" "unexpected object span")

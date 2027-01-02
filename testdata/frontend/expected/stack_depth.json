@@ -3,7 +3,7 @@
     "pin": "ce47f2c8e97779e7df8b844648d3c14f6e4af292",
     "reportedVersion": "solc, the solidity compiler commandline interface\nVersion: 0.8.39+commit.ce47f2c8.Linux.g++"
   },
-  "format": "solidity-hol-solc-artifact-v1",
+  "format": "solidity-hol-solc-artifact-v2",
   "input": {
     "language": "Solidity",
     "settings": {
@@ -31,7 +31,9 @@
             "evm.bytecode.object",
             "evm.deployedBytecode.object",
             "evm.deployedBytecode.immutableReferences",
-            "evm.methodIdentifiers"
+            "evm.methodIdentifiers",
+            "evm.bytecode.linkReferences",
+            "evm.deployedBytecode.linkReferences"
           ]
         }
       },
@@ -150,10 +152,12 @@
           ],
           "evm": {
             "bytecode": {
+              "linkReferences": {},
               "object": "6080806040523460135760c3908160188239f35b5f80fdfe608060405260033611600f575f80fd5b5f3560e01c63163468ec146021575f80fd5b34609f57610220366003190112609f57602060976102043560936101e43560936101c43560936101a435609361018435609361016435609361014435609361012435609361010435609360e435609360c435609360a435609360843560936064356093604435609360243560043560a3565b60a3565b604051908152f35b5f80fd5b9190820180921160af57565b634e487b7160e01b5f52601160045260245ffd"
             },
             "deployedBytecode": {
               "immutableReferences": {},
+              "linkReferences": {},
               "object": "608060405260033611600f575f80fd5b5f3560e01c63163468ec146021575f80fd5b34609f57610220366003190112609f57602060976102043560936101e43560936101c43560936101a435609361018435609361016435609361014435609361012435609361010435609360e435609360c435609360a435609360843560936064356093604435609360243560043560a3565b60a3565b604051908152f35b5f80fd5b9190820180921160af57565b634e487b7160e01b5f52601160045260245ffd"
             },
             "methodIdentifiers": {

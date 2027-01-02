@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 import json
 import os
@@ -101,7 +101,10 @@ class ProfileFamily:
         if revision != self.pin:
             raise SystemExit(f"test corpus revision {revision} differs from pin {self.pin}")
 
-OUTPUT_SELECTION: dict[str, dict[str, list[str]]] = {
+LEGACY_FORMAT = "solidity-hol-solc-artifact-v1"
+UNLINKED_FORMAT = "solidity-hol-solc-artifact-v2"
+
+LEGACY_OUTPUT_SELECTION: dict[str, dict[str, list[str]]] = {
     "*": {
         "": ["ast"],
         "*": [
@@ -115,6 +118,30 @@ OUTPUT_SELECTION: dict[str, dict[str, list[str]]] = {
         ],
     }
 }
+
+
+OUTPUT_SELECTION = {"*": {
+    "": LEGACY_OUTPUT_SELECTION["*"][""],
+    "*": [
+        *LEGACY_OUTPUT_SELECTION["*"]["*"],
+        "evm.bytecode.linkReferences",
+        "evm.deployedBytecode.linkReferences",
+    ],
+}}
+
+
+def codegen_output_selection(sources: Collection[str], skipped: str | None, *,
+                             output_selection: dict[str, dict[str, list[str]]] | None = None
+                             ) -> dict[str, dict[str, list[str]]]:
+    selection = OUTPUT_SELECTION if output_selection is None else output_selection
+    if skipped is None:
+        return selection
+    if not isinstance(skipped, str):
+        raise ValueError("skipped code generation requires a source name")
+    retained = sorted(set(sources) - {skipped})
+    if skipped not in sources or not retained or {"", "*"} & set(retained):
+        raise ValueError("skipped code generation requires a source and named retained sources")
+    return {source: selection["*"] for source in retained}
 
 
 def read_json(path: Path) -> Any:
@@ -185,7 +212,7 @@ class CompilationError(SystemExit):
 
 def compile_standard_json(solc: Path, compiler_input: dict[str, Any]) -> dict[str, Any]:
     proc = subprocess.run(
-        [str(solc), "--standard-json"],
+        [str(solc), "--standard-json", "--no-import-callback"],
         input=json.dumps(compiler_input, sort_keys=True, separators=(",", ":")),
         text=True,
         stdout=subprocess.PIPE,
@@ -212,25 +239,6 @@ def json_text(value: Any) -> str:
     return json.dumps(value, indent=2, sort_keys=True) + "\n"
 
 
-def library_addresses(output: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """The compilation-wide AST IDs give libraries distinct, reproducible links."""
-    return {
-        source: {node["name"]: f"0x{0x100000 + node['id']:040x}" for node in libraries}
-        for source, value in output.get("sources", {}).items()
-        if (libraries := [node for node in value["ast"]["nodes"]
-                          if node.get("nodeType") == "ContractDefinition"
-                          and node.get("contractKind") == "library"])
-    }
-
-
-def needs_linking(output: dict[str, Any]) -> bool:
-    return any("__$" in evm.get(kind, {}).get("object", "")
-               for contracts in output.get("contracts", {}).values()
-               for contract in contracts.values()
-               for evm in [contract.get("evm", {})]
-               for kind in ("bytecode", "deployedBytecode"))
-
-
 def write_json_atomic(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
@@ -251,23 +259,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("sources", nargs="+", type=Path)
     parser.add_argument("--solc", required=True, type=Path)
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--skip-codegen-source", help="retain the named source's analysis without code")
     parser.add_argument("--output", required=True, type=Path)
     return parser.parse_args()
 
 
-def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path | None) -> dict[str, Any]:
+def build_artifact(solc: Path, source_paths: list[Path], profile_path: Path | None, *,
+                   skip_codegen_source: str | None = None) -> dict[str, Any]:
     sources: dict[str, str] = {}
     for path in source_paths:
         name = source_name(path)
         if name in sources:
             raise SystemExit(f"duplicate source name: {name}")
         sources[name] = path.read_text(encoding="utf-8")
-    return build_artifact_from_sources(solc, sources, profile_path)
+    return build_artifact_from_sources(solc, sources, profile_path, skip_codegen_source=skip_codegen_source)
 
 
 def build_artifact_from_sources(
     solc: Path, sources: dict[str, str], profile_path: Path | None,
-    remappings: Sequence[str] = (),
+    remappings: Sequence[str] = (), *, skip_codegen_source: str | None = None,
 ) -> dict[str, Any]:
     """Compile named sources with optional solc import remappings."""
     family = ProfileFamily.select(profile_path)
@@ -287,11 +297,22 @@ def build_artifact_from_sources(
     }
     if remappings:
         compiler_input["settings"]["remappings"] = list(remappings)
+    analysis = None
+    if skip_codegen_source is not None:
+        try:
+            selection = codegen_output_selection(sources.keys(), skip_codegen_source)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
+        analysis_input = {**compiler_input, "settings": {
+            **compiler_input["settings"], "outputSelection": {"*": {"": ["ast"]}},
+        }}
+        analysis = {"input": analysis_input, "output": compile_standard_json(solc, analysis_input)}
+        compiler_input["settings"]["outputSelection"] = selection
     failure = None
     try:
         compiler_output = compile_standard_json(solc, compiler_input)
     except CompilationError as error:
-        if not stack_depth_errors(error.errors):
+        if analysis is not None or not stack_depth_errors(error.errors):
             raise
         failure = {"profile": profile, "errors": error.errors}
         family.check_optimizer_pair()
@@ -300,11 +321,8 @@ def build_artifact_from_sources(
             **compiler_input["settings"], **profile["settings"],
         }
         compiler_output = compile_standard_json(solc, compiler_input)
-    if needs_linking(compiler_output):
-        compiler_input["settings"]["libraries"] = library_addresses(compiler_output)
-        compiler_output = compile_standard_json(solc, compiler_input)
     artifact = {
-        "format": "solidity-hol-solc-artifact-v1",
+        "format": UNLINKED_FORMAT,
         "compiler": {
             "pin": family.pin,
             "reportedVersion": identity,
@@ -315,12 +333,16 @@ def build_artifact_from_sources(
     }
     if failure is not None:
         artifact["unoptimizedFailure"] = failure
+    if analysis is not None:
+        artifact["skippedCodegenSource"] = skip_codegen_source
+        artifact["analysis"] = analysis
     return artifact
 
 
 def main() -> None:
     args = parse_args()
-    write_json_atomic(args.output, build_artifact(args.solc, args.sources, args.profile))
+    write_json_atomic(args.output, build_artifact(
+        args.solc, args.sources, args.profile, skip_codegen_source=args.skip_codegen_source))
 
 
 if __name__ == "__main__":

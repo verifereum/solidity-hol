@@ -132,6 +132,11 @@ contract BindingLayoutLimits {
     function fixedTupleCopy() internal {
         (fixedTarget, fixedValues) = (fixedValues, fixedTarget);
     }
+
+    function fixedArrayCopy() internal view returns (uint256) {
+        ufixed64x10[] memory values = fixedValues;
+        return values.length;
+    }
 }
 
 library FixedPointReceivers {

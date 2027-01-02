@@ -347,6 +347,12 @@ class FuzzerTests(unittest.TestCase):
         self.assertEqual(self.screened, screened + 2)  # only the minimized recordings
         self.assertTrue((self.output / "report.md").is_file())
 
+    def test_minimized_suite_retains_its_library_assignment(self) -> None:
+        linked = target("open_library_1")
+        self.fuzzer().run([linked], max_batches=None, shrink_rounds=1)
+        minimized = self.output / "minimized" / f"{linked.name}.json"
+        self.assertEqual(json.loads(minimized.read_text())["link_addresses"], linked.entry["link_addresses"])
+
     def test_a_sequence_run_evaluates_and_reports_each_call(self) -> None:
         fuzzer = fuzz.Fuzzer(self.output, seed=0, candidates=2, k=4, evaluate=self.evaluate,
                              screen=self.screen, sequences=True, family=PROFILE)
@@ -452,11 +458,11 @@ class FuzzerTests(unittest.TestCase):
         alternate = ["--profile", str(PROFILE.unoptimized)]
 
         def compile_admitted(_solc: Path, _root: Path, name: str, work: Path, *,
-                             profile: Path) -> tuple[dict[str, str], dict[str, str]]:
+                             profile: Path) -> tuple[dict[str, str], dict[str, Any]]:
             artifact = work / stored.name
             artifact.write_bytes(original if profile == PROFILE.unoptimized else original + b"\n")
             return dict(test=name, artifact=str(artifact), source=suite["source"],
-                        contract=suite["contract"]), {}
+                        contract=suite["contract"]), json.loads(original)
 
         with patch.object(fuzz.fleet, "admitted_tests", return_value=["test.sol"]), \
                 patch.object(fuzz.fleet, "compile_admitted", side_effect=compile_admitted), \
@@ -568,6 +574,32 @@ class FuzzerTests(unittest.TestCase):
 
 
 class TargetTests(unittest.TestCase):
+    def test_linked_peer_with_libraries_at_independent_and_shared_addresses(self) -> None:
+        main = target("open_library_1").entry
+        source = "testdata/frontend/link_names.sol"
+        other = "testdata/frontend/link_names_other.sol"
+        peer = {"artifact": "testdata/frontend/expected/link_names.json",
+                "source": source, "contract": "LinkNames"}
+        first = "0x0000000000000000000000000000000000004567"
+        second = "0x0000000000000000000000000000000000005678"
+        links = {**main["link_addresses"], source: {"L": first}, other: {"L": second}}
+        linked = fuzz.Target({**main, "peer": peer, "link_addresses": links}, 1000)
+        self.assertEqual(len(linked.libraries), 3)
+        self.assertIn(bytes.fromhex(first[2:]), linked.peer_code)
+        self.assertIn(bytes.fromhex(second[2:]), linked.peer_code)
+        aliased = {**links, other: {"L": first}}
+        same_code = fuzz.Target({**main, "peer": peer, "link_addresses": aliased}, 1000)
+        self.assertEqual(len(same_code.libraries), 2)
+        dbl_address = main["link_addresses"][main["source"]]["Dbl"]
+        conflicting = {**links, source: {"L": dbl_address}}
+        with self.assertRaisesRegex(ValueError, "conflicting library code"):
+            fuzz.Target({**main, "peer": peer, "link_addresses": conflicting}, 1000)
+        for address in (fuzz.CONTRACT, fuzz.PEER):
+            with self.subTest(address=address):
+                occupied = {**links, source: {"L": fuzz.address(address)}}
+                with self.assertRaisesRegex(ValueError, "occupied fixture address"):
+                    fuzz.Target({**main, "peer": peer, "link_addresses": occupied}, 1000)
+
     def test_a_targets_manifest_names_contracts_outside_the_suites(self) -> None:
         suite = json.loads((fuzz.SUITES / f"{SUITE}.json").read_text())
         entry = {k: suite[k] for k in ("source", "contract")}
@@ -621,7 +653,8 @@ class TargetTests(unittest.TestCase):
         def compile_admitted(solc: Path, root: Path, name: str, work: Path, *, profile: Path) -> tuple[dict[str, Any], dict[str, Any]]:
             compiled.append(name)
             return {"test": name, "artifact": str(ROOT / suite["artifact"]),
-                    "source": suite["source"], "contract": suite["contract"]}, {}
+                    "source": suite["source"], "contract": suite["contract"]}, \
+                json.loads((ROOT / suite["artifact"]).read_text())
 
         tests = ["a/b-c.sol", "d.sol", "e/f.sol"]
         with patch.object(fuzz.fleet, "admitted_tests", return_value=tests) as admitted, \

@@ -307,7 +307,17 @@ fun check_supported (prepared : solidityPrepareLib.prepared) =
                 String.concatWith "; "
                   (map (fn {name, reason, ...} => name ^ ": " ^ valOf reason) fs))
 
-fun run_suite_with_bytecode prepare bytecode root fuel s =
+fun prepare_fixture artifact source contract links =
+  let
+    val template = solidityPrepareLib.prepare_contract_template artifact source contract
+    val addresses = map (fn (key, address) =>
+      (solidityLinkLib.key_term key, word_term 160 address)) links
+    val prepared = solidityPrepareLib.prepare_bound template addresses
+  in
+    {artifact = artifact, prepared = prepared}
+  end
+
+fun run_suite_with_bytecode read bytecode root fuel s =
   let
     val suite = name_field s "name"
     val prefix = "corpus_" ^ suite
@@ -317,12 +327,13 @@ fun run_suite_with_bytecode prepare bytecode root fuel s =
     val cases = array_field s "cases"
   in
     let
-      val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
-        {root = root, path = artifact, source = source, contract = SOME contract}
+      val input = read {root = root, path = artifact}
+      val links = fixture_links s
+      val checked = prepare_fixture input source (SOME contract) links
       val () = check_unit_contracts (#prepared checked) contract
       val () = check_supported (#prepared checked)
       val (unit, program) = prepared_constants prefix (#prepared checked)
-      val code = deployed_code_constant (prefix ^ "_code")
+      val code = deployed_code_constant (prefix ^ "_code") links
                    (#artifact checked) source contract “contract_address”
       (* Defined once, by the suite's first creation case. *)
       val initcode_constant = ref NONE
@@ -330,10 +341,10 @@ fun run_suite_with_bytecode prepare bytecode root fuel s =
         case !initcode_constant of
           SOME tm => tm
         | NONE =>
-            let val tm = code_constant (prefix ^ "_initcode") "bytecode"
+            let val tm = code_constant (prefix ^ "_initcode") "bytecode" links
                            (#artifact checked) source contract
             in initcode_constant := SOME tm; tm end
-      val fixture = fixture_code root prefix s
+      val fixture = fixture_code root prefix s (#artifact checked) links
       val () = emit [("kind", json_string "suite"),
                      ("suite", json_string suite),
                      ("status", json_string "ok"),
@@ -356,9 +367,8 @@ fun run_suite_with_bytecode prepare bytecode root fuel s =
        | e as HOL_ERR _ => suite_failure (string_field s "name" handle _ => "?")
                              "error" (General.exnMessage e)
 
-fun prepare_for_pin pin {root, path, source, contract} =
-  solidityPrepareLib.prepare_contract_artifact_for_pin
-    {pin = pin, root = root, path = path, source = source, contract = contract}
+fun read_for_pin pin {root, path} =
+  solidityPrepareLib.read_artifact_for_pin {pin = pin, root = root, path = path}
 
 (* The source side reuses its suite's independently checked bytecode results. *)
 fun run_suite_file_with prepare {root, suite_file, fuel, bytecode_theory} =
@@ -368,10 +378,10 @@ fun run_suite_file_with prepare {root, suite_file, fuel, bytecode_theory} =
   else raise ERR "run_suite_file" "differential suite failed"
 
 fun run_suite_file args =
-  run_suite_file_with solidityPrepareLib.prepare_contract_artifact args
+  run_suite_file_with solidityPrepareLib.read_artifact args
 
 fun run_suite_file_for_pin {root, suite_file, fuel, bytecode_theory, pin} =
-  run_suite_file_with (prepare_for_pin pin)
+  run_suite_file_with (read_for_pin pin)
     {root = root, suite_file = suite_file, fuel = fuel, bytecode_theory = bytecode_theory}
 
 (* Suite paths are relative to the corpus config; artifact/source paths remain
@@ -389,13 +399,13 @@ fun corpus_suites path v =
           val () = if null names then fail (dir ^ ": no suite JSON files") else ()
         in map (fn name => JSONParser.parseFile (OS.Path.concat (dir, name))) names end
 
-fun manifest_preparer explicit manifest =
+fun manifest_reader explicit manifest =
   case (explicit, Option.map JSONUtil.asString (JSONUtil.findField manifest "compiler_pin")) of
-    (NONE, NONE) => solidityPrepareLib.prepare_contract_artifact
-  | (SOME pin, NONE) => prepare_for_pin pin
-  | (NONE, SOME pin) => prepare_for_pin pin
+    (NONE, NONE) => solidityPrepareLib.read_artifact
+  | (SOME pin, NONE) => read_for_pin pin
+  | (NONE, SOME pin) => read_for_pin pin
   | (SOME pin, SOME expected) =>
-      if pin = expected then prepare_for_pin pin
+      if pin = expected then read_for_pin pin
       else fail ("corpus compiler pin " ^ expected ^ " differs from profile " ^ pin)
 
 fun run_corpus_with pin {root, corpus} =
@@ -405,7 +415,7 @@ fun run_corpus_with pin {root, corpus} =
     val () = if string_field v "format" = "solidity-hol-differential-corpus-v1"
              then () else raise ERR "run_corpus" (path ^ ": unsupported format")
     val fuel = integer (field v "fuel")
-    val prepare = manifest_preparer pin v
+    val prepare = manifest_reader pin v
     val ok = List.foldl
       (fn (s, ok) => run_suite_with_bytecode prepare NONE root fuel s andalso ok) true
                (corpus_suites path v)
@@ -444,7 +454,12 @@ fun yul_stages yul_root suite pin =
     fun read tag =
       let
         val path = yul_root ^ "/" ^ suite ^ "." ^ tag ^ ".json"
-        val artifact = read_bytecode_artifact path
+        val artifact = JSONParser.parseFile path
+        val format = string_field artifact "format"
+        val () = if List.exists (fn supported => format = supported)
+             ["solidity-hol-solc-artifact-v1", "solidity-hol-solc-artifact-v2",
+              "solidity-hol-solc-yul-artifact-v2"] then ()
+          else fail (path ^ ": unsupported compiler artifact " ^ format)
       in
         if string_field (field artifact "compiler") "pin" = pin then artifact
         else fail (path ^ ": compiler pin differs from selected profile")
@@ -508,7 +523,8 @@ fun yul_relocations assembly image immutables =
              then () else fail "subobject relocations do not follow the code separator"
   in Lib.mk_set offsets end
 
-fun yul_code_hex evm kind = string_field (field evm kind) "object"
+fun yul_code_hex declared links obj =
+  materialized_hex links (solidityLinkLib.read_image declared obj)
 fun byte_image hex = String.implode (map chr (hex_bytes ("0x" ^ hex)))
 
 (* Offsets matter for dataoffset; datasize also works on an unembedded object. *)
@@ -541,7 +557,7 @@ fun yul_object_images output =
             val evm = field contract "evm"
             val name = yul_object_name ast
             fun image (kind, key) =
-              Option.map (fn bytes => (key, string_field bytes "object"))
+              Option.map (fn image => (key, image))
                 (JSONUtil.findField evm kind)
           in
             List.mapPartial image
@@ -556,7 +572,7 @@ fun yul_object_images output =
  * short-name lookup. Only the resolved leaf's bytes come from the artifact's
  * per-contract code images.
  *)
-fun yul_layout images frame indexed assembly hex immutables body required =
+fun yul_layout read_image frame indexed assembly hex immutables body required =
   let
     val (sizes, offsets) = yul_object_references body
     val offsets = Lib.mk_set (required @ offsets)
@@ -581,7 +597,7 @@ fun yul_layout images frame indexed assembly hex immutables body required =
                    NONE => fail ("unknown Yul object " ^ key)
                  | SOME child => descend child rest)
           val leaf = descend frame path
-          val expected = case AList.lookup (op =) images leaf of
+          val expected = case read_image leaf of
                            NONE => fail ("no bytecode for Yul object " ^ key)
                          | SOME code => code
           val offset =
@@ -624,10 +640,20 @@ fun yul_object_terms prefix entries =
        “:string # num option # byte list”)
   end
 
-fun yul_code_constant name artifact source contract stage unit deploy =
+fun yul_code_constant name declared links artifact source contract stage unit deploy =
   let
     val output = field artifact "output"
-    val body = yulImportLib.import_runtime output source contract stage
+    fun resolve name =
+      Option.map (word_term 160 o #2)
+        (List.find (fn (key, _) => solidityLinkLib.qualified_name key = name) links)
+    val settings = field (field artifact "input") "settings"
+    val () = if Option.isSome (JSONUtil.findField settings "libraries")
+             then fail "Yul artifact contains a recorded library assignment" else ()
+    val code_hex =
+      if string_field artifact "format" = "solidity-hol-solc-yul-artifact-v2"
+      then yul_code_hex declared links
+      else fn obj => string_field obj "object"
+    val body = yulImportLib.import_runtime_with resolve output source contract stage
     val runtime_def = define (name ^ "_runtime") body
     val () = cv_trans_deep_embedding yul_encoding_conv runtime_def
     val runtime = lhs (concl runtime_def)
@@ -645,7 +671,7 @@ fun yul_code_constant name artifact source contract stage unit deploy =
     fun creation_assembly () = field evm "legacyAssembly"
     fun runtime_assembly () = field (field (creation_assembly ()) ".data")
       (String.map Char.toLower (IntInf.fmt StringCvt.HEX runtime_id))
-    val deployed_hex = yul_code_hex evm "deployedBytecode"
+    val deployed_hex = code_hex (field evm "deployedBytecode")
     val deployed = code_definition (name ^ "_deployed") deployed_hex
     val offsets = library_address_offsets (field evm "deployedBytecode")
     val name_tm = stringSyntax.fromMLstring library_address_key
@@ -660,10 +686,17 @@ fun yul_code_constant name artifact source contract stage unit deploy =
        “:string # bytes32”)
     val runtime_bytes =
       if null offsets then deployed else
-        deployed_code_constant (name ^ "_runtime_bytes") artifact source contract “contract_address”
+        let
+          val positions = listSyntax.mk_list (offsets, numSyntax.num)
+          val patched = define (name ^ "_runtime_bytes")
+            “FOLDL (patch_word (word_to_bytes_be (w2w contract_address : bytes32)))
+              ^deployed ^positions”
+          val () = cv_auto_trans patched
+        in lhs (concl patched) end
     val images = yul_object_images output
+    fun read_image leaf = Option.map code_hex (AList.lookup (op =) images leaf)
     val runtime_layout = yul_object_terms (name ^ "_runtime")
-      (yul_layout images runtime_ast (indexed_yul_objects backend_runtime)
+      (yul_layout read_image runtime_ast (indexed_yul_objects backend_runtime)
         runtime_assembly deployed_hex [] body [])
     val refs = #refs (unit_immutables unit artifact source contract)
     val creation =
@@ -671,10 +704,10 @@ fun yul_code_constant name artifact source contract stage unit deploy =
       else
         let
           val (obj_name, _, body) =
-            yulImportLib.import_creation output source contract stage
+            yulImportLib.import_creation_with resolve output source contract stage
           val body_def = define (name ^ "_creation") body
           val () = cv_trans_deep_embedding yul_encoding_conv body_def
-          val initcode_hex = yul_code_hex evm "bytecode"
+          val initcode_hex = code_hex (field evm "bytecode")
           val initcode = code_definition (name ^ "_initcode") initcode_hex
           val immutable_counts =
             case JSONUtil.findField (field evm "deployedBytecode") "immutableReferences" of
@@ -682,7 +715,7 @@ fun yul_code_constant name artifact source contract stage unit deploy =
             | SOME counts =>
                 map (fn (id, offsets) => (id, Vector.length (JSONUtil.asArray offsets)))
                   (object counts)
-          val entries = yul_layout images creation_ast backend_objects
+          val entries = yul_layout read_image creation_ast backend_objects
             creation_assembly initcode_hex immutable_counts body [deployed_name]
           val offset =
             case List.find (fn (key, _, _) => key = deployed_name) entries of
@@ -713,7 +746,7 @@ fun yul_code_constant name artifact source contract stage unit deploy =
  * admitted, and its cases are not run at that stage. The report counts these
  * separately from agreements.
  *)
-fun yul_stage_code prefix suite source contract unit deploy (tag, json_tag, artifact, stage) =
+fun yul_stage_code prefix suite source contract unit deploy declared links (tag, json_tag, artifact, stage) =
   let
     fun reject status message =
       (emit_yul [("kind", json_string "stage"), ("suite", json_string suite),
@@ -722,7 +755,7 @@ fun yul_stage_code prefix suite source contract unit deploy (tag, json_tag, arti
        NONE)
   in
     SOME (tag, json_tag,
-          yul_code_constant (prefix ^ "_" ^ tag ^ "_code") artifact source contract
+          yul_code_constant (prefix ^ "_" ^ tag ^ "_code") declared links artifact source contract
             stage unit deploy)
     handle yulImportLib.ImportError msg => reject "import-rejected" msg
          | yulImportLib.MalformedInput msg => reject "import-malformed" msg
@@ -760,12 +793,19 @@ fun run_yul_stage env (stage_tag, json_tag, ycode) =
     (* The expected memory size is the optimizer-off code's; the optimizer
      * can leave a different active memory, so the optimized stage does not
      * check it. *)
-    val case_tm =
-      if json_tag = "optimized" then
-        let val c = #case_tm env in “^c with case_memory_size := NONE” end
-      else #case_tm env
+    val (code, expect, case_tm) =
+      if json_tag <> "optimized" then (#code env, #expect env, #case_tm env)
+      else
+        let val c = #case_tm env in
+          case #optimized_expect env of
+            NONE => (#code env, #expect env, “^c with case_memory_size := NONE”)
+          | SOME expect =>
+              (“^ycode.runtime_bytes”, expect,
+               “^c with <| case_expect := ^expect; case_memory_size := NONE;
+                           case_immutable_refs := ^ycode.runtime_refs |>”)
+        end
     val tm = yul_verdict_term
-      {code = #code env, unit = #unit env, program = #program env,
+      {code = code, unit = #unit env, program = #program env,
        case_tm = case_tm, ycode = ycode}
     val th = cv_eval tm
     val verdict = rhs (concl th)
@@ -850,8 +890,7 @@ fun run_yul_stage env (stage_tag, json_tag, ycode) =
       (emit_status
          (String.map Char.toLower (fst (dest_const (fst (strip_comb verdict)))))
          ([("expected",
-            outcome_json (yul_expected_outcome (#unit env) (#input env)
-                            (#expect env)))]
+            outcome_json (yul_expected_outcome (#unit env) (#input env) expect))]
           @ both_sides ());
        false)
   end
@@ -870,6 +909,8 @@ fun run_case_three_way suite_name env c =
       {suite = suite_name, case_name = name_field c "name",
        case_tm = case_term (#fixture env) (#immutables env) input c, input = input,
        expect = expectation (field c "expect"),
+       optimized_expect = Option.map (fn bytes =>
+         expectation (JSON.OBJECT [("returned", bytes)])) (JSONUtil.findField c "optimized_return"),
        unit = #unit env, code = #code env, program = #program env}
   in
     if null (fst (listSyntax.dest_list (record_field "case_gas" (#case_tm case_env)))) then
@@ -900,26 +941,28 @@ fun run_suite_three_way prepare root yul_root s =
     val source = string_field s "source"
     val contract = string_field s "contract"
     val cases = array_field s "cases"
-    val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
-      {root = root, path = artifact, source = source, contract = SOME contract}
+    val input = prepare {root = root, path = artifact}
+    val links = fixture_links s
+    val checked = prepare_fixture input source (SOME contract) links
     val () = check_unit_contracts (#prepared checked) contract
     val () = check_supported (#prepared checked)
     val pin = string_field (field (#artifact checked) "compiler") "pin"
     val stage_artifacts = yul_stages yul_root suite pin
     val (unit, program) = prepared_constants prefix (#prepared checked)
-    val code = deployed_code_constant (prefix ^ "_code")
+    val code = deployed_code_constant (prefix ^ "_code") links
                  (#artifact checked) source contract “contract_address”
-    val fixture = fixture_code root prefix s
+    val fixture = fixture_code root prefix s (#artifact checked) links
     val deploy = List.exists (fn c =>
       case JSONUtil.findField c "deploy" of SOME (JSON.BOOL true) => true
                                            | _ => false) cases
+    val declared = map #1 (solidityLinkLib.library_declarations (field input "output"))
     val stages = List.mapPartial
-      (yul_stage_code prefix suite source contract (#unit (#prepared checked)) deploy)
+      (yul_stage_code prefix suite source contract (#unit (#prepared checked)) deploy declared links)
       stage_artifacts
     val initcode_tm = ref (NONE : term option)
     fun initcode () =
       case !initcode_tm of SOME tm => tm | NONE =>
-        let val tm = code_constant (prefix ^ "_initcode") "bytecode"
+        let val tm = code_constant (prefix ^ "_initcode") "bytecode" links
                        (#artifact checked) source contract
         in initcode_tm := SOME tm; tm end
     val immutables = unit_immutables (#unit (#prepared checked))
@@ -961,10 +1004,10 @@ fun run_yul_suite_file_with prepare {root, suite_file, yul_root} =
   else raise ERR "run_yul_suite_file" "Yul differential suite failed"
 
 fun run_yul_suite_file args =
-  run_yul_suite_file_with solidityPrepareLib.prepare_contract_artifact args
+  run_yul_suite_file_with solidityPrepareLib.read_artifact args
 
 fun run_yul_suite_file_for_pin {root, suite_file, yul_root, pin} =
-  run_yul_suite_file_with (prepare_for_pin pin)
+  run_yul_suite_file_with (read_for_pin pin)
     {root = root, suite_file = suite_file, yul_root = yul_root}
 
 fun run_three_way_with pin {root, corpus, yul_root} =
@@ -973,7 +1016,7 @@ fun run_three_way_with pin {root, corpus, yul_root} =
     val v = JSONParser.parseFile path
     val () = if string_field v "format" = "solidity-hol-differential-corpus-v1"
              then () else raise ERR "run_three_way" (path ^ ": unsupported format")
-    val prepare = manifest_preparer pin v
+    val prepare = manifest_reader pin v
     val ok = List.foldl (fn (s, ok) =>
                            run_suite_three_way prepare root yul_root s andalso ok)
                true (corpus_suites path v)
@@ -990,40 +1033,12 @@ fun run_three_way_for_pin {root, corpus, yul_root, pin} =
   run_three_way_with (SOME pin) {root = root, corpus = corpus, yul_root = yul_root}
 
 
-fun expectation_libraries artifact test =
-  case JSONUtil.findField test "libraries" of
-    NONE => []
-  | SOME entries =>
-      let
-        val declared = solidityLinkLib.libraries (field artifact "output")
-        fun resolve (entry, seen) =
-          let
-            val name = string_field entry "name"
-            val source = case field entry "source" of
-                JSON.NULL => NONE
-              | value => SOME (JSONUtil.asString value)
-            val label = case source of NONE => name | SOME file => file ^ ":" ^ name
-            fun reject what = raise solidityPrepareLib.PreparationError
-              (solidityPrepareLib.MalformedInput, what ^ " library directive: " ^ label)
-          in
-            case List.filter (fn (file, lib, _) =>
-                   lib = name andalso (source = NONE orelse source = SOME file)) declared of
-              [] => reject "unknown"
-            | [library] =>
-                if List.exists (fn prior => prior = library) seen then reject "duplicate"
-                else library :: seen
-            | _ => reject "ambiguous"
-          end
-      in
-        rev (List.foldl resolve [] (JSONUtil.arrayMap I entries))
-      end
-
 (* The sweep uses the same preparation, bytecode reader, frames and cv evaluator
  * as the maintained corpus. Only transaction sequencing differs. *)
 fun run_expectations {root, manifest} =
   let
     val input = JSONParser.parseFile manifest
-    val prepare = manifest_preparer NONE input
+    val prepare = manifest_reader NONE input
     fun discharge th =
       if is_imp (concl th) then
         let val premise = fst (dest_imp (concl th))
@@ -1046,27 +1061,34 @@ fun run_expectations {root, manifest} =
     fun output fields =
       (print ("expectation-result: " ^ json_object fields ^ "\n");
        TextIO.flushOut TextIO.stdOut)
+    fun input_error message =
+      raise solidityPrepareLib.PreparationError (solidityPrepareLib.MalformedInput, message)
+    fun prepare_linked_input work =
+      work () handle CorpusError message => input_error message
     fun run_test (index, test) =
       let
         val name = string_field test "test"
         val base = [("test", json_string name)]
+        val () = case JSONUtil.findField test "preparation_error" of
+          NONE => ()
+        | SOME reason => input_error (JSONUtil.asString reason)
         val artifact = string_field test "artifact"
         val source = string_field test "source"
         val contract = string_field test "contract"
         val prefix = "expectation_" ^ Int.toString index
-        val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
-          {root = root, path = artifact, source = source, contract = SOME contract}
+        val input = prepare {root = root, path = artifact}
+        val links = prepare_linked_input (fn () => fixture_links test)
+        val checked = prepare_fixture input source (SOME contract) links
         val () = check_unit_contracts (#prepared checked) contract
-        val libraries = expectation_libraries (#artifact checked) test
-        val library_count = length libraries
+        val library_count = length links
         val nonce = num_term (IntInf.fromInt (1 + library_count))
         val (unit, program) = prepared_constants prefix (#prepared checked)
         val refs = #refs (unit_immutables (#unit (#prepared checked))
                            (#artifact checked) source contract)
         val initial_sender = “0x1212121212121212121212121212120000000012w : address”
         val address = eval “address_for_create ^initial_sender ^nonce”
-        val code = deployed_code_constant (prefix ^ "_code")
-                     (#artifact checked) source contract address
+        val code = prepare_linked_input (fn () => deployed_code_constant (prefix ^ "_code") links
+                     (#artifact checked) source contract address)
         val precompile_accounts = List.foldl (fn (i, accounts) =>
           let val addr = word_term 160 (IntInf.fromInt i) in
             “update_account ^addr (empty_account_state with balance := 1) ^accounts”
@@ -1076,8 +1098,8 @@ fun run_expectations {root, manifest} =
             “update_account (n2w (w2n ^initial_sender + ^n * 4096))
               (empty_account_state with balance := 2 ** 100) ^accounts”
           end) precompile_accounts (List.tabulate (10, fn i => i))
-        val accounts = if null libraries then accounts else
-          let val code = linked_library_terms prefix (#artifact checked) libraries
+        val accounts = if null links then accounts else
+          let val code = prepare_linked_input (fn () => linked_library_terms prefix (#artifact checked) links)
           (* Unfold this concrete list before cv evaluation. The recursive
            * translation's precondition discharge is local to the corpus. *)
           in rhs (concl (REWRITE_CONV [seed_libraries_def]
@@ -1088,8 +1110,8 @@ fun run_expectations {root, manifest} =
         val verify = case JSONUtil.findField test "verify_bytecode" of
           SOME (JSON.BOOL v) => v | _ => false
         val initcode = if verify then
-          code_constant (prefix ^ "_initcode") "bytecode"
-            (#artifact checked) source contract else bytes_term []
+          prepare_linked_input (fn () => code_constant (prefix ^ "_initcode") "bytecode" links
+            (#artifact checked) source contract) else bytes_term []
         val block = ref library_count
         val imm = ref “FEMPTY : num |-> scalar”
         val stopped = ref (NONE : string option)
@@ -1523,15 +1545,15 @@ fun run_fuzz_contract prepare root s =
     val prefix = "fuzz_" ^ contract
     val source = string_field s "source"
     val contract_name = string_field s "contract"
-    val checked : {artifact : JSON.value, prepared : solidityPrepareLib.prepared} = prepare
-      {root = root, path = root ^ "/" ^ string_field s "artifact", source = source,
-       contract = SOME contract_name}
+    val input = prepare {root = root, path = root ^ "/" ^ string_field s "artifact"}
+    val links = fixture_links s
+    val checked = prepare_fixture input source (SOME contract_name) links
     val () = check_unit_contracts (#prepared checked) contract_name
     val (unit, program) = prepared_constants prefix (#prepared checked)
-    val code = deployed_code_constant (prefix ^ "_code")
+    val code = deployed_code_constant (prefix ^ "_code") links
                  (#artifact checked) source contract_name “contract_address”
     val env = {contract = contract, code = code, unit = unit, program = program,
-               fuel = fuel, fixture = fixture_code root prefix s,
+               fuel = fuel, fixture = fixture_code root prefix s (#artifact checked) links,
                immutables = unit_immutables (#unit (#prepared checked))
                               (#artifact checked) source contract_name}
     val unsupported =
@@ -1558,7 +1580,7 @@ fun run_fuzz_contract prepare root s =
 fun run_fuzz_cases {root, manifest} =
   let
     val batch = JSONParser.parseFile manifest
-    val prepare = manifest_preparer NONE batch
+    val prepare = manifest_reader NONE batch
   in List.app (run_fuzz_contract prepare root) (array_field batch "contracts") end
 
 end

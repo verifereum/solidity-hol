@@ -407,7 +407,7 @@ hold (one assembly left dirty) fails closed.
 
 Where the compiled code's memory behaviour depends on something the model
 does not track, execution stops with an `unsupported:` completion naming the
-case, rather than guessing. There are thirteen such cases:
+case, rather than guessing. There are fourteen such cases:
 
 - an encoder input with a byte at or above the free memory pointer, which the
   compiled encoder overwrites before it reads it; an input ending at the
@@ -450,6 +450,11 @@ case, rather than guessing. There are thirteen such cases:
   payload of 2^64 bytes or more, including any selector. The compiled encoder
   writes the payload before checking the free memory pointer, so it can run
   out of gas during encoding;
+- a nonempty Core memory access whose offset plus size is at least 2^64.
+  The access marks the frame unsupported even when its reserved size is
+  zero. A frame that runs out of fuel still reports fuel exhaustion.
+  For the implicit copy of deployed code at the end of creation, Core checks
+  the maximum deployable code size. It can reject a shorter copy that fits;
 - a nonempty assembly memory access whose offset plus size is at least 2^64.
   The evaluator checks the sum before reading or writing memory or running a
   subcall. Empty regions are allowed at any offset;
@@ -488,8 +493,11 @@ to left) fails with an `InvalidCompletion`, and a block that leaves an
 empty buffer keeps it unknown. A Yul function's body may read return data
 where the block may at its start (`assembly_library_forms.sol`): anywhere
 while the source knows the buffer, and otherwise only after a call of its
-own, since the function may be called before any of the block's calls. A block in a static frame that names `call`,
-`delegatecall` or `callcode` fails closed; `staticcall` runs. A block may assign a memory
+own, since the function may be called before any of the block's calls. In a static frame, `delegatecall`, `callcode` and
+zero-value `call` run their callees statically. A nonzero-value `call` aborts
+the caller. The same halt occurs when execution reaches `sstore`, `tstore`,
+a log, contract creation or `selfdestruct`. A skipped branch has no effect.
+A block may assign a memory
 reference (`b := ...`): the reference then holds the address the block left
 in it.
 
@@ -815,7 +823,8 @@ written, then `data`, and call `a` with the bytes of `data` as its input,
 giving the success flag and the return data. The data is passed where it is: a
 literal or calldata is not copied into allocated memory. `call` sends `v` (0
 without the option): a caller that cannot pay it fails the call without
-running it, and sending value from a static frame is an `InvalidCompletion`.
+running it. Sending value from a static frame aborts the caller's frame
+with `AbortCompletion`.
 `staticcall` makes a static call. `delegatecall` runs
 `a`'s code as this contract, on its own storage and balance, with this call's
 `msg.sender` and `msg.value`, and moves no value. The source does not track
@@ -938,7 +947,7 @@ them. This matters when later arguments mutate the copied object or rebind the
 receiver variable. A calldata struct's fields are read in place, each
 scalar validated as it is read and a dynamic field reached through its
 offset, and copying it to memory decodes it as an ABI argument. Public and
-external library functions use `DELEGATECALL` to a deterministic linked address,
+external library functions use `DELEGATECALL` to the supplied library address,
 also used by `address(L)` and fixture deployment. Storage reference arguments
 are encoded as offset-zero slot words; other arguments and results use the
 shared ABI codec. Bound calls convert their receiver before evaluating the
@@ -949,8 +958,8 @@ external call is; the success clause can't bind a storage return, which the
 compiler requires to be in memory there. Referenced library events
 are imported with the contracts that emit them. Function-list
 `using` directives are accepted: attached free and library functions use the
-same internal-call path. In the Yul the compiler emits, `linkersymbol`, a linked
-library's address, is not admitted.
+same internal-call path. The default Yul importer rejects calls to `linkersymbol`
+without a library address.
 
 A named target may be a library. Creation rejects value, but its runtime
 entry wrappers do not check call value. Pure and view entries, including
@@ -1356,12 +1365,36 @@ refusals in `testdata/frontend/binding_layout_limits.sol`.
 
 ### Unlinked libraries
 
-Code calling a public or external library function holds a placeholder for
-the library's address until it is linked. The importer runs library calls
-against a deterministic linked address (above), but refuses a contract's code
-that still has link references (`type(C).creationCode`, `type(C).runtimeCode`,
-`new C`), or, where the artifact leaves the references out, still holds a
-link placeholder instead of hex, and, in the compiler's Yul, `linkersymbol`.
+Checked artifacts retain the compiler's unlinked images and their named
+20-byte relocation sites. The importer uses the exact source-unit name and
+library name as the identity. Preparation uses the supplied address for source
+references, library call targets and the image bytes observed by
+`type(C).creationCode`, `type(C).runtimeCode` and `new C`.
+
+Call `solidityPrepareLib.prepare_contract_template` with a checked artifact
+and a selected source and contract. `link_keys` lists the keys used by that
+template. `specialize` accepts typed 160-bit words and returns the program,
+the specialization equation and its well-formedness theorem. For concrete
+assignments, `prepare_bound` also provides the computation-ready definitions
+used by the replay harness. The old preparation entry points still apply to
+programs with no link keys.
+
+Legacy images must consist of hexadecimal bytes, and the analyzed declaration
+closure of the requested image must rule out a link. The old request can
+record library assignments for unrelated contracts in the same compilation.
+Preparation does not use those numbers as bindings.
+A legacy image whose closure may contain links requires regeneration through
+the unlinked exporter. This includes closures where `msize()` can preserve
+otherwise unused library references in the compiler output. The ordinary Yul
+entry points reject `linkersymbol`
+without a resolver.
+
+For linked Yul, `yulImportLib.import_runtime_with`, `import_creation_with`
+and `import_code_with` take a resolver. It receives the exact bytes of the
+string argument, usually a fully qualified `file:library` name. Return
+`SOME` of a HOL 160-bit word to import a zero-extended numeric literal.
+`NONE` rejects the call. The caller must establish the address against
+the linked code. Lexically bound functions still resolve first.
 
 A bare library name in inline assembly passes Solidity's type checker.
 The pinned via-IR generator rejects it in code it tries to emit (error

@@ -371,7 +371,7 @@ val helper_defs = [
  * and every scope after it would be one the form does not have.  Their heads
  * are the record's own field readers, which are no step of the evaluator's, so
  * they are not in `helper_defs` either. *)
-val shape_defs = [yul_take_shape_def, yul_memory_write_fields]
+val shape_defs = [yul_take_shape_def, yul_memory_write_fields, yul_memory_write_call_context]
 
 (* The operations that read or build a machine, a scope, memory or storage, and
  * the builtin dispatch that reaches them.  `yul_bind` is the shape of them all:
@@ -421,6 +421,7 @@ val guarded_helper_defs = [
   yul_call_with_result_def,
   yul_call_code_def, finish_yul_call_def, yul_create_def,
   yul_return_data_copy_def, yul_name_of_bytes_def,
+  yul_call_mode_ok_def,
   eval_yul_builtin_call_def, yul_set_immutable_def
 ]
 

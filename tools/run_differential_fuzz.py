@@ -327,8 +327,33 @@ class Immutable:
     offsets: list[int]
 
 
-def deployed_code_at(deployed: dict[str, Any], address: int) -> bytes:
-    code = bytearray.fromhex(deployed["object"])
+def deployed_code_at(deployed: dict[str, Any], address: int,
+                     links: dict[str, dict[str, str]]) -> bytes:
+    image = deployed["object"]
+    sites: list[tuple[int, str, str]] = []
+    for source, names in deployed.get("linkReferences", {}).items():
+        for name, refs in names.items():
+            qualified = f"{source}:{name}"
+            marker = "__$" + keccak256(qualified.encode()).hex()[:34] + "$__"
+            value = links.get(source, {}).get(name)
+            if value is None or not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
+                raise ValueError(f"missing 20-byte library address for {qualified}")
+            for ref in refs:
+                start = 2 * ref["start"]
+                if ref["length"] != 20 or start < 0 or image[start:start + 40] != marker:
+                    raise ValueError(f"invalid relocation for {qualified}")
+                sites.append((start, qualified, value[2:]))
+    pieces: list[str] = []
+    end = 0
+    for start, qualified, value in sorted(sites):
+        if start < end:
+            raise ValueError(f"overlapping relocation for {qualified}")
+        pieces.extend((image[end:start], value))
+        end = start + 40
+    pieces.append(image[end:])
+    if any(not re.fullmatch(r"[0-9a-fA-F]*", part) for part in pieces):
+        raise ValueError("invalid bytecode outside library relocations")
+    code = bytearray.fromhex("".join(pieces))
     for ref in deployed.get("immutableReferences", {}).get("library_deploy_address", []):
         start = ref["start"]
         code[start:start + 32] = word(address)
@@ -349,6 +374,9 @@ class Target:
         self.entry: dict[str, Any] = {
             **{k: suite[k] for k in ("name", "source", "contract", "artifact")},
             "peer": peer, "fuel": suite.get("fuel", fuel)}
+        links = suite.get("link_addresses", {})
+        if links:
+            self.entry["link_addresses"] = links
         self.artifact_path = artifact_path if artifact_path is not None else ROOT / suite["artifact"]
         artifact = json.loads(self.artifact_path.read_text())
         output = artifact["output"]
@@ -357,7 +385,7 @@ class Target:
         self.functions = [f for f in contract["abi"] if f["type"] == "function"]
         self.selectors = {signature(f): bytes.fromhex(evm["methodIdentifiers"][signature(f)])
                           for f in self.functions}
-        self.code = deployed_code_at(evm["deployedBytecode"], CONTRACT)
+        self.code = deployed_code_at(evm["deployedBytecode"], CONTRACT, links)
         self.layout = contract.get("storageLayout") or {"storage": [], "types": {}}
         nodes = list(ast_nodes(output["sources"]))
         self.enum_sizes = {n["id"]: len(n["members"]) for n in nodes
@@ -368,15 +396,27 @@ class Target:
                       [r["start"] for r in references[str(n["id"])]])
             for n in nodes if n["nodeType"] == "VariableDeclaration"
             and n.get("mutability") == "immutable" and str(n["id"]) in references]
-        self.libraries = []
-        for source, names in artifact["input"]["settings"].get("libraries", {}).items():
+        peer_path = ROOT / peer["artifact"]
+        peer_contracts = (output["contracts"] if peer_path == self.artifact_path else
+                          json.loads(peer_path.read_text())["output"]["contracts"])
+        self.peer_code = deployed_code_at(
+            peer_contracts[peer["source"]][peer["contract"]]["evm"]["deployedBytecode"], PEER, links,
+        )
+        library_accounts: dict[int, bytes] = {}
+        for source, names in links.items():
             for name, where in names.items():
-                library = output["contracts"][source][name]["evm"]["deployedBytecode"]
                 library_address = int(where, 16)
-                self.libraries.append((library_address, deployed_code_at(library, library_address)))
-        peer_output = json.loads((ROOT / peer["artifact"]).read_text())["output"]
-        self.peer_code = bytes.fromhex(peer_output["contracts"][peer["source"]][
-            peer["contract"]]["evm"]["deployedBytecode"]["object"])
+                if library_address in (CONTRACT, PEER):
+                    raise ValueError(f"library {source}:{name} uses an occupied fixture address {where}")
+                definitions = [contracts[source][name] for contracts in (output["contracts"], peer_contracts)
+                               if source in contracts and name in contracts[source]]
+                if not definitions:
+                    raise ValueError(f"no library artifact for {source}:{name}")
+                for definition in definitions:
+                    code = deployed_code_at(definition["evm"]["deployedBytecode"], library_address, links)
+                    if library_accounts.setdefault(library_address, code) != code:
+                        raise ValueError(f"conflicting library code at {where}")
+        self.libraries = sorted(library_accounts.items())
 
     def code_with(self, immutables: dict[str, int | bool]) -> bytes:
         code = bytearray(self.code)
@@ -990,10 +1030,11 @@ def semantic_targets(solidity: Path, coverage_path: Path, solc: Path, work: Path
     work.mkdir(parents=True, exist_ok=True)
     targets = []
     for name in tests:
-        entry, _ = fleet.compile_admitted(solc, tests_root, name, work, profile=family.unoptimized)
+        entry, artifact = fleet.compile_admitted(solc, tests_root, name, work, profile=family.unoptimized)
         compiled = Path(entry["artifact"])
         published = compiled if artifact_dir is None else artifact_dir / compiled.name
-        targets.append(Target({**entry, "artifact": os.path.relpath(published, ROOT),
+        links = fleet.fixture_library_addresses(artifact["output"])
+        targets.append(Target({**entry, "link_addresses": links, "artifact": os.path.relpath(published, ROOT),
                                "name": "st_" + re.sub(r"\W", "_", name.removesuffix(".sol"))},
                               fuel, artifact_path=compiled))
     names = [t.name for t in targets]
@@ -1184,9 +1225,7 @@ class Fuzzer:
             entry = targets[contract].entry
             path = self.output / "minimized" / f"{contract}.json"
             fleet.exporter.write_json_atomic(path, {
-                "name": f"fuzz_{contract}",
-                **{k: entry[k] for k in ("source", "contract", "artifact")},
-                "peer": entry["peer"], "fuel": entry["fuel"],
+                **entry, "name": f"fuzz_{contract}",
                 "cases": [c.suite_case(metadata=False) for c in cases]})
             written.append(path)
         return written

@@ -6,6 +6,12 @@ Ancestors
 Libs
   wordsLib
 
+val _ = augment_srw_ss [rewrites
+  [SIMP_CONV (srw_ss()) [yul_memory_in_bounds_def] “yul_memory_in_bounds p 0”,
+   EVAL “yul_memory_in_bounds 0 32”, EVAL “yul_memory_in_bounds 0 36”,
+   EVAL “yul_memory_in_bounds 64 32”, EVAL “yul_memory_in_bounds 96 32”]];
+
+
 Theorem dispatch_accepted_transport:
   4 ≤ LENGTH fr.call_data ∧
   lookup_external (TAKE 4 fr.call_data) prog.external_functions = SOME e ∧
@@ -268,13 +274,13 @@ Proof
      simp[num_to_bytes_length]) >>
   fs[entry_memory_def, NOT_LESS_EQUAL, memory_store_def, memory_write_def,
      memory_touch_def, num_to_bytes_length, touched_size_def, word_size_def,
-     band_overlaps_def, NOT_LESS]
+     band_overlaps_def, NOT_LESS, yul_memory_in_bounds_def]
 QED
 
 Triviality run_entry_heap_start_overflow:
   2 ** 256 ≤ rb.base + rb.reserve ⇒
   run_entry fuel env p args fr w imm rb copy kind =
-    ContractInvalid "unsupported: reserved memory"
+    ContractInvalid "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >>
   fs[run_entry_def, run_entry_with_gas_def, run_entry_frame_def,
@@ -287,7 +293,7 @@ Theorem call_contract_heap_start_overflow:
   dispatch (core_program_environment prog) prog (runtime_band r) fr =
     DispatchCall p args kind ⇒
   call_contract fuel prog r imm fr w =
-    ContractInvalid "unsupported: reserved memory"
+    ContractInvalid "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >> gvs[call_contract_def, call_contract_with_gas_thm, GSYM run_entry_def] >>
   irule run_entry_heap_start_overflow >> fs[runtime_band_def]
@@ -304,7 +310,7 @@ Theorem deploy_contract_heap_start_overflow:
       (if p.parameters = [] then 0 else 32 * ((LENGTH fr.call_data + 31) DIV 32)))
     rb = INL args ⇒
   deploy_contract fuel prog r fr w =
-    ContractInvalid "unsupported: reserved memory"
+    ContractInvalid "unsupported: reserved or out-of-range memory"
 Proof
   strip_tac >>
   gvs[deploy_contract_def, deploy_contract_with_gas_thm, GSYM run_entry_def] >>
